@@ -195,12 +195,13 @@ export interface HazardField {
 /**
  * Per kind: the deadly radius, the top speed in units per second, and how often it changes
  * direction (`turnMin` + random × `turnSpread` seconds). The tornado is slower than the Blue
- * blob a player starts as, and the red blob slower than any blob, so both can be outrun.
+ * blob a player starts as, so it can be outrun. The red blob is faster than Rock and slower
+ * than Rainbow: until then a player has to get out of its path (it wanders, it does not chase).
  */
 export const HAZARD_SPECS: Record<HazardKind, { radius: number; speed: number; turnMin: number; turnSpread: number }> = {
   blackHole: { radius: 1.3, speed: 0, turnMin: 0, turnSpread: 0 },
   tornado: { radius: 1.4, speed: 2.6, turnMin: 0.7, turnSpread: 1.1 },
-  redBlob: { radius: 3, speed: 1.5, turnMin: 2, turnSpread: 2 },
+  redBlob: { radius: 3, speed: 4.95, turnMin: 2, turnSpread: 2 },
 };
 
 /** The marker shows for this long before a hazard turns deadly. Not part of its lifetime. */
@@ -431,6 +432,10 @@ export function hazardMayTake(aliveBots: number): boolean {
 const BOT_HAZARD_BERTH = 3.5;
 /** Bots keep at least this far from a black hole's centre, where they can still outrun it. */
 const BOT_BLACK_HOLE_BERTH = 6.75;
+/** The red blob outruns most bots, so they start dodging it from further off... */
+const BOT_RED_BLOB_BERTH = 5;
+/** ...and look this many seconds along its path, to step out of it rather than race it. */
+const BOT_RED_BLOB_LEAD = 1;
 /** How sharply fear rises inside the berth: full panic from 60% of the way out. */
 const BOT_FEAR = 2.5;
 /** Bots start turning to go round a tree this far before they would touch it. */
@@ -457,10 +462,23 @@ export function steerAroundObstacles(
   let fear = 0;
   for (let i = 0; i < hazards.length; i++) {
     const hazard = hazards[i];
-    const dx = body.x - hazard.x;
-    const dz = body.z - hazard.z;
+    const red = hazard.kind === 'redBlob';
+    // Seconds along the red blob's path to the point of it nearest this bot.
+    let ahead = 0;
+    if (red) {
+      const paceSquared = hazard.vx * hazard.vx + hazard.vz * hazard.vz;
+      if (paceSquared > EPSILON) {
+        const along = ((body.x - hazard.x) * hazard.vx + (body.z - hazard.z) * hazard.vz) / paceSquared;
+        ahead = Math.max(0, Math.min(BOT_RED_BLOB_LEAD, along));
+      }
+    }
+    const dx = body.x - (hazard.x + hazard.vx * ahead);
+    const dz = body.z - (hazard.z + hazard.vz * ahead);
     const distance = Math.hypot(dx, dz);
-    const berth = hazard.kind === 'blackHole' ? BOT_BLACK_HOLE_BERTH : hazard.radius + body.radius + BOT_HAZARD_BERTH;
+    const berth =
+      hazard.kind === 'blackHole'
+        ? BOT_BLACK_HOLE_BERTH
+        : hazard.radius + body.radius + (red ? BOT_RED_BLOB_BERTH : BOT_HAZARD_BERTH);
     if (distance >= berth) continue;
     const weight = Math.min(1, ((berth - distance) / berth) * BOT_FEAR);
     fleeX += (distance > EPSILON ? dx / distance : 1) * weight;

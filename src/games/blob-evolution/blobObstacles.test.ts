@@ -331,9 +331,39 @@ describe('moving hazards', () => {
     expect(hazard.z).toBe(-3);
   });
 
-  it('lets the starting blob outrun both moving hazards', () => {
+  it('lets the starting blob outrun the tornado', () => {
     expect(HAZARD_SPECS.tornado.speed).toBeLessThan(BLUE.speed);
-    expect(HAZARD_SPECS.redBlob.speed).toBeLessThan(STAGES[0].speed);
+  });
+
+  /** How much the gap grows in 3 seconds when a blob runs straight away from the red blob. */
+  function gapGrowth(stage: number): number {
+    const field = quietField();
+    const hazard = spawnHazard(field, 'redBlob', -25, 0, seeded(2));
+    hazard.phase = 'active';
+    hazard.heading = 0;
+    hazard.turnIn = Infinity;
+    const { radius, speed } = STAGES[stage];
+    const runner = mover(-15, 0, radius);
+    // Both are already at full pace, so only their top speeds count.
+    hazard.vx = HAZARD_SPECS.redBlob.speed;
+    runner.vx = speed;
+    const before = runner.x - hazard.x;
+    const dt = 1 / 60;
+    for (let i = 0; i < 3 * 60; i++) {
+      stepHazardField(field, dt, runner, [], seeded(7));
+      stepPlayer(runner, 1, 0, speed, dt);
+    }
+    return runner.x - hazard.x - before;
+  }
+
+  it('makes the giant red blob faster than a Rock blob but slower than a Rainbow one', () => {
+    const rock = STAGES.findIndex((stage) => stage.name === 'Rock');
+    const rainbow = STAGES.findIndex((stage) => stage.name === 'Rainbow');
+    expect(HAZARD_SPECS.redBlob.speed).toBeGreaterThan(STAGES[rock].speed);
+    expect(HAZARD_SPECS.redBlob.speed).toBeLessThan(STAGES[rainbow].speed);
+    // So in a straight chase it gains on Rock, while Rainbow pulls away.
+    expect(gapGrowth(rock)).toBeLessThan(-0.5);
+    expect(gapGrowth(rainbow)).toBeGreaterThan(0.5);
   });
 
   it('never lets one leave the arena, even when it starts against the wall', () => {
@@ -573,6 +603,26 @@ describe('bots steer clear', () => {
     const { field } = activeHazard('redBlob', 0, 0);
     steerAroundObstacles(mover(0, 4), 0, 0, field.hazards, [], out);
     expect(out.z).toBeGreaterThan(0.9);
+  });
+
+  /** An active red blob at the middle, rolling toward +x at full pace. */
+  function rollingRedBlob() {
+    const { field, hazard } = activeHazard('redBlob', 0, 0);
+    hazard.vx = HAZARD_SPECS.redBlob.speed;
+    return field;
+  }
+
+  it('makes a bot in the red blob’s path step out of it, not race it', () => {
+    steerAroundObstacles(mover(4.5, 0.5), 0, 0, rollingRedBlob().hazards, [], out);
+    expect(out.z).toBeGreaterThan(0.9);
+  });
+
+  it('warns a bot ahead of the red blob sooner than one it is leaving behind', () => {
+    const { hazards } = rollingRedBlob();
+    steerAroundObstacles(mover(11.5, 0.5), 0, 0, hazards, [], out);
+    expect(Math.hypot(out.x, out.z)).toBeCloseTo(1);
+    steerAroundObstacles(mover(-9.5, 0.5), 0, 0, hazards, [], out);
+    expect(out).toEqual({ x: 0, z: 0 });
   });
 
   it('leads a bot around a tree instead of into it', () => {
