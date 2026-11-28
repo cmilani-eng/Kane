@@ -5,7 +5,7 @@
  * Markers: a gold wash for the last move and the chosen piece, a dot for a move, a ring for a
  * capture, a dashed ring for a power-up target, a red glow under a king in check, a gold
  * hexagon (with turns left) on a shielded piece, ice on a frozen one and a star on an upgraded
- * one.
+ * one. A Spearhead pawn shows it in its shape instead: a gold spear blade for a head.
  *
  * Called by: src/games/chess-masters/ChessMastersScene.ts, chessHud.ts
  * Tested by: src/games/chess-masters/chessArt.test.ts
@@ -22,10 +22,9 @@ import {
   type Position,
   type PowerKind,
 } from './chessCore';
-import { PIECE_SHAPES } from './chessPieceShapes';
+import { shapeFor, starredUpgrades } from './chessPieceShapes';
 import { squareOrigin } from './chessLayout';
 import type { TargetKind } from './chessSelection';
-import { abilitiesOfPiece } from './chessUpgrades';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -46,9 +45,19 @@ const PIECE_PAINT = [
   { top: '#514b72', bottom: '#191529', edge: '#08060f', detail: '#d9d2ff' },
 ] as const;
 
+const BLADE_PAINT = { top: '#fff3b0', bottom: '#e89a0c', edge: '#3a2600' } as const;
+
 /** Draw one piece into the square box whose top-left corner is (x, y). */
-export function drawPiece(ctx: Ctx, type: PieceType, color: Color, x: number, y: number, size: number): void {
-  const shape = PIECE_SHAPES[type];
+export function drawPiece(
+  ctx: Ctx,
+  type: PieceType,
+  color: Color,
+  x: number,
+  y: number,
+  size: number,
+  upgrades = 0,
+): void {
+  const shape = shapeFor(type, upgrades);
   const paint = PIECE_PAINT[color];
   ctx.save();
   ctx.translate(x, y);
@@ -80,6 +89,19 @@ export function drawPiece(ctx: Ctx, type: PieceType, color: Color, x: number, y:
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
+  }
+  if (shape.blade) {
+    const gold = ctx.createLinearGradient(0, 4, 0, 48);
+    gold.addColorStop(0, BLADE_PAINT.top);
+    gold.addColorStop(1, BLADE_PAINT.bottom);
+    const outline = new Path2D(shape.blade.outline);
+    ctx.fillStyle = gold;
+    ctx.fill(outline);
+    ctx.strokeStyle = BLADE_PAINT.edge;
+    ctx.lineWidth = 3.4;
+    ctx.stroke(outline);
+    ctx.lineWidth = 2.6;
+    ctx.stroke(new Path2D(shape.blade.ridge));
   }
   ctx.restore();
 }
@@ -194,11 +216,11 @@ function badge(ctx: Ctx, cx: number, cy: number, r: number, fill: string, text: 
   ctx.fillText(text, cx, cy + r * 0.08);
 }
 
-/** A piece with everything that marks its state: shield, ice and upgrade star. */
+/** A piece with everything that marks its state: shield, ice and its upgrades. */
 export function drawBoardPiece(ctx: Ctx, piece: number, upgrades: number, x: number, y: number, cell: number): void {
   const type = typeOf(piece);
   const color = colorOf(piece);
-  drawPiece(ctx, type, color, x + cell * 0.03, y + cell * 0.02, cell * 0.94);
+  drawPiece(ctx, type, color, x + cell * 0.03, y + cell * 0.02, cell * 0.94, upgrades);
 
   const turns = shieldTurns(piece);
   if (turns > 0) {
@@ -231,7 +253,7 @@ export function drawBoardPiece(ctx: Ctx, piece: number, upgrades: number, x: num
     drawPowerOrb(ctx, 'freeze', x + cell * 0.22, y + cell * 0.23, cell * 0.14);
   }
 
-  const extras = abilitiesOfPiece(upgrades, type).length;
+  const extras = starredUpgrades(type, upgrades).length;
   if (extras > 0) {
     const cx = x + cell * 0.8;
     const cy = y + cell * 0.8;
