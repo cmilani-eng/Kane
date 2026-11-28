@@ -24,6 +24,8 @@ export interface Award {
 export const KNOCK = { least: 6, most: 14, everyMs: 500, purse: 30, refillPerSecond: 5 };
 export const AIR = { freeMs: 1000, stars: 4, mostSeconds: 10 };
 export const LIFT_OFF_MS = 1500;
+/** Three quarters of a turn: Matter's pins soak up spin, so a whole turn is rare from a throw. */
+export const SPIN_RADIANS = Math.PI * 1.5;
 /** Goals about flying do not count when the room's gravity is turned well down. */
 const FAIR_GRAVITY = 0.9;
 /** Let go this recently and a dummy still counts as being in your hand. */
@@ -172,7 +174,7 @@ export class Referee {
     if (flight.windMs >= 3000) this.meet('windy', at);
     if (flight.airMs >= LIFT_OFF_MS) this.meet('liftoff', at);
     if (flight.airMs >= 6000) this.meet('hangtime', at);
-    if (Math.abs(view.angle - flight.takeoffAngle) >= Math.PI * 2) this.meet('spin', at);
+    if (Math.abs(view.angle - flight.takeoffAngle) >= SPIN_RADIANS) this.meet('spin', at);
     const seconds = Math.min(AIR.mostSeconds, Math.floor((flight.airMs - AIR.freeMs) / 1000));
     if (seconds > flight.paidSeconds) {
       this.pay((seconds - flight.paidSeconds) * AIR.stars, at);

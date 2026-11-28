@@ -1,7 +1,7 @@
 /** How experiments earn stars and goals, fed with made-up flights. */
 import { describe, expect, it } from 'vitest';
 import type { FigureView, Observation, Ref, SimEvent, Surface } from './ragdollEntities';
-import { AIR, KNOCK, LIFT_OFF_MS, Referee } from './ragdollReferee';
+import { AIR, KNOCK, LIFT_OFF_MS, Referee, SPIN_RADIANS } from './ragdollReferee';
 import { GOAL_IDS, rewardFor, type GoalId } from './ragdollRules';
 
 const FRAME = 1000 / 60;
@@ -173,11 +173,14 @@ describe('goals', () => {
     expect(up()).toEqual(['bounce']);
   });
 
-  it('spin: one full turn in a single flight', () => {
+  it('spin: three quarters of a turn, either way, in a single flight', () => {
     const referee = new Referee();
     referee.judge([], room([dummy({ angle: 1 })]), FRAME, 1);
-    expect(goalsIn(referee.judge([], room([flying({ angle: 1 - Math.PI })]), FRAME, 1))).toEqual([]);
-    expect(goalsIn(referee.judge([], room([flying({ angle: 0.9 - Math.PI * 2 })]), FRAME, 1))).toEqual(['spin']);
+    expect(goalsIn(referee.judge([], room([flying({ angle: 1 - SPIN_RADIANS + 0.2 })]), FRAME, 1))).toEqual([]);
+    // A landing starts the count again.
+    referee.judge([], room([dummy({ angle: -3 })]), FRAME, 1);
+    expect(goalsIn(referee.judge([], room([flying({ angle: -3 + SPIN_RADIANS - 0.2 })]), FRAME, 1))).toEqual([]);
+    expect(goalsIn(referee.judge([], room([flying({ angle: -3 + SPIN_RADIANS + 0.1 })]), FRAME, 1))).toEqual(['spin']);
   });
 
   it('windy: three seconds held up by a fan', () => {
