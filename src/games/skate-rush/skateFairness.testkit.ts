@@ -141,7 +141,8 @@ function shortestWarning(start: Run): { steps: number; type: string } {
     for (const o of run.items) {
       if (o.type === 'coin' || o.type === 'power' || isCeiling(o.type)) continue;
       if (!seen.has(o)) {
-        const thrower = o.type === 'bomb' ? throwers.shift() : undefined;
+        // A rear bomb is never thrown: like anything else, it is seen as it comes on screen.
+        const thrower = o.type === 'bomb' && !o.rear ? throwers.shift() : undefined;
         const since = thrower ? seen.get(thrower) : o.x <= VIEW_W ? step : undefined;
         if (since !== undefined) seen.set(o, since);
       }

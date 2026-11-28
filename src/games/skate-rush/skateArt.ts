@@ -4,9 +4,9 @@
  * shapes and motion. Added in the same style: a tell on every enemy that does something (ears
  * hop, brows charge, horns pounce, a spring bounces, wheels roll), a "!" just before it does,
  * and the boss's bomb. On the upper levels any enemy can be a boss: the same creature, bigger,
- * crowned, and holding the bombs it has still to throw. A timing course on its way is mapped along
- * the bottom (skateCourseArt.ts). The scene draws a frame here every step and shows the canvas as
- * a texture.
+ * crowned, and holding the bombs it has still to throw. A boss with a bomb rolling in behind it
+ * trails a lit fuse back to it. A timing course on its way is mapped along the bottom
+ * (skateCourseArt.ts). The scene draws a frame here every step and shows the canvas as a texture.
  *
  * Called by: src/games/skate-rush/SkateRushScene.ts
  * Tested by: src/games/skate-rush/skateArt.test.ts
@@ -22,6 +22,7 @@ import {
   VIEW_W,
   WORLDS,
   aheadOf,
+  isEnemy,
   isFlyer,
   isRushing,
   liftOf,
@@ -388,6 +389,33 @@ function drawRaised(ctx: Ctx, o: Item, frame: number): void {
   ctx.restore();
 }
 
+/**
+ * The lit fuse from each boss back to the bomb rolling in behind it. The bomb is often still off
+ * screen when its boss arrives; the fuse says that it is coming.
+ */
+function drawFuses(ctx: Ctx, items: readonly Item[], frame: number): void {
+  for (const rear of items) {
+    if (!rear.rear) continue;
+    // Its boss is the nearest enemy in front of it: anything sent later is further back.
+    let boss: Item | undefined;
+    for (const o of items) {
+      if (isEnemy(o.type) && o.x < rear.x && (!boss || o.x > boss.x)) boss = o;
+    }
+    if (!boss) continue;
+    const from = boss.x + boss.w - 4;
+    const height = isFlyer(boss.type) ? boss.y + 8 : GROUND - 24 - liftOf(boss);
+    ctx.strokeStyle = frame % 8 < 4 ? '#fde047' : '#fb923c';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(from, height);
+    // Slack enough to trail along the ground.
+    ctx.quadraticCurveTo(Math.min(from + 90, rear.x), GROUND + 6, rear.x + 14, GROUND - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
 /** How many pixels of travel the "!" shows for before an enemy does its trick. */
 const WARNING_REACH = 220;
 
@@ -505,6 +533,7 @@ function drawPlayer(ctx: Ctx, run: Run, skater: SkaterId): void {
 /** Draw one full frame of the run. */
 export function drawFrame(ctx: Ctx, run: Run, skater: SkaterId): void {
   drawBackground(ctx, run);
+  drawFuses(ctx, run.items, run.frame);
   for (const o of run.items) drawRaised(ctx, o, run.frame);
   for (const o of run.items) drawCue(ctx, o, run.level, run.frame);
   for (const q of run.particles) {

@@ -1,6 +1,7 @@
 /**
- * What a player has to be able to tell from the picture: which enemies are bosses, and how many
- * bombs each has still to throw. Drawn on a stand-in canvas that notes what it is asked to do.
+ * What a player has to be able to tell from the picture: which enemies are bosses, how many
+ * bombs each has still to throw, whether one more is coming in behind it, and where a timing
+ * course goes. Drawn on a stand-in canvas that notes what it is asked to do.
  */
 import { describe, expect, it } from 'vitest';
 import { drawFrame } from './skateArt';
@@ -88,10 +89,62 @@ describe('the map of a timing course', () => {
   });
 });
 
+/** Where each lit fuse starts from. Its dashes are the only ones 10 long. */
+function fuseStarts(run: Run): number[] {
+  const starts: number[] = [];
+  let lighting = false;
+  const record: Record<string, unknown> = {
+    setLineDash: (dash: number[]) => {
+      lighting = dash[0] === 10;
+    },
+    moveTo: (x: number) => {
+      if (lighting) starts.push(x);
+      lighting = false;
+    },
+    createLinearGradient: () => ({ addColorStop: () => undefined }),
+  };
+  const canvas = new Proxy(record, {
+    get: (target, key: string) => target[key] ?? (() => undefined),
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+  drawFrame(canvas, run, 'cyan');
+  return starts;
+}
+
+describe('the fuse to a rear bomb', () => {
+  it.each(ENEMY_TYPES)('%s on Extreme trails one before its rear bomb is on screen', (type) => {
+    const run = withOnly('extreme', type);
+    expect(run.items.find((o) => o.rear)?.x).toBeGreaterThan(960);
+    expect(fuseStarts(run)).toHaveLength(1);
+  });
+
+  it('is drawn on no other level, and for no obstacle', () => {
+    for (const level of ['easy', 'medium', 'hard'] as const) {
+      for (const type of ENEMY_TYPES) expect(fuseStarts(withOnly(level, type)), `${level} ${type}`).toEqual([]);
+    }
+    expect(fuseStarts(withOnly('extreme', 'spikes'))).toEqual([]);
+  });
+
+  it('leads from its own boss when another attack is in front', () => {
+    const run = withOnly('extreme', 'chaser');
+    for (const o of run.items) o.x -= 900;
+    spawnPattern(run, 'bird', () => 0.5);
+    const bosses = run.items.filter((o) => o.type !== 'bomb');
+    expect(fuseStarts(run)).toEqual(bosses.map((o) => o.x + o.w - 4));
+  });
+
+  it('goes with its boss', () => {
+    const run = withOnly('extreme', 'monster');
+    run.items = run.items.filter((o) => o.rear);
+    expect(fuseStarts(run)).toEqual([]);
+  });
+});
+
 describe('bosses in the picture', () => {
   it.each(ENEMY_TYPES)('%s wears a crown and holds its bombs on Hard and Extreme', (type) => {
     expect(draw(withOnly('hard', type))).toEqual({ crowns: 1, bombs: 1 });
-    expect(draw(withOnly('extreme', type))).toEqual({ crowns: 1, bombs: 2 });
+    // Two in hand, and on Extreme the third on the track behind.
+    expect(draw(withOnly('extreme', type))).toEqual({ crowns: 1, bombs: 3 });
   });
 
   it.each(['easy', 'medium'] as const)('on %s only the boss does', (level) => {
@@ -114,9 +167,9 @@ describe('bosses in the picture', () => {
       run.player.y = -2000;
       run.player.vy = 0;
       stepRun(run, () => 0.5);
-      expect(draw(run).bombs, `step ${step}`).toBe(2);
+      expect(draw(run).bombs, `step ${step}`).toBe(3);
     }
     // By now both have been thrown, so both are being drawn on the track.
-    expect(run.items.filter((o) => o.type === 'bomb')).toHaveLength(2);
+    expect(run.items.filter((o) => o.type === 'bomb' && !o.rear)).toHaveLength(2);
   });
 });

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { COURSES, COURSE_IDS, NOTICE_STEPS, courseSteps, type CourseId } from './skateCourses';
 import { LEVEL_IDS, LEVELS } from './skateLevels';
 import {
+  ENEMY_TYPES,
   PATTERNS,
   VIEW_W,
   courseAhead,
@@ -26,7 +27,7 @@ import { BEATS, leavesRoom, rhythmBeats } from './skateTiming.testkit';
 
 const LEAST_ROOM = 8;
 const MOST_ROOM = 13;
-/** Less than any single pattern ever asks for, and well over any course. */
+/** Less than any single obstacle ever asks for, and well over any course. */
 const ROOM_ALONE = 20;
 
 /** Frames that give a level's starting speed and its top speed. */
@@ -170,7 +171,10 @@ describe('a course asks for exact presses', () => {
     }
   });
 
-  it.each(PATTERNS)(
+  // Enemies ask for more than obstacles do: how much is held by skateEnemies.test.ts.
+  const OBSTACLES = PATTERNS.filter((p) => p !== 'double' && !(ENEMY_TYPES as readonly string[]).includes(p));
+
+  it.each(OBSTACLES)(
     `is not asked by %s, which on its own leaves at least ${ROOM_ALONE} steps`,
     (pattern) => {
       const exact: string[] = [];

@@ -232,7 +232,8 @@ export function hazardVisits(start: Run, dice: Dice, steps: number, turboEvery =
       if (o.type === 'coin' || o.type === 'power' || isCeiling(o.type)) continue;
       let visit = owner.get(o);
       if (!visit) {
-        if (o.type === 'bomb') {
+        // A rear bomb is never thrown: it belongs to the spawn it arrived with, like its boss.
+        if (o.type === 'bomb' && !o.rear) {
           const thrower = throwers.shift();
           visit = thrower && owner.get(thrower);
         } else {
