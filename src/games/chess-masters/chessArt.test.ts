@@ -2,8 +2,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PIECE_SHAPES } from './chessPieceShapes';
-import { POWER_KINDS } from './chessCore';
+import { PIECE_SHAPES, SPEAR_PAWN, shapeFor, starredUpgrades } from './chessPieceShapes';
+import { KNIGHT, PAWN, POWER_KINDS } from './chessCore';
+import { maskOf } from './chessUpgrades';
 import { POWER_COLORS } from './chessArt';
 import { CATALOGS } from '../../i18n';
 
@@ -18,6 +19,25 @@ describe('chess art', () => {
     }
     const drawings = Object.values(PIECE_SHAPES).map((s) => s.parts.join());
     expect(new Set(drawings).size).toBe(6);
+  });
+
+  it('gives a Spearhead pawn a drawing of its own, unlike every other piece', () => {
+    expect(shapeFor(PAWN, maskOf(['spearhead']))).toBe(SPEAR_PAWN);
+    expect(shapeFor(PAWN, maskOf(['spearhead', 'sidestep']))).toBe(SPEAR_PAWN);
+    expect(shapeFor(PAWN, maskOf(['sidestep']))).toBe(PIECE_SHAPES[PAWN]);
+    expect(shapeFor(KNIGHT, maskOf(['spearhead']))).toBe(PIECE_SHAPES[KNIGHT]);
+    expect(SPEAR_PAWN.blade).toBeDefined();
+    for (const d of [...SPEAR_PAWN.parts, SPEAR_PAWN.blade!.outline, SPEAR_PAWN.blade!.ridge]) {
+      expect(d).toMatch(/^M-?\d/);
+    }
+    const others = Object.values(PIECE_SHAPES).map((s) => s.parts.join());
+    expect(others).not.toContain(SPEAR_PAWN.parts.join());
+  });
+
+  it('keeps the star for upgrades the drawing does not already show', () => {
+    expect(starredUpgrades(PAWN, maskOf(['spearhead']))).toEqual([]);
+    expect(starredUpgrades(PAWN, maskOf(['spearhead', 'sidestep']))).toEqual(['sidestep']);
+    expect(starredUpgrades(KNIGHT, maskOf(['trot', 'longLeap', 'spearhead']))).toEqual(['trot', 'longLeap']);
   });
 
   it('colours every power-up differently', () => {
