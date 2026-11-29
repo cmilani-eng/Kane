@@ -40,6 +40,7 @@ import {
   paintTitle,
 } from '../ui/hubCardArt';
 import { isPhoneSizedScreen } from '../ui/screenSize';
+import { takeAutoStartGameId } from './pickerAutoStart';
 import {
   cardSizes,
   cardTiltDeg,
@@ -169,7 +170,7 @@ export class GamePickerScene extends Phaser.Scene {
   }
 
   private autoStartFromUrl(): void {
-    const autoGame = new URLSearchParams(window.location.search).get('game');
+    const autoGame = takeAutoStartGameId(window.location.search);
     const game = autoGame ? GAME_REGISTRY.find((g) => g.id === autoGame) : undefined;
     if (!game || this.isBlocked(game)) return;
     this.time.delayedCall(300, () => void this.startGame(game));
