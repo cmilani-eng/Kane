@@ -26,6 +26,8 @@ export const BALANCE = {
   riseMs: 750,
   /** The time it takes a dummy that is already upright to find its balance. */
   settleInMs: 130,
+  /** Extra time to rise for each unit it has to step to one side. */
+  stepAsideMs: 6,
   /** How much longer a rise may take for a body still catching up with it. */
   lateMs: 700,
   /** Standing this long wipes the slate of failed tries. */
@@ -37,9 +39,12 @@ const GAIN = 0.22;
 const BLEND = { weakest: 0.07, full: 0.16 };
 const MOST_PULL = 7;
 const MOST_TURN = 0.3;
-/** A part this far from where the muscles want it means something stronger is at work. */
-const SLIP = { rising: 50, up: 30 };
-const TILT = { rising: 1.2, up: 0.75 };
+/**
+ * A part this far from where the muscles want it means something stronger is at work. Rising gets
+ * far more leave than standing: something small often catches a leg for a moment on the way up.
+ */
+const SLIP = { rising: 75, up: 30 };
+const TILT = { rising: 1.6, up: 0.75 };
 /** Arms are left out: they swing, wave and get nudged without the dummy losing its balance. */
 const CORE: readonly PartName[] = ['head', 'chest', 'hips', 'legUL', 'legLL', 'legUR', 'legLR'];
 /** How fast something must be coming to knock a dummy over; light things must come faster. */
@@ -384,7 +389,7 @@ export class Balance {
       const x = clamp(chest.position.x + shift, HALF_WIDE, this.room.width - HALF_WIDE);
       const footing = this.footing(x, from);
       if (!footing || footing.y - chest.position.y > NEAR_GROUND || !this.free(figure, x, footing)) continue;
-      this.rise(figure, muscles, x, footing);
+      this.rise(figure, muscles, x, footing, BALANCE.riseMs + Math.abs(x - chest.position.x) * BALANCE.stepAsideMs);
       return;
     }
     // Nowhere to stand just now: look again after another quiet spell.
