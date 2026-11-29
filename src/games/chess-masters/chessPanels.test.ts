@@ -6,6 +6,7 @@ import { MODES } from './chessMatch';
 import {
   SHOP_PIECES,
   helpPages,
+  lineupPanel,
   modesPanel,
   overPanel,
   pausePanel,
@@ -105,6 +106,38 @@ describe('menus', () => {
     const paid = overPanel({ title: 'W', reason: 'x', workshop: true, points: { earned: 7, total: 13 } }, actions);
     expect(paid.result).toContain('7');
     expect(labels(paid)).toContain('WORKSHOP');
+  });
+});
+
+describe('choosing upgrades for a side', () => {
+  const actions = (onToggle: () => void) => ({
+    onPiece: nothing,
+    onToggle,
+    others: [{ label: 'ALL OFF', onClick: nothing }],
+    onDone: nothing,
+  });
+
+  it('finishes on Enter and never switches anything with it', () => {
+    const toggled = vi.fn();
+    for (const piece of SHOP_PIECES) {
+      const spec = lineupPanel({ title: 'T', picks: [], available: [...UPGRADE_IDS], piece, note: 'n' }, actions(toggled));
+      expect(enterKey(spec)).toBe('DONE');
+    }
+    expect(toggled).not.toHaveBeenCalled();
+  });
+
+  it.each(LOCALES)('is complete in %s', (locale) => {
+    setLocale(locale);
+    for (const piece of SHOP_PIECES) {
+      const spec = lineupPanel({ title: 'T', picks: ['trot', 'amazon'], available: ['trot', 'vault', 'amazon'], piece, note: 'n' }, actions(nothing));
+      const words = [spec.pill, spec.copy ?? '', ...labels(spec)].join('\n');
+      expect(words).not.toMatch(/\{\w+\}|chess\./);
+    }
+  });
+
+  it('says why a hand-picked game paid nothing', () => {
+    const over = { onAgain: nothing, onBoard: nothing, onWorkshop: nothing, onModes: nothing };
+    expect(overPanel({ title: 'W', reason: 'x', workshop: true, handPicked: true }, over).result).toContain('No points');
   });
 });
 
