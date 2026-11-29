@@ -1,6 +1,15 @@
 /** Saved progress survives bad data and keeps points honest. */
 import { describe, expect, it } from 'vitest';
-import { STORAGE_KEY, buyUpgrade, emptyProgress, finishGame, loadProgress, refundUpgrades, saveProgress } from './chessStore';
+import {
+  STORAGE_KEY,
+  buyUpgrade,
+  emptyProgress,
+  finishGame,
+  loadProgress,
+  refundUpgrades,
+  saveProgress,
+  upgradesInUse,
+} from './chessStore';
 import { START_POINTS } from './chessUpgrades';
 
 function memory(initial?: string): { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void } {
@@ -75,5 +84,46 @@ describe('chess progress', () => {
     expect(classic.earned).toBe(0);
     expect(classic.progress).toMatchObject({ points: START_POINTS, losses: 1 });
     expect(finishGame(start, { mode: 'blitz', level: 'medium', result: 'draw', captured: [] }).progress.draws).toBe(1);
+  });
+});
+
+describe('the choices of upgrades', () => {
+  it('starts with everything bought switched on, and the computer choosing for itself', () => {
+    expect(emptyProgress()).toMatchObject({ benched: [], foePicks: null });
+  });
+
+  it('reads progress saved before there was a choice', () => {
+    const old = JSON.stringify({ points: 3, owned: ['trot'] });
+    expect(loadProgress(memory(old))).toMatchObject({ points: 3, owned: ['trot'], benched: [], foePicks: null });
+  });
+
+  it('round-trips both choices, including "no upgrades at all" for the computer', () => {
+    const storage = memory();
+    const saved = { ...emptyProgress(), owned: ['trot' as const], benched: ['trot' as const], foePicks: [] };
+    saveProgress(saved, storage);
+    expect(loadProgress(storage)).toEqual(saved);
+  });
+
+  it('drops switched-off upgrades that were never bought, and computer picks that make no sense', () => {
+    const bad = JSON.stringify({ owned: ['trot', 'amazon'], benched: ['amazon', 'vault', 'flying'], foePicks: ['tunnel', 'tunnel', 7] });
+    expect(loadProgress(memory(bad))).toMatchObject({ benched: ['amazon'], foePicks: ['tunnel'] });
+    expect(loadProgress(memory(JSON.stringify({ foePicks: 'amazon' }))).foePicks).toBeNull();
+  });
+
+  it('uses what is bought and not switched off', () => {
+    expect(upgradesInUse({ ...emptyProgress(), owned: ['trot', 'amazon'], benched: ['trot'] })).toEqual(['amazon']);
+  });
+
+  it('forgets what was switched off after a refund, so buying again switches it on', () => {
+    const refunded = refundUpgrades({ ...emptyProgress(), points: 0, owned: ['amazon'], benched: ['amazon'] });
+    expect(refunded.benched).toEqual([]);
+    expect(upgradesInUse(buyUpgrade(refunded, 'amazon').progress)).toEqual(['amazon']);
+  });
+
+  it('pays no points when the computer’s upgrades were hand-picked, but keeps the result', () => {
+    const game = { mode: 'upgrades' as const, level: 'hard' as const, result: 'win' as const, captured: [5 as const] };
+    const done = finishGame(emptyProgress(), { ...game, handPicked: true });
+    expect(done.earned).toBe(0);
+    expect(done.progress).toMatchObject({ points: START_POINTS, wins: 1 });
   });
 });
