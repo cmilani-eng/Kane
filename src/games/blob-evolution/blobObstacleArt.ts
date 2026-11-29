@@ -7,7 +7,7 @@
  * its own, so `disposeModel` can free it completely when it leaves the arena.
  * `pose` and `animate` run every frame and allocate nothing.
  *
- * Called by: src/games/blob-evolution/blobObstacleField.ts
+ * Called by: src/games/blob-evolution/blobObstacleField.ts; blobChaseArt.ts shares its building blocks
  * Tested by: blobObstacleArt.test.ts
  */
 import * as THREE from 'three';
@@ -45,22 +45,22 @@ const FADE_SECONDS = 0.5;
 
 // ---------------------------------------------------------------- building blocks
 
-function glossy(color: number, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+export function glossy(color: number, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.06, ...extra });
 }
 
 /** A flat, unlit, see-through colour: rings, glows and ripples. */
-function tint(color: number, opacity: number): THREE.MeshBasicMaterial {
+export function tint(color: number, opacity: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
 }
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geometry, material);
   m.position.set(x, y, z);
   return m;
 }
 
-function solid(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function solid(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = mesh(geometry, material, x, y, z);
   m.castShadow = true;
   m.receiveShadow = true;
@@ -68,7 +68,7 @@ function solid(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, 
 }
 
 /** Lay a shape drawn in the XY plane flat on the ground. */
-function lay(m: THREE.Mesh, y: number): THREE.Mesh {
+export function lay(m: THREE.Mesh, y: number): THREE.Mesh {
   m.rotation.x = -Math.PI / 2;
   m.position.y = y;
   return m;
