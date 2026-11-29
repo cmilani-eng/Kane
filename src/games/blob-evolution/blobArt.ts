@@ -398,11 +398,12 @@ export function poseBlob(group: THREE.Group, pose: Pose, t: number, phase: numbe
 /**
  * Ease the camera behind the player. `dt` keeps the follow speed the same at any
  * frame rate (0.075 per frame was the tuned feel at 60 fps). `lookAhead` aims that
- * many units past the player, tilting the view up so a big map's far wall shows.
+ * many units past the player, tilting the view up so a big map's far wall shows. `zoom`
+ * above 1 pulls the camera back along the same line, to show more of the arena.
  */
-export function followCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, lookAhead = 0): void {
+export function followCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, lookAhead = 0, zoom = 1): void {
   const k = 1 - Math.pow(1 - 0.075, dt * 60);
-  camera.position.lerp(new THREE.Vector3(x + 1.5, 15.5, z + 19.5), k);
+  camera.position.lerp(new THREE.Vector3(x + 1.5 * zoom, 15.5 * zoom, z + 19.5 * zoom), k);
   camera.lookAt(x, 0, z - lookAhead);
 }
 

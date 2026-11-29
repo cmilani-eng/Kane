@@ -354,7 +354,7 @@ export class SkateRushScene extends Phaser.Scene {
     const best = this.progress.leaders[0]?.score;
     return {
       pill: t('skate.pill'),
-      title: 'Skate Rush 3',
+      title: 'Skate Rush 2D',
       copy: t('skate.copy'),
       chain: `${t(CHAR_KEYS[this.skater])} · ${t(BOARD_KEYS[this.board])}`,
       result:

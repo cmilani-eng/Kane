@@ -99,6 +99,18 @@ export interface ShopActions {
   done: { label: string; onClick: () => void };
 }
 
+/** A key for each piece. The one showing is marked, and a number counts its upgrades in `picks`. */
+function pieceTabs(showing: PieceType, picks: readonly UpgradeId[], onPiece: (piece: PieceType) => void): GamePanelButton[] {
+  return SHOP_PIECES.map((piece) => {
+    const count = abilitiesOfPiece(maskOf(picks), piece).length;
+    const label = `${piece === showing ? '▸ ' : ''}${pieceName(piece)}${count ? ` (${count})` : ''}`;
+    return { label, onClick: () => onPiece(piece) };
+  });
+}
+
+const pieceCopy = (piece: PieceType, lines: readonly string[]): string =>
+  `${pieceName(piece).toLocaleUpperCase()}\n${lines.join('\n')}`;
+
 /** One piece at a time: tabs for the five pieces, then that piece's upgrades. */
 export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec {
   const offers = upgradesFor(state.piece);
@@ -110,16 +122,11 @@ export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec
   return {
     pill: t('chess.shop.pill', { n: state.points }),
     title: state.title,
-    copy: `${pieceName(state.piece).toLocaleUpperCase()}\n${lines.join('\n')}`,
+    copy: pieceCopy(state.piece, lines),
     result: state.message,
     note: state.note,
     buttons: [
-      ...SHOP_PIECES.map((piece) => {
-        const owned = abilitiesOfPiece(maskOf(state.picks), piece).length;
-        const chosen = piece === state.piece;
-        const label = `${chosen ? '▸ ' : ''}${pieceName(piece)}${owned ? ` (${owned})` : ''}`;
-        return { label, onClick: () => actions.onPiece(piece) };
-      }),
+      ...pieceTabs(state.piece, state.picks, actions.onPiece),
       ...offers.map((u, i) => ({
         label: state.picks.includes(u.id)
           ? t('chess.shop.has', { name: upgradeName(u.id) })
@@ -134,15 +141,81 @@ export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec
   };
 }
 
-export function readyPanel(sides: readonly { who: string; list: string }[], onStart: () => void, onBack: () => void): GamePanelSpec {
+export interface LineupState {
+  title: string;
+  /** The upgrades switched on for this side. */
+  picks: readonly UpgradeId[];
+  /** The ones that can be switched: the bought ones for your side, all of them for the computer. */
+  available: readonly UpgradeId[];
+  piece: PieceType;
+  note: string;
+}
+
+export interface LineupActions {
+  onPiece: (piece: PieceType) => void;
+  onToggle: (id: UpgradeId) => void;
+  /** Keys that change the whole set, such as switching everything off. */
+  others: readonly { label: string; onClick: () => void }[];
+  onDone: () => void;
+}
+
+/** Which upgrades one side uses against the computer, a piece at a time. Nothing is bought here. */
+export function lineupPanel(state: LineupState, actions: LineupActions): GamePanelSpec {
+  const offers = upgradesFor(state.piece);
+  const lines = offers.map((u) => {
+    const how = !state.available.includes(u.id) ? 'locked' : state.picks.includes(u.id) ? 'on' : 'off';
+    return t(`chess.lineup.${how}`, { name: upgradeName(u.id), help: upgradeHelp(u.id) });
+  });
+  const switches = offers.filter((u) => state.available.includes(u.id));
+  return {
+    pill: t('chess.lineup.pill', { n: state.picks.length }),
+    title: state.title,
+    copy: pieceCopy(state.piece, lines),
+    note: state.note,
+    buttons: [
+      ...pieceTabs(state.piece, state.picks, actions.onPiece),
+      ...switches.map((u, i) => ({
+        label: t(state.picks.includes(u.id) ? 'chess.lineup.using' : 'chess.lineup.use', { name: upgradeName(u.id) }),
+        newRow: i === 0,
+        onClick: () => actions.onToggle(u.id),
+      })),
+      ...actions.others.map((key, i) => ({ ...key, newRow: i === 0 })),
+      // Enter closes the list; it never switches anything.
+      { label: t('chess.shop.done'), primary: true, onClick: actions.onDone },
+    ],
+  };
+}
+
+export interface ReadyState {
+  sides: readonly { who: string; list: string }[];
+  /** The computer's upgrades were hand-picked, so the box says the game earns nothing. */
+  handPicked?: boolean;
+}
+
+export interface ReadyActions {
+  onStart: () => void;
+  onBack: () => void;
+  /** Against the computer only: change either side's upgrades. */
+  choose?: { onMine: () => void; onTheirs: () => void };
+}
+
+export function readyPanel({ sides, handPicked }: ReadyState, { onStart, onBack, choose }: ReadyActions): GamePanelSpec {
+  const choices: GamePanelButton[] = choose
+    ? [
+        { label: t('chess.ready.mine'), newRow: true, onClick: choose.onMine },
+        { label: t('chess.ready.theirs'), onClick: choose.onTheirs },
+      ]
+    : [];
   return {
     pill: t('chess.ready.pill'),
     title: t('chess.ready.title'),
     copy: sides.map((side) => t('chess.ready.side', side)).join('\n'),
+    result: handPicked ? t('chess.ready.handPicked') : undefined,
     note: t('chess.info.hint.upgrades'),
     buttons: [
       { label: t('chess.ready.start'), primary: true, onClick: onStart },
-      { label: t('chess.back'), onClick: onBack },
+      ...choices,
+      { label: t('chess.back'), newRow: !!choose, onClick: onBack },
     ],
   };
 }
@@ -224,6 +297,8 @@ export interface OverState {
   reason: string;
   /** Upgrades games against the computer: what this game earned. */
   points?: { earned: number; total: number };
+  /** The computer's upgrades were hand-picked, so the game earned nothing. */
+  handPicked?: boolean;
   workshop: boolean;
 }
 
@@ -235,7 +310,7 @@ export function overPanel(
     pill: t('chess.over.pill'),
     title: state.title,
     copy: state.reason,
-    result: state.points ? t('chess.over.points', state.points) : undefined,
+    result: state.handPicked ? t('chess.over.handPicked') : state.points ? t('chess.over.points', state.points) : undefined,
     buttons: [
       { label: t('chess.again'), primary: true, onClick: actions.onAgain },
       { label: t('chess.viewBoard'), onClick: actions.onBoard },

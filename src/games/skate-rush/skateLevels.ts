@@ -20,8 +20,11 @@ export interface Rush {
 }
 
 export interface Level {
-  /** The world speed at the start of a run, and the most it speeds up to. */
-  readonly speed: { readonly start: number; readonly top: number };
+  /**
+   * The world speed at the start of a run, the most it speeds up to, and how many steps it takes
+   * to gain 1 px a step on the way there.
+   */
+  readonly speed: { readonly start: number; readonly top: number; readonly ramp: number };
   readonly rushers: Readonly<Record<'roller' | 'chaser' | 'monster', Rush>>;
   /** How high the hoppers bounce. */
   readonly hops: Readonly<Record<'animal' | 'robot', number>>;
@@ -33,6 +36,11 @@ export interface Level {
   readonly crowned: boolean;
   /** A boss throws one bomb at each of these distances, furthest first. */
   readonly throwAt: readonly number[];
+  /**
+   * Each boss has one more bomb rolling along behind it, which gets to the skater this many
+   * steps after the first bomb does. With none, nothing follows a boss.
+   */
+  readonly rearBomb: number;
   /** Steps between spawns: a range that tightens, as the score rises, from the first to the second. */
   readonly gapEasy: readonly [number, number];
   readonly gapHard: readonly [number, number];
@@ -43,7 +51,7 @@ export interface Level {
 }
 
 const EASY: Level = {
-  speed: { start: 6, top: 12.5 },
+  speed: { start: 6, top: 12.5, ramp: 1900 },
   rushers: {
     roller: { bonus: 1.5, trigger: 700 },
     chaser: { bonus: 4, trigger: 420 },
@@ -54,6 +62,7 @@ const EASY: Level = {
   bombBonus: 5,
   crowned: false,
   throwAt: [640],
+  rearBomb: 0,
   gapEasy: [84, 128],
   gapHard: [62, 88],
   rest: 30,
@@ -63,7 +72,7 @@ const EASY: Level = {
 /** A faster skater, and every enemy a notch up: quicker charges, higher hops, later dives. */
 const MEDIUM: Level = {
   ...EASY,
-  speed: { start: 7.5, top: 14 },
+  speed: { start: 7.5, top: 14, ramp: 1900 },
   rushers: {
     roller: { bonus: 2.5, trigger: 700 },
     chaser: { bonus: 5.5, trigger: 420 },
@@ -87,12 +96,15 @@ const stronger = ({ bonus, trigger }: Rush): Rush => ({ bonus: bonus * STRENGTH,
 
 /**
  * Much faster than Hard, with bosses twice as strong, hazards closer together, and one spawn in
- * three a timing course. Tuned to the edge of what can be done: the bot that plays only from what
- * is on screen still gets through reacting in 0.2 s, and never does in 0.25 s.
+ * three a timing course. Every boss also has a bomb rolling in behind it, so its attack lasts
+ * nearly as long as a double jump and the jump has to be timed (skateEnemies.test.ts). Tuned to
+ * the edge of what can be done: the bot that plays only from what is on screen still gets through
+ * reacting in 0.18 s, and never does in 0.25 s.
  */
 const EXTREME: Level = {
   ...HARD,
-  speed: { start: 12, top: 18.5 },
+  // All through a run, a quarter faster than the 12 rising to 18.5 it was first tuned at.
+  speed: { start: 15, top: 23.125, ramp: 1520 },
   rushers: {
     roller: stronger(HARD.rushers.roller),
     chaser: stronger(HARD.rushers.chaser),
@@ -100,6 +112,7 @@ const EXTREME: Level = {
   },
   bombBonus: HARD.bombBonus * STRENGTH,
   throwAt: [660, 480],
+  rearBomb: 66,
   gapEasy: [64, 92],
   gapHard: [50, 66],
   rest: 16,

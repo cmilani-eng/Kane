@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetLocaleForTests, setLocale } from '../../src/i18n';
 import {
   blobChain,
+  blobChaseBanner,
+  blobChaseCaption,
+  blobChaseEnd,
+  blobChaseHud,
   blobEaten,
   blobHazardLose,
   blobHazardNote,
@@ -73,5 +77,28 @@ describe('blob evolution copy', () => {
     expect(blobHazardLose('blackHole').body).toContain('black hole');
     expect(blobHazardLose('tornado').body).toContain('tornado');
     expect(blobHazardLose('redBlob').body).toContain('red blob');
+  });
+
+  it('tells Speed Chase in each language: cutscene, warnings, counts and how it ended', () => {
+    const seen: Record<string, string[]> = {};
+    for (const locale of ['en-GB', 'pt-BR', 'es'] as const) {
+      setLocale(locale);
+      const captions = (['calm', 'omen', 'rules'] as const).map(blobChaseCaption);
+      const banners = (['start', 'roar', 'hunt', 'hidden', 'rest'] as const).map(blobChaseBanner);
+      expect(new Set([...captions, ...banners]).size).toBe(8);
+      for (const line of [...captions, ...banners]) expect(line).not.toMatch(/^blob\.|[{}]/);
+      const hud = blobChaseHud(7, 12, 4);
+      expect(hud.split('\n')).toHaveLength(3);
+      expect(hud).toMatch(/7.*12/);
+      expect(hud).toContain('4');
+      const lost = blobChaseEnd(false, 3, 12);
+      expect(lost.body).toContain('#3');
+      expect(lost.body).toContain('12');
+      const won = blobChaseEnd(true, 1, 12);
+      expect(won.title).not.toBe(lost.title);
+      expect(won.pill).not.toBe(lost.pill);
+      seen[locale] = [...captions, ...banners, won.title, lost.title];
+    }
+    expect(new Set(Object.values(seen).map((lines) => lines.join())).size).toBe(3);
   });
 });

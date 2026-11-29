@@ -15,6 +15,7 @@
  *  - enemies that rush, charge, pounce, hop, dive and throw instead of only scrolling past;
  *  - spawn gaps that tighten as the score rises.
  * Extreme also sends timing courses (skateCourses.ts): set pieces that need well-timed presses.
+ * Its bosses each have a bomb rolling in behind them too.
  * Four difficulty levels (skateLevels.ts) set the speed and how hard the enemies are; on the
  * upper two every enemy is a boss that throws bombs.
  * The `skateFairness*.test.ts` files play every pattern and many whole runs on every level to
@@ -207,6 +208,8 @@ export interface Item {
   hop?: number;
   /** A boss version of an enemy: crowned, and `BOSS_SCALE` times the size. */
   crowned?: boolean;
+  /** The bomb that rolls in behind a boss, instead of being thrown ahead of it. */
+  rear?: boolean;
   /** The distances ahead at which a boss has still to throw a bomb, furthest first. */
   throws?: readonly number[];
   /** How far ahead a bomb was when it left the boss. */
@@ -303,8 +306,8 @@ export function createRun(board: BoardId, level: LevelId = 'easy'): Run {
 
 /** The world speed at this point of the run, before any Turbo. */
 export function cruiseSpeed(run: Pick<Run, 'frame' | 'board' | 'level'>): number {
-  const { start, top } = LEVELS[run.level].speed;
-  return Math.min(top, start + run.frame / 1900) + (run.board === 'speed' ? SPEED_DECK_BONUS : 0);
+  const { start, top, ramp } = LEVELS[run.level].speed;
+  return Math.min(top, start + run.frame / ramp) + (run.board === 'speed' ? SPEED_DECK_BONUS : 0);
 }
 
 export function burst(run: Run, x: number, y: number, col: string, n: number, random: Random): void {
@@ -364,9 +367,12 @@ function bombLead(run: Run, thrower: Item, at: number): number {
   return beforeThrow - CONTACT_AHEAD - (at - BOSS_THROW.reach - CONTACT_AHEAD) / bombRush(run);
 }
 
-/** A hazard put on the track, and the extra pixels of scroll before it reaches the skater itself. */
+/**
+ * A hazard put on the track, with anything that comes with it, and the extra pixels of scroll
+ * before the last of them reaches the skater.
+ */
 interface Placed {
-  item: Item;
+  items: Item[];
   delay: number;
 }
 
@@ -379,12 +385,15 @@ function place(run: Run, plain: Item): Placed {
   const level = LEVELS[run.level];
   const moving = isRusherType(plain.type) ? rusher(run, plain, level.rushers[plain.type]) : plain;
   const crowned = level.crowned && isEnemy(plain.type) && plain.type !== 'boss';
-  if (plain.type !== 'boss' && !crowned) return { item: moving, delay: 0 };
+  if (plain.type !== 'boss' && !crowned) return { items: [moving], delay: 0 };
   const lead = bombLead(run, moving, level.throwAt[0]);
-  return {
-    item: { ...moving, x: plain.x + lead, throws: level.throwAt, ...(crowned && { crowned }) },
-    delay: lead - (moving.x - plain.x),
-  };
+  const boss: Item = { ...moving, x: plain.x + lead, throws: level.throwAt, ...(crowned && { crowned }) };
+  const delay = lead - (moving.x - plain.x);
+  if (level.rearBomb === 0) return { items: [boss], delay };
+  // It only scrolls, so where it starts says when it gets there: that long after the first bomb.
+  const behind = level.rearBomb * cruiseSpeed(run);
+  const rear: Item = { type: 'bomb', x: plain.x + behind, y: 0, w: 28, h: 0, phase: 0, rear: true };
+  return { items: [boss, rear], delay: Math.max(delay, behind) };
 }
 
 function soloHazard(run: Run, type: (typeof SOLO_HAZARDS)[number], random: Random): Item {
@@ -468,13 +477,13 @@ export function spawnPattern(run: Run, pattern: Spawnable, random: Random): Spaw
     run.items.push({ type: 'spikes', x: VIEW_W + 20, y: 0, w: 58, h: 0, phase: 0 });
     const y = rand(random, 150, 200);
     const bird = place(run, { type: 'bird', x: VIEW_W + 210, y, base: y, w: 50, h: 0, phase: rand(random, 0, 7) });
-    run.items.push(bird.item);
+    run.items.push(...bird.items);
     return { tail: 190 + bird.delay, rest: LEVELS[run.level].rest };
   }
   const plain = soloHazard(run, pattern, random);
-  const { item, delay } = place(run, plain);
-  run.items.push(item);
-  return { tail: Math.max(0, plain.w - 50) + delay, rest: item.throws ? LEVELS[run.level].rest : 0 };
+  const { items, delay } = place(run, plain);
+  run.items.push(...items);
+  return { tail: Math.max(0, plain.w - 50) + delay, rest: items[0].throws ? LEVELS[run.level].rest : 0 };
 }
 
 const pick = <T>(from: readonly T[], random: Random): T => from[Math.floor(random() * from.length)];
