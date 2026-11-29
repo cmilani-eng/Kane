@@ -16,6 +16,7 @@ import { isGadget } from './ragdollThings';
 const KNOCK_SPEED = 2.2;
 
 export type Knock = Extract<SimEvent, { type: 'impact' }>;
+type Struck = (figure: FigureEntity, by: Owner, theirSpeed: number, closing: number) => void;
 
 const surfaceOf = (owner: Owner): Surface | null => {
   if (owner.kind === 'room') return owner.side;
@@ -36,10 +37,10 @@ export class Contacts {
   /** The hardest knock between each two things since the knocks were last taken. */
   private knocks = new Map<string, Knock>();
   private readonly room: Room;
-  /** Told when something meets a dummy, with how fast that something was coming. */
-  private readonly struck: (figure: FigureEntity, by: Owner, speed: number) => void;
+  /** Told when something meets a dummy: how fast that something was coming, and how fast the two closed. */
+  private readonly struck: Struck;
 
-  constructor(room: Room, struck: (figure: FigureEntity, by: Owner, speed: number) => void) {
+  constructor(room: Room, struck: Struck) {
     this.room = room;
     this.struck = struck;
   }
@@ -104,8 +105,8 @@ export class Contacts {
       const closing = Math.abs(dot(sub(speedA, speedB), normal));
       const spot = (supportCount ?? supports.length) > 0 && supports[0] ? supports[0] : parentA.position;
       if (closing >= KNOCK_SPEED) this.noteKnock(a, b, { x: spot.x, y: spot.y }, closing);
-      if (a.kind === 'figure') this.struck(a, b, length(speedB));
-      if (b.kind === 'figure') this.struck(b, a, length(speedA));
+      if (a.kind === 'figure') this.struck(a, b, length(speedB), closing);
+      if (b.kind === 'figure') this.struck(b, a, length(speedA), closing);
       this.meet(a, b, parentB, nowMs);
       this.meet(b, a, parentA, nowMs);
     }

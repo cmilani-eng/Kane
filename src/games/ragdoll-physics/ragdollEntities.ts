@@ -19,6 +19,11 @@ export interface FigureEntity {
   skin: number;
   rig: FigureBodies;
   mass: number;
+  /** What it can still take; at 0 it has died. See ragdollHealth.ts. */
+  health: number;
+  /** When its latest tumble began, in simulated time, and the worst knock in it. */
+  hurtAt: number;
+  blow: number;
 }
 
 export interface ThingEntity {
@@ -95,6 +100,7 @@ export type SimEvent =
   | { type: 'bounce'; at: Vec; speed: number; gadget: GadgetId; thing: number; target: Ref }
   | { type: 'fired'; at: Vec; angle: number; thing: number; target: Ref | null }
   | { type: 'boom'; at: Vec }
+  | { type: 'died'; at: Vec; id: number }
   | { type: 'pop'; at: Vec; color: number }
   | { type: 'ignite'; at: Vec }
   | { type: 'burnout'; at: Vec }

@@ -128,6 +128,13 @@ export class RagdollSounds {
     this.tone({ from: 1760, seconds: 0.24, gain: 0.03 });
   }
 
+  /** A dummy has died: a soft slide down, then two little notes going up and away. */
+  farewell(): void {
+    this.tone({ from: 620, to: 230, seconds: 0.5, gain: 0.07, wave: 'triangle' });
+    this.tone({ from: 784, seconds: 0.3, gain: 0.035, after: 0.5 });
+    this.tone({ from: 1175, seconds: 0.55, gain: 0.03, after: 0.68 });
+  }
+
   pop(): void {
     this.hiss({ seconds: 0.07, gain: 0.22, from: 3200, to: 900, filter: 'bandpass' });
     this.tone({ from: 520, to: 180, seconds: 0.07, gain: 0.06 });

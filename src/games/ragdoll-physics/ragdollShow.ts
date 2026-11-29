@@ -87,6 +87,10 @@ export class RagdollShow {
       this.effects.stars(event.at, 9);
       this.effects.shake(13);
       this.effects.word(add(event.at, { x: 0, y: -36 }), t('ragdoll.fx.poof'), '#ffe06a', 40);
+    } else if (event.type === 'died') {
+      this.sounds.farewell();
+      this.effects.ghost(event.at);
+      this.effects.word(add(event.at, { x: 0, y: -52 }), t('ragdoll.fx.bye'), '#dfe8ff', 24);
     } else if (event.type === 'pop') {
       this.sounds.pop();
       const color = Number.parseInt(BALLOON_COLORS[event.color % BALLOON_COLORS.length].slice(1), 16);

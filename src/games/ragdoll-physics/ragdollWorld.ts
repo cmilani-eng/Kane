@@ -36,6 +36,7 @@ import { CATEGORY, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
 import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
 import { groundAt } from './ragdollGround';
+import { CRUMPLE_MS, HEALTH, crumple, damageFrom, harm, isDead } from './ragdollHealth';
 import { pickAt, type Pick } from './ragdollPick';
 import {
   add,
@@ -95,7 +96,7 @@ export class RagdollWorld implements Room {
   private events: SimEvent[] = [];
   /** The dummies' muscles: who is standing, getting up or lying down. */
   readonly balance: Balance = new Balance(this);
-  private readonly contacts = new Contacts(this, (figure, by, speed) => this.balance.hit(figure, by, speed));
+  private readonly contacts = new Contacts(this, (figure, by, speed, closing) => this.struck(figure, by, speed, closing));
   private readonly inWind = new Set<number>();
   private readonly onCollision: (event: { pairs: MPair[] }) => void;
 
@@ -171,6 +172,22 @@ export class RagdollWorld implements Room {
     this.engine.gravity.y = gravity;
   }
 
+  /** Something has met a dummy: it may knock it over, and it may wear it down. */
+  private struck(figure: FigureEntity, by: Owner, theirSpeed: number, closing: number): void {
+    this.balance.hit(figure, by, theirSpeed);
+    // Nothing harms a dummy while it is in your hand.
+    for (const grab of this.grabs.values()) if (grab.entity === figure) return;
+    this.hurt(figure, damageFrom(by, closing));
+  }
+
+  /** Takes `damage` from a dummy, and sees to it if that was the end. */
+  hurt(figure: FigureEntity, damage: number): void {
+    if (!harm(figure, damage, this.time)) return;
+    this.balance.topple(figure.id);
+    crumple(this.M, figure);
+    this.emit({ type: 'died', at: { ...figure.rig.parts.chest.position }, id: figure.id });
+  }
+
   /** Whether dummies get back on their feet by themselves. Turned off, they all go limp. */
   get standing(): boolean {
     return this.balance.on;
@@ -226,7 +243,16 @@ export class RagdollWorld implements Room {
     const at = this.fit({ x, y }, 22, 22, 44, 78);
     const rig = buildFigure(this.M, at.x, at.y);
     const mass = rig.list.reduce((sum, body) => sum + body.mass, 0);
-    const figure: FigureEntity = { kind: 'figure', id: this.nextId++, skin, rig, mass };
+    const figure: FigureEntity = {
+      kind: 'figure',
+      id: this.nextId++,
+      skin,
+      rig,
+      mass,
+      health: HEALTH.full,
+      hurtAt: -HEALTH.againMs,
+      blow: 0,
+    };
     this.figures.set(figure.id, figure);
     for (const body of rig.list) this.owners.set(body.id, figure);
     this.M.Composite.add(this.engine.world, [...rig.list, ...rig.joints.map((j) => j.pin)]);
@@ -563,7 +589,7 @@ export class RagdollWorld implements Room {
       const seen = this.contacts.touching.get(figure.id);
       // Never hold back a slide on ice or a ride on a belt; a standing dummy looks after itself.
       if (!seen || seen.has('ice') || seen.has('conveyor') || seen.has('spinner') || this.inWind.has(figure.id)) continue;
-      if (this.balance.isUp(figure.id)) continue;
+      if (this.balance.isUp(figure.id) || (isDead(figure) && this.time - figure.hurtAt < CRUMPLE_MS)) continue;
       let fastest = 0;
       for (const body of figure.rig.list) {
         const v = this.M.Body.getVelocity(body);
@@ -622,9 +648,10 @@ export class RagdollWorld implements Room {
 
   // ---------------------------------------------------------------- looking
 
-  /** What the dummies have been doing since the last call. */
+  /** What the dummies have been doing since the last call. One that has died does nothing more. */
   observe(): Observation {
-    const figures: FigureView[] = [...this.figures.values()].map((figure) => {
+    const alive = [...this.figures.values()].filter((figure) => !isDead(figure));
+    const figures: FigureView[] = alive.map((figure) => {
       const own = new Set<MBody>(figure.rig.list);
       const tied = [...this.ropes.values()].filter(
         (r) => (r.a.body && own.has(r.a.body)) || (r.b.body && own.has(r.b.body)),

@@ -1152,6 +1152,7 @@ export const enGB = {
   'ragdoll.toast.unlocked': 'Unlocked: {name}!',
   'ragdoll.toast.goal': 'Goal complete: {name}  +★ {reward}',
   'ragdoll.toast.cleared': 'All clear!',
+  'ragdoll.toast.died': 'That dummy is out for good. Bin it, or drop a new one.',
   'ragdoll.toast.standing': 'Dummies get back on their feet by themselves.',
   'ragdoll.toast.floppy': 'Floppy dummies stay where they fall.',
   'ragdoll.fx.bonk': 'BONK!',
@@ -1160,6 +1161,7 @@ export const enGB = {
   'ragdoll.fx.pop': 'POP!',
   'ragdoll.fx.poof': 'POOF!',
   'ragdoll.fx.fired': 'WHEEE!',
+  'ragdoll.fx.bye': 'BYE-BYE!',
   'ragdoll.fx.ding': 'DING!',
 } as const;
 
@@ -2317,6 +2319,7 @@ export const ptBR = {
   'ragdoll.toast.unlocked': 'Liberado: {name}!',
   'ragdoll.toast.goal': 'Meta cumprida: {name}  +★ {reward}',
   'ragdoll.toast.cleared': 'Sala limpa!',
+  'ragdoll.toast.died': 'Esse boneco já era. Jogue-o na lixeira ou solte outro.',
   'ragdoll.toast.standing': 'Os bonecos voltam a ficar de pé sozinhos.',
   'ragdoll.toast.floppy': 'Bonecos molinhos ficam onde caem.',
   'ragdoll.fx.bonk': 'TOIM!',
@@ -2325,6 +2328,7 @@ export const ptBR = {
   'ragdoll.fx.pop': 'POC!',
   'ragdoll.fx.poof': 'PUF!',
   'ragdoll.fx.fired': 'UHUUU!',
+  'ragdoll.fx.bye': 'TCHAU!',
   'ragdoll.fx.ding': 'PLIM!',
 } satisfies Catalog;
 
@@ -3477,6 +3481,7 @@ export const es = {
   'ragdoll.toast.unlocked': '¡Desbloqueado: {name}!',
   'ragdoll.toast.goal': 'Reto cumplido: {name}  +★ {reward}',
   'ragdoll.toast.cleared': '¡Sala vacía!',
+  'ragdoll.toast.died': 'Ese muñeco ya no se levanta. Tíralo a la papelera o suelta otro.',
   'ragdoll.toast.standing': 'Los muñecos vuelven a ponerse de pie solos.',
   'ragdoll.toast.floppy': 'Los muñecos blanditos se quedan donde caen.',
   'ragdoll.fx.bonk': '¡CLONC!',
@@ -3485,6 +3490,7 @@ export const es = {
   'ragdoll.fx.pop': '¡POP!',
   'ragdoll.fx.poof': '¡PUF!',
   'ragdoll.fx.fired': '¡YUJUUU!',
+  'ragdoll.fx.bye': '¡ADIÓS!',
   'ragdoll.fx.ding': '¡TIN!',
 } satisfies Catalog;
 

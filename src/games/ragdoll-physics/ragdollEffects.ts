@@ -1,6 +1,6 @@
 /**
  * Ragdoll Physics — the flourishes that make things feel good: dust, stars, confetti, smoke,
- * shock rings, comic words, floating star counts and the shake of a heavy landing. Everything is
+ * shock rings, comic words, floating star counts, a rising ghost and the shake of a heavy landing. Everything is
  * placed in the room's own units. With reduced motion on, nothing shakes.
  *
  * Called by: ragdollShow.ts, RagdollPhysicsScene.ts
@@ -8,7 +8,9 @@
 import type Phaser from 'phaser';
 import { isReduceMotion } from '../../database/motionPrefs';
 import { HUB_FONT } from '../../presentation/ui/hubCardArt';
+import { ghostSprite } from './ragdollArt';
 import { circlePoints, clamp, type Vec } from './ragdollMatter';
+import { ART_SCALE, textureFor } from './ragdollTextures';
 
 type Kind = 'dust' | 'star' | 'confetti' | 'smoke' | 'ring';
 
@@ -26,6 +28,12 @@ interface Particle {
   spin: number;
 }
 
+interface Ghost {
+  image: Phaser.GameObjects.Image;
+  from: Vec;
+  age: number;
+}
+
 interface Label {
   text: Phaser.GameObjects.Text;
   age: number;
@@ -35,6 +43,7 @@ interface Label {
 
 const MOST_PARTICLES = 260;
 const MOST_LABELS = 14;
+const GHOST = { life: 2600, rise: 170 };
 const PARTY = [0xff5d73, 0xffd23f, 0x4fd1ff, 0x7ee081, 0xc59bff, 0xff8fd0];
 
 const between = (min: number, max: number): number => min + Math.random() * (max - min);
@@ -45,6 +54,7 @@ export class RagdollEffects {
   private readonly ink: Phaser.GameObjects.Graphics;
   private particles: Particle[] = [];
   private labels: Label[] = [];
+  private ghosts: Ghost[] = [];
   private shaking = 0;
   /** The room's size, so that words and counts stay inside it. */
   private room = { w: Infinity, h: Infinity };
@@ -162,6 +172,28 @@ export class RagdollEffects {
     this.label({ x: at.x, y: at.y - 56 }, `★ +${amount}`, amount >= 30 ? 30 : 21, '#ffe06a', 1000, 0.055, 0);
   }
 
+  /** A little ghost rises from a dummy that has died, and fades away. */
+  ghost(at: Vec): void {
+    const image = this.scene.add.image(at.x, at.y, textureFor(this.scene, 'ghost', ghostSprite)).setScale(1 / ART_SCALE);
+    this.layer.add(image);
+    this.ghosts.push({ image, from: { ...at }, age: 0 });
+  }
+
+  private floatGhosts(ms: number): void {
+    const sway = isReduceMotion() ? 0 : 9;
+    this.ghosts = this.ghosts.filter((ghost) => {
+      ghost.age += ms;
+      const t = ghost.age / GHOST.life;
+      if (t >= 1) {
+        ghost.image.destroy();
+        return false;
+      }
+      ghost.image.setPosition(ghost.from.x + Math.sin(t * 11) * sway, ghost.from.y - GHOST.rise * t);
+      ghost.image.setAlpha(Math.min(1, t * 7, (1 - t) * 2));
+      return true;
+    });
+  }
+
   shake(strength: number): void {
     if (!isReduceMotion()) this.shaking = Math.min(14, Math.max(this.shaking, strength));
   }
@@ -199,6 +231,8 @@ export class RagdollEffects {
       return true;
     });
 
+    this.floatGhosts(ms);
+
     this.shaking = Math.max(0, this.shaking - ms * 0.045);
     if (this.shaking <= 0) return { x: 0, y: 0 };
     return { x: between(-1, 1) * this.shaking, y: between(-1, 1) * this.shaking };
@@ -234,6 +268,8 @@ export class RagdollEffects {
     this.particles = [];
     for (const label of this.labels) label.text.destroy();
     this.labels = [];
+    for (const ghost of this.ghosts) ghost.image.destroy();
+    this.ghosts = [];
     this.shaking = 0;
     this.ink.clear();
   }

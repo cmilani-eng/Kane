@@ -13,6 +13,7 @@ import { BOOM } from './ragdollActions';
 import { anchorPoint, type FigureEntity, type Owner, type Room, type RopeEntity, type SimEvent } from './ragdollEntities';
 import { FIGURE_BOTTOM, FIGURE_TOP, PARTS, PART_NAMES, type PartName } from './ragdollFigure';
 import { BELT, magnetPull } from './ragdollForces';
+import { isDead } from './ragdollHealth';
 import type { Grab } from './ragdollGrab';
 import { groundAt, type Ground } from './ragdollGround';
 import { clamp, length, rotate, sub, type MBody, type Vec } from './ragdollMatter';
@@ -25,6 +26,8 @@ export const BALANCE = {
   riseMs: 750,
   /** The time it takes a dummy that is already upright to find its balance. */
   settleInMs: 130,
+  /** How much longer a rise may take for a body still catching up with it. */
+  lateMs: 700,
   /** Standing this long wipes the slate of failed tries. */
   steadyMs: 2000,
 };
@@ -279,6 +282,7 @@ export class Balance {
   step(dtMs: number): void {
     if (!this.on) return;
     for (const figure of this.room.figures.values()) {
+      if (isDead(figure)) continue;
       const muscles = this.of(figure.id);
       muscles.ms += dtMs;
       if (this.overpowered(figure)) {
@@ -455,14 +459,15 @@ export class Balance {
     // Nothing in the pose may reach below the ground.
     const under = Math.max(0, lowestOf(spots) - muscles.ground.y - SINK);
 
-    const slip = SLIP[rising ? 'rising' : 'up'];
-    const forced =
-      Math.abs(chest.angle - spots.chest.a) > TILT[rising ? 'rising' : 'up'] ||
-      CORE.some((name) => {
+    const tilted = Math.abs(chest.angle - spots.chest.a);
+    // How far the worst of the body is from where the muscles want it.
+    const astray = Math.max(
+      ...CORE.map((name) => {
         const { position } = figure.rig.parts[name];
-        return (position.x - spots[name].x) ** 2 + (position.y - spots[name].y + under) ** 2 > slip * slip;
-      });
-    if (forced) {
+        return Math.hypot(position.x - spots[name].x, position.y - spots[name].y + under);
+      }),
+    );
+    if (tilted > TILT[rising ? 'rising' : 'up'] || astray > SLIP[rising ? 'rising' : 'up']) {
       this.topple(figure.id);
       return;
     }
@@ -474,8 +479,11 @@ export class Balance {
     }
 
     if (rising && muscles.ms >= muscles.riseMs) {
-      muscles.stance = 'up';
-      muscles.ms = 0;
+      // It is only standing once the body has caught up well enough to be held to standing's limits.
+      if (tilted <= TILT.up && astray <= SLIP.up) {
+        muscles.stance = 'up';
+        muscles.ms = 0;
+      } else if (muscles.ms >= muscles.riseMs + BALANCE.lateMs) this.topple(figure.id);
     } else if (!rising && muscles.ms >= BALANCE.steadyMs) muscles.falls = 0;
   }
 

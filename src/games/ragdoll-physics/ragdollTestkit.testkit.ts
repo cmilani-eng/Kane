@@ -17,6 +17,8 @@ const phaserFolder = dirname(require.resolve('phaser/package.json'));
 export const Matter = require(join(phaserFolder, 'src/physics/matter-js/CustomMain.js')) as MatterLib;
 
 export const ROOM = { width: 900, height: 600 };
+/** For tests that run a crowded room for half a minute or more: slow when every test runs at once. */
+export const LONG_RUN_MS = 30_000;
 
 /** A room as the game opens it: dummies get back on their feet. */
 export const makeStandingWorld = (width = ROOM.width, height = ROOM.height): RagdollWorld =>

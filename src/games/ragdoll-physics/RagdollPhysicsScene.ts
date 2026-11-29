@@ -197,6 +197,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     const events = world.drain();
     this.show?.play(events);
     this.show?.trails(world, ms);
+    if (events.some((event) => event.type === 'died')) this.hud?.toast(t('ragdoll.toast.died'), true);
     const heard = [...this.waiting, ...events];
     this.waiting = [];
     this.reward(this.referee.judge(heard, world.observe(), steps * STEP_MS, gravityPull(this.gravity)));
