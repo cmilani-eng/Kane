@@ -288,6 +288,7 @@ export class ChessMastersScene extends Phaser.Scene {
         level: this.setup.level,
         result,
         captured: match.captured[human],
+        handPicked: this.setup.handPicked,
       });
       this.remember(done.progress);
       if (match.mode === 'upgrades') this.earned = { earned: done.earned, total: done.progress.points };
@@ -308,6 +309,7 @@ export class ChessMastersScene extends Phaser.Scene {
           title: endTitle(outcome, human),
           reason: endReason(outcome, human),
           points: this.earned,
+          handPicked: human !== null && this.setup.handPicked,
           workshop: human !== null && this.setup.mode === 'upgrades',
         },
         {

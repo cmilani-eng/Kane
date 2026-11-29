@@ -1,20 +1,29 @@
 /**
  * Chess Masters — the boxes before a game, in order: pick a mode, pick who plays, then for
- * Upgrades the Workshop or the two-player pick and a list of the upgrades in play. It ends by
- * handing the scene a finished GameSetup. No Phaser here, so the whole flow is tested.
+ * Upgrades the Workshop or the two-player pick and a list of the upgrades in play, where a
+ * game against the computer can change either side's. It ends by handing the scene a finished
+ * GameSetup. No Phaser here, so the whole flow is tested.
  *
  * Called by: src/games/chess-masters/ChessMastersScene.ts
  * Tested by: src/games/chess-masters/chessMenus.test.ts
  */
 import { t } from '../../i18n';
 import type { GamePanelSpec } from '../../presentation/ui/gamePanel';
-import { BLACK, PAWN, WHITE, type Color, type PieceType } from './chessCore';
+import { BLACK, PAWN, WHITE, otherColor, type Color, type PieceType } from './chessCore';
 import { TIME_CONTROLS } from './chessClock';
 import type { Mode } from './chessMatch';
-import { draftTitle, modesPanel, readyPanel, setupPanel, shopPanel } from './chessPanels';
-import { buyUpgrade, refundUpgrades, type Progress } from './chessStore';
+import { draftTitle, lineupPanel, modesPanel, readyPanel, setupPanel, shopPanel } from './chessPanels';
+import { buyUpgrade, refundUpgrades, upgradesInUse, type Progress } from './chessStore';
 import { upgradeName, upgradeNames, upgradeSides } from './chessText';
-import { DRAFT_BUDGET, computerUpgrades, costOf, pickUpgrade, type Level, type UpgradeId } from './chessUpgrades';
+import {
+  DRAFT_BUDGET,
+  UPGRADE_IDS,
+  computerUpgrades,
+  costOf,
+  pickUpgrade,
+  type Level,
+  type UpgradeId,
+} from './chessUpgrades';
 
 export interface GameSetup {
   mode: Mode;
@@ -24,6 +33,8 @@ export interface GameSetup {
   human: Color;
   /** Upgrades for [white, black]. */
   upgrades: [UpgradeId[], UpgradeId[]];
+  /** The player chose the computer's upgrades for this game, so it earns no points. */
+  handPicked?: boolean;
 }
 
 export const freshSetup = (): GameSetup => ({
@@ -34,12 +45,24 @@ export const freshSetup = (): GameSetup => ({
   upgrades: [[], []],
 });
 
-/** The player's saved upgrades, and a matching set for the computer. */
-export function dealUpgrades(setup: GameSetup, owned: readonly UpgradeId[], seed: number): GameSetup {
-  const mine = [...owned];
-  const theirs = computerUpgrades(setup.level, costOf(mine), seed);
-  return { ...setup, upgrades: setup.human === WHITE ? [mine, theirs] : [theirs, mine] };
+/**
+ * Both sides of a game against the computer: the player's upgrades, then either the set the
+ * player picked for the computer or, with none picked, one the computer chooses to match.
+ */
+export function dealUpgrades(
+  setup: GameSetup,
+  mine: readonly UpgradeId[],
+  seed: number,
+  picked: readonly UpgradeId[] | null = null,
+): GameSetup {
+  const own = [...mine];
+  const theirs = picked ? [...picked] : computerUpgrades(setup.level, costOf(own), seed);
+  return { ...setup, handPicked: picked !== null, upgrades: setup.human === WHITE ? [own, theirs] : [theirs, own] };
 }
+
+/** The set with one upgrade switched the other way, in the usual order. */
+const toggled = (picks: readonly UpgradeId[], id: UpgradeId): UpgradeId[] =>
+  UPGRADE_IDS.filter((u) => picks.includes(u) !== (u === id));
 
 export interface MenuHost {
   progress(): Progress;
@@ -54,6 +77,8 @@ export interface MenuHost {
 
 export class ChessMenus {
   private setup: GameSetup = freshSetup();
+  /** Breaks ties between the computer's equally good sets. Kept so its set holds still while yours changes. */
+  private dealSeed = 0;
   private readonly host: MenuHost;
 
   constructor(host: MenuHost) {
@@ -121,11 +146,12 @@ export class ChessMenus {
     );
   }
 
-  /** "Play again" with the same settings. Points may have been spent since, so the computer is matched afresh. */
+  /** "Play again" with the same settings. Points may have been spent since, so both sides are dealt afresh. */
   again(previous: GameSetup): void {
     this.setup = previous;
     if (previous.mode === 'upgrades' && previous.vsComputer) {
-      this.setup = dealUpgrades(previous, this.host.progress().owned, this.host.seed());
+      this.dealSeed = this.host.seed();
+      this.deal();
       this.ready();
     } else {
       this.host.start(previous);
@@ -135,17 +161,82 @@ export class ChessMenus {
   private againstComputer(level: Level): void {
     this.host.remember({ level });
     const human: Color = this.host.progress().playAs === 'white' ? WHITE : BLACK;
-    this.setup = { ...this.setup, vsComputer: true, level, human, upgrades: [[], []] };
+    this.setup = { ...this.setup, vsComputer: true, level, human, upgrades: [[], []], handPicked: undefined };
     if (this.setup.mode !== 'upgrades') {
       this.host.start(this.setup);
       return;
     }
-    this.setup = dealUpgrades(this.setup, this.host.progress().owned, this.host.seed());
+    this.dealSeed = this.host.seed();
+    this.deal();
     this.ready();
   }
 
+  /** Both sides' upgrades, from what is saved now. */
+  private deal(): void {
+    const progress = this.host.progress();
+    this.setup = dealUpgrades(this.setup, upgradesInUse(progress), this.dealSeed, progress.foePicks);
+  }
+
+  /** Against the computer: switch your bought upgrades on or off. */
+  private myUpgrades(piece: PieceType): void {
+    const { host } = this;
+    const { owned } = host.progress();
+    const inUse = upgradesInUse(host.progress());
+    const use = (next: readonly UpgradeId[]): void => {
+      host.remember({ benched: owned.filter((id) => !next.includes(id)) });
+      this.deal();
+      this.myUpgrades(piece);
+    };
+    host.open(
+      lineupPanel(
+        { title: t('chess.ready.mine'), picks: inUse, available: owned, piece, note: t('chess.lineup.mineNote') },
+        {
+          onPiece: (next) => this.myUpgrades(next),
+          onToggle: (id) => {
+            host.sound('ui');
+            use(toggled(inUse, id));
+          },
+          others: [
+            { label: t('chess.lineup.allOn'), onClick: () => use(owned) },
+            { label: t('chess.lineup.allOff'), onClick: () => use([]) },
+          ],
+          onDone: () => this.ready(),
+        },
+      ),
+    );
+  }
+
+  /** Against the computer: pick any upgrades for it. Until something changes, it chooses its own. */
+  private computerLineup(piece: PieceType): void {
+    const { host } = this;
+    const theirs = this.setup.upgrades[otherColor(this.setup.human)];
+    const pick = (foePicks: UpgradeId[] | null): void => {
+      host.remember({ foePicks });
+      this.deal();
+      this.computerLineup(piece);
+    };
+    const note = t(this.setup.handPicked ? 'chess.lineup.theirsPicked' : 'chess.lineup.theirsAuto');
+    host.open(
+      lineupPanel(
+        { title: t('chess.ready.theirs'), picks: theirs, available: UPGRADE_IDS, piece, note },
+        {
+          onPiece: (next) => this.computerLineup(next),
+          onToggle: (id) => {
+            host.sound('ui');
+            pick(toggled(theirs, id));
+          },
+          others: [
+            { label: t('chess.lineup.none'), onClick: () => pick([]) },
+            { label: t('chess.lineup.auto'), onClick: () => pick(null) },
+          ],
+          onDone: () => this.ready(),
+        },
+      ),
+    );
+  }
+
   private twoPlayers(): void {
-    this.setup = { ...this.setup, vsComputer: false, upgrades: [[], []] };
+    this.setup = { ...this.setup, vsComputer: false, upgrades: [[], []], handPicked: undefined };
     if (this.setup.mode === 'upgrades') this.draft(WHITE, PAWN, [], '');
     else this.host.start(this.setup);
   }
@@ -183,14 +274,18 @@ export class ChessMenus {
     );
   }
 
-  /** Before an Upgrades game, both sides' new moves are laid out. */
+  /** Before an Upgrades game, both sides' new moves are laid out. Against the computer, either can be changed. */
   private ready(): void {
     const sides = upgradeSides(this.setup).map(({ who, ids }) => ({ who, list: upgradeNames(ids) }));
+    const { vsComputer, handPicked } = this.setup;
     this.host.open(
       readyPanel(
-        sides,
-        () => this.host.start(this.setup),
-        () => (this.setup.vsComputer ? this.opponents('upgrades') : this.draft(WHITE, PAWN, [], '')),
+        { sides, handPicked },
+        {
+          onStart: () => this.host.start(this.setup),
+          onBack: () => (vsComputer ? this.opponents('upgrades') : this.draft(WHITE, PAWN, [], '')),
+          choose: vsComputer ? { onMine: () => this.myUpgrades(PAWN), onTheirs: () => this.computerLineup(PAWN) } : undefined,
+        },
       ),
     );
   }
