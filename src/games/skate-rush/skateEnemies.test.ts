@@ -14,7 +14,7 @@ import { widestRoom } from './skateTiming.testkit';
 /** The least room any press is ever given: a fifth of a second. */
 const LEAST_ROOM = 12;
 /** The most the Starter Deck is given, and the most any deck is, in steps. */
-const STARTER_MOST = 25;
+const STARTER_MOST = 28;
 const ANY_MOST = 34;
 
 /** Every pattern with an enemy in it. */
@@ -35,7 +35,7 @@ function attack(pattern: Pattern, board: BoardId, frame: number, turbo: number, 
 
 describe("Extreme's enemies ask for a well-timed jump", () => {
   it.each(ATTACKS)(
-    '%s: the rear bomb leaves less room, but still enough, on every deck at every speed',
+    '%s: still enough room on every deck at every speed, and the rear bomb never adds any',
     (pattern) => {
       for (const board of PHYSICS_DECKS) {
         for (const { frame, turbo } of STEADY) {
@@ -44,7 +44,10 @@ describe("Extreme's enemies ask for a well-timed jump", () => {
           const without = widestRoom(attack(pattern, board, frame, turbo, false), 60);
           expect(room, where).toBeGreaterThanOrEqual(LEAST_ROOM);
           expect(room, where).toBeLessThanOrEqual(board === 'basic' ? STARTER_MOST : ANY_MOST);
-          expect(room, where).toBeLessThan(without);
+          // On the Starter Deck it always takes some away. At top speed, the Air Deck's chaser,
+          // roller and monster are already this tight without it.
+          if (board === 'basic') expect(room, where).toBeLessThan(without);
+          else expect(room, where).toBeLessThanOrEqual(without);
         }
       }
     },

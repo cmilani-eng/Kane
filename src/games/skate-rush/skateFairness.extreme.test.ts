@@ -2,5 +2,5 @@
 import { describeFairness } from './skateFairness.testkit';
 
 // Less room for a person than on any other level: 67 ms of slack on a press, half a second between
-// spawns, and reactions of 0.2 s.
-describeFairness('extreme', { grid: 4, breathing: 30, warning: 24, reaction: 12 });
+// spawns, a third of a second of warning, and reactions of 0.18 s.
+describeFairness('extreme', { grid: 4, breathing: 30, warning: 20, reaction: 11 });

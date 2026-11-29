@@ -45,7 +45,7 @@ describe('the four levels', () => {
 
   it('keep Easy at the numbers the game already had', () => {
     expect(LEVELS.easy).toEqual({
-      speed: { start: 6, top: 12.5 },
+      speed: { start: 6, top: 12.5, ramp: 1900 },
       rushers: {
         roller: { bonus: 1.5, trigger: 700 },
         chaser: { bonus: 4, trigger: 420 },
@@ -91,6 +91,13 @@ describe('the four levels', () => {
   it('Extreme: a lot faster than Hard', () => {
     expect(LEVELS.extreme.speed.start).toBeGreaterThanOrEqual(LEVELS.hard.speed.start + 3);
     expect(LEVELS.extreme.speed.top).toBeGreaterThanOrEqual(LEVELS.hard.speed.top + 3);
+  });
+
+  it('Extreme: all through a run, a quarter faster than 12 rising to 18.5', () => {
+    for (const frame of [SLOWEST, 3000, 9000, 12350, FASTEST]) {
+      const firstTuned = Math.min(18.5, 12 + frame / 1900);
+      expect(cruiseSpeed(quietRun('extreme', frame)), `frame ${frame}`).toBeCloseTo(firstTuned * 1.25, 6);
+    }
   });
 
   it("Extreme: enemies are twice as strong as Hard's", () => {
