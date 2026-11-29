@@ -19,6 +19,7 @@ import {
   type Pattern,
   type Run,
 } from './skateRules';
+import { hazardVisits } from './skateSolver.testkit';
 
 const half = (): number => 0.5;
 
@@ -55,6 +56,7 @@ describe('the four levels', () => {
       bombBonus: 5,
       crowned: false,
       throwAt: [640],
+      rearBomb: 0,
       gapEasy: [84, 128],
       gapHard: [62, 88],
       rest: 30,
@@ -145,6 +147,15 @@ describe('who is a boss', () => {
     }
   });
 
+  it.each(LEVEL_IDS)('on %s a bomb rolls in behind each boss only if it is Extreme', (level) => {
+    for (const pattern of PATTERNS) {
+      const run = quietRun(level);
+      spawnPattern(run, pattern, half);
+      const bosses = run.items.filter((o) => o.throws !== undefined).length;
+      expect(run.items.filter((o) => o.rear), pattern).toHaveLength(level === 'extreme' ? bosses : 0);
+    }
+  });
+
   it.each(ENEMY_TYPES.filter((t) => t !== 'boss'))('a boss %s is bigger than the ordinary one', (type) => {
     const plain: Item = { type, x: 400, y: 300, w: 50, h: 0, phase: 0 };
     const small = hazardBox(plain, 0);
@@ -194,12 +205,16 @@ describe("a boss's bombs", () => {
     ENEMY_TYPES.flatMap((type) => [SLOWEST, FASTEST].map((frame) => ({ level, type, frame }))),
   );
 
-  it.each(cases)('$level $type (from step $frame): the bombs come first, then the boss', ({ level, type, frame }) => {
+  it.each(cases)('$level $type (from step $frame): thrown bombs, the boss, then any rear bomb', (given) => {
+    const { level, type, frame } = given;
     const order = arrivals(level, type, frame);
-    const bombs = LEVELS[level].throwAt.length;
-    expect(order.map((a) => a.type)).toEqual([...Array<string>(bombs).fill('bomb'), type]);
+    const { throwAt, rearBomb } = LEVELS[level];
+    const behind = rearBomb ? ['bomb'] : [];
+    expect(order.map((a) => a.type)).toEqual([...Array<string>(throwAt.length).fill('bomb'), type, ...behind]);
     // The first bomb gets there when a plain hazard would, so spawns keep their spacing.
     expect(Math.abs(order[0].step - plainArrival(level, frame))).toBeLessThanOrEqual(2);
+    // The rear bomb is due a set time after it, whatever sort of enemy it follows.
+    if (rearBomb) expect(Math.abs(order[order.length - 1].step - order[0].step - rearBomb)).toBeLessThanOrEqual(3);
   });
 
   it.each(LEVEL_IDS)('on %s a boss throws each bomb exactly once', (level) => {
@@ -211,10 +226,17 @@ describe("a boss's bombs", () => {
       run.player.y = -2000;
       run.player.vy = 0;
       stepRun(run, half);
-      for (const o of run.items) if (o.type === 'bomb') thrown.add(o);
+      for (const o of run.items) if (o.type === 'bomb' && !o.rear) thrown.add(o);
     }
     expect(boss.throws).toEqual([]);
     expect(thrown.size).toBe(LEVELS[level].throwAt.length);
+  });
+
+  it('counts a rear bomb with its boss when the spacing between spawns is checked', () => {
+    const run = quietRun('extreme');
+    spawnPattern(run, 'boss', half);
+    const visits = hazardVisits(run, { state: 1 }, 300);
+    expect(visits.map((v) => [...v.types].sort())).toEqual([['bomb', 'bomb', 'bomb', 'boss']]);
   });
 
   it("drops a flying boss's bomb from where it is flying, not from hand height", () => {

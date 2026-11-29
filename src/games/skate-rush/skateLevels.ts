@@ -33,6 +33,11 @@ export interface Level {
   readonly crowned: boolean;
   /** A boss throws one bomb at each of these distances, furthest first. */
   readonly throwAt: readonly number[];
+  /**
+   * Each boss has one more bomb rolling along behind it, which gets to the skater this many
+   * steps after the first bomb does. With none, nothing follows a boss.
+   */
+  readonly rearBomb: number;
   /** Steps between spawns: a range that tightens, as the score rises, from the first to the second. */
   readonly gapEasy: readonly [number, number];
   readonly gapHard: readonly [number, number];
@@ -54,6 +59,7 @@ const EASY: Level = {
   bombBonus: 5,
   crowned: false,
   throwAt: [640],
+  rearBomb: 0,
   gapEasy: [84, 128],
   gapHard: [62, 88],
   rest: 30,
@@ -87,8 +93,10 @@ const stronger = ({ bonus, trigger }: Rush): Rush => ({ bonus: bonus * STRENGTH,
 
 /**
  * Much faster than Hard, with bosses twice as strong, hazards closer together, and one spawn in
- * three a timing course. Tuned to the edge of what can be done: the bot that plays only from what
- * is on screen still gets through reacting in 0.2 s, and never does in 0.25 s.
+ * three a timing course. Every boss also has a bomb rolling in behind it, so its attack lasts
+ * nearly as long as a double jump and the jump has to be timed (skateEnemies.test.ts). Tuned to
+ * the edge of what can be done: the bot that plays only from what is on screen still gets through
+ * reacting in 0.2 s, and never does in 0.25 s.
  */
 const EXTREME: Level = {
   ...HARD,
@@ -100,6 +108,7 @@ const EXTREME: Level = {
   },
   bombBonus: HARD.bombBonus * STRENGTH,
   throwAt: [660, 480],
+  rearBomb: 66,
   gapEasy: [64, 92],
   gapHard: [50, 66],
   rest: 16,

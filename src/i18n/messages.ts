@@ -294,7 +294,7 @@ export const enGB = {
   'skate.level.pill': 'Difficulty',
   'skate.level.title': 'CHOOSE A LEVEL',
   'skate.level.help':
-    'Easy: the classic ride\nMedium: faster, with tougher enemies\nHard: every enemy is a boss\nExtreme: far faster, bosses twice as strong, timing courses',
+    'Easy: the classic ride\nMedium: faster, with tougher enemies\nHard: every enemy is a boss\nExtreme: far faster, bosses with three bombs, timing courses',
   'skate.level.note': 'Extreme is nearly impossible… but only nearly.',
   'skate.taunt.noChance': 'You won’t make it!',
   'skate.taunt.giveUp': 'Give up now!',
@@ -1438,7 +1438,7 @@ export const ptBR = {
   'skate.level.pill': 'Dificuldade',
   'skate.level.title': 'ESCOLHA O NÍVEL',
   'skate.level.help':
-    'Fácil: o rolê clássico\nMédio: mais rápido, com inimigos mais fortes\nDifícil: todo inimigo é um chefão\nExtremo: bem mais rápido, chefões 2x mais fortes, pistas de tempo',
+    'Fácil: o rolê clássico\nMédio: mais rápido, com inimigos mais fortes\nDifícil: todo inimigo é um chefão\nExtremo: bem mais rápido, chefões com três bombas, pistas de tempo',
   'skate.level.note': 'O Extremo é quase impossível… mas só quase.',
   'skate.taunt.noChance': 'Você não vai conseguir!',
   'skate.taunt.giveUp': 'Desista agora!',
@@ -2577,7 +2577,7 @@ export const es = {
   'skate.level.pill': 'Dificultad',
   'skate.level.title': 'ELIGE EL NIVEL',
   'skate.level.help':
-    'Fácil: el paseo clásico\nMedio: más rápido y con enemigos más duros\nDifícil: cada enemigo es un jefe\nExtremo: mucho más rápido, jefes 2x más fuertes, pistas de ritmo',
+    'Fácil: el paseo clásico\nMedio: más rápido y con enemigos más duros\nDifícil: cada enemigo es un jefe\nExtremo: mucho más rápido, jefes con tres bombas, pistas de ritmo',
   'skate.level.note': 'El Extremo es casi imposible… pero solo casi.',
   'skate.taunt.noChance': '¡No lo vas a lograr!',
   'skate.taunt.giveUp': '¡Ríndete ya!',
