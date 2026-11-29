@@ -1,0 +1,416 @@
+/**
+ * Ragdoll Physics — draws the room: the lab behind, a picture for every body (kept in step with
+ * the simulation), and the moving details drawn live: strings and ropes, wind, magnet rings, the
+ * trampoline mat, the spring, fan blades, belt arrows and turning handles.
+ *
+ * Called by: RagdollPhysicsScene.ts
+ */
+import Phaser from 'phaser';
+import { LOOSE_SPRITES, balloonSprite, dummyPart, rocketSprite, type Face } from './ragdollArt';
+import { anchorPoint, type FigureEntity, type ThingEntity } from './ragdollEntities';
+import { PART_NAMES } from './ragdollFigure';
+import { FAN, MAGNET } from './ragdollForces';
+import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
+import type { RagdollLayout } from './ragdollLayout';
+import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
+import { ART_SCALE, textureFor } from './ragdollTextures';
+import { THING_SPECS, handlePoint, isGadget, type GadgetId, type LooseId } from './ragdollThings';
+import type { RagdollWorld } from './ragdollWorld';
+
+const ROOM_KEY = 'ragdoll-room';
+/** A dummy laughs while it moves faster than this, and for a moment after. */
+const WHEE_SPEED = 6.5;
+const WHEE_MS = 450;
+
+interface FigureView {
+  images: Phaser.GameObjects.Image[];
+  face: Face;
+  wheeUntil: number;
+}
+
+interface ThingView {
+  image: Phaser.GameObjects.Image;
+  /** The cannon's stand, in front of its barrel. */
+  stand: Phaser.GameObjects.Image | null;
+}
+
+export class RagdollView {
+  /** Everything measured in world units hangs from here. */
+  readonly root: Phaser.GameObjects.Container;
+  private readonly scene: Phaser.Scene;
+  private room: Phaser.GameObjects.Image | null = null;
+  private layout: RagdollLayout | null = null;
+
+  private readonly air: Phaser.GameObjects.Graphics;
+  private readonly gadgetLayer: Phaser.GameObjects.Container;
+  private readonly detail: Phaser.GameObjects.Graphics;
+  private readonly looseLayer: Phaser.GameObjects.Container;
+  private readonly figureLayer: Phaser.GameObjects.Container;
+  private readonly lines: Phaser.GameObjects.Graphics;
+  private readonly balloonLayer: Phaser.GameObjects.Container;
+  private readonly rocketLayer: Phaser.GameObjects.Container;
+  private readonly flames: Phaser.GameObjects.Graphics;
+  private readonly handleLayer: Phaser.GameObjects.Container;
+  /** Effects go on top of everything in the room. */
+  readonly effectLayer: Phaser.GameObjects.Container;
+
+  private readonly figures = new Map<number, FigureView>();
+  private readonly things = new Map<number, ThingView>();
+  private readonly balloons = new Map<number, Phaser.GameObjects.Image>();
+  private readonly rockets = new Map<number, Phaser.GameObjects.Image>();
+  private readonly handles = new Map<number, Phaser.GameObjects.Image>();
+  /** Time the moving details run on; it stops while the room is paused. */
+  private clock = 0;
+
+  constructor(scene: Phaser.Scene) {
+    this.scene = scene;
+    this.air = scene.add.graphics();
+    this.gadgetLayer = scene.add.container(0, 0);
+    this.detail = scene.add.graphics();
+    this.looseLayer = scene.add.container(0, 0);
+    this.figureLayer = scene.add.container(0, 0);
+    this.lines = scene.add.graphics();
+    this.balloonLayer = scene.add.container(0, 0);
+    this.flames = scene.add.graphics();
+    this.rocketLayer = scene.add.container(0, 0);
+    this.handleLayer = scene.add.container(0, 0);
+    this.effectLayer = scene.add.container(0, 0);
+    this.root = scene.add
+      .container(0, 0, [
+        this.air,
+        this.gadgetLayer,
+        this.detail,
+        this.looseLayer,
+        this.figureLayer,
+        this.lines,
+        this.balloonLayer,
+        this.flames,
+        this.rocketLayer,
+        this.handleLayer,
+        this.effectLayer,
+      ])
+      .setDepth(2);
+  }
+
+  /** Repaints the lab for a new screen size. */
+  setLayout(layout: RagdollLayout): void {
+    this.layout = layout;
+    const { stage, unit } = layout;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(stage.w * ratio));
+    canvas.height = Math.max(1, Math.round(stage.h * ratio));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2D canvas is not available');
+    ctx.scale(ratio, ratio);
+    paintRoom(ctx, stage.w, stage.h, stage.h - FLOOR_PX, unit);
+    this.room?.destroy();
+    this.room = null;
+    if (this.scene.textures.exists(ROOM_KEY)) this.scene.textures.remove(ROOM_KEY);
+    this.scene.textures.addCanvas(ROOM_KEY, canvas);
+    this.room = this.scene.add.image(stage.x, stage.y, ROOM_KEY).setOrigin(0).setDisplaySize(stage.w, stage.h).setDepth(0);
+    this.root.setPosition(stage.x, stage.y).setScale(unit);
+  }
+
+  /** Nudges the whole room, for the thump of a heavy landing. */
+  shake(x: number, y: number): void {
+    if (this.layout) this.root.setPosition(this.layout.stage.x + x, this.layout.stage.y + y);
+  }
+
+  private image(layer: Phaser.GameObjects.Container, key: string): Phaser.GameObjects.Image {
+    const image = this.scene.add.image(0, 0, key).setScale(1 / ART_SCALE);
+    layer.add(image);
+    return image;
+  }
+
+  /** Drops the pictures of things that are no longer in the room. */
+  private prune<T>(views: Map<number, T>, alive: ReadonlyMap<number, unknown> | Set<number>, destroy: (view: T) => void): void {
+    for (const [id, view] of views) {
+      if (alive.has(id)) continue;
+      destroy(view);
+      views.delete(id);
+    }
+  }
+
+  sync(world: RagdollWorld, ms: number, ropeStart: Vec | null): void {
+    this.clock += ms;
+    this.air.clear();
+    this.detail.clear();
+    this.lines.clear();
+    this.flames.clear();
+    this.syncThings(world);
+    this.syncFigures(world);
+    this.syncBalloons(world);
+    this.syncRockets(world);
+    this.drawRopes(world, ropeStart);
+  }
+
+  // ---------------------------------------------------------------- dummies, objects, balloons
+
+  private syncFigures(world: RagdollWorld): void {
+    this.prune(this.figures, world.figures, (view) => view.images.forEach((image) => image.destroy()));
+    for (const figure of world.figures.values()) {
+      let view = this.figures.get(figure.id);
+      if (!view) {
+        const images = PART_NAMES.map((part) =>
+          this.image(this.figureLayer, textureFor(this.scene, `part-${figure.skin}-${part}`, dummyPart(part, figure.skin))),
+        );
+        view = { images, face: 'smile', wheeUntil: 0 };
+        this.figures.set(figure.id, view);
+      }
+      this.face(world, figure, view);
+      figure.rig.list.forEach((body, i) => view.images[i].setPosition(body.position.x, body.position.y).setRotation(body.angle));
+    }
+  }
+
+  private face(world: RagdollWorld, figure: FigureEntity, view: FigureView): void {
+    const speed = length(world.M.Body.getVelocity(figure.rig.parts.chest));
+    if (speed > WHEE_SPEED) view.wheeUntil = this.clock + WHEE_MS;
+    const face: Face = this.clock < view.wheeUntil ? 'whee' : 'smile';
+    if (face === view.face) return;
+    view.face = face;
+    const key = textureFor(this.scene, `part-${figure.skin}-head-${face}`, dummyPart('head', figure.skin, face));
+    view.images[PART_NAMES.indexOf('head')].setTexture(key);
+  }
+
+  private syncThings(world: RagdollWorld): void {
+    this.prune(this.things, world.things, (view) => {
+      view.image.destroy();
+      view.stand?.destroy();
+    });
+    this.prune(this.handles, world.things, (handle) => handle.destroy());
+    for (const thing of world.things.values()) {
+      let view = this.things.get(thing.id);
+      if (!view) view = this.makeThing(thing);
+      const { x, y } = thing.body.position;
+      if (thing.item === 'cannon') {
+        // The barrel jumps back as it fires.
+        const kick = scale(fromAngle(thing.angle), -9 * thing.pulse);
+        view.image.setPosition(x + kick.x, y + kick.y).setRotation(thing.angle);
+        view.stand?.setPosition(x, y);
+      } else {
+        const turn = isGadget(thing.item) ? (thing.item === 'magnet' ? 0 : thing.angle) : thing.body.angle;
+        view.image.setPosition(x, y).setRotation(turn);
+        // Something about to disappear blinks first.
+        const life = THING_SPECS[thing.item].life;
+        const leaving = life !== undefined && thing.age > life * 1000 - 900;
+        view.image.setAlpha(leaving && Math.floor(thing.age / 110) % 2 === 0 ? 0.35 : 1);
+      }
+      this.drawDetail(thing);
+      const handle = this.handles.get(thing.id);
+      if (handle) {
+        const at = handlePoint(thing.item, thing.body.position, thing.angle);
+        handle.setPosition(at.x, at.y);
+      }
+    }
+  }
+
+  private makeThing(thing: ThingEntity): ThingView {
+    const gadget = isGadget(thing.item);
+    const sprite = gadget ? GADGET_SPRITES[thing.item as GadgetId] : LOOSE_SPRITES[thing.item as LooseId];
+    const layer = gadget ? this.gadgetLayer : this.looseLayer;
+    const view: ThingView = {
+      image: this.image(layer, textureFor(this.scene, `thing-${thing.item}`, sprite)),
+      stand: thing.item === 'cannon' ? this.image(layer, textureFor(this.scene, 'cannon-stand', cannonStand)) : null,
+    };
+    this.things.set(thing.id, view);
+    if (THING_SPECS[thing.item].handle > 0) {
+      const handle = this.image(this.handleLayer, textureFor(this.scene, 'handle', handleSprite)).setAlpha(0.85);
+      this.handles.set(thing.id, handle);
+    }
+    return view;
+  }
+
+  private syncBalloons(world: RagdollWorld): void {
+    this.prune(this.balloons, world.balloons, (image) => image.destroy());
+    for (const balloon of world.balloons.values()) {
+      let image = this.balloons.get(balloon.id);
+      if (!image) {
+        const key = textureFor(this.scene, `balloon-${balloon.color % 6}`, balloonSprite(balloon.color));
+        image = this.image(this.balloonLayer, key);
+        this.balloons.set(balloon.id, image);
+      }
+      // A balloon leans with the pull of its string.
+      const pull = sub(balloon.body.position, anchorPoint(balloon.rope.b));
+      const lean = Math.atan2(pull.x, Math.max(12, -pull.y)) * 0.8;
+      image.setPosition(balloon.body.position.x, balloon.body.position.y).setRotation(lean);
+    }
+  }
+
+  private syncRockets(world: RagdollWorld): void {
+    const alive = new Set(world.rockets.map((rocket) => rocket.id));
+    this.prune(this.rockets, alive, (image) => image.destroy());
+    for (const rocket of world.rockets) {
+      const loose = rocket.owner.kind === 'thing' && rocket.owner.item === 'firework';
+      const at = toWorld(rocket.body, rocket.at);
+      const own = rotate(rocket.aim, rocket.body.angle);
+      const heading = rocket.owner.kind === 'figure' ? add({ x: 0, y: -0.68 }, scale(own, 0.32)) : own;
+      const way = scale(heading, 1 / (length(heading) || 1));
+      if (!loose) {
+        let image = this.rockets.get(rocket.id);
+        if (!image) {
+          image = this.image(this.rocketLayer, textureFor(this.scene, 'rocket', rocketSprite)).setScale(0.8 / ART_SCALE);
+          this.rockets.set(rocket.id, image);
+        }
+        image.setPosition(at.x, at.y).setRotation(Math.atan2(way.y, way.x) + Math.PI / 2);
+      }
+      const tail = add(loose ? rocket.body.position : at, scale(way, loose ? -24 : -18));
+      if (rocket.fuseMs > 0) {
+        // The fuse sputters before it goes.
+        this.flames.fillStyle(0xfff3b0, 1);
+        const flick = Math.sin(this.clock / 28) * 3;
+        this.flames.fillPoints(circlePoints(tail.x + flick, tail.y, 2.4, 6) as Phaser.Math.Vector2[], true);
+        this.flames.fillPoints(circlePoints(tail.x - flick, tail.y + 4, 1.6, 6) as Phaser.Math.Vector2[], true);
+      } else {
+        this.drawFlame(tail, way);
+      }
+    }
+  }
+
+  private drawFlame(tail: Vec, way: Vec): void {
+    const side = { x: -way.y, y: way.x };
+    const flick = 1 + Math.sin(this.clock / 23) * 0.22 + Math.sin(this.clock / 11) * 0.12;
+    for (const [color, wide, long] of [
+      [0xff7a1f, 7.5, 34],
+      [0xffd23f, 4.8, 23],
+      [0xfff8d6, 2.4, 12],
+    ]) {
+      const tip = add(tail, scale(way, -long * flick));
+      const left = add(tail, scale(side, wide));
+      const right = add(tail, scale(side, -wide));
+      this.flames.fillStyle(color, 0.95);
+      this.flames.fillTriangle(left.x, left.y, right.x, right.y, tip.x, tip.y);
+    }
+  }
+
+  // ---------------------------------------------------------------- live details
+
+  private drawDetail(thing: ThingEntity): void {
+    const { position } = thing.body;
+    const at = (x: number, y: number): Vec => add(position, rotate({ x, y }, thing.angle));
+    const line = (points: Vec[], width: number, color: number, alpha = 1): void => {
+      this.detail.lineStyle(width, color, alpha);
+      this.detail.beginPath();
+      points.forEach((p, i) => (i === 0 ? this.detail.moveTo(p.x, p.y) : this.detail.lineTo(p.x, p.y)));
+      this.detail.strokePath();
+    };
+
+    if (thing.item === 'trampoline') {
+      // The mat dips as something lands, deepest in the middle.
+      const dip = thing.pulse * 17;
+      const mat = Array.from({ length: 13 }, (_, i) => {
+        const x = -52 + (i * 104) / 12;
+        return at(x, -3 + dip * (1 - (x / 52) ** 2));
+      });
+      line(mat, 7, 0x1d4fa8);
+      line(mat, 3.4, 0xe9f4ff);
+    } else if (thing.item === 'spring') {
+      const lift = thing.pulse * 15;
+      const coil = Array.from({ length: 8 }, (_, i) => at(i % 2 === 0 ? -17 : 17, 9 - (i / 7) * (11 + lift)));
+      line(coil, 3.6, 0xd5deef);
+      const plate = [at(-32, -7 - lift), at(32, -7 - lift), at(32, 0 - lift), at(-32, 0 - lift)];
+      this.detail.fillStyle(0xff5d73, 1);
+      this.detail.fillPoints(plate as Phaser.Math.Vector2[], true);
+      line([...plate, plate[0]], 1.6, 0x6f1424);
+    } else if (thing.item === 'fan') {
+      this.drawFan(thing, at, line);
+    } else if (thing.item === 'magnet') {
+      this.drawMagnet(thing);
+    } else if (thing.item === 'conveyor') {
+      const gap = 30;
+      const shift = (((this.clock * 0.11 * thing.dir) % gap) + gap) % gap;
+      for (let x = -86 + shift; x <= 84; x += gap) {
+        line([at(x - 4 * thing.dir, -9), at(x + 4 * thing.dir, -4.5), at(x - 4 * thing.dir, 0)], 3, 0x9dff6a, 0.9);
+      }
+    }
+  }
+
+  private drawFan(thing: ThingEntity, at: (x: number, y: number) => Vec, line: (p: Vec[], w: number, c: number, a?: number) => void): void {
+    const spin = this.clock / 38;
+    for (const offset of [0, 2.1, 4.2]) {
+      const reach = Math.sin(spin + offset) * 27;
+      line([at(5, 0), at(7, reach)], 7.5, 0x8fd8ff, 0.85);
+    }
+    this.detail.fillStyle(0x2a4a78, 1);
+    const hub = at(6, 0);
+    this.detail.fillPoints(circlePoints(hub.x, hub.y, 5, 10) as Phaser.Math.Vector2[], true);
+    // Wind: short streaks that travel out and fade.
+    const along = fromAngle(thing.angle);
+    const across = { x: -along.y, y: along.x };
+    for (let i = 0; i < 12; i++) {
+      const far = ((this.clock * 0.34 + i * 97) % (FAN.reach - 40)) + 26;
+      const side = (((i * 53) % 100) / 100 - 0.5) * 2 * (FAN.half - 14);
+      const start = add(thing.body.position, add(scale(along, far), scale(across, side)));
+      const end = add(start, scale(along, 22));
+      this.air.lineStyle(2.4, 0xcfeaff, 0.5 * (1 - far / FAN.reach));
+      this.air.lineBetween(start.x, start.y, end.x, end.y);
+    }
+  }
+
+  private drawMagnet(thing: ThingEntity): void {
+    const view = this.things.get(thing.id);
+    if (view) {
+      if (thing.on) view.image.clearTint();
+      else view.image.setTint(0x8a93a8);
+    }
+    if (!thing.on) return;
+    const { x, y } = thing.body.position;
+    // Rings closing in, to show which way it pulls.
+    for (let i = 0; i < 3; i++) {
+      const phase = 1 - ((this.clock / 1500 + i / 3) % 1);
+      this.air.lineStyle(2, 0xff8f9c, 0.34 * (1 - phase));
+      this.air.strokePoints(circlePoints(x, y, 34 + phase * (MAGNET.reach - 60), 40) as Phaser.Math.Vector2[], true, true);
+    }
+  }
+
+  private drawRopes(world: RagdollWorld, ropeStart: Vec | null): void {
+    for (const rope of world.ropes.values()) {
+      const a = anchorPoint(rope.a);
+      const b = anchorPoint(rope.b);
+      // A slack rope hangs in a curve.
+      const slack = Math.max(0, rope.length - length(sub(b, a)));
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + Math.min(70, slack * 0.7) };
+      const curve = Array.from({ length: 11 }, (_, i) => {
+        const t = i / 10;
+        return {
+          x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * mid.x + t * t * b.x,
+          y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * mid.y + t * t * b.y,
+        };
+      });
+      for (const [width, color, alpha] of rope.string
+        ? [[1.6, 0xeaf2ff, 0.85]]
+        : [
+            [5.6, 0x6b4620, 1],
+            [3, 0xdbac6c, 1],
+          ]) {
+        this.lines.lineStyle(width, color, alpha);
+        this.lines.beginPath();
+        curve.forEach((p, i) => (i === 0 ? this.lines.moveTo(p.x, p.y) : this.lines.lineTo(p.x, p.y)));
+        this.lines.strokePath();
+      }
+      if (rope.string) continue;
+      for (const [end, anchor] of [
+        [a, rope.a],
+        [b, rope.b],
+      ] as const) {
+        this.lines.fillStyle(anchor.body ? 0x6b4620 : 0xcfd9ee, 1);
+        this.lines.fillPoints(circlePoints(end.x, end.y, anchor.body ? 4 : 5.5, 10) as Phaser.Math.Vector2[], true);
+      }
+    }
+    if (ropeStart) {
+      this.lines.lineStyle(3, 0xffe28a, 0.65 + 0.35 * Math.sin(this.clock / 130));
+      this.lines.strokePoints(circlePoints(ropeStart.x, ropeStart.y, 12, 16) as Phaser.Math.Vector2[], true, true);
+    }
+  }
+
+  destroy(): void {
+    this.root.destroy(true);
+    this.room?.destroy();
+    this.room = null;
+    this.figures.clear();
+    this.things.clear();
+    this.balloons.clear();
+    this.rockets.clear();
+    this.handles.clear();
+  }
+}

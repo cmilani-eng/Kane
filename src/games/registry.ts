@@ -83,6 +83,16 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     sceneKey: 'ChessMasters',
     dynamicImport: () => import('./chess-masters/index.ts'),
   },
+  {
+    id: 'ragdoll-physics',
+    title: 'Ragdoll Physics',
+    tagline: 'Drop. Fling. Experiment.',
+    description: 'Drop toy dummies into the lab, set up gadgets and run your own silly experiments.',
+    status: 'live',
+    cover: 'covers/ragdoll-physics.svg',
+    sceneKey: 'RagdollPhysics',
+    dynamicImport: () => import('./ragdoll-physics/index.ts'),
+  },
 ] as const;
 
 /** Helper to find a game by id. */
