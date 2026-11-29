@@ -1,12 +1,13 @@
 /**
  * Ragdoll Physics — what the gadgets do. Before each sub-step: balloons lift, fans blow, magnets
- * pull and rockets push. While things touch: trampolines and spring pads throw them back and
- * conveyor belts carry them along. (Ice needs nothing here: its body simply has no grip.)
+ * pull, spinners turn and rockets push. While things touch: trampolines, spring pads and bumpers
+ * throw them back, conveyor belts carry them along and a falling domino tips the next one.
+ * (Ice and planks need nothing here: their bodies do it all.)
  *
  * Forces are given as multiples of normal gravity ("2 g"), so they are easy to compare.
  *
  * Called by: ragdollWorld.ts, ragdollContacts.ts
- * Tested by: ragdollGadgets.test.ts
+ * Tested by: ragdollGadgets.test.ts, ragdollToys.test.ts
  */
 import {
   bodiesOf,
@@ -32,10 +33,22 @@ export const BALLOON_LIFT = 1.75;
 export const ROCKET = { fuseMs: 600, burnMs: 2400, strength: 2.3 };
 const TRAMPOLINE = { slowest: 4.4, fastest: 17, keep: 0.95, extra: 0.45, restMs: 220 };
 const SPRING = { speed: 17.5, restMs: 650 };
-const BELT = { speed: 4.2, grip: 0.07 };
+export const BELT = { speed: 4.2, grip: 0.07 };
+export const BUMPER = { speed: 12.5, restMs: 160 };
+const DOMINO = { tipped: 0.15, spin: 0.045 };
+/** A spinner goes right round in this long. */
+export const SPINNER_TURN_MS = 1700;
 
 /** How well the wind catches each thing, compared with a dummy. */
-const CATCHES_WIND: Partial<Record<ThingId, number>> = { ball: 1.25, crate: 0.7, weight: 0.12, firework: 0.8 };
+const CATCHES_WIND: Partial<Record<ThingId, number>> = {
+  ball: 1.25,
+  crate: 0.7,
+  weight: 0.12,
+  firework: 0.8,
+  domino: 0.7,
+  bowling: 0.15,
+  wrecker: 0.12,
+};
 
 const push = (body: MBody, direction: Vec, strength: number): void => {
   body.force.x += direction.x * body.mass * ONE_G * strength;
@@ -64,14 +77,17 @@ function blow(room: Room, fan: ThingEntity, caught: (figureId: number) => void):
   }
 }
 
+/** How hard a magnet pulls from this far off: it fades with the square of the distance. */
+export const magnetPull = (far: number): number => (far > MAGNET.reach ? 0 : MAGNET.strength * (1 - (far / MAGNET.reach) ** 2));
+
 function attract(room: Room, magnet: ThingEntity): void {
   for (const entity of movable(room)) {
     for (const body of bodiesOf(entity)) {
       const rel = sub(magnet.body.position, body.position);
       const far = length(rel);
       if (far > MAGNET.reach || far < 1) continue;
-      // Fades with the square of the distance: gentle at the edge, still lifting well in.
-      push(body, scale(rel, 1 / far), MAGNET.strength * (1 - (far / MAGNET.reach) ** 2));
+      // Gentle at the edge, still lifting well in.
+      push(body, scale(rel, 1 / far), magnetPull(far));
       // Close in, it takes the swing out of things so that they stick instead of orbiting.
       if (far < 74) room.M.Body.setVelocity(body, scale(room.M.Body.getVelocity(body), 0.975));
     }
@@ -106,11 +122,18 @@ function thrust(room: Room, dtMs: number): void {
   room.rockets = still;
 }
 
+/** Spinners are turned by hand, telling Matter how fast so that whatever is in the way is batted. */
+function spin(room: Room, spinner: ThingEntity, dtMs: number): void {
+  const by = (spinner.dir * Math.PI * 2 * dtMs) / SPINNER_TURN_MS;
+  room.M.Body.setAngle(spinner.body, spinner.body.angle + by, true);
+}
+
 /** Everything that pushes, applied before one sub-step of `dtMs`. */
 export function applyFields(room: Room, dtMs: number, inWind: (figureId: number) => void): void {
   for (const thing of room.things.values()) {
     if (thing.item === 'fan') blow(room, thing, inWind);
     else if (thing.item === 'magnet' && thing.on) attract(room, thing);
+    else if (thing.item === 'spinner') spin(room, thing, dtMs);
   }
   for (const balloon of room.balloons.values()) {
     balloon.body.force.y -= BALLOON_LIFT * ONE_G * room.gravity;
@@ -122,6 +145,22 @@ export function applyFields(room: Room, dtMs: number, inWind: (figureId: number)
       for (const body of bodiesOf(entity)) room.M.Body.setVelocity(body, scale(room.M.Body.getVelocity(body), 0.9988));
     }
   }
+}
+
+/** How far a domino leans from standing on either end. */
+const leanOf = (angle: number): number => angle - Math.PI * Math.round(angle / Math.PI);
+
+/**
+ * A falling domino reaching an upright one hands its tip on. Matter loses so much in each little
+ * clack that a line left to itself stalls after two or three.
+ */
+export function passOn(room: Room, falling: ThingEntity, next: ThingEntity): void {
+  const lean = leanOf(falling.body.angle);
+  const toward = Math.sign(next.body.position.x - falling.body.position.x);
+  if (Math.abs(lean) <= DOMINO.tipped || Math.sign(lean) !== toward) return;
+  if (Math.abs(leanOf(next.body.angle)) >= DOMINO.tipped) return;
+  room.M.Body.setAngularVelocity(next.body, toward * DOMINO.spin);
+  room.M.Body.setVelocity(next.body, { x: toward * DOMINO.spin * 22, y: 0 });
 }
 
 /** The way "off the top" of a flat gadget. */
@@ -138,7 +177,26 @@ function throwOff(room: Room, entity: SolidEntity, up: Vec, out: number, keepSid
   }
 }
 
-/** Trampolines and spring pads, at the moment something reaches them. */
+/** A pinball bumper: straight back out from its middle, from whichever side. */
+function bumpOff(
+  room: Room,
+  bumper: ThingEntity,
+  entity: SolidEntity,
+  body: MBody,
+  nowMs: number,
+  lastBounce: Map<number, number>,
+): void {
+  if (nowMs - (lastBounce.get(entity.id) ?? -1e9) < BUMPER.restMs) return;
+  lastBounce.set(entity.id, nowMs);
+  const rel = sub(body.position, bumper.body.position);
+  const away = scale(rel, 1 / (length(rel) || 1));
+  const out = BUMPER.speed * clamp((6 / massOf(entity)) ** 0.2, 0.62, 1);
+  throwOff(room, entity, away, out, 0.4);
+  bumper.pulse = 1;
+  room.emit({ type: 'bounce', at: { ...body.position }, speed: out, gadget: 'bumper', thing: bumper.id, target: refOf(entity) });
+}
+
+/** Trampolines, spring pads and bumpers, at the moment something reaches them. */
 export function bounce(
   room: Room,
   gadget: ThingEntity,
@@ -147,7 +205,12 @@ export function bounce(
   nowMs: number,
   lastBounce: Map<number, number>,
 ): void {
-  if (entity.kind === 'balloon' || !isAbove(gadget, body)) return;
+  if (entity.kind === 'balloon') return;
+  if (gadget.item === 'bumper') {
+    bumpOff(room, gadget, entity, body, nowMs, lastBounce);
+    return;
+  }
+  if (!isAbove(gadget, body)) return;
   const up = upOf(gadget);
   const approach = Math.max(-dot(room.M.Body.getVelocity(body), up), -dot(velocityOf(room.M, entity), up));
   const target = refOf(entity);
@@ -197,5 +260,7 @@ export function whileTouching(
 function touch(room: Room, gadget: Owner, other: { owner: Owner; body: MBody }, nowMs: number, lastBounce: Map<number, number>): void {
   if (gadget.kind !== 'thing' || other.owner.kind === 'room' || other.body.isStatic) return;
   if (gadget.item === 'conveyor') carry(room, gadget, other.owner, other.body);
-  else if (gadget.item === 'spring') bounce(room, gadget, other.owner, other.body, nowMs, lastBounce);
+  else if (gadget.item === 'spring' || gadget.item === 'bumper') {
+    bounce(room, gadget, other.owner, other.body, nowMs, lastBounce);
+  }
 }

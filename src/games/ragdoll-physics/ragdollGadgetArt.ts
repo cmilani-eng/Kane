@@ -195,7 +195,82 @@ export const cannonStand: Sprite = {
   },
 };
 
+const plank: Sprite = {
+  w: 176,
+  h: 20,
+  paint(ctx) {
+    roundRect(ctx, -85, -7, 170, 14, 3);
+    filled(ctx, '#c98a45', '#6e4317', 1.8);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(-82, -5, 164, 2.6);
+    ctx.strokeStyle = '#8f5a24';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const [x, y, long] of [
+      [-66, 1.5, 40],
+      [-14, -1, 30],
+      [26, 3, 44],
+    ]) {
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + long / 2, y - 2.4, x + long, y);
+    }
+    ctx.stroke();
+    for (const x of [-76, 76]) disc(ctx, x, 0, 3.2, '#d9e0ee', '#4c5570', 1.2);
+  },
+};
+
+const bumper: Sprite = {
+  w: 64,
+  h: 64,
+  paint(ctx) {
+    disc(ctx, 0, 0, 28, '#ff5d73', '#6f1424', 2.2);
+    disc(ctx, 0, 0, 21, '#fff6e6', '#6f1424', 1.4);
+    disc(ctx, 0, 0, 15.5, '#ffcf3f', '#8a5d0c', 1.4);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? 10 : 4.4;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    filled(ctx, '#ffffff', '#8a5d0c', 1.2);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      disc(ctx, Math.cos(a) * 24.5, Math.sin(a) * 24.5, 2, '#fff3b8');
+    }
+  },
+};
+
+const spinner: Sprite = {
+  w: 164,
+  h: 30,
+  paint(ctx) {
+    roundRect(ctx, -78, -7, 156, 14, 6);
+    filled(ctx, '#4fb8ff', '#123a68', 1.8);
+    ctx.save();
+    roundRect(ctx, -78, -7, 156, 14, 6);
+    ctx.clip();
+    ctx.fillStyle = '#f4f8ff';
+    for (let x = -72; x < 78; x += 30) {
+      ctx.beginPath();
+      ctx.moveTo(x, -8);
+      ctx.lineTo(x + 13, -8);
+      ctx.lineTo(x + 5, 8);
+      ctx.lineTo(x - 8, 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    for (const x of [-71, 71]) disc(ctx, x, 0, 4.4, '#ff5d73', '#6f1424', 1.3);
+    disc(ctx, 0, 0, 12, '#ffcf3f', '#8a5d0c', 2);
+    disc(ctx, 0, 0, 4, '#5c3d0c');
+  },
+};
+
 export const GADGET_SPRITES: Record<GadgetId, Sprite> = {
+  plank,
+  bumper,
+  spinner,
   trampoline: trampolineFrame,
   spring: springBase,
   fan: fanBody,

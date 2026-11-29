@@ -3,15 +3,26 @@
  * loose objects, which fall and tumble, and gadgets, which stay where they are put.
  *
  * A gadget's `angle` is the way it points (fan, cannon) or its tilt (trampoline, spring pad,
- * conveyor, ice). Its round handle, which turns it, sits `handle` units along that angle.
+ * conveyor, ice, plank). Its round handle, which turns it, sits `handle` units along that angle.
  *
  * Called by: ragdollWorld.ts, ragdollForces.ts, ragdollCannon.ts, ragdollView.ts
  */
 import { CATEGORY } from './ragdollFigure';
 import { add, fromAngle, scale, type MatterLib, type MBody, type Vec } from './ragdollMatter';
 
-export const LOOSE_IDS = ['ball', 'crate', 'weight', 'foam', 'firework'] as const;
-export const GADGET_IDS = ['trampoline', 'spring', 'fan', 'magnet', 'conveyor', 'ice', 'cannon'] as const;
+export const LOOSE_IDS = ['ball', 'crate', 'weight', 'foam', 'firework', 'domino', 'bowling', 'wrecker'] as const;
+export const GADGET_IDS = [
+  'trampoline',
+  'spring',
+  'fan',
+  'magnet',
+  'conveyor',
+  'ice',
+  'cannon',
+  'plank',
+  'bumper',
+  'spinner',
+] as const;
 export type LooseId = (typeof LOOSE_IDS)[number];
 export type GadgetId = (typeof GADGET_IDS)[number];
 export type ThingId = LooseId | GadgetId;
@@ -92,6 +103,49 @@ export const THING_SPECS: Record<ThingId, ThingSpec> = {
     angle: 0,
     handle: 0,
     life: 6.5,
+  },
+  domino: {
+    shape: 'box',
+    w: 13,
+    h: 56,
+    options: loose({ density: 0.0016, restitution: 0.05, friction: 0.55, frictionStatic: 0.8, chamfer: { radius: 2 } }),
+    angle: 0,
+    handle: 0,
+  },
+  bowling: {
+    shape: 'circle',
+    w: 40,
+    h: 40,
+    options: loose({ density: 0.006, restitution: 0.12, friction: 0.05, frictionAir: 0.001 }),
+    angle: 0,
+    handle: 0,
+  },
+  wrecker: {
+    shape: 'circle',
+    w: 54,
+    h: 54,
+    options: loose({ density: 0.0042, restitution: 0.15, friction: 0.3, frictionAir: 0.0008 }),
+    angle: 0,
+    handle: 0,
+  },
+  plank: {
+    shape: 'box',
+    w: 170,
+    h: 14,
+    options: gadget({ chamfer: { radius: 3 } }),
+    angle: 0,
+    handle: 104,
+    grip: { friction: 0.6, frictionStatic: 0.9 },
+  },
+  bumper: { shape: 'circle', w: 56, h: 56, options: gadget(), angle: 0, handle: 0 },
+  spinner: {
+    shape: 'box',
+    w: 156,
+    h: 14,
+    options: gadget({ chamfer: { radius: 6 } }),
+    angle: 0,
+    handle: 0,
+    grip: { friction: 0.1, frictionStatic: 0.2 },
   },
   trampoline: { shape: 'box', w: 126, h: 12, options: gadget(), angle: 0, handle: 82 },
   spring: { shape: 'box', w: 64, h: 14, options: gadget(), angle: 0, handle: 52 },

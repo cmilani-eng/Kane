@@ -8,7 +8,7 @@ import type { MessageKey } from '../../i18n';
 import type { GoalId, GravityId, ItemId, Tool } from './ragdollRules';
 
 /** The objects that have to be unlocked, each with a line about it. */
-export type PricedItem = Exclude<ItemId, 'dummy' | 'ball' | 'crate' | 'trampoline'>;
+export type PricedItem = Exclude<ItemId, 'dummy' | 'ball' | 'crate' | 'trampoline' | 'plank' | 'domino'>;
 
 export const toolKey = (tool: Tool): MessageKey => `ragdoll.tool.${tool}`;
 export const hintKey = (tool: Tool): MessageKey => `ragdoll.hint.${tool}`;

@@ -63,7 +63,7 @@ const freshFlight = (view: FigureView): Flight => ({
   shot: null,
 });
 
-const STRIKERS = new Set(['ball', 'crate', 'foam', 'firework']);
+const STRIKERS = new Set(['ball', 'crate', 'foam', 'firework', 'bowling', 'wrecker']);
 
 /** Bumping the walls or the ceiling is still flying; anything else is a landing. */
 const isAloft = (touching: ReadonlySet<Surface>): boolean =>
@@ -111,7 +111,7 @@ export class Referee {
       const flight = this.flights.get(event.target.id);
       if (!flight) return;
       if (event.gadget === 'spring') flight.sinceSpringMs = 0;
-      else if (++flight.bounces >= 3) this.meet('bounce', event.at);
+      else if (event.gadget === 'trampoline' && ++flight.bounces >= 3) this.meet('bounce', event.at);
     } else if (event.type === 'fired' && event.target?.kind === 'figure') {
       const flight = this.flights.get(event.target.id);
       const view = views.get(event.target.id);
@@ -160,7 +160,8 @@ export class Referee {
     if (flight.sinceSpringMs < 1600 && view.y < room.height * 0.2 && !view.held) this.meet('skyhigh', at);
     if (view.rocket && view.y < room.height * 0.22 && !view.held) this.meet('rocket', at);
 
-    const flying = isAloft(view.touching) && !view.held && !view.roped && fair;
+    // A dummy on its own feet is never flying, even between one footfall and the next.
+    const flying = !view.upright && isAloft(view.touching) && !view.held && !view.roped && fair;
     if (!flying) {
       flight.airMs = 0;
       flight.paidSeconds = 0;
