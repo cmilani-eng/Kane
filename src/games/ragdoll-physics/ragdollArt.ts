@@ -35,7 +35,7 @@ export const BALLOON_COLORS: readonly string[] = ['#ff5d73', '#ffcf3f', '#4fd1ff
 
 export const INK = '#241a2e';
 
-export type Face = 'smile' | 'whee';
+export type Face = 'smile' | 'whee' | 'out';
 
 export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
@@ -93,6 +93,21 @@ function paintHead(ctx: CanvasRenderingContext2D, skin: Skin, face: Face): void 
     }
     ctx.beginPath();
     ctx.arc(0, 2.6, 5.2, 0.22 * Math.PI, 0.78 * Math.PI);
+    ctx.stroke();
+  } else if (face === 'out') {
+    // The cartoon sign for a dummy that has died: crosses for eyes, tongue poking out.
+    for (const x of [-4.8, 4.8]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 2.3, -2.8);
+      ctx.lineTo(x + 2.3, 1.8);
+      ctx.moveTo(x + 2.3, -2.8);
+      ctx.lineTo(x - 2.3, 1.8);
+      ctx.stroke();
+    }
+    disc(ctx, 2, 7.6, 2.4, '#ff7d93', '#8e2b45', 0.9);
+    ctx.beginPath();
+    ctx.moveTo(-4.6, 6.2);
+    ctx.lineTo(4.6, 6.2);
     ctx.stroke();
   } else {
     for (const x of [-4.8, 4.8]) {
@@ -287,7 +302,132 @@ export function paintRocket(ctx: CanvasRenderingContext2D): void {
 
 export const rocketSprite: Sprite = { w: 32, h: 52, paint: paintRocket };
 
-export const LOOSE_SPRITES: Record<LooseId, Sprite> = { ball, crate, weight, foam, firework: rocketSprite };
+const domino: Sprite = {
+  w: 19,
+  h: 62,
+  paint(ctx) {
+    roundRect(ctx, -6.5, -28, 13, 56, 2.5);
+    filled(ctx, '#fbf8ee', '#2a2238', 1.7);
+    ctx.fillStyle = '#2a2238';
+    ctx.fillRect(-5, -1, 10, 2);
+    for (const [x, y] of [
+      [-2.8, -20],
+      [2.8, -8],
+      [-2.8, 8],
+      [2.8, 8],
+      [0, 14],
+      [-2.8, 20],
+      [2.8, 20],
+    ]) {
+      disc(ctx, x, y, 2.1, '#2a2238');
+    }
+  },
+};
+
+const bowling: Sprite = {
+  w: 44,
+  h: 44,
+  paint(ctx) {
+    const gloss = ctx.createRadialGradient(-7, -8, 2, 0, 0, 21);
+    gloss.addColorStop(0, '#9d8bff');
+    gloss.addColorStop(0.4, '#5236b8');
+    gloss.addColorStop(1, '#24175c');
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    filled(ctx, gloss, '#150c3a', 1.7);
+    for (const [x, y] of [
+      [1, -9],
+      [9, -7],
+      [6, 1],
+    ]) {
+      disc(ctx, x, y, 2.8, '#140b33', 'rgba(255,255,255,0.35)', 0.9);
+    }
+    disc(ctx, -9, -9, 3.6, 'rgba(255,255,255,0.6)');
+  },
+};
+
+const wrecker: Sprite = {
+  w: 60,
+  h: 68,
+  paint(ctx) {
+    // The shackle the chain hooks on to.
+    ctx.beginPath();
+    ctx.arc(0, -27, 5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#aab4cc';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    const iron = ctx.createRadialGradient(-10, -11, 3, 0, 0, 29);
+    iron.addColorStop(0, '#a8b0c6');
+    iron.addColorStop(0.45, '#59617a');
+    iron.addColorStop(1, '#2b3043');
+    ctx.beginPath();
+    ctx.arc(0, 0, 27, 0, Math.PI * 2);
+    filled(ctx, iron, '#161a27', 2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.clip();
+    // A toy's warning band round the middle.
+    ctx.fillStyle = '#ffcf3f';
+    ctx.fillRect(-28, 4, 56, 10);
+    ctx.fillStyle = '#1d2233';
+    for (let x = -34; x < 30; x += 13) {
+      ctx.beginPath();
+      ctx.moveTo(x, 14);
+      ctx.lineTo(x + 6, 14);
+      ctx.lineTo(x + 14, 4);
+      ctx.lineTo(x + 8, 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    disc(ctx, -11, -12, 5, 'rgba(255,255,255,0.4)');
+  },
+};
+
+export const LOOSE_SPRITES: Record<LooseId, Sprite> = {
+  ball,
+  crate,
+  weight,
+  foam,
+  firework: rocketSprite,
+  domino,
+  bowling,
+  wrecker,
+};
+
+/** A friendly little ghost with a halo, which floats off when a dummy dies. */
+export const ghostSprite: Sprite = {
+  w: 52,
+  h: 76,
+  paint(ctx) {
+    ctx.beginPath();
+    ctx.ellipse(0, -28, 12, 4, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffe06a';
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -4, 18, Math.PI, 0);
+    ctx.lineTo(18, 28);
+    ctx.quadraticCurveTo(12, 19, 6, 28);
+    ctx.quadraticCurveTo(0, 36, -6, 28);
+    ctx.quadraticCurveTo(-12, 19, -18, 28);
+    ctx.closePath();
+    filled(ctx, 'rgba(244,249,255,0.92)', '#8fa6cf', 1.8);
+    ctx.strokeStyle = INK;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.9;
+    for (const x of [-6.5, 6.5]) {
+      ctx.beginPath();
+      ctx.arc(x, -4, 3, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 2, 5, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.stroke();
+    for (const x of [-11, 11]) disc(ctx, x, 3, 2.6, 'rgba(255,120,150,0.4)');
+  },
+};
 
 export function balloonSprite(color: number): Sprite {
   const fill = BALLOON_COLORS[color % BALLOON_COLORS.length];

@@ -1,6 +1,6 @@
 /** Every drawing runs to the end, on a stand-in for the canvas. */
 import { describe, expect, it } from 'vitest';
-import { BALLOON_COLORS, LOOSE_SPRITES, SKINS, balloonSprite, dummyPart, rocketSprite, type Sprite } from './ragdollArt';
+import { BALLOON_COLORS, LOOSE_SPRITES, SKINS, balloonSprite, dummyPart, ghostSprite, rocketSprite, type Sprite } from './ragdollArt';
 import { PART_NAMES, PARTS, JOINTS, buildFigure } from './ragdollFigure';
 import { GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import { HUD_ICONS, TOOL_ICONS } from './ragdollIcons';
@@ -44,6 +44,7 @@ describe('the art', () => {
         expect(sprite.h).toBeGreaterThanOrEqual(PARTS[part].h);
       }
       expect(draws(dummyPart('head', skin, 'whee'))).toBeGreaterThan(3);
+      expect(draws(dummyPart('head', skin, 'out'))).toBeGreaterThan(3);
     }
   });
 
@@ -51,6 +52,7 @@ describe('the art', () => {
     expect(Object.keys(LOOSE_SPRITES).sort()).toEqual([...LOOSE_IDS].sort());
     expect(Object.keys(GADGET_SPRITES).sort()).toEqual([...GADGET_IDS].sort());
     const sprites = [...Object.values(LOOSE_SPRITES), ...Object.values(GADGET_SPRITES), cannonStand, handleSprite, rocketSprite];
+    sprites.push(ghostSprite);
     for (let color = 0; color < BALLOON_COLORS.length; color++) sprites.push(balloonSprite(color));
     for (const sprite of sprites) expect(draws(sprite)).toBeGreaterThan(2);
   });

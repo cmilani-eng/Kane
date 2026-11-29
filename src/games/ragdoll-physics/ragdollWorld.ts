@@ -8,6 +8,7 @@
  * Tested by: ragdollWorld.test.ts, ragdollGadgets.test.ts
  */
 import { boom, fireCannon } from './ragdollActions';
+import { Balance } from './ragdollBalance';
 import { Contacts } from './ragdollContacts';
 import {
   CAPS,
@@ -34,6 +35,8 @@ import {
 import { CATEGORY, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
 import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
+import { groundAt } from './ragdollGround';
+import { CRUMPLE_MS, HEALTH, crumple, damageFrom, harm, isDead } from './ragdollHealth';
 import { pickAt, type Pick } from './ragdollPick';
 import {
   add,
@@ -60,6 +63,10 @@ const TOP_SPIN = 0.42;
 const WALL = 260;
 const BALLOON_RADIUS = 18;
 const BALLOON_STRING = 54;
+/** How long a wrecking ball's chain may be, and the least; the hook goes no higher than `hook`. */
+const CHAIN = { longest: 230, shortest: 90, hook: 8 };
+/** A domino put down this close above something is set straight onto it. */
+const SET_DOWN_REACH = 90;
 /** Squared speeds under which a dummy resting on something is helped to a stop. */
 const SETTLE = { below: 5, still: 0.4 };
 
@@ -87,7 +94,9 @@ export class RagdollWorld implements Room {
   private readonly owners = new Map<number, Owner>();
   private walls: MBody[] = [];
   private events: SimEvent[] = [];
-  private readonly contacts = new Contacts(this);
+  /** The dummies' muscles: who is standing, getting up or lying down. */
+  readonly balance: Balance = new Balance(this);
+  private readonly contacts = new Contacts(this, (figure, by, speed, closing) => this.struck(figure, by, speed, closing));
   private readonly inWind = new Set<number>();
   private readonly onCollision: (event: { pairs: MPair[] }) => void;
 
@@ -140,6 +149,7 @@ export class RagdollWorld implements Room {
     this.width = width;
     this.height = height;
     this.buildWalls();
+    this.balance.toppleAll();
     for (const entity of [...this.figures.values(), ...this.things.values(), ...this.balloons.values()]) {
       const bounds = this.boundsOf(entity);
       const left = bounds.min.x + dx;
@@ -162,12 +172,39 @@ export class RagdollWorld implements Room {
     this.engine.gravity.y = gravity;
   }
 
+  /** Something has met a dummy: it may knock it over, and it may wear it down. */
+  private struck(figure: FigureEntity, by: Owner, theirSpeed: number, closing: number): void {
+    this.balance.hit(figure, by, theirSpeed);
+    // Nothing harms a dummy while it is in your hand.
+    for (const grab of this.grabs.values()) if (grab.entity === figure) return;
+    this.hurt(figure, damageFrom(by, closing));
+  }
+
+  /** Takes `damage` from a dummy, and sees to it if that was the end. */
+  hurt(figure: FigureEntity, damage: number): void {
+    if (!harm(figure, damage, this.time)) return;
+    this.balance.topple(figure.id);
+    crumple(this.M, figure);
+    this.emit({ type: 'died', at: { ...figure.rig.parts.chest.position }, id: figure.id });
+  }
+
+  /** Whether dummies get back on their feet by themselves. Turned off, they all go limp. */
+  get standing(): boolean {
+    return this.balance.on;
+  }
+
+  setStanding(on: boolean): void {
+    if (!on) this.balance.toppleAll();
+    this.balance.on = on;
+  }
+
   owner(body: MBody): Owner | undefined {
     return this.owners.get(body.id);
   }
 
   emit(event: SimEvent): void {
     this.events.push(event);
+    this.balance.heard(event);
   }
 
   /** Everything that has happened since the last call. */
@@ -183,7 +220,7 @@ export class RagdollWorld implements Room {
     if (kind === 'figure') return this.figures.size;
     if (kind === 'balloon') return this.balloons.size;
     if (kind === 'rocket') return this.rockets.length;
-    if (kind === 'rope') return [...this.ropes.values()].filter((r) => !r.string).length;
+    if (kind === 'rope') return [...this.ropes.values()].filter((r) => !r.string && !r.chain).length;
     let total = 0;
     for (const thing of this.things.values()) if (isGadget(thing.item) === (kind === 'gadget')) total++;
     return total;
@@ -206,7 +243,16 @@ export class RagdollWorld implements Room {
     const at = this.fit({ x, y }, 22, 22, 44, 78);
     const rig = buildFigure(this.M, at.x, at.y);
     const mass = rig.list.reduce((sum, body) => sum + body.mass, 0);
-    const figure: FigureEntity = { kind: 'figure', id: this.nextId++, skin, rig, mass };
+    const figure: FigureEntity = {
+      kind: 'figure',
+      id: this.nextId++,
+      skin,
+      rig,
+      mass,
+      health: HEALTH.full,
+      hurtAt: -HEALTH.againMs,
+      blow: 0,
+    };
     this.figures.set(figure.id, figure);
     for (const body of rig.list) this.owners.set(body.id, figure);
     this.M.Composite.add(this.engine.world, [...rig.list, ...rig.joints.map((j) => j.pin)]);
@@ -216,7 +262,10 @@ export class RagdollWorld implements Room {
   addThing(item: ThingId, x: number, y: number, angle = THING_SPECS[item].angle): ThingEntity | null {
     if (this.full(isGadget(item) ? 'gadget' : 'loose')) return null;
     const spec = THING_SPECS[item];
-    const at = this.fit({ x, y }, spec.w / 2, spec.w / 2, spec.h / 2, spec.h / 2);
+    let at = this.fit({ x, y }, spec.w / 2, spec.w / 2, spec.h / 2, spec.h / 2);
+    if (item === 'domino') at = this.onEnd(at, spec.h);
+    // A wrecking ball needs room above it for a chain.
+    if (item === 'wrecker') at = { x: at.x, y: Math.max(at.y, CHAIN.hook + CHAIN.shortest) };
     const body = buildThing(this.M, item, at.x, at.y, angle);
     const thing: ThingEntity = {
       kind: 'thing',
@@ -238,7 +287,22 @@ export class RagdollWorld implements Room {
     this.M.Composite.add(this.engine.world, body);
     // A rocket put down on its own lights itself.
     if (item === 'firework') this.addRocket(thing, body, body.position);
+    if (item === 'wrecker') this.hang(body);
     return thing;
+  }
+
+  /** Where to put something that should stand on end: on the surface just below, if there is one. */
+  private onEnd(at: Vec, tall: number): Vec {
+    const ground = groundAt(this, at.x, at.y);
+    const drop = ground.y - tall / 2 - at.y;
+    return drop > SET_DOWN_REACH ? at : { x: at.x, y: ground.y - tall / 2 - 0.2 };
+  }
+
+  /** Hangs a ball on a chain from a hook straight above it. */
+  private hang(body: MBody): void {
+    const hook = { x: body.position.x, y: Math.max(CHAIN.hook, body.position.y - CHAIN.longest) };
+    const chain = this.makeRope({ body, at: { x: 0, y: 0 } }, { body: null, at: hook }, body.position.y - hook.y, false);
+    chain.chain = true;
   }
 
   addFoam(at: Vec, velocity: Vec): ThingEntity | null {
@@ -335,7 +399,7 @@ export class RagdollWorld implements Room {
       thing.on = !thing.on;
       return thing.on ? 'magnet-on' : 'magnet-off';
     }
-    if (thing.item === 'conveyor') {
+    if (thing.item === 'conveyor' || thing.item === 'spinner') {
       thing.dir = thing.dir === 1 ? -1 : 1;
       return 'reversed';
     }
@@ -390,6 +454,7 @@ export class RagdollWorld implements Room {
     this.rockets = this.rockets.filter((rocket) => rocket.owner !== entity);
     for (const [pointer, grab] of this.grabs) if (grab.entity === entity) this.grabs.delete(pointer);
     this.contacts.forget(entity.id);
+    this.balance.forget(entity.id);
     this.inWind.delete(entity.id);
   }
 
@@ -405,6 +470,7 @@ export class RagdollWorld implements Room {
     this.grabs.clear();
     this.events = [];
     this.contacts.clear();
+    this.balance.clear();
   }
 
   // ---------------------------------------------------------------- picking and holding
@@ -416,6 +482,7 @@ export class RagdollWorld implements Room {
 
   grab(pointer: number, entity: SolidEntity, body: MBody, point: Vec, ms: number): void {
     if (body.isStatic) return;
+    if (entity.kind === 'figure') this.balance.topple(entity.id);
     this.grabs.set(pointer, newGrab(entity, body, toLocal(body, point), point, ms));
   }
 
@@ -486,7 +553,11 @@ export class RagdollWorld implements Room {
         thing.age += STEP_MS;
       }
       for (const grab of this.grabs.values()) steer(this.M, grab);
-      applyFields(this, STEP_MS, (id) => this.inWind.add(id));
+      applyFields(this, STEP_MS, (id) => {
+        this.inWind.add(id);
+        this.balance.topple(id);
+      });
+      this.balance.step(STEP_MS);
       this.limitSpeeds();
       for (const rope of this.ropes.values()) {
         // A rope only pulls: while it hangs slack its pin does nothing.
@@ -516,8 +587,9 @@ export class RagdollWorld implements Room {
   private settle(): void {
     for (const figure of this.figures.values()) {
       const seen = this.contacts.touching.get(figure.id);
-      // Never hold back a slide on ice or a ride on a belt.
-      if (!seen || seen.has('ice') || seen.has('conveyor') || this.inWind.has(figure.id)) continue;
+      // Never hold back a slide on ice or a ride on a belt; a standing dummy looks after itself.
+      if (!seen || seen.has('ice') || seen.has('conveyor') || seen.has('spinner') || this.inWind.has(figure.id)) continue;
+      if (this.balance.isUp(figure.id) || (isDead(figure) && this.time - figure.hurtAt < CRUMPLE_MS)) continue;
       let fastest = 0;
       for (const body of figure.rig.list) {
         const v = this.M.Body.getVelocity(body);
@@ -576,9 +648,10 @@ export class RagdollWorld implements Room {
 
   // ---------------------------------------------------------------- looking
 
-  /** What the dummies have been doing since the last call. */
+  /** What the dummies have been doing since the last call. One that has died does nothing more. */
   observe(): Observation {
-    const figures: FigureView[] = [...this.figures.values()].map((figure) => {
+    const alive = [...this.figures.values()].filter((figure) => !isDead(figure));
+    const figures: FigureView[] = alive.map((figure) => {
       const own = new Set<MBody>(figure.rig.list);
       const tied = [...this.ropes.values()].filter(
         (r) => (r.a.body && own.has(r.a.body)) || (r.b.body && own.has(r.b.body)),
@@ -593,9 +666,10 @@ export class RagdollWorld implements Room {
         touching: this.contacts.touching.get(figure.id) ?? new Set<Surface>(),
         inWind: this.inWind.has(figure.id),
         held: [...this.grabs.values()].some((g) => g.entity === figure),
-        roped: tied.some((r) => !r.string),
+        roped: tied.some((r) => !r.string && !r.chain),
         balloons: tied.filter((r) => r.string).length,
         rocket: this.rockets.some((r) => r.owner === figure && r.fuseMs <= 0),
+        upright: this.balance.isUp(figure.id),
       };
     });
     this.contacts.touching.clear();

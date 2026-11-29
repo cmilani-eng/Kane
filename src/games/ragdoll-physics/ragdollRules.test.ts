@@ -23,7 +23,7 @@ describe('the toolbox', () => {
   });
 
   it('starts with a few free objects, then asks more for each next one', () => {
-    expect(ITEM_IDS.filter((item) => PRICES[item] === 0)).toEqual(['dummy', 'ball', 'crate', 'trampoline']);
+    expect(ITEM_IDS.filter((item) => PRICES[item] === 0)).toEqual(['dummy', 'ball', 'crate', 'trampoline', 'plank', 'domino']);
     const prices = ITEM_IDS.map((item) => PRICES[item]);
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
     expect(isUnlocked(emptyProgress(), 'trampoline')).toBe(true);

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAPS, type FigureEntity } from './ragdollEntities';
 import { FLING_SPEED } from './ragdollGrab';
-import { fastest, lowest, makeWorld, pinGap, run } from './ragdollTestkit.testkit';
+import { LONG_RUN_MS, fastest, lowest, makeWorld, pinGap, run } from './ragdollTestkit.testkit';
 import type { RagdollWorld } from './ragdollWorld';
 
 /** Runs the room and notes the worst stretch and the furthest anything got into the floor or walls. */
@@ -121,7 +121,7 @@ describe('rough treatment', () => {
     moved.sort((a, b) => a - b);
     expect(moved[Math.floor(moved.length / 2)]).toBeLessThan(6);
     expect(world.figures.size).toBe(CAPS.figure);
-  });
+  }, LONG_RUN_MS);
 });
 
 describe('throwing', () => {

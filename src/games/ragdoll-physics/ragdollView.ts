@@ -9,6 +9,7 @@ import Phaser from 'phaser';
 import { LOOSE_SPRITES, balloonSprite, dummyPart, rocketSprite, type Face } from './ragdollArt';
 import { anchorPoint, type FigureEntity, type ThingEntity } from './ragdollEntities';
 import { PART_NAMES } from './ragdollFigure';
+import { HEALTH, isDead } from './ragdollHealth';
 import { FAN, MAGNET } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
@@ -21,6 +22,8 @@ const ROOM_KEY = 'ragdoll-room';
 /** A dummy laughs while it moves faster than this, and for a moment after. */
 const WHEE_SPEED = 6.5;
 const WHEE_MS = 450;
+/** How long the health bar stays after a knock, in simulated time. */
+const BAR_MS = 2400;
 
 interface FigureView {
   images: Phaser.GameObjects.Image[];
@@ -160,15 +163,31 @@ export class RagdollView {
       }
       this.face(world, figure, view);
       figure.rig.list.forEach((body, i) => view.images[i].setPosition(body.position.x, body.position.y).setRotation(body.angle));
+      this.healthBar(world, figure);
     }
+  }
+
+  /** For a moment after a hard knock, shows how much more a dummy can take. */
+  private healthBar(world: RagdollWorld, figure: FigureEntity): void {
+    if (isDead(figure) || figure.health >= HEALTH.full || world.time - figure.hurtAt > BAR_MS) return;
+    const head = figure.rig.parts.head.position;
+    const x = head.x - 18;
+    const y = Math.max(4, head.y - 28);
+    const left = figure.health / HEALTH.full;
+    this.lines.fillStyle(0x0a1628, 0.85);
+    this.lines.fillRect(x, y, 36, 8);
+    this.lines.fillStyle(left > 0.6 ? 0x7ee081 : left > 0.3 ? 0xffd23f : 0xff5d73, 1);
+    this.lines.fillRect(x + 2, y + 2, 32 * left, 4);
   }
 
   private face(world: RagdollWorld, figure: FigureEntity, view: FigureView): void {
     const speed = length(world.M.Body.getVelocity(figure.rig.parts.chest));
     if (speed > WHEE_SPEED) view.wheeUntil = this.clock + WHEE_MS;
-    const face: Face = this.clock < view.wheeUntil ? 'whee' : 'smile';
+    const face: Face = isDead(figure) ? 'out' : this.clock < view.wheeUntil ? 'whee' : 'smile';
     if (face === view.face) return;
     view.face = face;
+    // Its colours fade too.
+    if (face === 'out') for (const image of view.images) image.setTint(0xb9c0d4);
     const key = textureFor(this.scene, `part-${figure.skin}-head-${face}`, dummyPart('head', figure.skin, face));
     view.images[PART_NAMES.indexOf('head')].setTexture(key);
   }
@@ -189,8 +208,12 @@ export class RagdollView {
         view.image.setPosition(x + kick.x, y + kick.y).setRotation(thing.angle);
         view.stand?.setPosition(x, y);
       } else {
-        const turn = isGadget(thing.item) ? (thing.item === 'magnet' ? 0 : thing.angle) : thing.body.angle;
+        // Most gadgets are drawn at the angle they were set to; a spinner is wherever it has got to.
+        const set = isGadget(thing.item) && thing.item !== 'spinner';
+        const turn = set ? (thing.item === 'magnet' ? 0 : thing.angle) : thing.body.angle;
         view.image.setPosition(x, y).setRotation(turn);
+        // A bumper swells for a moment as it flings something off.
+        if (thing.item === 'bumper') view.image.setScale((1 + 0.2 * thing.pulse) / ART_SCALE);
         // Something about to disappear blinks first.
         const life = THING_SPECS[thing.item].life;
         const leaving = life !== undefined && thing.age > life * 1000 - 900;
@@ -367,6 +390,10 @@ export class RagdollView {
     for (const rope of world.ropes.values()) {
       const a = anchorPoint(rope.a);
       const b = anchorPoint(rope.b);
+      if (rope.chain) {
+        this.drawChain(a, b);
+        continue;
+      }
       // A slack rope hangs in a curve.
       const slack = Math.max(0, rope.length - length(sub(b, a)));
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + Math.min(70, slack * 0.7) };
@@ -401,6 +428,26 @@ export class RagdollView {
       this.lines.lineStyle(3, 0xffe28a, 0.65 + 0.35 * Math.sin(this.clock / 130));
       this.lines.strokePoints(circlePoints(ropeStart.x, ropeStart.y, 12, 16) as Phaser.Math.Vector2[], true, true);
     }
+  }
+
+  /** A wrecking ball's chain, link by link from the ball up to a hook on a bracket. */
+  private drawChain(ball: Vec, hook: Vec): void {
+    const span = sub(hook, ball);
+    const long = length(span) || 1;
+    const along = scale(span, 1 / long);
+    // It stops at the shackle on top of the ball.
+    const from = add(ball, scale(along, 27));
+    this.lines.lineStyle(2.6, 0x5a6480, 1);
+    this.lines.lineBetween(from.x, from.y, hook.x, hook.y);
+    this.lines.lineStyle(2, 0xc9d2e8, 1);
+    for (let far = 31; far < long - 4; far += 11) {
+      const at = add(ball, scale(along, far));
+      this.lines.strokePoints(circlePoints(at.x, at.y, 3.4, 8) as Phaser.Math.Vector2[], true, true);
+    }
+    this.lines.fillStyle(0x8f9ab5, 1);
+    this.lines.fillRect(hook.x - 11, hook.y - 7, 22, 5);
+    this.lines.fillStyle(0xe4e9f6, 1);
+    this.lines.fillPoints(circlePoints(hook.x, hook.y, 4.6, 10) as Phaser.Math.Vector2[], true);
   }
 
   destroy(): void {

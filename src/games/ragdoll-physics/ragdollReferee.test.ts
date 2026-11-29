@@ -18,6 +18,7 @@ const dummy = (patch: Partial<FigureView> = {}): FigureView => ({
   roped: false,
   balloons: 0,
   rocket: false,
+  upright: false,
   ...patch,
 });
 

@@ -164,6 +164,29 @@ export const TOOL_ICONS: Record<Tool, Painter> = {
     place(ctx, balloonSprite(0), 0.74, 0, -6);
   },
   fan,
+  plank: (ctx) => place(ctx, GADGET_SPRITES.plank, 0.26, 0, 0, -0.4),
+  domino: (ctx) => {
+    place(ctx, LOOSE_SPRITES.domino, 0.62, -11, 3);
+    place(ctx, LOOSE_SPRITES.domino, 0.62, 1, 4, 0.3);
+    place(ctx, LOOSE_SPRITES.domino, 0.62, 14, 8, 0.8);
+  },
+  bowling: (ctx) => place(ctx, LOOSE_SPRITES.bowling, 0.9),
+  bumper: (ctx) => place(ctx, GADGET_SPRITES.bumper, 0.68),
+  spinner: (ctx) => {
+    place(ctx, GADGET_SPRITES.spinner, 0.27, 0, 0, -0.55);
+    stroke(ctx, '#e9f1ff', 2.4, () => {
+      ctx.arc(0, 0, 18, -0.15, 0.95);
+      ctx.moveTo(Math.cos(3) * 18, Math.sin(3) * 18);
+      ctx.arc(0, 0, 18, 3, 4.1);
+    });
+  },
+  wrecker: (ctx) => {
+    stroke(ctx, '#c3cce0', 3, () => {
+      ctx.moveTo(-13, -21);
+      ctx.lineTo(4, -5);
+    });
+    place(ctx, LOOSE_SPRITES.wrecker, 0.56, 5, 7);
+  },
   weight: (ctx) => place(ctx, LOOSE_SPRITES.weight, 0.68, 0, 1),
   spring,
   ice: (ctx) => place(ctx, GADGET_SPRITES.ice, 0.25, 0, 0, -0.32),
@@ -193,7 +216,20 @@ export const TOOL_ICONS: Record<Tool, Painter> = {
   },
 };
 
-export const HUD_ICON_IDS = ['goals', 'pause', 'play', 'slow', 'gravity', 'sound', 'muted', 'clear', 'star', 'lock'] as const;
+export const HUD_ICON_IDS = [
+  'goals',
+  'pause',
+  'play',
+  'slow',
+  'gravity',
+  'stand',
+  'floppy',
+  'sound',
+  'muted',
+  'clear',
+  'star',
+  'lock',
+] as const;
 export type HudIcon = (typeof HUD_ICON_IDS)[number];
 
 const LIGHT = '#eef5ff';
@@ -265,6 +301,36 @@ export const HUD_ICONS: Record<HudIcon, Painter> = {
       ctx.lineTo(9, -2);
       ctx.moveTo(-16, 17);
       ctx.lineTo(16, 17);
+    });
+  },
+  stand: (ctx) => {
+    // A figure on its feet, waving.
+    disc(ctx, 0, -13, 6, LIGHT);
+    stroke(ctx, LIGHT, 4.4, () => {
+      ctx.moveTo(0, -5);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-8, 19);
+      ctx.moveTo(0, 6);
+      ctx.lineTo(8, 19);
+      ctx.moveTo(-11, 6);
+      ctx.lineTo(0, -3);
+      ctx.lineTo(10, -5);
+      ctx.lineTo(14, -16);
+    });
+  },
+  floppy: (ctx) => {
+    // The same figure flat out on the floor.
+    disc(ctx, -15, 6, 6, LIGHT);
+    stroke(ctx, LIGHT, 4.4, () => {
+      ctx.moveTo(-7, 9);
+      ctx.lineTo(5, 10);
+      ctx.lineTo(20, 6);
+      ctx.moveTo(5, 10);
+      ctx.lineTo(19, 15);
+      ctx.moveTo(-5, 9);
+      ctx.lineTo(1, -4);
+      ctx.moveTo(-19, 18);
+      ctx.lineTo(21, 18);
     });
   },
   sound: (ctx) => {

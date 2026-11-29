@@ -35,6 +35,7 @@ export class RagdollSounds {
   private noise: AudioBuffer | null = null;
   private lastThud = 0;
   private lastBoing = 0;
+  private lastDing = 0;
   private lastChime = 0;
 
   private audio(): { ac: AudioContext; volume: number } | null {
@@ -116,6 +117,22 @@ export class RagdollSounds {
     this.lastBoing = now;
     const strength = Math.min(1, speed / 15);
     this.tone({ from: 150 + 60 * strength, to: 430 + 200 * strength, seconds: 0.2, gain: 0.03 + 0.07 * strength, wave: 'triangle' });
+  }
+
+  /** A pinball bumper's little bell. */
+  ding(): void {
+    const now = performance.now();
+    if (now - this.lastDing < BOING_GAP_MS) return;
+    this.lastDing = now;
+    this.tone({ from: 1175, seconds: 0.18, gain: 0.05, wave: 'triangle' });
+    this.tone({ from: 1760, seconds: 0.24, gain: 0.03 });
+  }
+
+  /** A dummy has died: a soft slide down, then two little notes going up and away. */
+  farewell(): void {
+    this.tone({ from: 620, to: 230, seconds: 0.5, gain: 0.07, wave: 'triangle' });
+    this.tone({ from: 784, seconds: 0.3, gain: 0.035, after: 0.5 });
+    this.tone({ from: 1175, seconds: 0.55, gain: 0.03, after: 0.68 });
   }
 
   pop(): void {

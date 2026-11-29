@@ -7,15 +7,16 @@
  * Called by: ragdollWorld.ts
  * Tested by: ragdollWorld.test.ts, ragdollGadgets.test.ts
  */
-import { refOf, type Owner, type Ref, type Room, type SimEvent, type Surface } from './ragdollEntities';
-import { bounce, whileTouching } from './ragdollForces';
-import { add, dot, scale, sub, type MBody, type MPair } from './ragdollMatter';
+import { refOf, type FigureEntity, type Owner, type Ref, type Room, type SimEvent, type Surface } from './ragdollEntities';
+import { bounce, passOn, whileTouching } from './ragdollForces';
+import { add, dot, length, scale, sub, type MBody, type MPair } from './ragdollMatter';
 import { isGadget } from './ragdollThings';
 
 /** Two things closing slower than this are only resting on each other. */
 const KNOCK_SPEED = 2.2;
 
 export type Knock = Extract<SimEvent, { type: 'impact' }>;
+type Struck = (figure: FigureEntity, by: Owner, theirSpeed: number, closing: number) => void;
 
 const surfaceOf = (owner: Owner): Surface | null => {
   if (owner.kind === 'room') return owner.side;
@@ -25,7 +26,8 @@ const surfaceOf = (owner: Owner): Surface | null => {
 };
 
 /** A gadget that does something for as long as a thing stays on it. */
-const isWorking = (owner: Owner): boolean => owner.kind === 'thing' && (owner.item === 'conveyor' || owner.item === 'spring');
+const isWorking = (owner: Owner): boolean =>
+  owner.kind === 'thing' && (owner.item === 'conveyor' || owner.item === 'spring' || owner.item === 'bumper');
 
 export class Contacts {
   /** What each dummy has touched since this was last emptied. */
@@ -35,9 +37,12 @@ export class Contacts {
   /** The hardest knock between each two things since the knocks were last taken. */
   private knocks = new Map<string, Knock>();
   private readonly room: Room;
+  /** Told when something meets a dummy: how fast that something was coming, and how fast the two closed. */
+  private readonly struck: Struck;
 
-  constructor(room: Room) {
+  constructor(room: Room, struck: Struck) {
     this.room = room;
+    this.struck = struck;
   }
 
   takeKnocks(): Knock[] {
@@ -100,6 +105,8 @@ export class Contacts {
       const closing = Math.abs(dot(sub(speedA, speedB), normal));
       const spot = (supportCount ?? supports.length) > 0 && supports[0] ? supports[0] : parentA.position;
       if (closing >= KNOCK_SPEED) this.noteKnock(a, b, { x: spot.x, y: spot.y }, closing);
+      if (a.kind === 'figure') this.struck(a, b, length(speedB), closing);
+      if (b.kind === 'figure') this.struck(b, a, length(speedA), closing);
       this.meet(a, b, parentB, nowMs);
       this.meet(b, a, parentA, nowMs);
     }
@@ -107,7 +114,8 @@ export class Contacts {
 
   private meet(gadget: Owner, other: Owner, body: MBody, nowMs: number): void {
     if (gadget.kind !== 'thing' || other.kind === 'room' || body.isStatic) return;
-    if (gadget.item === 'trampoline' || gadget.item === 'spring') {
+    if (gadget.item === 'domino' && other.kind === 'thing' && other.item === 'domino') passOn(this.room, gadget, other);
+    if (gadget.item === 'trampoline' || gadget.item === 'spring' || gadget.item === 'bumper') {
       bounce(this.room, gadget, other, body, nowMs, this.lastBounce);
     }
   }

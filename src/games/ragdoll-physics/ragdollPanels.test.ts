@@ -15,7 +15,7 @@ describe('the way in', () => {
     const actions = { start: nothing, goals: nothing };
     const desk = startPanel({ ...emptyProgress(), stars: 12 }, true, actions);
     expect(desk.result).toContain('12');
-    expect(desk.result).toContain(`4 of ${ITEM_IDS.length}`);
+    expect(desk.result).toContain(`6 of ${ITEM_IDS.length}`);
     expect(desk.note).toContain('Space');
     expect(startPanel(emptyProgress(), false, actions).note).not.toContain('Space');
     expect(desk.buttons.find((button) => button.primary)?.onClick).toBe(nothing);
