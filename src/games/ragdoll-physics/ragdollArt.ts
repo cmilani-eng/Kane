@@ -1,0 +1,313 @@
+/**
+ * Ragdoll Physics — original canvas drawings of the dummies, the loose objects, the balloons and
+ * the rockets. A Sprite is drawn in world units around its own middle; ragdollView.ts turns each
+ * into a texture once. The dummies are cheerful toy crash-test dummies: smiling, or laughing when
+ * they fly. Nothing here shows hurt.
+ *
+ * Called by: ragdollView.ts, ragdollIcons.ts
+ */
+import { PARTS, type PartName } from './ragdollFigure';
+import type { LooseId } from './ragdollThings';
+
+export interface Sprite {
+  /** Size in world units. */
+  w: number;
+  h: number;
+  paint(ctx: CanvasRenderingContext2D): void;
+}
+
+export interface Skin {
+  main: string;
+  shade: string;
+  edge: string;
+}
+
+export const SKINS: readonly Skin[] = [
+  { main: '#ffcb45', shade: '#f0ac1c', edge: '#8a5d0c' },
+  { main: '#6cc9ff', shade: '#3ba6e8', edge: '#175a8a' },
+  { main: '#ff8d83', shade: '#ef665c', edge: '#8e2b25' },
+  { main: '#6ee6b0', shade: '#3cc78d', edge: '#146a47' },
+  { main: '#c0a8ff', shade: '#9b7ff0', edge: '#4b3592' },
+  { main: '#ffa955', shade: '#ee8a2a', edge: '#8c4a0c' },
+];
+
+export const BALLOON_COLORS: readonly string[] = ['#ff5d73', '#ffcf3f', '#4fd1ff', '#7ee081', '#c59bff', '#ff8fd0'];
+
+export const INK = '#241a2e';
+
+export type Face = 'smile' | 'whee';
+
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+}
+
+export function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, edge?: string, line = 1.4): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (edge) {
+    ctx.lineWidth = line;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+  }
+}
+
+export function filled(ctx: CanvasRenderingContext2D, fill: string | CanvasGradient, edge?: string, line = 1.6): void {
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (edge) {
+    ctx.lineWidth = line;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+  }
+}
+
+/** The round black-and-yellow marker that crash-test dummies wear. */
+function marker(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  disc(ctx, x, y, r, '#fff6d6');
+  ctx.fillStyle = INK;
+  for (const start of [0, Math.PI]) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, r, start, start + Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+  disc(ctx, x, y, r, 'transparent', INK, 0.9);
+}
+
+function paintHead(ctx: CanvasRenderingContext2D, skin: Skin, face: Face): void {
+  disc(ctx, 0, 0, 14, skin.main, skin.edge, 1.7);
+  disc(ctx, -3, -5, 6.5, 'rgba(255,255,255,0.22)');
+  marker(ctx, 7.6, -7.4, 4);
+  ctx.strokeStyle = INK;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1.7;
+  if (face === 'smile') {
+    for (const x of [-4.6, 4.6]) {
+      disc(ctx, x, -0.5, 2.1, INK);
+      disc(ctx, x + 0.7, -1.2, 0.65, '#ffffff');
+    }
+    ctx.beginPath();
+    ctx.arc(0, 2.6, 5.2, 0.22 * Math.PI, 0.78 * Math.PI);
+    ctx.stroke();
+  } else {
+    for (const x of [-4.8, 4.8]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 2.4, 0.4);
+      ctx.quadraticCurveTo(x, -3.4, x + 2.4, 0.4);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 3.6, 5, 0, Math.PI);
+    ctx.closePath();
+    ctx.fillStyle = INK;
+    ctx.fill();
+    disc(ctx, 0, 7, 2.2, '#ff7d93');
+  }
+  for (const x of [-8.6, 8.6]) disc(ctx, x, 3.8, 2.1, 'rgba(255,90,110,0.35)');
+}
+
+/** A limb: a rounded tube with the round toy joint showing at its top. */
+function paintLimb(ctx: CanvasRenderingContext2D, w: number, h: number, skin: Skin, band: boolean): void {
+  roundRect(ctx, -w / 2, -h / 2, w, h, w / 2);
+  filled(ctx, skin.main, skin.edge);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  roundRect(ctx, -w / 2 + 1.6, -h / 2 + 4, w * 0.28, h - 9, 2);
+  ctx.fill();
+  if (band) {
+    ctx.fillStyle = INK;
+    ctx.fillRect(-w / 2 + 0.8, h / 2 - 11, w - 1.6, 2.6);
+  }
+  disc(ctx, 0, -h / 2 + 4, w * 0.3, skin.shade, skin.edge, 1.1);
+}
+
+function paintPart(ctx: CanvasRenderingContext2D, part: PartName, skin: Skin, face: Face): void {
+  const { w, h } = PARTS[part];
+  if (part === 'head') {
+    paintHead(ctx, skin, face);
+  } else if (part === 'chest') {
+    roundRect(ctx, -w / 2, -h / 2, w, h, 9);
+    filled(ctx, skin.main, skin.edge);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    roundRect(ctx, -w / 2 + 2.5, -h / 2 + 3, 6, h - 9, 3);
+    ctx.fill();
+    marker(ctx, 2, 0.5, 6.4);
+  } else if (part === 'hips') {
+    roundRect(ctx, -w / 2, -h / 2, w, h, 6);
+    filled(ctx, skin.shade, skin.edge);
+    ctx.fillStyle = INK;
+    ctx.fillRect(-w / 2 + 1, -h / 2 + 3.5, w - 2, 2.2);
+  } else if (part === 'armUL' || part === 'armUR' || part === 'legUL' || part === 'legUR') {
+    paintLimb(ctx, w, h, skin, part.startsWith('leg'));
+  } else if (part === 'armLL' || part === 'armLR') {
+    paintLimb(ctx, w, h, skin, false);
+    disc(ctx, 0, h / 2 - 2.5, 5.6, skin.shade, skin.edge);
+  } else {
+    paintLimb(ctx, w, h, skin, true);
+    // Shoes turn outwards.
+    const out = part === 'legLL' ? -1 : 1;
+    roundRect(ctx, -7.5 + out * 2.6, h / 2 - 7, 15, 8.5, 4.2);
+    filled(ctx, '#3b3350', INK, 1.2);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(-4 + out * 2.6, h / 2 - 5.4, 6, 1.4);
+  }
+}
+
+export function dummyPart(part: PartName, skin: number, face: Face = 'smile'): Sprite {
+  const spec = PARTS[part];
+  const colors = SKINS[skin % SKINS.length];
+  return { w: spec.w + 12, h: spec.h + 12, paint: (ctx) => paintPart(ctx, part, colors, face) };
+}
+
+const ball: Sprite = {
+  w: 48,
+  h: 48,
+  paint(ctx) {
+    const wedge = ['#ff5d73', '#ffffff', '#4fb8ff', '#ffffff', '#ffcf3f', '#ffffff'];
+    wedge.forEach((color, i) => {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 22, (i * Math.PI) / 3, ((i + 1) * Math.PI) / 3);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    });
+    disc(ctx, 0, 0, 22, 'transparent', '#5b3a55', 1.7);
+    disc(ctx, 0, 0, 5, '#ffffff', '#5b3a55', 1.2);
+    disc(ctx, -8, -9, 5, 'rgba(255,255,255,0.55)');
+  },
+};
+
+const crate: Sprite = {
+  w: 48,
+  h: 48,
+  paint(ctx) {
+    roundRect(ctx, -22, -22, 44, 44, 4);
+    filled(ctx, '#d99a4e', '#6e4317', 2);
+    ctx.strokeStyle = '#a86d2c';
+    ctx.lineWidth = 1;
+    for (const y of [-7.5, 7.5]) {
+      ctx.beginPath();
+      ctx.moveTo(-21, y);
+      ctx.lineTo(21, y);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#6e4317';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-15, 15);
+    ctx.lineTo(15, -15);
+    ctx.stroke();
+    ctx.strokeStyle = '#efb86a';
+    ctx.lineWidth = 4.4;
+    ctx.stroke();
+    roundRect(ctx, -18, -18, 36, 36, 2);
+    ctx.strokeStyle = '#efb86a';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    for (const x of [-18, 18]) for (const y of [-18, 18]) disc(ctx, x, y, 1.5, '#5a3612');
+  },
+};
+
+const weight: Sprite = {
+  w: 66,
+  h: 76,
+  paint(ctx) {
+    // Matter puts a trapezoid's position at its centre of weight, 2 units below its half height.
+    ctx.translate(0, -2);
+    // The ring on top is decoration above the 46-high body.
+    ctx.beginPath();
+    ctx.arc(0, -23, 8, Math.PI, 0);
+    ctx.strokeStyle = '#2c303d';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-17.5, -23);
+    ctx.lineTo(17.5, -23);
+    ctx.lineTo(30, 23);
+    ctx.lineTo(-30, 23);
+    ctx.closePath();
+    const iron = ctx.createLinearGradient(-30, 0, 30, 0);
+    iron.addColorStop(0, '#737a90');
+    iron.addColorStop(0.45, '#555b70');
+    iron.addColorStop(1, '#383d4d');
+    filled(ctx, iron, '#1e212b', 2);
+    ctx.fillStyle = '#f2f4fb';
+    ctx.font = '900 19px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('10t', 0, 4);
+  },
+};
+
+const foam: Sprite = {
+  w: 34,
+  h: 34,
+  paint(ctx) {
+    disc(ctx, 0, 0, 15, '#ff9b3d', '#9a4d06', 1.6);
+    ctx.strokeStyle = '#ffd9a8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(-16, 0, 17, -0.75, 0.75);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(16, 0, 17, Math.PI - 0.75, Math.PI + 0.75);
+    ctx.stroke();
+    disc(ctx, -5, -6, 3.2, 'rgba(255,255,255,0.45)');
+  },
+};
+
+/** A party rocket pointing up. `size` 1 is the loose one; strapped ones are smaller. */
+export function paintRocket(ctx: CanvasRenderingContext2D): void {
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 6, 8);
+    ctx.lineTo(side * 14, 24);
+    ctx.lineTo(side * 6, 20);
+    ctx.closePath();
+    filled(ctx, '#ff5d73', '#7d1830', 1.3);
+  }
+  roundRect(ctx, -8, -13, 16, 35, 5);
+  filled(ctx, '#f4f6ff', '#54607e', 1.5);
+  ctx.beginPath();
+  ctx.moveTo(-8, -10);
+  ctx.quadraticCurveTo(-6, -22, 0, -24);
+  ctx.quadraticCurveTo(6, -22, 8, -10);
+  ctx.closePath();
+  filled(ctx, '#ff5d73', '#7d1830', 1.4);
+  disc(ctx, 0, -2, 4.4, '#7bd5ff', '#2b5f8c', 1.4);
+  ctx.fillStyle = '#ffcf3f';
+  ctx.fillRect(-8, 10, 16, 4);
+}
+
+export const rocketSprite: Sprite = { w: 32, h: 52, paint: paintRocket };
+
+export const LOOSE_SPRITES: Record<LooseId, Sprite> = { ball, crate, weight, foam, firework: rocketSprite };
+
+export function balloonSprite(color: number): Sprite {
+  const fill = BALLOON_COLORS[color % BALLOON_COLORS.length];
+  return {
+    w: 40,
+    h: 48,
+    paint(ctx) {
+      ctx.beginPath();
+      ctx.moveTo(0, 17);
+      ctx.lineTo(-4.5, 22.5);
+      ctx.lineTo(4.5, 22.5);
+      ctx.closePath();
+      filled(ctx, fill, 'rgba(40,20,50,0.55)', 1.2);
+      ctx.beginPath();
+      ctx.ellipse(0, -2, 17.5, 20, 0, 0, Math.PI * 2);
+      filled(ctx, fill, 'rgba(40,20,50,0.55)', 1.4);
+      ctx.beginPath();
+      ctx.ellipse(-7, -10, 4, 7, 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fill();
+    },
+  };
+}

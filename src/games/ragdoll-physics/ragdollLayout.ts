@@ -1,0 +1,153 @@
+/**
+ * Ragdoll Physics — where everything goes on the screen, as pure numbers. The buttons run along
+ * the top, the toolbox along the bottom (one, two or three rows, whatever keeps a cell big enough
+ * to tap) and the room fills the rest. The room is measured in world units, so a bigger screen
+ * shows the same size of dummy in proportion.
+ *
+ * Called by: RagdollPhysicsScene.ts, ragdollHud.ts, ragdollView.ts
+ * Tested by: ragdollLayout.test.ts
+ */
+import { FLOOR_PX } from './ragdollGadgetArt';
+import { clamp, type Vec } from './ragdollMatter';
+import { TOOLS } from './ragdollRules';
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const HUD_BUTTONS = ['goals', 'pause', 'slow', 'gravity', 'sound', 'clear'] as const;
+export type HudButton = (typeof HUD_BUTTONS)[number];
+
+/** How a top-bar button shows itself: picture and words side by side, picture only, or words below. */
+export type ButtonLook = 'labelled' | 'icon' | 'captioned';
+
+export interface RagdollLayout {
+  stars: Box;
+  buttons: Record<HudButton, Box>;
+  looks: Record<HudButton, ButtonLook>;
+  /** In the order of `TOOLS`. */
+  tools: Box[];
+  toolbar: Box;
+  /** Where the room is drawn, the floor included. */
+  stage: Box;
+  /** Screen pixels to one world unit. */
+  unit: number;
+  worldW: number;
+  worldH: number;
+}
+
+/** Room kept at the top left for the "← Games" pill. */
+export const BACK_PILL_W = 124;
+const GAP = 4;
+const SIDE = 6;
+const MAX_CELL = 78;
+/** The room we aim to show: about six metres high and at least five wide. */
+const WANT = { w: 520, h: 600 };
+/** Below the least, dummies get too small for a finger; the room just gets lower. */
+const UNIT = { min: 0.56, max: 1.5 };
+
+type Bar = Pick<RagdollLayout, 'stars' | 'buttons' | 'looks'> & { height: number };
+
+/** Lays boxes of the given widths from right to left, ending at `right`. */
+function fromRight(widths: number[], right: number, y: number, h: number, gap: number): Box[] {
+  const boxes: Box[] = [];
+  let x = right;
+  for (let i = widths.length - 1; i >= 0; i--) {
+    x -= widths[i];
+    boxes[i] = { x, y, w: widths[i], h };
+    x -= gap;
+  }
+  return boxes;
+}
+
+const looks = (look: ButtonLook, goals: ButtonLook = look): Record<HudButton, ButtonLook> => ({
+  goals,
+  pause: look,
+  slow: look,
+  gravity: look,
+  sound: look,
+  clear: look,
+});
+
+function topBar(width: number): Bar {
+  if (width >= 960) {
+    const [stars, goals, pause, slow, gravity, sound, clear] = fromRight(
+      [104, 112, 108, 108, 132, 96, 96],
+      width - 12,
+      8,
+      38,
+      8,
+    );
+    return { height: 54, stars, buttons: { goals, pause, slow, gravity, sound, clear }, looks: looks('labelled') };
+  }
+  if (width >= 540) {
+    const [stars, goals, pause, slow, gravity, sound, clear] = fromRight([84, 72, 42, 42, 42, 42, 42], width - 8, 7, 38, 5);
+    return {
+      height: 50,
+      stars,
+      buttons: { goals, pause, slow, gravity, sound, clear },
+      looks: looks('icon', 'labelled'),
+    };
+  }
+  // A narrow phone: the counts sit beside the back pill and the controls get a row of their own.
+  const [stars, goals] = fromRight([86, 78], width - SIDE, 6, 36, 6);
+  const w = Math.floor((width - SIDE * 2 - GAP * 4) / 5);
+  const row = [0, 1, 2, 3, 4].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
+  const [pause, slow, gravity, sound, clear] = row;
+  return { height: 98, stars, buttons: { goals, pause, slow, gravity, sound, clear }, looks: looks('captioned', 'labelled') };
+}
+
+function toolbox(width: number, height: number): { tools: Box[]; toolbar: Box } {
+  const short = height < 480;
+  const smallest = short ? 38 : 54;
+  let rows = 1;
+  let cols: number = TOOLS.length;
+  let cellW = 0;
+  for (; rows <= 3; rows++) {
+    cols = Math.ceil(TOOLS.length / rows);
+    cellW = Math.floor((width - SIDE * 2 - GAP * (cols - 1)) / cols);
+    if (cellW >= smallest || rows === 3) break;
+  }
+  cellW = Math.min(MAX_CELL, cellW);
+  const cellH = short ? 46 : Math.round(clamp(cellW * 0.95, 56, 68));
+  const barH = rows * cellH + (rows - 1) * GAP + SIDE * 2;
+  const top = height - barH;
+  const tools = TOOLS.map((_, i) => {
+    const row = Math.floor(i / cols);
+    const inRow = Math.min(cols, TOOLS.length - row * cols);
+    const left = Math.round((width - inRow * cellW - (inRow - 1) * GAP) / 2);
+    return { x: left + (i % cols) * (cellW + GAP), y: top + SIDE + row * (cellH + GAP), w: cellW, h: cellH };
+  });
+  return { tools, toolbar: { x: 0, y: top, w: width, h: barH } };
+}
+
+export function ragdollLayout(width: number, height: number): RagdollLayout {
+  const bar = topBar(width);
+  const { tools, toolbar } = toolbox(width, height);
+  const stage = { x: 0, y: bar.height, w: width, h: Math.max(120, toolbar.y - bar.height) };
+  const inside = stage.h - FLOOR_PX;
+  const unit = clamp(Math.min(inside / WANT.h, width / WANT.w), UNIT.min, UNIT.max);
+  return {
+    stars: bar.stars,
+    buttons: bar.buttons,
+    looks: bar.looks,
+    tools,
+    toolbar,
+    stage,
+    unit,
+    worldW: Math.round(width / unit),
+    worldH: Math.round(inside / unit),
+  };
+}
+
+export const inBox = (box: Box, x: number, y: number): boolean =>
+  x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+
+/** A screen point in the room's own units. */
+export const toRoom = (layout: RagdollLayout, x: number, y: number): Vec => ({
+  x: (x - layout.stage.x) / layout.unit,
+  y: (y - layout.stage.y) / layout.unit,
+});
