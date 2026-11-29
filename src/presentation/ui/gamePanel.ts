@@ -4,7 +4,7 @@
  * muted copy and chunky 3D cyan keys. Any Phaser game on the site can open one.
  *
  * Called by: src/games/blob-evolution/BlobEvolutionScene.ts, src/games/skate-rush/SkateRushScene.ts,
- * src/games/chess-masters/ChessMastersScene.ts
+ * src/games/chess-masters/ChessMastersScene.ts, src/games/ragdoll-physics/RagdollPhysicsScene.ts
  */
 import Phaser from 'phaser';
 import {
