@@ -306,8 +306,8 @@ export function createRun(board: BoardId, level: LevelId = 'easy'): Run {
 
 /** The world speed at this point of the run, before any Turbo. */
 export function cruiseSpeed(run: Pick<Run, 'frame' | 'board' | 'level'>): number {
-  const { start, top } = LEVELS[run.level].speed;
-  return Math.min(top, start + run.frame / 1900) + (run.board === 'speed' ? SPEED_DECK_BONUS : 0);
+  const { start, top, ramp } = LEVELS[run.level].speed;
+  return Math.min(top, start + run.frame / ramp) + (run.board === 'speed' ? SPEED_DECK_BONUS : 0);
 }
 
 export function burst(run: Run, x: number, y: number, col: string, n: number, random: Random): void {

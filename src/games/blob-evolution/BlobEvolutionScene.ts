@@ -1,6 +1,8 @@
 /**
  * BlobEvolutionScene — Phaser wrapper for the Three.js Blob Evolution game.
  * The Three.js game runs in a canvas, Phaser handles the UI overlay.
+ * Two ways to play: classic (eat and evolve on one of three maps) and Speed Chase, which
+ * blobSpeedChase.ts runs.
  *
  * Called by: src/main.ts (registers in scene array as 'BlobEvolution')
  * Replaces: games/blob-evolution/main.js (DOM-based entry)
@@ -14,6 +16,8 @@ import { ensureAmbientBgm } from '../../presentation/audio/bgm';
 import { playSfx } from '../../presentation/audio/sfx';
 import {
   blobChain,
+  blobChaseEnd,
+  blobChaseHud,
   blobChoiceLabel,
   blobEaten,
   blobEndPill,
@@ -42,6 +46,8 @@ import {
 } from './blobArt';
 import { type ArenaScenery, buildArena } from './blobMapArt';
 import { BlobObstacleField } from './blobObstacleField';
+import { ChaseHud } from './blobChaseHud';
+import { type ChaseCue, SpeedChase } from './blobSpeedChase';
 import {
   type HazardKind,
   applySuction,
@@ -75,6 +81,23 @@ import {
   stepPlayer,
   wanderTarget,
 } from './blobRules';
+
+/** The sound for each thing that happens in a chase. */
+const CHASE_SOUNDS: Partial<Record<ChaseCue, Parameters<typeof playSfx>[0]>> = {
+  omen: 'alert',
+  land: 'attack',
+  devilRoar: 'hero',
+  go: 'ability',
+  roar: 'alert',
+  hunt: 'attack',
+  rest: 'select',
+  hid: 'deposit',
+  caught: 'gather',
+  won: 'victory',
+  lost: 'defeat',
+};
+/** The cutscene ignores skip keys this long, so the press that began it cannot end it. */
+const CHASE_SKIP_AFTER = 0.5;
 
 interface Bot {
   stage: number;
@@ -122,6 +145,13 @@ export class BlobEvolutionScene extends Phaser.Scene {
   /** The map being played, or the last one chosen. Phaser reuses the scene, so it is remembered. */
   private mapId: MapId = 'dark';
   private arena: ArenaScenery | null = null;
+  /** Which map's scenery is standing. A chase always stands the night arena. */
+  private sceneryId: MapId = 'dark';
+  /** The Speed Chase in progress or just ended, with its words on screen. */
+  private chase: SpeedChase | null = null;
+  private chaseHud: ChaseHud | null = null;
+  /** The last way of playing started, which Enter starts again from the first panel. */
+  private lastStart: 'map' | 'chase' = 'map';
   /** The way a bot is about to head, reused every frame. */
   private readonly steer = { x: 0, z: 0 };
   private ascension: AngelAscension | null = null;
@@ -172,6 +202,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
 
     this.threeScene = new THREE.Scene();
     this.arena = buildArena(this.threeScene, MAPS[this.mapId]);
+    this.sceneryId = this.mapId;
     this.obstacles = new BlobObstacleField(this.threeScene);
 
     this.threeCamera = new THREE.PerspectiveCamera(52, width / height, 0.1, 180);
@@ -282,7 +313,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
   }
 
   private onPointerDown = (pointer: Phaser.Input.Pointer): void => {
-    if (this.running && !this.duelBusy) {
+    if ((this.running && !this.duelBusy) || this.chase?.stage === 'chase') {
       const { height } = this.scale;
       const baseX = 100;
 
@@ -397,8 +428,16 @@ export class BlobEvolutionScene extends Phaser.Scene {
       // The gold line, so what can kill you stands out.
       result: blobHazardNote(),
       note: `${t('blob.note')}\n${t('blob.chooseMap')}`,
-      // One key per map, small to large. Enter starts the last one chosen.
-      buttons: MAP_IDS.map((id) => ({ label: blobMapLabel(id), primary: id === this.mapId, onClick: () => this.startGame(id) })),
+      // One key per map, small to large, then Speed Chase on a row of its own.
+      // Enter starts the last one chosen.
+      buttons: [
+        ...MAP_IDS.map((id) => ({
+          label: blobMapLabel(id),
+          primary: this.lastStart === 'map' && id === this.mapId,
+          onClick: () => this.startGame(id),
+        })),
+        { label: t('blob.chase.button'), newRow: true, primary: this.lastStart === 'chase', onClick: () => this.startChase() },
+      ],
     });
   }
 
@@ -406,17 +445,21 @@ export class BlobEvolutionScene extends Phaser.Scene {
     return MAPS[this.mapId];
   }
 
-  /** Swap the scenery if the chosen map is not the one standing. */
-  private useMap(mapId: MapId): void {
-    if (!this.threeScene || (mapId === this.mapId && this.arena)) return;
+  /** Swap the scenery if the wanted map is not the one standing. */
+  private useScenery(id: MapId): void {
+    if (!this.threeScene || (id === this.sceneryId && this.arena)) return;
     this.arena?.dispose();
-    this.mapId = mapId;
-    this.arena = buildArena(this.threeScene, this.map);
+    this.sceneryId = id;
+    this.arena = buildArena(this.threeScene, MAPS[id]);
   }
 
   private startGame(mapId: MapId = this.mapId): void {
     this.closePanel();
-    this.useMap(mapId);
+    this.endChase();
+    this.restoreClassicHud();
+    this.lastStart = 'map';
+    this.mapId = mapId;
+    this.useScenery(mapId);
     if (this.threeScene) clearAscension(this.threeScene, this.ascension);
     this.ascension = null;
     this.duelBot = null;
@@ -427,10 +470,9 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.spawnGame();
   }
 
-  private spawnGame(): void {
-    if (!this.threeScene || !this.threeRenderer) return;
-
-    // Clear existing
+  /** Take the classic game's blobs off the stage. */
+  private clearBlobs(): void {
+    if (!this.threeScene) return;
     if (this.playerGroup) {
       this.threeScene.remove(this.playerGroup);
       disposeBlob(this.playerGroup);
@@ -439,7 +481,74 @@ export class BlobEvolutionScene extends Phaser.Scene {
       this.threeScene.remove(bot.group);
       disposeBlob(bot.group);
     }
+    this.playerGroup = null;
+    this.player = null;
     this.bots = [];
+  }
+
+  /** Speed Chase: the cutscene, then the chase on the night arena. */
+  private startChase(): void {
+    if (!this.threeScene || !this.threeCamera) return;
+    this.closePanel();
+    this.endChase();
+    this.lastStart = 'chase';
+
+    // Nothing of a classic game stays behind.
+    this.running = false;
+    this.duelBot = null;
+    this.duelBusy = false;
+    clearAscension(this.threeScene, this.ascension);
+    this.ascension = null;
+    this.clearBlobs();
+    this.obstacles?.dispose();
+
+    this.useScenery('dark');
+    ensureAmbientBgm();
+    playSfx('ui');
+    this.releaseStick();
+    this.chase = new SpeedChase(this.threeScene, this.threeCamera);
+    this.chaseHud = new ChaseHud(this, () => {
+      if (this.chase && this.chase.time > CHASE_SKIP_AFTER) this.chase.skip();
+    });
+    this.setHudHints(t('blob.chase.hint'), t('blob.chase.touchHelp'));
+  }
+
+  /**
+   * Take Speed Chase down, if it is up. Also runs as the scene shuts down, when Phaser has
+   * already destroyed the texts, so it must not write to them.
+   */
+  private endChase(): void {
+    if (!this.chase) return;
+    this.chaseHud?.destroy();
+    this.chaseHud = null;
+    this.chase.dispose();
+    this.chase = null;
+  }
+
+  /** The words and stick as classic play has them, after a chase. */
+  private restoreClassicHud(): void {
+    this.releaseStick();
+    this.setHudHints(blobHudHint(), t('blob.touchHelp'));
+    for (const text of [this.hudText, this.hintText, this.touchHelpText]) text?.setVisible(true);
+  }
+
+  private setHudHints(hint: string, touchHelp: string): void {
+    this.hintText?.setText(hint);
+    this.touchHelpText?.setText(touchHelp);
+  }
+
+  private releaseStick(): void {
+    this.stickActive = false;
+    this.touchId = null;
+    this.stickBase?.setVisible(false);
+    this.stickKnob?.setVisible(false);
+    this.stickKnob?.setPosition(100, this.scale.height - 100);
+  }
+
+  private spawnGame(): void {
+    if (!this.threeScene || !this.threeRenderer) return;
+
+    this.clearBlobs();
 
     // Create player
     const startStage = PLAYER_START_STAGE;
@@ -899,10 +1008,54 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.hudText.setColor(stage === 4 ? '#ffdb72' : stage === 3 ? '#d8d0c4' : stage === 2 ? '#8df4bc' : '#b8e3ff');
   }
 
+  /** One frame of Speed Chase, from the first moment of its cutscene to its end panel. */
+  private updateChase(chase: SpeedChase, dt: number): void {
+    if (!this.threeRenderer || !this.threeScene || !this.threeCamera || !this.threeClock) return;
+
+    for (const cue of chase.update(dt, this.getMoveDirection())) {
+      const sound = CHASE_SOUNDS[cue];
+      if (sound) playSfx(sound);
+      if (cue === 'lost' || cue === 'won') this.releaseStick();
+      if (cue === 'done') this.openChaseEnd(chase);
+    }
+
+    const time = this.threeClock.getElapsedTime();
+    chase.render(time, dt);
+    const [player] = chase.state.blobs;
+    this.arena?.update(player.x, player.z, time);
+
+    const view = chase.view();
+    const cutscene = view.stage === 'cutscene';
+    for (const text of [this.hudText, this.hintText, this.touchHelpText]) text?.setVisible(!cutscene);
+    this.hudText?.setText(blobChaseHud(view.left, view.total, view.freeSpots)).setColor('#ffb4a8');
+    this.chaseHud?.update(view, chase.arrows(this.scale.width, this.scale.height), dt);
+
+    this.threeRenderer.render(this.threeScene, this.threeCamera);
+  }
+
+  private openChaseEnd(chase: SpeedChase): void {
+    const { outcome, blobs } = chase.state;
+    if (!outcome) return;
+    const end = blobChaseEnd(outcome.won, outcome.place, blobs.length);
+    this.openPanel({
+      pill: end.pill,
+      title: end.title,
+      copy: end.body,
+      buttons: [
+        { label: t('blob.playAgain'), onClick: () => this.startChase() },
+        { label: t('blob.chase.menu'), onClick: () => this.showStartPanel() },
+      ],
+    });
+  }
+
   update(_time: number, delta: number): void {
     if (!this.threeRenderer || !this.threeScene || !this.threeCamera || !this.threeClock) return;
 
     const dt = Math.min(delta / 1000, 0.04);
+    if (this.chase) {
+      this.updateChase(this.chase, dt);
+      return;
+    }
 
     // Everything that moves or kills runs only here, so panels, the duel and the ascension freeze it.
     if (this.running && this.player) {
@@ -972,6 +1125,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.input.off('pointerupoutside', this.onPointerUp, this);
 
     this.closePanel();
+    this.endChase();
 
     // Phaser reuses this object next time, so end the game here: left running, it would play on
     // behind the next start panel, where a hazard could end it.

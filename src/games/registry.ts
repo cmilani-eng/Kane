@@ -55,7 +55,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'skate-rush',
-    title: 'Skate Rush 3',
+    title: 'Skate Rush 2D',
     tagline: 'Skate. Flip. Survive.',
     description: 'Endless skating across four worlds. Collect coins, upgrade your deck, flip and survive.',
     status: 'live',
