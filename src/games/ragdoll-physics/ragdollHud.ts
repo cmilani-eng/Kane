@@ -23,6 +23,8 @@ export interface HudState {
   paused: boolean;
   slow: boolean;
   gravity: GravityId;
+  /** Dummies get back on their feet by themselves. */
+  standing: boolean;
   sound: boolean;
   /** The line over the room; empty hides it. */
   hint: string;
@@ -207,6 +209,11 @@ export class RagdollHud {
       pause: [state.paused ? 'play' : 'pause', t(state.paused ? 'ragdoll.hud.play' : 'ragdoll.hud.pause'), state.paused],
       slow: ['slow', t('ragdoll.hud.slow'), state.slow],
       gravity: ['gravity', t(gravityKey(state.gravity)), state.gravity !== 'earth'],
+      stand: [
+        state.standing ? 'stand' : 'floppy',
+        t(state.standing ? 'ragdoll.hud.stand' : 'ragdoll.hud.floppy'),
+        !state.standing,
+      ],
       sound: [state.sound ? 'sound' : 'muted', t(state.sound ? 'ragdoll.hud.sound' : 'ragdoll.hud.muted'), false],
       clear: ['clear', t('ragdoll.hud.clear'), false],
     };

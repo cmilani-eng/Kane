@@ -1,7 +1,7 @@
 /**
  * Ragdoll Physics — where everything goes on the screen, as pure numbers. The buttons run along
- * the top, the toolbox along the bottom (one, two or three rows, whatever keeps a cell big enough
- * to tap) and the room fills the rest. The room is measured in world units, so a bigger screen
+ * the top, the toolbox along the bottom (up to four rows, whatever keeps a cell big enough to
+ * tap) and the room fills the rest. The room is measured in world units, so a bigger screen
  * shows the same size of dummy in proportion.
  *
  * Called by: RagdollPhysicsScene.ts, ragdollHud.ts, ragdollView.ts
@@ -18,7 +18,7 @@ export interface Box {
   h: number;
 }
 
-export const HUD_BUTTONS = ['goals', 'pause', 'slow', 'gravity', 'sound', 'clear'] as const;
+export const HUD_BUTTONS = ['goals', 'pause', 'slow', 'gravity', 'stand', 'sound', 'clear'] as const;
 export type HudButton = (typeof HUD_BUTTONS)[number];
 
 /** How a top-bar button shows itself: picture and words side by side, picture only, or words below. */
@@ -68,48 +68,62 @@ const looks = (look: ButtonLook, goals: ButtonLook = look): Record<HudButton, Bu
   pause: look,
   slow: look,
   gravity: look,
+  stand: look,
   sound: look,
   clear: look,
 });
 
 function topBar(width: number): Bar {
-  if (width >= 960) {
-    const [stars, goals, pause, slow, gravity, sound, clear] = fromRight(
-      [104, 112, 108, 108, 132, 96, 96],
+  if (width >= 1000) {
+    const [stars, goals, pause, slow, gravity, stand, sound, clear] = fromRight(
+      [96, 108, 100, 108, 118, 118, 92, 92],
       width - 12,
       8,
       38,
-      8,
+      6,
     );
-    return { height: 54, stars, buttons: { goals, pause, slow, gravity, sound, clear }, looks: looks('labelled') };
+    return { height: 54, stars, buttons: { goals, pause, slow, gravity, stand, sound, clear }, looks: looks('labelled') };
   }
   if (width >= 540) {
-    const [stars, goals, pause, slow, gravity, sound, clear] = fromRight([84, 72, 42, 42, 42, 42, 42], width - 8, 7, 38, 5);
+    const [stars, goals, pause, slow, gravity, stand, sound, clear] = fromRight(
+      [78, 66, 40, 40, 40, 40, 40, 40],
+      width - 8,
+      7,
+      38,
+      4,
+    );
     return {
       height: 50,
       stars,
-      buttons: { goals, pause, slow, gravity, sound, clear },
+      buttons: { goals, pause, slow, gravity, stand, sound, clear },
       looks: looks('icon', 'labelled'),
     };
   }
   // A narrow phone: the counts sit beside the back pill and the controls get a row of their own.
   const [stars, goals] = fromRight([86, 78], width - SIDE, 6, 36, 6);
-  const w = Math.floor((width - SIDE * 2 - GAP * 4) / 5);
-  const row = [0, 1, 2, 3, 4].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
-  const [pause, slow, gravity, sound, clear] = row;
-  return { height: 98, stars, buttons: { goals, pause, slow, gravity, sound, clear }, looks: looks('captioned', 'labelled') };
+  const w = Math.floor((width - SIDE * 2 - GAP * 5) / 6);
+  const row = [0, 1, 2, 3, 4, 5].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
+  const [pause, slow, gravity, stand, sound, clear] = row;
+  return {
+    height: 98,
+    stars,
+    buttons: { goals, pause, slow, gravity, stand, sound, clear },
+    looks: looks('captioned', 'labelled'),
+  };
 }
 
 function toolbox(width: number, height: number): { tools: Box[]; toolbar: Box } {
   const short = height < 480;
   const smallest = short ? 38 : 54;
+  // A fourth row only where the screen is tall enough to spare it.
+  const most = height >= 560 ? 4 : 3;
   let rows = 1;
   let cols: number = TOOLS.length;
   let cellW = 0;
-  for (; rows <= 3; rows++) {
+  for (; rows <= most; rows++) {
     cols = Math.ceil(TOOLS.length / rows);
     cellW = Math.floor((width - SIDE * 2 - GAP * (cols - 1)) / cols);
-    if (cellW >= smallest || rows === 3) break;
+    if (cellW >= smallest || rows === most) break;
   }
   cellW = Math.min(MAX_CELL, cellW);
   const cellH = short ? 46 : Math.round(clamp(cellW * 0.95, 56, 68));

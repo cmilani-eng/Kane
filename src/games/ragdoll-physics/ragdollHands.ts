@@ -11,7 +11,7 @@ import { TAP_PIXELS, isTap, planPress, planTap, type PressPlan, type TapPlan } f
 import type { Anchor, Entity } from './ragdollEntities';
 import { add, sub, toLocal, type Vec } from './ragdollMatter';
 import { isItem, type ItemId, type Tool } from './ragdollRules';
-import type { ThingId } from './ragdollThings';
+import { THING_SPECS, type ThingId } from './ragdollThings';
 import type { Pick, RagdollWorld } from './ragdollWorld';
 
 export type Told =
@@ -146,7 +146,7 @@ export class Hands {
   private turnBy(id: number, direction: number): void {
     const world = this.host.world();
     const thing = world.things.get(id);
-    if (!thing || !thing.body.isStatic || thing.item === 'magnet') return;
+    if (!thing || THING_SPECS[thing.item].handle === 0) return;
     world.turnThing(thing, thing.angle + Math.sign(direction) * (Math.PI / 12));
     this.host.tell({ kind: 'turned', at: { ...thing.body.position } });
   }

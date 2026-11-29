@@ -68,6 +68,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
   private paused = false;
   private slow = false;
   private gravity: GravityId = 'earth';
+  private standing = true;
   /** Simulated time not yet spent on sub-steps, in milliseconds. */
   private acc = 0;
   /** What happened while paused, kept for the referee. */
@@ -101,6 +102,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     this.paused = false;
     this.slow = false;
     this.gravity = 'earth';
+    this.standing = true;
     this.acc = 0;
     this.waiting = [];
     this.unsaved = false;
@@ -249,6 +251,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       paused: this.paused,
       slow: this.slow,
       gravity: this.gravity,
+      standing: this.standing,
       sound: this.progress.sound,
       hint: this.paused ? `${t('ragdoll.paused')} ${t(hintKey(this.tool))}` : t(hintKey(this.tool)),
     };
@@ -280,6 +283,10 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     } else if (button === 'gravity') {
       this.gravity = nextGravity(this.gravity);
       this.room().setGravity(gravityPull(this.gravity));
+    } else if (button === 'stand') {
+      this.standing = !this.standing;
+      this.room().setStanding(this.standing);
+      this.hud?.toast(t(this.standing ? 'ragdoll.toast.standing' : 'ragdoll.toast.floppy'), true);
     } else if (button === 'sound') {
       this.progress = { ...this.progress, sound: !this.progress.sound };
       this.sounds.enabled = this.progress.sound;
@@ -395,7 +402,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       else if (this.phase !== 'start' && key === 'escape') this.resume();
       return;
     }
-    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity' };
+    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity', u: 'stand' };
     const tools: Record<string, Tool> = { escape: 'hand', h: 'hand', b: 'bin', delete: 'bin', backspace: 'bin' };
     const number = /^[1-9]$/.test(key) ? ITEM_IDS[Number(key) - 1] : undefined;
     if (buttons[key]) this.pressButton(buttons[key]);

@@ -9,7 +9,7 @@ import type { FigureBodies } from './ragdollFigure';
 import { add, scale, toWorld, type MatterLib, type MBody, type MConstraint, type Vec } from './ragdollMatter';
 import type { GadgetId, ThingId } from './ragdollThings';
 
-export const CAPS = { figure: 8, loose: 20, gadget: 12, balloon: 16, rope: 8, rocket: 6 } as const;
+export const CAPS = { figure: 8, loose: 28, gadget: 16, balloon: 16, rope: 8, rocket: 6 } as const;
 export type CapKind = keyof typeof CAPS;
 
 export interface FigureEntity {
@@ -56,6 +56,8 @@ export interface RopeEntity {
   pin: MConstraint;
   /** The string of a balloon, which goes when the balloon does. */
   string: boolean;
+  /** The chain of a wrecking ball: drawn in links, and not counted among the player's ropes. */
+  chain?: boolean;
 }
 
 export interface BalloonEntity {
@@ -115,6 +117,8 @@ export interface FigureView {
   roped: boolean;
   balloons: number;
   rocket: boolean;
+  /** On its feet, or getting up onto them, by its own toy muscles. */
+  upright: boolean;
 }
 
 export interface Observation {

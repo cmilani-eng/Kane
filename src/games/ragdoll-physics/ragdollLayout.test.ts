@@ -1,6 +1,6 @@
 /** Everything fits and can be tapped on the screens the game is meant for. */
 import { describe, expect, it } from 'vitest';
-import { HUD_ICONS, TOOL_ICONS } from './ragdollIcons';
+import { HUD_ICONS, HUD_ICON_IDS, TOOL_ICONS } from './ragdollIcons';
 import { BACK_PILL_W, HUD_BUTTONS, inBox, ragdollLayout, toRoom, type Box } from './ragdollLayout';
 import { TOOLS } from './ragdollRules';
 
@@ -61,11 +61,11 @@ describe.each(SCREENS)('on %s', (_name, width, height) => {
 });
 
 describe('the layout', () => {
-  it('uses one toolbox row on a laptop and three on a narrow phone', () => {
+  it('uses one toolbox row on a laptop and four on a narrow phone', () => {
     const rows = (width: number, height: number) => new Set(ragdollLayout(width, height).tools.map((box) => box.y)).size;
     expect(rows(1440, 820)).toBe(1);
     expect(rows(768, 1024)).toBe(2);
-    expect(rows(375, 812)).toBe(3);
+    expect(rows(375, 812)).toBe(4);
   });
 
   it('turns a screen point into a place in the room', () => {
@@ -79,7 +79,7 @@ describe('the layout', () => {
 
   it('has a picture for every tool and top button', () => {
     expect(Object.keys(TOOL_ICONS).sort()).toEqual([...TOOLS].sort());
-    for (const name of ['goals', 'pause', 'play', 'slow', 'gravity', 'sound', 'muted', 'clear', 'star', 'lock'] as const) {
+    for (const name of HUD_ICON_IDS) {
       expect(typeof HUD_ICONS[name]).toBe('function');
     }
   });

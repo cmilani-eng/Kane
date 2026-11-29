@@ -59,6 +59,10 @@ export class RagdollShow {
   private one(event: SimEvent): void {
     if (event.type === 'impact') {
       this.knock(event);
+    } else if (event.type === 'bounce' && event.gadget === 'bumper') {
+      this.sounds.ding();
+      this.effects.ring(event.at, 46, 0xffe06a);
+      if (this.mayShout('ding')) this.effects.word(add(event.at, { x: 0, y: -34 }), t('ragdoll.fx.ding'), '#ffe06a');
     } else if (event.type === 'bounce') {
       this.sounds.boing(event.speed);
       if (event.gadget === 'spring') {
