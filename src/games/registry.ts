@@ -2,11 +2,17 @@
  * Game Registry — Manifest-driven game registration.
  *
  * The picker (GamePickerScene) imports ONLY this file — no gameplay code.
- * Each game provides a `dynamicImport` that returns its Phaser scene module.
- * Note: `src/main.ts` currently registers every scene eagerly for direct
- * `scene.start()` transitions; `dynamicImport` is still the catalog hook for
- * future code-splitting.
+ * Each game's `dynamicImport` loads its module; the picker then calls
+ * `registerScenes(game)` so Phaser gets the scene classes before `scene.start`.
+ * First paint only boots GamePickerScene (see `src/main.ts`).
  */
+
+import type Phaser from 'phaser';
+
+/** Module shape every game `index.ts` must export for lazy load. */
+export interface GameModule {
+  registerScenes(game: Phaser.Game): void;
+}
 
 export interface GameManifest {
   /** Unique id — used for URL path, asset prefixes, and scene keys. */
@@ -25,8 +31,8 @@ export interface GameManifest {
   readonly cover?: string;
   /** Phaser scene key to start (the game's first scene). */
   readonly sceneKey: string;
-  /** Lazy-load the game's scene module. */
-  readonly dynamicImport: () => Promise<Record<string, unknown>>;
+  /** Lazy-load the game's scene module (registerScenes + scene classes). */
+  readonly dynamicImport: () => Promise<GameModule>;
 }
 
 /**

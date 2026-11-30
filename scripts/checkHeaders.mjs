@@ -3,7 +3,6 @@
 //
 //   node scripts/checkHeaders.mjs https://kane-rts-game.web.app
 
-/* global console, fetch, process, setTimeout, URL */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -25,7 +25,7 @@ export const FACTION = {
 
 /**
  * @deprecated Prefer `src/data/resources.ts` (`scrap` / `core`).
- * Kept so deferred GameScene systems still compile until economy rewrite.
+ * Kept for older economy stubs still referenced by presentation helpers.
  */
 export const RESOURCES = {
   startingForage: 220,

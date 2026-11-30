@@ -4,16 +4,16 @@
  * Two ways to play: classic (eat and evolve on one of three maps) and Speed Chase, which
  * blobSpeedChase.ts runs.
  *
- * Called by: src/main.ts (registers in scene array as 'BlobEvolution')
+ * Called by: GamePickerScene after lazy registerScenes('BlobEvolution').
  * Replaces: games/blob-evolution/main.js (DOM-based entry)
  * Reads: Three.js game logic ported to TypeScript
- * No existing file serves this purpose - new wrapper scene for Phase 4
  */
 import Phaser from 'phaser';
 import * as THREE from 'three';
 import { t } from '../../i18n';
 import { ensureAmbientBgm } from '../../presentation/audio/bgm';
 import { playSfx } from '../../presentation/audio/sfx';
+import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
 import {
   blobChain,
   blobChaseEnd,
@@ -161,6 +161,8 @@ export class BlobEvolutionScene extends Phaser.Scene {
 
   private keys: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private wasdKeys: { W: Phaser.Input.Keyboard.Key; A: Phaser.Input.Keyboard.Key; S: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key } | null = null;
+  /** Unsubscribe for blur → clear stuck isDown keys. */
+  private unbindBlurKeys: (() => void) | null = null;
 
   // Touch stick
   private stickActive = false;
@@ -314,20 +316,21 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.input.on('pointerup', this.onPointerUp, this);
     this.input.on('pointerupoutside', this.onPointerUp, this);
     // Alt-tab while holding a key leaves isDown stuck until another key event.
-    this.game.events.on(Phaser.Core.Events.BLUR, this.clearStuckKeys, this);
+    this.unbindBlurKeys = bindClearKeysOnBlur(
+      this.game,
+      () => [
+        this.keys?.up,
+        this.keys?.down,
+        this.keys?.left,
+        this.keys?.right,
+        this.wasdKeys?.W,
+        this.wasdKeys?.A,
+        this.wasdKeys?.S,
+        this.wasdKeys?.D,
+      ],
+      () => this.releaseStick(),
+    );
   }
-
-  private clearStuckKeys = (): void => {
-    this.keys?.up.reset();
-    this.keys?.down.reset();
-    this.keys?.left.reset();
-    this.keys?.right.reset();
-    this.wasdKeys?.W.reset();
-    this.wasdKeys?.A.reset();
-    this.wasdKeys?.S.reset();
-    this.wasdKeys?.D.reset();
-    this.releaseStick();
-  };
 
   private onPointerDown = (pointer: Phaser.Input.Pointer): void => {
     if ((this.running && !this.duelBusy) || this.chase?.stage === 'chase') {
@@ -1142,7 +1145,8 @@ export class BlobEvolutionScene extends Phaser.Scene {
 
   private onShutdown = (): void => {
     this.scale.off('resize', this.onResize, this);
-    this.game.events.off(Phaser.Core.Events.BLUR, this.clearStuckKeys, this);
+    this.unbindBlurKeys?.();
+    this.unbindBlurKeys = null;
     this.input.off('pointerdown', this.onPointerDown, this);
     this.input.off('pointermove', this.onPointerMove, this);
     this.input.off('pointerup', this.onPointerUp, this);

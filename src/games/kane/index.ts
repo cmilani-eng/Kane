@@ -1,6 +1,19 @@
 /**
- * Kane Game Entry Point — exports all Kane scenes for dynamic import by registry.
+ * Kane Game Entry Point — exports scenes and registers them for lazy load.
  */
-export { KaneBootScene } from './KaneBootScene';
-export { KaneMenuScene } from './KaneMenuScene';
-export { KaneBattlefieldScene } from './KaneBattlefieldScene';
+import type Phaser from 'phaser';
+import { ensureScenes } from '../registerScenes';
+import { KaneBootScene } from './KaneBootScene';
+import { KaneMenuScene } from './KaneMenuScene';
+import { KaneBattlefieldScene } from './KaneBattlefieldScene';
+
+export { KaneBootScene, KaneMenuScene, KaneBattlefieldScene };
+
+/** Register Kane's Boot → Menu → Battlefield chain on the shared Phaser game. */
+export function registerScenes(game: Phaser.Game): void {
+  ensureScenes(game, [
+    ['KaneBoot', KaneBootScene],
+    ['KaneMenu', KaneMenuScene],
+    ['KaneBattlefield', KaneBattlefieldScene],
+  ]);
+}

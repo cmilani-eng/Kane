@@ -5,6 +5,7 @@
  * Called by: MovieAnimatorScene.ts
  * Tested by: movieStore.test.ts
  */
+import { deviceStorage, loadJson, type StorageLike } from '../../storage/deviceJsonStore';
 import {
   BODY_TYPES,
   MOVIE_DURATION,
@@ -26,16 +27,6 @@ export const STORAGE_KEY = 'kane.movieAnimator.v1';
 export interface MovieLibrary {
   readonly privateMovies: readonly Movie[];
   readonly postedMovies: readonly Movie[];
-}
-
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
-
-function deviceStorage(): StorageLike | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function emptyLibrary(): MovieLibrary {
@@ -137,28 +128,23 @@ function cleanLibrary(raw: unknown): MovieLibrary {
   };
 }
 
-export function loadLibrary(storage: StorageLike | null = deviceStorage()): MovieLibrary {
-  if (!storage) return emptyLibrary();
-  try {
-    const text = storage.getItem(STORAGE_KEY);
-    return text ? cleanLibrary(JSON.parse(text)) : emptyLibrary();
-  } catch {
-    return emptyLibrary();
-  }
+export function loadLibrary(storage?: StorageLike | null): MovieLibrary {
+  return loadJson(STORAGE_KEY, emptyLibrary, cleanLibrary, storage);
 }
 
 /** Returns false when the store is missing or refused the write. */
-export function saveLibrary(library: MovieLibrary, storage: StorageLike | null = deviceStorage()): boolean {
-  if (!storage) return false;
+export function saveLibrary(library: MovieLibrary, storage?: StorageLike | null): boolean {
+  const store = storage === undefined ? deviceStorage() : storage;
+  if (!store) return false;
   try {
-    storage.setItem(
+    store.setItem(
       STORAGE_KEY,
       JSON.stringify({
         privateMovies: library.privateMovies.slice(0, MAX_SAVED),
         postedMovies: library.postedMovies.slice(0, MAX_SAVED),
       }),
     );
-    return storage.getItem(STORAGE_KEY) != null;
+    return store.getItem(STORAGE_KEY) != null;
   } catch {
     // Full or blocked store: the movie just will not outlast the page.
     return false;

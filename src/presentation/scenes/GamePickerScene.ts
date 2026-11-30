@@ -758,7 +758,8 @@ export class GamePickerScene extends Phaser.Scene {
     playSfx('ui');
     this.showLoading(t('hub.loading', { title: game.title }));
     try {
-      await game.dynamicImport();
+      const mod = await game.dynamicImport();
+      mod.registerScenes(this.game);
       this.scene.start(game.sceneKey);
     } catch (error) {
       console.error(`Failed to load game ${game.id}:`, error);
