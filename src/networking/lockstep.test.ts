@@ -271,9 +271,37 @@ describe('lockstep', () => {
     expect(applied.get(LOCKSTEP_DELAY_TICKS)?.[0]?.kind).toBe('move');
   });
 
-  it('forwards pruneThrough to the transport', () => {
+  it('does not prune until the peer ready frontier shows they have consumed the tick', () => {
     const d = duo();
-    d.a.pruneThrough(12);
-    expect(d.pruned).toEqual([{ from: 'a', tick: 12 }]);
+    d.a.pruneApplied(40, 4);
+    expect(d.pruned).toEqual([]);
+    // Peer ready at 30 means they have run through tick 30 - delay = 24.
+    const readyListeners = new Set<ReadyListener>();
+    const orderListeners = new Set<OrderListener>();
+    const pruned: number[] = [];
+    const transport: LockstepTransport = {
+      sendOrders() {},
+      onPeerOrders(listener) {
+        orderListeners.add(listener);
+        return () => orderListeners.delete(listener);
+      },
+      sendReady() {},
+      onPeerReady(listener) {
+        readyListeners.add(listener);
+        return () => readyListeners.delete(listener);
+      },
+      sendHash() {},
+      onPeerHash() {
+        return () => undefined;
+      },
+      pruneThrough(tick) {
+        pruned.push(tick);
+      },
+    };
+    const side = createLockstep(transport);
+    for (const listener of readyListeners) listener({ t: 30, c: [] });
+    side.pruneApplied(40, 4);
+    // peerRanThrough = 30 - 6 = 24; min(40, 24) - 4 = 20
+    expect(pruned).toEqual([20]);
   });
 });

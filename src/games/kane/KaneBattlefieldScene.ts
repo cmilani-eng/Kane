@@ -10,7 +10,7 @@
 import { SIM_STEP_MS, stepBattlefieldSim } from "../../gameplay/battlefield/battlefieldSimStep";
 import { applyDueCommands, createCommandSchedule, type BattleCommand, type StanceId } from "../../gameplay/battlefield/battlefieldCommands";
 import { battlefieldHash } from "../../gameplay/battlefield/battlefieldHash";
-import { createLockstep, LOCKSTEP_DELAY_TICKS, type Lockstep } from "../../networking/lockstep";
+import { createLockstep, type Lockstep } from "../../networking/lockstep";
 import { createMatchChannel } from "../../networking/matchChannel";
 import { getMatchDatabase } from "../../networking/matchDatabase";
 import {
@@ -207,7 +207,7 @@ type PointerMode =
 const MAX_SIM_STEPS_PER_FRAME = 12;
 /** Ticks between state hashes that the two players compare. */
 const HASH_EVERY_TICKS = 30;
-/** Keep a few command ticks around the delay window before pruning RTDB children. */
+/** Extra ticks to keep after both sides have passed a command before pruning RTDB children. */
 const PRUNE_MARGIN_TICKS = 4;
 
 /** A two-player match, as the lobby hands it to the battle scene. */
@@ -1504,8 +1504,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       stepBattlefieldSim(this.world, this.ai);
       if (this.simTick % HASH_EVERY_TICKS === 0) {
         lockstep.recordHash(this.simTick, battlefieldHash(this.world));
-        const pruneAt = this.simTick - LOCKSTEP_DELAY_TICKS - PRUNE_MARGIN_TICKS;
-        if (pruneAt >= 0) lockstep.pruneThrough(pruneAt);
+        lockstep.pruneApplied(this.simTick, PRUNE_MARGIN_TICKS);
       }
       this.simTick++;
       this.simAccMs -= SIM_STEP_MS;

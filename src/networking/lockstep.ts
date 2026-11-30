@@ -62,6 +62,8 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
   const localHashes = new Map<number, string>();
   /** Highest tick this side has published on the ready frontier. */
   let localReadySent = -1;
+  /** Highest ready.t observed from the peer (what they have published, not what they have run). */
+  let peerReadyT = -1;
   /** Ticks the peer said carry commands but whose payloads have not arrived yet. */
   const peerExpectCmd = new Set<number>();
 
@@ -70,9 +72,10 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
     peer.set(tick, commands);
   });
   const stopReady = transport.onPeerReady((ready) => {
-    for (const tick of ready.c) {
-      if (tick <= ready.t) peerExpectCmd.add(tick);
-    }
+    if (ready.t > peerReadyT) peerReadyT = ready.t;
+    // Cap how many command ticks we wait on from one ready message (stall griefing).
+    const listed = ready.c.filter((tick) => tick <= ready.t).slice(0, 32);
+    for (const tick of listed) peerExpectCmd.add(tick);
     // Fill only ticks the peer declared empty. Ticks in `c` wait for onPeerOrders.
     for (let tick = 0; tick <= ready.t; tick++) {
       if (peerExpectCmd.has(tick) || peer.has(tick)) continue;
@@ -151,11 +154,15 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
     },
 
     /**
-     * Asks the transport to drop command and hash nodes that both sides have already
-     * applied. Safe once `tick` has finished running locally.
+     * Asks the transport to drop command and hash nodes the peer has already consumed.
+     * The peer publishes ready for `runTick + delay` when they run `runTick`, so they have
+     * consumed our orders for tick T once `peerReadyT >= T + delay`. Never prune from
+     * local sim alone — that can delete payloads a lagging peer still needs.
      */
-    pruneThrough(tick: number): void {
-      transport.pruneThrough?.(tick);
+    pruneApplied(localTick: number, margin = 4): void {
+      const peerRanThrough = peerReadyT - delay;
+      const pruneAt = Math.min(localTick, peerRanThrough) - margin;
+      if (pruneAt >= 0) transport.pruneThrough?.(pruneAt);
     },
 
     stop(): void {
