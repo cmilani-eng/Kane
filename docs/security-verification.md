@@ -8,8 +8,8 @@ The repo cannot see the live Firebase project or the GitHub settings, so some se
 |------|-----|------|
 | Browser security headers are configured | `games/security.test.ts` reads `firebase.json` | every `npm test` |
 | The live site sends those headers | `npm run check:headers -- <site url>` fetches the hub, each game (with and without the trailing slash), Privacy, Terms, the manifest and a hashed asset, and checks that a missing file under `/assets/` answers 404 | after every deploy to `dev` (a failure marks the run red but cannot undo the release) |
-| The rule files cannot be opened by accident | `src/firebase/rulesGuard.test.ts`: no `if true`, no expiring test-mode rule, every grant needs sign-in, deny-by-default catch-all, root `.read` / `.write` false | every `npm test` |
-| The rules do what the docs say | `rules-tests/` runs against the Firestore and Database emulators: signed-out access is denied, users reach only their own data, server-owned paths are closed | `npm run test:rules`, and the `rules` job on every pull request |
+| The rule files cannot be opened by accident | `src/firebase/rulesGuard.test.ts`: no `if true`, no expiring test-mode rule, every grant needs sign-in (except the four listed scoreboard grants, [scoreboard.md](./scoreboard.md)), deny-by-default catch-all, root `.read` / `.write` false | every `npm test` |
+| The rules do what the docs say | `rules-tests/` runs against the Firestore and Database emulators: signed-out access is denied outside the scoreboard totals, users reach only their own data, server-owned paths are closed | `npm run test:rules`, and the `rules` job on every pull request |
 
 `npm run test:rules` needs Java 21 on your machine. The CI job installs it.
 
@@ -26,7 +26,7 @@ None of these can say what is deployed. That is what the checks below are for.
 ### 2. Live Realtime Database rules
 
 - **Where:** Firebase console → Realtime Database → Rules (if an instance exists).
-- **Good:** they match [`database.rules.json`](../database.rules.json): root `.read` and `.write` are `false`. Single-player never uses this database today ([rtdb-security-rules.md](./rtdb-security-rules.md)), so having no instance also passes.
+- **Good:** they match [`database.rules.json`](../database.rules.json): root `.read` and `.write` are `false`. Single-player keeps nothing here ([rtdb-security-rules.md](./rtdb-security-rules.md)). The `scoreboard` block is there only once the owner has switched the scoreboard on ([scoreboard.md](./scoreboard.md)), which also explains how to add that block alone.
 - **Not good:** `".read": true`, `".write": true`, or a test-mode rule. Deploy the repo rules the same way (`--only database`).
 
 ### 3. Anonymous read probes

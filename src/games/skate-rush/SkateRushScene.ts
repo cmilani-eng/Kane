@@ -36,6 +36,7 @@ import {
 import { LEVEL_IDS, type LevelId } from './skateLevels';
 import { TAUNT_KEYS, tauntFor } from './skateTaunts';
 import { emptyProgress, finishRun, loadProgress, purchase, saveProgress, type Progress } from './skateStore';
+import { reportPlay, reportScore } from '../../scoreboard/scoreboard';
 
 const COVER_KEY = 'skate-rush-cover';
 const FRAME_KEY = 'skate-rush-frame';
@@ -253,6 +254,7 @@ export class SkateRushScene extends Phaser.Scene {
     this.run = createRun(this.board, this.level);
     this.firstTaunt = Math.floor(Math.random() * TAUNT_KEYS.length);
     this.phase = 'playing';
+    reportPlay('skate-rush');
     this.acc = 0;
     this.lastHud = '';
     this.setStageVisible(true);
@@ -312,6 +314,7 @@ export class SkateRushScene extends Phaser.Scene {
     saveProgress(this.progress);
     this.phase = 'over';
     this.jumpKey?.setVisible(false);
+    reportScore('skate-rush', run.level, run.score);
     this.openPanel({
       pill: `${t('skate.over.pill')} · ${t(LEVEL_KEYS[run.level])}`,
       title: t('skate.over.title'),

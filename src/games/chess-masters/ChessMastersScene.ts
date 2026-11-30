@@ -38,6 +38,7 @@ import {
   upgradeSides,
 } from './chessText';
 import { maskOf } from './chessUpgrades';
+import { reportPlay } from '../../scoreboard/scoreboard';
 
 const BOARD_KEY = 'chess-masters-board';
 const COVER_KEY = 'chess-masters-cover';
@@ -170,6 +171,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.lastTick = performance.now();
     this.flipped = setup.vsComputer && setup.human === BLACK;
     this.screen = 'playing';
+    reportPlay('chess-masters');
     this.layout();
     this.continueTurn();
   }

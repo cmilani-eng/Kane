@@ -81,6 +81,7 @@ import {
   stepPlayer,
   wanderTarget,
 } from './blobRules';
+import { reportPlay } from '../../scoreboard/scoreboard';
 
 /** The sound for each thing that happens in a chase. */
 const CHASE_SOUNDS: Partial<Record<ChaseCue, Parameters<typeof playSfx>[0]>> = {
@@ -507,6 +508,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
     playSfx('ui');
     this.releaseStick();
     this.chase = new SpeedChase(this.threeScene, this.threeCamera);
+    reportPlay('blob-evolution');
     this.chaseHud = new ChaseHud(this, () => {
       if (this.chase && this.chase.time > CHASE_SKIP_AFTER) this.chase.skip();
     });
@@ -580,6 +582,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
     }
 
     this.running = true;
+    reportPlay('blob-evolution');
     this.updateHud(true);
   }
 

@@ -65,7 +65,43 @@ describe('database.rules.json', () => {
     expect(rules['.write']).toBe(false);
   });
 
-  it.each(all.map((g) => [`${g.path} ${g.key}`, g] as const))('%s is false or needs sign-in', (_label, g) => {
+  // The one deliberate exception: the site scoreboard (docs/scoreboard.md). It holds totals
+  // only, anyone may read them, and no visitor needs a sign-in account just to be counted.
+  // Each grant is listed with its exact value, so a wider one fails here. What a write may
+  // change is limited by `.validate`, which rules-tests/scoreboard.rules.test.ts exercises.
+  const PUBLIC_GRANTS: Record<string, unknown> = {
+    '/scoreboard .read': true,
+    '/scoreboard/visitors .write': 'newData.exists()',
+    '/scoreboard/plays/$game .write': 'newData.exists()',
+    '/scoreboard/best/skate-rush/$level .write': 'newData.exists()',
+  };
+  const label = (g: { path: string; key: string }) => `${g.path} ${g.key}`;
+  const guarded = all.filter((g) => !(label(g) in PUBLIC_GRANTS));
+
+  it.each(guarded.map((g) => [label(g), g] as const))('%s is false or needs sign-in', (_label, g) => {
     expect(g.value === false || (typeof g.value === 'string' && /\bauth\b/.test(g.value))).toBe(true);
   });
+
+  it('has exactly the listed public grants, with exactly the listed values', () => {
+    const open = all.filter((g) => label(g) in PUBLIC_GRANTS).map((g) => [label(g), g.value]);
+    expect(Object.fromEntries(open)).toEqual(PUBLIC_GRANTS);
+  });
+
+  /** The rules node at a path such as `/scoreboard/visitors`. */
+  const nodeAt = (path: string) =>
+    path
+      .split('/')
+      .filter(Boolean)
+      .reduce<Record<string, unknown>>((node, key) => node[key] as Record<string, unknown>, rules);
+
+  it.each(Object.keys(PUBLIC_GRANTS).filter((grant) => grant.endsWith('.write')))(
+    '%s only lets a bounded number through',
+    (grant) => {
+      const node = nodeAt(grant.split(' ')[0]!);
+      expect(node['.validate']).toMatch(/newData\.isNumber\(\)/);
+      expect(node['.validate']).toMatch(/newData\.getPriority\(\) === null/);
+      // Nothing may be stored underneath the number: no text, no extra keys.
+      expect(node.$child).toEqual({ '.validate': false });
+    },
+  );
 });

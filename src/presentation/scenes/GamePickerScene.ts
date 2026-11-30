@@ -3,6 +3,7 @@
  * a gold or green border and a slight tilt, pill tags, a heavy title and a 3D PLAY key.
  * Layout comes from the real canvas size and is rebuilt on resize and on locale change
  * (the canvas can be 0x0 when the scene is created). Tab / arrows move focus, Enter opens.
+ * The header's Scoreboard button opens ../ui/scoreboardPanel over the cards.
  *
  * Called by: src/main.ts (first scene). Reads: GAME_REGISTRY. Sizes: ./pickerLayout.
  */
@@ -39,6 +40,7 @@ import {
   paintCover,
   paintTitle,
 } from '../ui/hubCardArt';
+import { showScoreboardPanel, type ScoreboardPanel } from '../ui/scoreboardPanel';
 import { isPhoneSizedScreen } from '../ui/screenSize';
 import { takeAutoStartGameId } from './pickerAutoStart';
 import {
@@ -46,6 +48,7 @@ import {
   cardTiltDeg,
   clampScroll,
   coverHeight,
+  headerFit,
   maxScroll,
   nextFocus,
   pickerMetrics,
@@ -122,6 +125,8 @@ export class GamePickerScene extends Phaser.Scene {
   private localeUnsub: (() => void) | null = null;
   private loadingText: Phaser.GameObjects.Text | null = null;
   private starting = false;
+  private scoreboard: ScoreboardPanel | null = null;
+  private boardRing: Phaser.GameObjects.Graphics | null = null;
   /** Card pictures by URL: null while loading (the card shows a placeholder) or if it failed. */
   private covers = new Map<string, HTMLImageElement | null>();
   private closed = false;
@@ -161,6 +166,7 @@ export class GamePickerScene extends Phaser.Scene {
     this.localeUnsub = null;
     this.resizeTimer?.remove();
     this.resizeTimer = null;
+    this.scoreboard?.close(); // a game link can start a game while the sheet is open
     this.teardown();
   }
 
@@ -226,6 +232,7 @@ export class GamePickerScene extends Phaser.Scene {
     for (const key of this.textureKeys) this.textures.remove(key);
     this.textureKeys = [];
     this.cards = [];
+    this.boardRing = null;
   }
 
   private addArt(
@@ -299,12 +306,19 @@ export class GamePickerScene extends Phaser.Scene {
       page.add(this.localeChip(choice, chipRight - 24, chipY));
       chipRight -= 48 + 8;
     }
-    page.add(
-      this.text(chipRight - 4, chipY, t('menu.language'), { fontSize: '12px', color: HUB_SUBTLE }).setOrigin(
-        1,
-        0.5,
-      ),
-    );
+    const languageWord = this.text(chipRight - 4, chipY, t('menu.language'), {
+      fontSize: '12px',
+      color: HUB_SUBTLE,
+    }).setOrigin(1, 0.5);
+    page.add(languageWord);
+
+    // The Scoreboard button, left on the same row: it takes no height from the cards.
+    const board = this.scoreboardButton();
+    const chipsW = right - chipRight - 8;
+    const fit = headerFit(m.contentW, board.width, chipsW, right - (chipRight - 4) + languageWord.width);
+    languageWord.setVisible(fit.showLanguageWord);
+    board.box.setScale(fit.buttonScale).setPosition(left + (board.width * fit.buttonScale) / 2, chipY);
+    page.add(board.box);
     y += 48 + 20;
 
     const title = paintTitle(t('hub.title'), m.titleSize, this.dpr);
@@ -345,7 +359,8 @@ export class GamePickerScene extends Phaser.Scene {
     this.maxScrollY = maxScroll(y, height);
     this.scrollY = clampScroll(this.scrollY, this.maxScrollY);
     page.setY(-this.scrollY);
-    if (this.focusIndex >= this.cards.length) this.focusIndex = -1;
+    // One past the cards is the Scoreboard button.
+    if (this.focusIndex > this.cards.length) this.focusIndex = -1;
     for (const ref of this.cards) this.refreshCard(ref, false);
   }
 
@@ -411,6 +426,44 @@ export class GamePickerScene extends Phaser.Scene {
       setLocale(choice.id);
     });
     return this.add.container(x, y, [face, label, zone]);
+  }
+
+  // ---------------------------------------------------------------- scoreboard
+
+  private scoreboardButton(): { box: Phaser.GameObjects.Container; width: number } {
+    const label = this.text(0, 0, `🏆 ${t('hub.scoreboard')}`, {
+      fontSize: '14px',
+      fontStyle: '800',
+      color: HUB_GOLD,
+      padding: { y: 2 }, // room for the emoji, which stands taller than the letters
+    }).setOrigin(0.5);
+    const w = Math.ceil(label.width + 28);
+    const face = this.add.graphics();
+    face.fillStyle(hexNumber(HUB_GOLD), 0.12);
+    face.fillRoundedRect(-w / 2, -24, w, 48, 12);
+    face.lineStyle(1.5, hexNumber(HUB_GOLD), 0.55);
+    face.strokeRoundedRect(-w / 2, -24, w, 48, 12);
+    const ring = this.add.graphics();
+    ring.lineStyle(3, hexNumber(HUB_ACCENT), 1);
+    ring.strokeRoundedRect(-w / 2 - 4, -28, w + 8, 56, 16);
+    ring.setVisible(this.focusIndex === GAME_REGISTRY.length);
+    this.boardRing = ring;
+    const zone = this.add.zone(0, 0, w, 48).setInteractive({ useHandCursor: true });
+    zone.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.getDistance() > DRAG_PX) return;
+      this.openScoreboard();
+    });
+    return { box: this.add.container(0, 0, [face, label, ring, zone]), width: w };
+  }
+
+  private openScoreboard(): void {
+    if (this.scoreboard || this.starting) return;
+    playSfx('ui');
+    this.scoreboard = showScoreboardPanel({
+      onClose: () => {
+        this.scoreboard = null;
+      },
+    });
   }
 
   // ---------------------------------------------------------------- cards
@@ -625,7 +678,7 @@ export class GamePickerScene extends Phaser.Scene {
   // ---------------------------------------------------------------- input
 
   private onKey(event: KeyboardEvent): void {
-    if (this.starting) return;
+    if (this.starting || this.scoreboard) return;
     if (event.key === 'Tab') {
       event.preventDefault();
       this.moveFocus(event.shiftKey ? -1 : 1);
@@ -638,16 +691,24 @@ export class GamePickerScene extends Phaser.Scene {
       if (ref) {
         event.preventDefault();
         this.open(ref);
+      } else if (this.focusIndex === this.cards.length) {
+        event.preventDefault();
+        this.openScoreboard();
       }
     }
   }
 
   private moveFocus(step: 1 | -1): void {
     const previous = this.cards[this.focusIndex];
-    this.focusIndex = nextFocus(this.focusIndex, this.cards.length, step);
+    // The cards first, then the Scoreboard button.
+    this.focusIndex = nextFocus(this.focusIndex, this.cards.length + 1, step);
+    this.boardRing?.setVisible(this.focusIndex === this.cards.length);
     if (previous) this.refreshCard(previous, true);
     const next = this.cards[this.focusIndex];
-    if (!next) return;
+    if (!next) {
+      this.scrollTo(0); // the button is at the top
+      return;
+    }
     this.refreshCard(next, true);
     const top = next.baseY - next.halfH - 24;
     const bottom = next.baseY + next.halfH + 24;
@@ -671,7 +732,7 @@ export class GamePickerScene extends Phaser.Scene {
   }
 
   private open(ref: CardRef): void {
-    if (ref.blocked || this.starting) return;
+    if (ref.blocked || this.starting || this.scoreboard) return;
     void this.startGame(ref.game);
   }
 

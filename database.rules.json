@@ -2,6 +2,42 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "scoreboard": {
+      ".read": true,
+      "visitors": {
+        ".write": "newData.exists()",
+        ".validate": "newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
+        "$child": {
+          ".validate": false
+        }
+      },
+      "plays": {
+        "$game": {
+          ".write": "newData.exists()",
+          ".validate": "$game.matches(/^(kane|blob-evolution|skate-rush|sats-quest|chess-masters|ragdoll-physics)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
+          "$child": {
+            ".validate": false
+          }
+        }
+      },
+      "best": {
+        "skate-rush": {
+          "$level": {
+            ".write": "newData.exists()",
+            ".validate": "$level.matches(/^(easy|medium|hard|extreme)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 100000 && (!data.exists() || newData.val() > data.val())",
+            "$child": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
     "lobbies": {
       "$code": {
         ".read": "auth != null && (data.child('hostUid').val() === auth.uid || data.child('guestUid').val() === auth.uid || !data.exists() || data.child('status').val() === 'open')",

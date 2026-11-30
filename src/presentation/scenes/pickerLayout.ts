@@ -52,6 +52,25 @@ export function pickerMetrics(width: number, count = MAX_COLUMNS): PickerMetrics
   };
 }
 
+/** Space kept clear after the Scoreboard button on the header row. */
+const HEADER_GAP = 12;
+
+/**
+ * The header row has the Scoreboard button on the left and the language chips on the right.
+ * `chipsW` is the width of the chips, `withWordW` that of the chips with the word "Language"
+ * before them. On a phone the word goes first; only then is the button shrunk to fit.
+ */
+export function headerFit(
+  contentW: number,
+  buttonW: number,
+  chipsW: number,
+  withWordW: number,
+): { showLanguageWord: boolean; buttonScale: number } {
+  if (buttonW + HEADER_GAP + withWordW <= contentW) return { showLanguageWord: true, buttonScale: 1 };
+  const room = Math.max(0, contentW - chipsW - HEADER_GAP);
+  return { showLanguageWord: false, buttonScale: Math.min(1, room / Math.max(1, buttonW)) };
+}
+
 /** Resting tilt in degrees: odd cards lean left, even cards lean right, as on the old picker. */
 export function cardTiltDeg(index: number): number {
   return index % 2 === 0 ? -1.6 : 1.4;
