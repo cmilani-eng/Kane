@@ -255,7 +255,7 @@ This doc is the honest gate before any public preview URL.
 6. **Match writes are client-trusted** for SP MVP — Functions deferred; local `#/admin` summaries still device-local.
 7. **Legal copy is placeholder** — not counsel-reviewed. Privacy stub now mentions Auth/cloud and SATs Quest; still not counsel sign-off. SATs Quest in-game UI stays British English by owner decision (`satsCopy.ts`).
 8. **Content depth** — three skirmish maps (Crossing / Ridge / Gap). The coach shows once, then stays quiet until Tips is turned back on. A win offers the next difficulty (same species and map); a loss offers the previous one. Rematch stays on the difficulty just played. Practice has no step down. Hard has no step up. A Hard win offers the next map at Hard, same species; Rematch stays on the map just played. A Hard win on the last map offers the next species at Hard on the first map.
-9. **CI** — pull requests run lint, unit tests, build, rules emulators, and Chrome smoke (`chess-masters`, `blob-evolution`, `movie-animator`, and Kane menu via `KaneBoot`/`KaneMenu` → GamePicker). Broader gameplay smoke is still thin.
+9. **CI** — pull requests run lint, unit tests, build, rules emulators, and Chrome smoke (chess, blob, movie, skate, ragdoll, sats, plus Kane menu → short battlefield → GamePicker). Deep gameplay smoke is still thin.
 10. **Cosmetics shop** — explicitly out; free unlocks only.
 11. **No offline service worker** — installability stubs exist; full offline PWA is later (`docs/pwa.md`).
 12. **Scoreboard public writes** — unsigned increment/top-set by design; watch Usage and escalate to a Cloud Function if abused (`docs/scoreboard.md`).

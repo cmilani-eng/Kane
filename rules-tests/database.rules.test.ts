@@ -126,6 +126,32 @@ describe('signed in as alice', () => {
       );
     });
 
+    it('opens a lobby with protocol 1 and rejects protocol 2', async () => {
+      await assertSucceeds(
+        as('alice').ref('lobbies/ABCD').set({ ...lobby(), protocol: 1 }),
+      );
+      await assertFails(
+        as('alice').ref('lobbies/EFGH').set({ ...lobby(), protocol: 2 }),
+      );
+    });
+
+    it('does not let a guest strip or change the host protocol on join', async () => {
+      await assertSucceeds(as('alice').ref('lobbies/ABCD').set({ ...lobby(), protocol: 1 }));
+      await assertFails(
+        as('bob').ref('lobbies/ABCD').set({ ...lobby(), guestUid: 'bob', status: 'full' }),
+      );
+      await assertFails(
+        as('bob')
+          .ref('lobbies/ABCD')
+          .set({ ...lobby(), guestUid: 'bob', status: 'full', protocol: 2 }),
+      );
+      await assertSucceeds(
+        as('bob')
+          .ref('lobbies/ABCD')
+          .set({ ...lobby(), guestUid: 'bob', status: 'full', protocol: 1 }),
+      );
+    });
+
     it.each(['abcd', 'AB', 'ABCDEFGHI'])('rejects the code %s', async (code) => {
       await assertFails(as('alice').ref(`lobbies/${code}`).set(lobby()));
     });

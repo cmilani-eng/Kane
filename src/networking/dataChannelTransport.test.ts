@@ -86,6 +86,25 @@ describe('dataChannelTransport', () => {
     expect(aApplied.get(LOCKSTEP_DELAY_TICKS)?.length).toBe(2);
   });
 
+  it('poisons lockstep when an order frame has a non-array payload', () => {
+    const listeners = new Set<MessageListener>();
+    const channel: DataChannelLike = {
+      readyState: 'open',
+      send() {},
+      addEventListener(_type, listener) {
+        listeners.add(listener);
+      },
+      removeEventListener(_type, listener) {
+        listeners.delete(listener);
+      },
+    };
+    const side = createLockstep(createDataChannelTransport(channel));
+    for (const listener of listeners) {
+      listener({ data: JSON.stringify({ k: 'o', t: 9, c: { bad: true } }) });
+    }
+    expect(side.desyncTick()).toBe(9);
+  });
+
   it('waits for a command listed in ready.c when ready arrives first on the wire', async () => {
     const listeners = new Set<MessageListener>();
     const channel: DataChannelLike = {

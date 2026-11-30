@@ -261,7 +261,11 @@ export function showLobbyPanel(scene: Phaser.Scene, onClose: () => void): void {
     const uid = getCurrentAuthUser()?.uid;
     if (!uid) return;
     const launch = await startAsHost(code, uid, guestUid);
-    if (launch) launchMatch(launch);
+    if (launch) {
+      launchMatch(launch);
+      return;
+    }
+    statusText.setText(t('lobby.reason.startFailed'));
   };
   /** Waits as guest for the host's setup, then opens the battle scene. */
   const beginGuestMatch = (code: string, hostUid: string): void => {

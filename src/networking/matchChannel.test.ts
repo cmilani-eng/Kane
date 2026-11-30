@@ -14,13 +14,28 @@ vi.mock('firebase/database', () => ({
 import { createMatchChannel } from './matchChannel';
 
 describe('createMatchChannel.onPeerOrders', () => {
-  it('delivers empty commands when peer JSON is garbage', () => {
+  it('signals corrupt peer JSON with null (do not invent empty commands)', () => {
     const listener = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     createMatchChannel({} as never, 'ABCD', 'alice', 'bob').onPeerOrders(listener);
     const deliver = (globalThis as { __kanePeerOrders?: (snap: { key: string | null; val: () => unknown }) => void })
       .__kanePeerOrders;
     deliver?.({ key: '3', val: () => 'not-json{' });
-    expect(listener).toHaveBeenCalledWith(3, []);
+    expect(listener).toHaveBeenCalledWith(3, null);
+    warn.mockRestore();
+  });
+
+  it('signals non-array and empty-array payloads as corrupt', () => {
+    const listener = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    createMatchChannel({} as never, 'ABCD', 'alice', 'bob').onPeerOrders(listener);
+    const deliver = (globalThis as { __kanePeerOrders?: (snap: { key: string | null; val: () => unknown }) => void })
+      .__kanePeerOrders;
+    deliver?.({ key: '4', val: () => JSON.stringify({ nope: true }) });
+    deliver?.({ key: '5', val: () => JSON.stringify([]) });
+    expect(listener).toHaveBeenCalledWith(4, null);
+    expect(listener).toHaveBeenCalledWith(5, null);
+    warn.mockRestore();
   });
 
   it('delivers parsed command arrays', () => {

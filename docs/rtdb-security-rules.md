@@ -22,7 +22,7 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 
 1. **Firebase Auth** is required for any non-denied path (`auth != null`), with one deliberate exception: `scoreboard`, so that no visitor needs an account to be counted. `rulesGuard.test.ts` lists its four public grants exactly. Anonymous Auth is enough for lobby spikes.
 2. **Age positioning (13+)** is a product/legal framing concern, not an in-game gate. RTDB cannot prove age; `profiles.ageGateOk` remains a mirror flag only.
-3. **Lobby codes** are `A–Z0–9`, length 4–8 (matches local stub generator).
+3. **Lobby codes** are `A–Z0–9`, length 4–8 (matches local stub generator). Optional `protocol` must be `1` when present; guest join must preserve it.
 4. **Command writes** are per-uid under `matches/$id/cmd/$uid/$tick` — players cannot forge another uid’s commands. Empty ticks are not written; see `ready`.
 5. **Ready frontier** is per-uid under `matches/$id/ready/$uid` as `{ t, c }` (`t` monotonic whole number; `c` = ticks with command payloads). Ticks ≤ `t` not listed in `c` are empty.
 6. **Desync hashes** follow the same per-uid write rule under `matches/$id/hash/$uid/$tick`.

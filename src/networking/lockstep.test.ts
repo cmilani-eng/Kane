@@ -11,7 +11,7 @@ import {
   type LockstepTransport,
 } from './lockstep';
 
-type OrderListener = (tick: number, commands: BattleCommand[]) => void;
+type OrderListener = (tick: number, commands: BattleCommand[] | null) => void;
 type ReadyListener = (ready: LockstepReady) => void;
 type HashListener = (tick: number, hash: string) => void;
 
@@ -185,6 +185,30 @@ describe('lockstep', () => {
     expect(d.a.desyncTick()).toBe(60);
     expect(d.b.desyncTick()).toBe(60);
     expect(d.a.desyncTick()).toBeNull();
+  });
+
+  it('reports a corrupt peer orders payload as out-of-sync', () => {
+    const orderListeners = new Set<OrderListener>();
+    const transport: LockstepTransport = {
+      sendOrders() {},
+      onPeerOrders(listener) {
+        orderListeners.add(listener);
+        return () => orderListeners.delete(listener);
+      },
+      sendReady() {},
+      onPeerReady() {
+        return () => undefined;
+      },
+      sendHash() {},
+      onPeerHash() {
+        return () => undefined;
+      },
+    };
+    const side = createLockstep(transport);
+    expect(side.desyncTick()).toBeNull();
+    for (const listener of orderListeners) listener(12, null);
+    expect(side.desyncTick()).toBe(12);
+    expect(side.desyncTick()).toBe(12);
   });
 
   it('keeps a hash that the other side has not sent yet until it arrives', () => {

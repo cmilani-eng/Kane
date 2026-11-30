@@ -81,14 +81,19 @@ export function createMatchChannel(
       return onChildAdded(ref(db, `${base}/cmd/${peer}`), (snap) => {
         const tick = Number(snap.key);
         if (!Number.isFinite(tick)) return;
-        let commands: BattleCommand[] = [];
         try {
           const parsed: unknown = JSON.parse(String(snap.val()));
-          commands = Array.isArray(parsed) ? (parsed as BattleCommand[]) : [];
+          // Cmd children are only written for non-empty batches — garbage or [] is corrupt.
+          if (!Array.isArray(parsed) || parsed.length === 0) {
+            console.warn(`[KANE] bad peer orders at tick ${tick}: not a non-empty array`);
+            listener(tick, null);
+            return;
+          }
+          listener(tick, parsed as BattleCommand[]);
         } catch (error) {
           console.warn(`[KANE] bad peer orders at tick ${tick}`, error);
+          listener(tick, null);
         }
-        listener(tick, commands);
       });
     },
     sendReady(ready) {
