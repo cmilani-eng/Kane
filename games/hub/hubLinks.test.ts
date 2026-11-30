@@ -21,7 +21,7 @@ describe('hub game links', () => {
   });
 
   it('keeps Privacy and Terms at site-root paths after the legal page move', () => {
-    expect(hubLegalHref('privacy')).toBe('/privacy.html');
-    expect(hubLegalHref('terms')).toBe('/terms.html');
+    expect(hubLegalHref('privacy')).toBe('/privacy');
+    expect(hubLegalHref('terms')).toBe('/terms');
   });
 });

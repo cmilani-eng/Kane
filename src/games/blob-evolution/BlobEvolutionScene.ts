@@ -195,7 +195,8 @@ export class BlobEvolutionScene extends Phaser.Scene {
     canvas.style.height = '100%';
     canvas.style.zIndex = '0';
     canvas.style.display = 'block';
-    document.body.appendChild(canvas);
+    const parent = this.game.canvas.parentElement ?? document.body;
+    parent.appendChild(canvas);
     this.threeCanvas = canvas;
   }
 

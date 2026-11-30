@@ -52,8 +52,9 @@ export const flags = {
    */
   adminAllowlistStub: true as const,
   /**
-   * Local-dev default: `#/admin` open. Set `allowlist` (or
-   * `localStorage.kane.adminAccessMode.v1` / `VITE_ADMIN_ACCESS_MODE`) to deny.
+   * Local-dev default for `#/admin`: open. Production builds default to
+   * `allowlist` in `getAdminAccessMode()` (override with
+   * `localStorage.kane.adminAccessMode.v1` / `VITE_ADMIN_ACCESS_MODE`).
    */
   adminAccessMode: 'open' as 'open' | 'allowlist',
 } as const;

@@ -23,6 +23,7 @@ export function privacyCopy(): {
     points: [
       t('legal.privacySale'),
       t('legal.privacyAuth'),
+      t('legal.privacySats'),
       t('legal.privacyContact'),
     ],
   };

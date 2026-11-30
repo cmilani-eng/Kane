@@ -70,6 +70,8 @@ The "counted" note is information kept on the device. UK PECR covers `localStora
 
 **The rules do stop:** lowering or deleting a total, adding more than one at a time, a top score above 100,000 or with a fraction, unknown games or levels, any name or text (also as a child key or a priority), replacing the whole scoreboard, and, as before, every other path without sign-in.
 
+**Soft-launch watch:** treat public writes as intentional and unbounded per request volume. Watch Realtime Database → Usage. Escalate to a Cloud Function writer if abuse shows up; App Check stays deferred pending kids-policy / legal review (table above).
+
 **No server check can prove a score** while the game runs in the player's browser. A Cloud Function could slow a flood. Proving a Skate Rush score would mean sending the run's random seed and every jump, and replaying it on a server: possible, because the game's rules are pure code, but a large piece of work.
 
 ## Soft-launch publish checklist
