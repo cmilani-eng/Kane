@@ -10,6 +10,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, writeBatch } from 
 import { getFirestoreDb } from '../../firebase/app';
 import { isCloudAccount } from '../../firebase/auth';
 import type { KaneAuthUser } from '../../firebase/types';
+import { loadJson, removeJson, saveJson } from '../../storage/deviceJsonStore';
 import { newProgress, sanitiseProgress, type SatsProgress, type SatsSessionDoc } from './satsSave';
 
 export interface SatsStore {
@@ -27,28 +28,15 @@ const CLOUD_TIMEOUT_MS = 8_000;
 const localKey = (owner: string): string => `kane.satsQuest.v1.${owner}`;
 
 function readLocal(owner: string): unknown {
-  try {
-    const raw = localStorage.getItem(localKey(owner));
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  return loadJson<unknown | null>(localKey(owner), () => null, (raw) => raw);
 }
 
 function writeLocal(owner: string, progress: SatsProgress): void {
-  try {
-    localStorage.setItem(localKey(owner), JSON.stringify(progress));
-  } catch {
-    // Private mode or full storage: the game still runs for this session.
-  }
+  saveJson(localKey(owner), progress);
 }
 
 function clearLocal(owner: string): void {
-  try {
-    localStorage.removeItem(localKey(owner));
-  } catch {
-    // ignore
-  }
+  removeJson(localKey(owner));
 }
 
 /** Firestore waits for the server when offline; give up waiting after a few seconds. */

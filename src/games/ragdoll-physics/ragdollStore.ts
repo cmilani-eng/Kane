@@ -6,19 +6,10 @@
  * Called by: RagdollPhysicsScene.ts
  * Tested by: ragdollStore.test.ts
  */
+import { loadJson, saveJson, type StorageLike } from '../../storage/deviceJsonStore';
 import { GOAL_IDS, ITEM_IDS, PRICES, emptyProgress, type Progress } from './ragdollRules';
 
 export const STORAGE_KEY = 'kane.ragdollPhysics.v1';
-
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
-
-function deviceStorage(): StorageLike | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 const wholeNumber = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -41,21 +32,10 @@ function clean(raw: unknown): Progress {
   };
 }
 
-export function loadProgress(storage: StorageLike | null = deviceStorage()): Progress {
-  if (!storage) return emptyProgress();
-  try {
-    const text = storage.getItem(STORAGE_KEY);
-    return text ? clean(JSON.parse(text)) : emptyProgress();
-  } catch {
-    return emptyProgress();
-  }
+export function loadProgress(storage?: StorageLike | null): Progress {
+  return loadJson(STORAGE_KEY, emptyProgress, clean, storage);
 }
 
-export function saveProgress(progress: Progress, storage: StorageLike | null = deviceStorage()): void {
-  if (!storage) return;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // A full or blocked store: progress just will not outlast the page.
-  }
+export function saveProgress(progress: Progress, storage?: StorageLike | null): void {
+  saveJson(STORAGE_KEY, progress, storage);
 }

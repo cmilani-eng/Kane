@@ -1,4 +1,12 @@
 /**
- * Movie Animator entry point — exports the game's scene for dynamic import by the registry.
+ * Movie Animator entry — exports and registers the scene for lazy load.
  */
-export { MovieAnimatorScene } from './MovieAnimatorScene';
+import type Phaser from 'phaser';
+import { ensureScenes } from '../registerScenes';
+import { MovieAnimatorScene } from './MovieAnimatorScene';
+
+export { MovieAnimatorScene };
+
+export function registerScenes(game: Phaser.Game): void {
+  ensureScenes(game, [['MovieAnimator', MovieAnimatorScene]]);
+}

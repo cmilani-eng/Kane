@@ -8,6 +8,7 @@
  * Called by: src/games/chess-masters/ChessMastersScene.ts
  * Tested by: src/games/chess-masters/chessStore.test.ts
  */
+import { loadJson, saveJson, type StorageLike } from '../../storage/deviceJsonStore';
 import type { PieceType } from './chessCore';
 import { TIME_CONTROLS, type TimeControlId } from './chessClock';
 import type { Mode } from './chessMatch';
@@ -47,8 +48,6 @@ export interface Progress {
 
 export type GameResult = 'win' | 'draw' | 'loss';
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
-
 export function emptyProgress(): Progress {
   return {
     points: START_POINTS,
@@ -66,14 +65,6 @@ export function emptyProgress(): Progress {
 
 /** What the player brings to a game against the computer: bought, and not switched off. */
 export const upgradesInUse = (progress: Progress): UpgradeId[] => progress.owned.filter((id) => !progress.benched.includes(id));
-
-function deviceStorage(): StorageLike | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 const wholeNumber = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(MAX_POINTS, Math.floor(value)) : fallback;
@@ -106,23 +97,12 @@ function clean(raw: unknown): Progress {
   };
 }
 
-export function loadProgress(storage: StorageLike | null = deviceStorage()): Progress {
-  if (!storage) return emptyProgress();
-  try {
-    const text = storage.getItem(STORAGE_KEY);
-    return text ? clean(JSON.parse(text)) : emptyProgress();
-  } catch {
-    return emptyProgress();
-  }
+export function loadProgress(storage?: StorageLike | null): Progress {
+  return loadJson(STORAGE_KEY, emptyProgress, clean, storage);
 }
 
-export function saveProgress(progress: Progress, storage: StorageLike | null = deviceStorage()): void {
-  if (!storage) return;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // ignore quota / private mode: progress just will not persist
-  }
+export function saveProgress(progress: Progress, storage?: StorageLike | null): void {
+  saveJson(STORAGE_KEY, progress, storage);
 }
 
 export function buyUpgrade(progress: Progress, id: UpgradeId): { progress: Progress; result: 'bought' | 'owned' | 'short' } {

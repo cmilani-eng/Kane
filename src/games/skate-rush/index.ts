@@ -1,4 +1,12 @@
 /**
- * Skate Rush 3 entry point — exports the game's scene for dynamic import by the registry.
+ * Skate Rush 2D entry — exports and registers the scene for lazy load.
  */
-export { SkateRushScene } from './SkateRushScene';
+import type Phaser from 'phaser';
+import { ensureScenes } from '../registerScenes';
+import { SkateRushScene } from './SkateRushScene';
+
+export { SkateRushScene };
+
+export function registerScenes(game: Phaser.Game): void {
+  ensureScenes(game, [['SkateRush', SkateRushScene]]);
+}

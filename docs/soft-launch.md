@@ -16,7 +16,7 @@ This doc is the honest gate before any public preview URL.
 | Cosmetics | **OK** — skins catalog, local equip, in-match tint; **not purchasable**, no combat stats | `cosmeticsCatalog`, Cosmetics menu, `skinAccent` |
 | Legal stubs | **OK** — Privacy / Terms placeholders linked from menu | `games/privacy.html`, `games/terms.html` |
 | RTDB / Firestore rules drafts | **OK** — deny-by-default drafts documented | `database.rules.json`, `firestore.rules` |
-| SP rematch loop | **OK** — species + difficulty + map prefs; end-screen + pause **Rematch** (same setup) or Return to Menu | `endScreen`, `pauseMenu`, `matchPrefs`, `rematchPrefs`, Battlefield |
+| SP rematch loop | **OK** — species + difficulty + map prefs; end-screen + pause **Rematch** (same setup) or Return to Menu | `endCard`, `pauseMenu`, `matchPrefs`, `rematchPrefs`, Battlefield |
 | PWA manifest + icons | **OK** — Add to Home Screen stubs; **no** offline service worker yet | `public/manifest.webmanifest`, `public/icons/`, `docs/pwa.md` |
 | Master volume | **OK** — mute-aware slider on menu + pause; persists `kane.masterVolume.v1` | `audioContext`, `volumeSlider`, pause/menu |
 | Reduce motion | **OK** — pause toggle disables under-attack camera nudge + quiets fog scout pulses; persists `kane.reduceMotion.v1` | `motionPrefs`, `pauseMenu`, `scoutPulseDraw`, `BattlefieldScene` |
@@ -43,7 +43,7 @@ This doc is the honest gate before any public preview URL.
 | Attention ping | **OK** — hold minimap to drop a temporary look-here mark (world + minimap); short cooldown + ice deny flash; help notes double-tap recenter; no chat | `battlefieldAttentionPing`, `minimapPingCooldown`, help |
 | Minimap ping sector tip | **OK** — hold-to-ping arms a brief Mark · sector (U+00B7) chip (HUD + minimap); en/pt-BR/es middot; distinct from Mark · sector · ns age / Scout · / Fog age · / Cam · | `attentionPingSectorHint`, `minimapPingSectorTipText`, `hud.pingSector` |
 | Minimap ping age tip | **OK** — minimap ping chip shows Mark · sector · ns (U+00B7) age tip; en/pt-BR/es middot; distinct from sector-only Mark · / Fog age · / Scout · sector · ns / Cam · | `minimapPingAgeTip`, `hud.pingAge` |
-| End-screen recap | **OK** — standing units/buildings from match-summary `*Left` counts (no invented deaths) | `endScreen`, `end.recap` |
+| End-screen recap | **OK** — standing units/buildings from match-summary `*Left` counts (no invented deaths) | `endCard`, `end.recap` |
 | End kill ratio | **OK** — kills/losses tallied on unit remove; end panel shows the line | `playerUnitKills`, `playerUnitLosses`, `end.killRatio` |
 | End units trained tip | **OK** — end screen shows Trained · n (U+00B7) from player production completions (not starting roster); en/pt-BR/es middot; distinct from Raised · / Lost · / Kills · / Razed · / Gathered · | `playerUnitsTrained`, `endUnitsTrainedTipLine`, `end.trainedTip` |
 | End buildings raised tip | **OK** — end screen shows Raised · n (U+00B7) from player construction completions (not starting halls); en/pt-BR/es middot; distinct from Trained · / Lost · / Kills · / Razed · / Gathered · | `playerBuildingsRaised`, `endBuildingsRaisedTipLine`, `end.raisedTip` |
@@ -177,7 +177,7 @@ This doc is the honest gate before any public preview URL.
 | Stock supply tone | **OK** — DOM stock strip uses the same near-cap/full supply tones as HUD/pause | `stockStrip`, `supplyTone` |
 | Stock income rate | **OK** — stock strip shows rolling gold/crystal +n/m from deposits (60s window) | `stockIncome`, `hud.incomeRate`, `matchUiStore` |
 | Stock deposit tip | **OK** — stock strip shows quiet Deposit at Keep reminder | `stockDepositTipLine`, `hud.depositTip` |
-| End meta difficulty | **OK** — end screen meta line shows map · difficulty · mm:ss | `endScreen`, `end.meta` |
+| End meta difficulty | **OK** — end screen meta line shows map · difficulty · mm:ss | `endCard`, `end.meta` |
 | End duration tip | **OK** — end screen shows Time · mm:ss (U+00B7) from match elapsed via formatMatchClock; en/pt-BR/es middot; same copy as pause/minimap Time tip, distinct key/surface (`end.durationTip` vs `pause.clockTip` / `hud.minimapClock`); distinct from APM · / Avg time · / Vision · | `endDurationTipLine`, `end.durationTip`, `formatMatchClock` |
 | End avg duration tip | **OK** — end screen shows Avg time · mm:ss (U+00B7) from matchPrefs.avgDurationMs after prefs write; en/pt-BR/es middot; distinct from Last · / Best · / Time · / ~min match-length; same copy as lobby/pause Avg time ·, distinct key/surface | `endAvgDurationTipLine`, `end.avgDurationTip`, `matchPrefs.avgDurationMs` |
 | End best map tip | **OK** — end screen shows Best map · name from matchPrefs.bestDurationMapId (map of shortest win) after prefs write (distinct from Avg time · / Best streak · / Record ·; same copy as lobby/pause Best map ·) | `endBestMapTipLine`, `end.bestMapTip`, `matchPrefs.bestDurationMapId` |
