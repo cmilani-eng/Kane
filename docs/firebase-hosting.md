@@ -131,4 +131,4 @@ Not covered yet:
 - `flags.hostingPreviewConfig` — documents preview stubs; does not auto-deploy
 - Local Vite remains the day-to-day SP path
 - Age gate still gates first boot; under-13 blocked
-- `#/admin` — `adminAccessMode=open` locally; set `allowlist` (+ `kane.adminAllowlist.v1`) for a clear deny path
+- `#/admin` — local Vite defaults `open`; production builds default `allowlist` (`getAdminAccessMode`). Override with `VITE_ADMIN_ACCESS_MODE` / `kane.adminAccessMode.v1`

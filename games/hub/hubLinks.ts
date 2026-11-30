@@ -10,5 +10,5 @@ export function gamePlayHref(id: string): string {
 export type HubLegalPage = 'privacy' | 'terms';
 
 export function hubLegalHref(page: HubLegalPage): string {
-  return `/${page}.html`;
+  return `/${page}`;
 }

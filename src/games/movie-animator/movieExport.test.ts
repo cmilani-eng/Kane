@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { movieFileName, movieToJson, paintMovieFrame } from './movieExport';
+import { describe, expect, it, vi } from 'vitest';
+import { movieFileName, movieToJson, paintMovieFrame, shareMovie } from './movieExport';
 import { addActor, emptyMovie, setActorAt, setDuration, setTitle } from './movieRules';
 
 describe('movieExport', () => {
@@ -61,5 +61,18 @@ describe('movieExport', () => {
     expect(calls).toContain('fillRect');
     expect(calls).toContain('stroke');
     expect(calls).toContain('arc');
+  });
+
+  it('treats share AbortError as cancelled, not shared', async () => {
+    const movie = emptyMovie('2d', 'park');
+    const share = vi.fn(async () => {
+      throw new DOMException('share cancelled', 'AbortError');
+    });
+    vi.stubGlobal('navigator', { share, canShare: () => true, clipboard: undefined });
+    try {
+      await expect(shareMovie(movie)).resolves.toBe('cancelled');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
