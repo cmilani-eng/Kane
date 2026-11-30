@@ -62,6 +62,7 @@ const CARD_COLORS: Record<string, { accent: string; edge: string }> = {
   'sats-quest': { accent: '#c9a7ff', edge: '#7a52c7' },
   'chess-masters': { accent: '#ffa24d', edge: '#b0601c' },
   'ragdoll-physics': { accent: '#4dedc4', edge: '#1c9478' },
+  'movie-animator': { accent: '#ff9f43', edge: '#b85c12' },
 };
 const DEFAULT_CARD_COLORS = { accent: '#7be0ff', edge: '#328da8' };
 
@@ -72,6 +73,7 @@ const BLURB_KEYS: Record<string, MessageKey> = {
   'sats-quest': 'hub.sats.blurb',
   'chess-masters': 'hub.chess.blurb',
   'ragdoll-physics': 'hub.ragdoll.blurb',
+  'movie-animator': 'hub.movie.blurb',
 };
 
 const PLAY_H = 48;

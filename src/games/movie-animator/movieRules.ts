@@ -1,0 +1,292 @@
+/**
+ * Movie Animator — pure rules: modes, cast, scenes, objects, keyframes and playback.
+ * No Phaser or Three.js here. The scene and art layers read this model and draw it.
+ *
+ * Called by: MovieAnimatorScene.ts, movieArt.ts, movieWorld3d.ts, movieStore.ts
+ * Tested by: movieRules.test.ts
+ */
+
+export const MODES = ['2d', '3d'] as const;
+export type MovieMode = (typeof MODES)[number];
+
+export const STICK_COLORS = ['ink', 'blue', 'red', 'green'] as const;
+export type StickColor = (typeof STICK_COLORS)[number];
+
+export const BODY_TYPES = ['strong', 'fat', 'normal', 'skinny'] as const;
+export type BodyType = (typeof BODY_TYPES)[number];
+
+export const OBJECT_KINDS = ['ball', 'crate', 'tree', 'car', 'star', 'bench'] as const;
+export type ObjectKind = (typeof OBJECT_KINDS)[number];
+
+export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle'] as const;
+export type SceneId = (typeof SCENE_IDS)[number];
+
+export const POSES = ['idle', 'walk', 'wave', 'jump'] as const;
+export type PoseId = (typeof POSES)[number];
+
+export const MOVIE_DURATION = 8;
+export const MAX_ACTORS = 12;
+export const MAX_KEYFRAMES = 24;
+
+export type ActorKind = 'character' | 'object';
+
+export interface Keyframe {
+  readonly t: number;
+  readonly x: number;
+  readonly y: number;
+  readonly pose: PoseId;
+}
+
+export interface Actor {
+  readonly id: string;
+  readonly kind: ActorKind;
+  /** Stick color, body type, or object kind. */
+  readonly variant: string;
+  readonly keys: readonly Keyframe[];
+}
+
+export type MovieVisibility = 'draft' | 'private' | 'posted';
+
+export interface Movie {
+  readonly id: string;
+  readonly title: string;
+  readonly mode: MovieMode;
+  readonly scene: SceneId;
+  readonly duration: number;
+  readonly actors: readonly Actor[];
+  readonly visibility: MovieVisibility;
+  readonly createdAt: number;
+}
+
+export interface ActorSample {
+  readonly id: string;
+  readonly kind: ActorKind;
+  readonly variant: string;
+  readonly x: number;
+  readonly y: number;
+  readonly pose: PoseId;
+  /** 0..1 cycle phase for walk/wave/jump motion (driven by time, not keyframe blend). */
+  readonly phase: number;
+}
+
+let serial = 0;
+
+export function nextActorId(prefix = 'a'): string {
+  serial += 1;
+  return `${prefix}${serial}`;
+}
+
+export function resetActorSerialForTests(): void {
+  serial = 0;
+}
+
+export function emptyMovie(mode: MovieMode, scene: SceneId = 'park'): Movie {
+  return {
+    id: `movie-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
+    title: '',
+    mode,
+    scene,
+    duration: MOVIE_DURATION,
+    actors: [],
+    visibility: 'draft',
+    createdAt: Date.now(),
+  };
+}
+
+export function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
+}
+
+export function clampTime(t: number, duration: number): number {
+  if (!Number.isFinite(t)) return 0;
+  return Math.max(0, Math.min(duration, t));
+}
+
+export function isStickColor(value: string): value is StickColor {
+  return (STICK_COLORS as readonly string[]).includes(value);
+}
+
+export function isBodyType(value: string): value is BodyType {
+  return (BODY_TYPES as readonly string[]).includes(value);
+}
+
+export function isObjectKind(value: string): value is ObjectKind {
+  return (OBJECT_KINDS as readonly string[]).includes(value);
+}
+
+export function isSceneId(value: string): value is SceneId {
+  return (SCENE_IDS as readonly string[]).includes(value);
+}
+
+export function isPoseId(value: string): value is PoseId {
+  return (POSES as readonly string[]).includes(value);
+}
+
+export function characterVariantFor(mode: MovieMode, variant: string): string {
+  if (mode === '2d') return isStickColor(variant) ? variant : 'ink';
+  return isBodyType(variant) ? variant : 'normal';
+}
+
+export function makeKeyframe(t: number, x: number, y: number, pose: PoseId = 'idle'): Keyframe {
+  return {
+    t: Math.max(0, t),
+    x: clamp01(x),
+    y: clamp01(y),
+    pose,
+  };
+}
+
+/** Place a new actor at (x, y) with a single keyframe at t=0. */
+export function addActor(
+  movie: Movie,
+  kind: ActorKind,
+  variant: string,
+  x: number,
+  y: number,
+  id: string = nextActorId(),
+): Movie | null {
+  if (movie.actors.length >= MAX_ACTORS) return null;
+  const v =
+    kind === 'character' ? characterVariantFor(movie.mode, variant) : isObjectKind(variant) ? variant : 'ball';
+  const actor: Actor = {
+    id,
+    kind,
+    variant: v,
+    keys: [makeKeyframe(0, x, y, 'idle')],
+  };
+  return { ...movie, actors: [...movie.actors, actor] };
+}
+
+export function removeActor(movie: Movie, actorId: string): Movie {
+  return { ...movie, actors: movie.actors.filter((a) => a.id !== actorId) };
+}
+
+export function setScene(movie: Movie, scene: SceneId): Movie {
+  return { ...movie, scene };
+}
+
+export function setTitle(movie: Movie, title: string): Movie {
+  return { ...movie, title: title.trim().slice(0, 40) };
+}
+
+export function setVisibility(movie: Movie, visibility: MovieVisibility): Movie {
+  return { ...movie, visibility };
+}
+
+function sortKeys(keys: readonly Keyframe[]): Keyframe[] {
+  return [...keys].sort((a, b) => a.t - b.t || a.x - b.x);
+}
+
+/** Move the actor at the given time: updates the nearest keyframe or inserts one. */
+export function setActorAt(
+  movie: Movie,
+  actorId: string,
+  t: number,
+  x: number,
+  y: number,
+  pose?: PoseId,
+): Movie {
+  const time = clampTime(t, movie.duration);
+  return {
+    ...movie,
+    actors: movie.actors.map((actor) => {
+      if (actor.id !== actorId) return actor;
+      const keys = sortKeys(actor.keys);
+      const near = keys.find((k) => Math.abs(k.t - time) < 0.08);
+      if (near) {
+        return {
+          ...actor,
+          keys: keys.map((k) =>
+            k === near
+              ? makeKeyframe(near.t, x, y, pose ?? near.pose)
+              : k,
+          ),
+        };
+      }
+      if (keys.length >= MAX_KEYFRAMES) {
+        // Replace the closest keyframe instead of growing forever.
+        let best = 0;
+        let bestDist = Math.abs(keys[0]!.t - time);
+        for (let i = 1; i < keys.length; i++) {
+          const d = Math.abs(keys[i]!.t - time);
+          if (d < bestDist) {
+            best = i;
+            bestDist = d;
+          }
+        }
+        const next = keys.slice();
+        next[best] = makeKeyframe(time, x, y, pose ?? keys[best]!.pose);
+        return { ...actor, keys: sortKeys(next) };
+      }
+      return {
+        ...actor,
+        keys: sortKeys([...keys, makeKeyframe(time, x, y, pose ?? sampleActor(actor, time).pose)]),
+      };
+    }),
+  };
+}
+
+export function setActorPose(movie: Movie, actorId: string, t: number, pose: PoseId): Movie {
+  const sample = movie.actors.find((a) => a.id === actorId);
+  if (!sample) return movie;
+  const at = sampleActor(sample, clampTime(t, movie.duration));
+  return setActorAt(movie, actorId, t, at.x, at.y, pose);
+}
+
+function lerp(a: number, b: number, u: number): number {
+  return a + (b - a) * u;
+}
+
+/** Cycle phase for poses that loop (about 1.25 Hz). */
+function posePhase(t: number): number {
+  const scaled = Math.max(0, t) * 1.25;
+  return scaled - Math.floor(scaled);
+}
+
+/** Sample an actor's transform at time t by lerping neighbouring keyframes. */
+export function sampleActor(actor: Actor, t: number): ActorSample {
+  const keys = sortKeys(actor.keys);
+  const phase = posePhase(t);
+  if (keys.length === 0) {
+    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: 0.5, y: 0.7, pose: 'idle', phase };
+  }
+  if (t <= keys[0]!.t) {
+    const k = keys[0]!;
+    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: k.x, y: k.y, pose: k.pose, phase };
+  }
+  const last = keys[keys.length - 1]!;
+  if (t >= last.t) {
+    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: last.x, y: last.y, pose: last.pose, phase };
+  }
+  let i = 0;
+  while (i < keys.length - 1 && keys[i + 1]!.t < t) i += 1;
+  const a = keys[i]!;
+  const b = keys[i + 1]!;
+  const span = Math.max(1e-6, b.t - a.t);
+  const u = (t - a.t) / span;
+  return {
+    id: actor.id,
+    kind: actor.kind,
+    variant: actor.variant,
+    x: lerp(a.x, b.x, u),
+    y: lerp(a.y, b.y, u),
+    pose: u < 0.5 ? a.pose : b.pose,
+    phase,
+  };
+}
+
+export function sampleMovie(movie: Movie, t: number): readonly ActorSample[] {
+  const time = clampTime(t, movie.duration);
+  return movie.actors.map((actor) => sampleActor(actor, time));
+}
+
+/** True when the movie has at least one actor and can be finished. */
+export function canFinish(movie: Movie): boolean {
+  return movie.actors.length > 0;
+}
+
+export function defaultTitle(movie: Movie): string {
+  if (movie.title.trim()) return movie.title.trim();
+  const mode = movie.mode === '2d' ? '2D' : '3D';
+  return `${mode} ${movie.scene} short`;
+}

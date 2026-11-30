@@ -168,7 +168,7 @@ describe('scoreRows', () => {
   });
 
   it('shows plays for every game, including SATs Quest', () => {
-    expect(rows.map((row) => row.plays)).toEqual([2, 0, 9, 0, 0, 0]);
+    expect(rows.map((row) => row.plays)).toEqual([2, 0, 9, 0, 0, 0, 0]);
   });
 
   it('gives a game with a score one line per level, empty until somebody has one', () => {

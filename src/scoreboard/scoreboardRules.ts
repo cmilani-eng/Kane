@@ -53,6 +53,8 @@ export const SCORES = {
   'chess-masters': { kind: 'none', why: 'board.why.chess' },
   // Free play: stars only grow with time spent.
   'ragdoll-physics': { kind: 'none', why: 'board.why.ragdoll' },
+  // Creative studio: posting is local, not a score.
+  'movie-animator': { kind: 'none', why: 'board.why.movie' },
 } as const satisfies Record<string, GameScore>;
 
 export type ScoreGameId = keyof typeof SCORES;

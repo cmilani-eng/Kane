@@ -1,0 +1,96 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import {
+  addActor,
+  canFinish,
+  characterVariantFor,
+  defaultTitle,
+  emptyMovie,
+  makeKeyframe,
+  removeActor,
+  resetActorSerialForTests,
+  sampleActor,
+  sampleMovie,
+  setActorAt,
+  setActorPose,
+  setScene,
+  setTitle,
+  setVisibility,
+} from './movieRules';
+
+beforeEach(() => {
+  resetActorSerialForTests();
+});
+
+describe('movieRules', () => {
+  it('starts an empty draft movie for each mode', () => {
+    const two = emptyMovie('2d', 'park');
+    const three = emptyMovie('3d', 'city');
+    expect(two.mode).toBe('2d');
+    expect(three.mode).toBe('3d');
+    expect(two.actors).toEqual([]);
+    expect(canFinish(two)).toBe(false);
+    expect(three.scene).toBe('city');
+  });
+
+  it('places stickmen and body-type characters with the right variants', () => {
+    expect(characterVariantFor('2d', 'blue')).toBe('blue');
+    expect(characterVariantFor('2d', 'nope')).toBe('ink');
+    expect(characterVariantFor('3d', 'strong')).toBe('strong');
+    expect(characterVariantFor('3d', 'nope')).toBe('normal');
+
+    let movie = emptyMovie('2d');
+    movie = addActor(movie, 'character', 'red', 0.2, 0.7, 'c1')!;
+    movie = addActor(movie, 'object', 'ball', 0.5, 0.8, 'o1')!;
+    expect(movie.actors).toHaveLength(2);
+    expect(movie.actors[0]!.variant).toBe('red');
+    expect(canFinish(movie)).toBe(true);
+  });
+
+  it('lerps between keyframes and keeps poses', () => {
+    let movie = emptyMovie('3d');
+    movie = addActor(movie, 'character', 'fat', 0, 0.5, 'hero')!;
+    movie = setActorAt(movie, 'hero', 4, 1, 0.5, 'walk');
+    const mid = sampleActor(movie.actors[0]!, 2);
+    expect(mid.x).toBeCloseTo(0.5, 5);
+    expect(mid.pose).toBe('walk');
+    const early = sampleActor(movie.actors[0]!, 1);
+    expect(early.pose).toBe('idle');
+    const late = sampleActor(movie.actors[0]!, 3.5);
+    expect(late.pose).toBe('walk');
+  });
+
+  it('drives pose phase from time even with a single keyframe', () => {
+    let movie = emptyMovie('2d');
+    movie = addActor(movie, 'character', 'ink', 0.4, 0.7, 'solo')!;
+    movie = setActorPose(movie, 'solo', 0, 'walk');
+    const a = sampleActor(movie.actors[0]!, 0.2);
+    const b = sampleActor(movie.actors[0]!, 0.6);
+    expect(a.pose).toBe('walk');
+    expect(b.pose).toBe('walk');
+    expect(a.phase).not.toBeCloseTo(b.phase, 5);
+  });
+
+  it('samples the whole cast and supports pose / scene / title edits', () => {
+    let movie = emptyMovie('2d', 'beach');
+    movie = addActor(movie, 'character', 'green', 0.3, 0.6, 'a')!;
+    movie = setActorPose(movie, 'a', 0, 'wave');
+    movie = setScene(movie, 'castle');
+    movie = setTitle(movie, '  Castle wave  ');
+    movie = setVisibility(movie, 'posted');
+    expect(movie.scene).toBe('castle');
+    expect(movie.title).toBe('Castle wave');
+    expect(movie.visibility).toBe('posted');
+    expect(defaultTitle(movie)).toBe('Castle wave');
+    expect(sampleMovie(movie, 0)[0]!.pose).toBe('wave');
+    movie = removeActor(movie, 'a');
+    expect(movie.actors).toHaveLength(0);
+  });
+
+  it('builds a keyframe with clamped coordinates', () => {
+    const key = makeKeyframe(-1, 2, -3, 'jump');
+    expect(key.t).toBe(0);
+    expect(key.x).toBe(1);
+    expect(key.y).toBe(0);
+    expect(key.pose).toBe('jump');
+  });
+});

@@ -95,6 +95,16 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     sceneKey: 'RagdollPhysics',
     dynamicImport: () => import('./ragdoll-physics/index.ts'),
   },
+  {
+    id: 'movie-animator',
+    title: 'Movie Animator',
+    tagline: 'Direct. Animate. Share.',
+    description: 'Pick 2D stickmen or 3D characters, build a short movie with scenes and objects, then post it or keep it private.',
+    status: 'experimental',
+    cover: 'covers/movie-animator.svg',
+    sceneKey: 'MovieAnimator',
+    dynamicImport: () => import('./movie-animator/index.ts'),
+  },
 ] as const;
 
 /** Helper to find a game by id. */
