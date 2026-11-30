@@ -21,12 +21,13 @@ import {
 import { logMatchMetric } from './matchMetrics';
 import {
   clearMatchSignal,
+  readSignalDelayTicks,
   watchSignalDelayTicks,
   watchSignalSessionId,
   watchSignalTransport,
   writeSignalDelayTicks,
   writeSignalSessionId,
-  writeSignalTransport,
+  writeSignalTransportDecision,
   type SignalTransportMode,
 } from './matchSignal';
 import { startWebrtcPeer } from './webrtcPeer';
@@ -125,8 +126,9 @@ export function waitForPeerHello(
           }
           tryFinish();
         } else if (parsed.k === 'hello-ack' && typeof parsed.echo === 'number') {
+          // Reject spoofed acks that do not echo our hello timestamp.
+          if (Math.abs(parsed.echo - sentAt) > 0.5) return;
           const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          // Peer echoed our hello `t`; delta is the data-channel round-trip.
           rttMs = Math.max(0, now - parsed.echo);
           tryFinish();
         }
@@ -316,8 +318,7 @@ export async function createMatchTransport(
       mode === 'webrtc'
         ? delayTicksFromRttMs(hello.rttMs ?? 200)
         : RTDB_FALLBACK_DELAY_TICKS;
-    await writeSignalDelayTicks(options.db, options.code, delayTicks);
-    await writeSignalTransport(options.db, options.code, mode);
+    await writeSignalTransportDecision(options.db, options.code, mode, delayTicks);
     if (mode === 'webrtc' && channel) {
       logTransportReady(options, 'webrtc', delayTicks, hello.rttMs);
       return {
@@ -342,11 +343,17 @@ export async function createMatchTransport(
     options.code,
     openTimeoutMs + helloTimeoutMs + 1000,
   );
-  const agreedDelay =
-    (await waitForDelayTicks(options.db, options.code, openTimeoutMs + helloTimeoutMs + 1000)) ??
-    (mode === 'webrtc' ? LOCKSTEP_DELAY_TICKS : RTDB_FALLBACK_DELAY_TICKS);
+  // Host writes delayTicks with transport; require the host value (no local guess).
+  let agreedDelay = await waitForDelayTicks(
+    options.db,
+    options.code,
+    openTimeoutMs + helloTimeoutMs + 1000,
+  );
+  if (agreedDelay === null) {
+    agreedDelay = await readSignalDelayTicks(options.db, options.code);
+  }
 
-  if (mode === 'webrtc' && channel && hello.ok) {
+  if (mode === 'webrtc' && channel && hello.ok && agreedDelay !== null) {
     logTransportReady(options, 'webrtc', agreedDelay, hello.rttMs);
     return {
       transport: createDataChannelTransport(channel),
@@ -360,5 +367,6 @@ export async function createMatchTransport(
     };
   }
   closePeer();
-  return useRtdb(agreedDelay, hello.rttMs);
+  // Prefer host-published delay even on RTDB fallback; never invent a conflicting value.
+  return useRtdb(agreedDelay ?? RTDB_FALLBACK_DELAY_TICKS, hello.rttMs);
 }

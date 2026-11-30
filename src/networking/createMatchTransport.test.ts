@@ -30,9 +30,11 @@ vi.mock('./matchSignal', () => ({
   watchSignalSessionId: () => () => undefined,
   watchSignalTransport: () => () => undefined,
   watchSignalDelayTicks: () => () => undefined,
+  readSignalDelayTicks: vi.fn(async () => null),
   writeSignalSessionId: vi.fn(async () => undefined),
   writeSignalTransport: vi.fn(async () => undefined),
   writeSignalDelayTicks: vi.fn(async () => undefined),
+  writeSignalTransportDecision: vi.fn(async () => undefined),
 }));
 
 vi.mock('./iceServers', () => ({
@@ -110,6 +112,28 @@ describe('waitForPeerHello', () => {
     expect(result.ok).toBe(true);
     expect(result.rttMs).not.toBeNull();
     expect(result.rttMs!).toBeGreaterThanOrEqual(0);
+  });
+
+  it('ignores hello-ack that does not echo our hello timestamp', async () => {
+    const listeners = new Set<(ev: { data: unknown }) => void>();
+    const channel: DataChannelLike = {
+      readyState: 'open',
+      send() {},
+      addEventListener(_type, listener) {
+        listeners.add(listener);
+      },
+      removeEventListener(_type, listener) {
+        listeners.delete(listener);
+      },
+    };
+    const pending = waitForPeerHello(channel, 's1', 80);
+    for (const listener of listeners) {
+      listener({ data: JSON.stringify({ k: 'hello', s: 's1', t: 1 }) });
+      listener({ data: JSON.stringify({ k: 'hello-ack', s: 's1', echo: 1 }) });
+    }
+    const result = await pending;
+    expect(result.ok).toBe(true);
+    expect(result.rttMs).toBeNull();
   });
 
   it('ignores hello for a different session and times out', async () => {
