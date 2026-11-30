@@ -43,6 +43,8 @@ No names, free text, accounts, IDs, IP addresses, browser details or times.
 
 **On the network:** the browser sends a request to Google's Realtime Database when the page opens (until the browser has been counted), when a round starts, when a Skate Rush run ends (one read, and a write only for a new top score) and when someone opens the sheet. They are plain `fetch` requests: no Firebase sign-in, no SDK connection, no cookies and no page address. As with any web request, Google receives the IP address and browser details. The site's code does not store them. The privacy notice needs to say all of this.
 
+**These requests start as soon as the code is live, even while the scoreboard is off.** Until the rules are published they are refused and nothing is stored, in the database or in the browser (the visit note is removed again when the write is refused).
+
 The "counted" note is information kept on the device. UK PECR covers `localStorage` as well as cookies, so whether this note needs consent or an opt-out is a question for the privacy review. This page is not legal advice.
 
 ## Options considered
@@ -73,7 +75,7 @@ The "counted" note is information kept on the device. UK PECR covers `localStora
 
 Only the owner does this. The deploy workflow publishes Hosting only and never touches rules. Do these first:
 
-1. **Update the privacy notice** with "What is stored" above. Switching the rules on is what starts the counting.
+1. **Update the privacy notice** with "What is stored" above, if possible before the code is merged: the requests start then, and publishing the rules is what starts the counting.
 2. Open the [Firebase console](https://console.firebase.google.com/) → project `kane-rts-game` → **Realtime Database** → **Rules**. **Copy the live rules somewhere safe.** They have not been compared with the repository.
 3. Check that the live top-level `".read"` and `".write"` are both `false` (or absent). If either grants more, stop: a grant higher up also applies to the scoreboard, and would let it be deleted.
 
