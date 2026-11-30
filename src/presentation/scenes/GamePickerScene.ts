@@ -54,6 +54,7 @@ import {
   maxScroll,
   nextFocus,
   pickerMetrics,
+  type PickerDensity,
   type PickerMetrics,
 } from './pickerLayout';
 
@@ -98,7 +99,6 @@ const TAGLINE_KEYS: Record<string, MessageKey> = {
   'movie-animator': 'hub.movie.tagline',
 };
 
-const PLAY_H = 48;
 const PLAY_EDGE = 5;
 const DRAG_PX = 10;
 
@@ -113,6 +113,7 @@ interface PreparedCard {
   natH: number;
   /** Padding inside this card; narrower cards use less. */
   pad: number;
+  playH: number;
   blocked: boolean;
 }
 
@@ -249,10 +250,10 @@ export class GamePickerScene extends Phaser.Scene {
 
   private rebuild(): void {
     const { width, height } = this.scale;
-    const metrics = pickerMetrics(width, GAME_REGISTRY.length);
+    const metrics = pickerMetrics(width, GAME_REGISTRY.length, height);
     if (!metrics || height < 1) return; // no size yet: wait for the resize
     this.dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    const key = `${width}x${height}|${getLocale()}|${this.dpr}`;
+    const key = `${width}x${height}|${getLocale()}|${this.dpr}|${metrics.density}`;
     if (key === this.builtFor) return;
     this.builtFor = key;
     this.teardown();
@@ -334,7 +335,8 @@ export class GamePickerScene extends Phaser.Scene {
     this.page = page;
     const left = (width - m.contentW) / 2;
     const right = left + m.contentW;
-    let y = 28;
+    const chrome = m.chrome;
+    let y = chrome.top;
 
     // Language chips, right-aligned like the old header.
     const chipY = y + 24;
@@ -356,24 +358,24 @@ export class GamePickerScene extends Phaser.Scene {
     languageWord.setVisible(fit.showLanguageWord);
     board.box.setScale(fit.buttonScale).setPosition(left + (board.width * fit.buttonScale) / 2, chipY);
     page.add(board.box);
-    y += 48 + 20;
+    y += 48 + chrome.afterHeader;
 
     const title = paintTitle(t('hub.title'), m.titleSize, this.dpr);
     const titleImg = this.addArt(title.canvas, title.width, title.height, width / 2, y + title.height / 2);
     titleImg.setRotation(reduce ? 0 : Phaser.Math.DegToRad(-2));
     page.add(titleImg);
-    y += title.height + 8;
+    y += title.height + chrome.afterTitle;
 
     const subtitle = this.text(width / 2, y, t('hub.subtitle'), {
-      fontSize: '16px',
+      fontSize: `${chrome.subtitleSize}px`,
       color: HUB_MUTED,
       align: 'center',
       wordWrap: { width: m.contentW },
     }).setOrigin(0.5, 0);
     page.add(subtitle);
-    y += subtitle.height + 28;
+    y += subtitle.height + chrome.afterSubtitle;
 
-    const prepared = GAME_REGISTRY.map((game) => this.prepareCard(game, m.cardW, width, height));
+    const prepared = GAME_REGISTRY.map((game) => this.prepareCard(game, m.cardW, width, height, m.density));
     for (let i = 0; i < prepared.length; i += m.columns) {
       const row = prepared.slice(i, i + m.columns);
       const rowH = Math.max(...row.map((p) => p.natH));
@@ -388,10 +390,10 @@ export class GamePickerScene extends Phaser.Scene {
       y += rowH + m.gap;
     }
 
-    y += 4;
+    y += chrome.beforeFooter;
     const footerY = y + 24;
     this.buildFooter(page, width, footerY);
-    y = footerY + 24 + 28;
+    y = footerY + 24 + chrome.afterFooter;
 
     this.maxScrollY = maxScroll(y, height);
     this.scrollY = clampScroll(this.scrollY, this.maxScrollY);
@@ -531,11 +533,21 @@ export class GamePickerScene extends Phaser.Scene {
   }
 
   /** Builds a card's content with its top-left at (0, 0) and measures how tall it needs to be. */
-  private prepareCard(game: GameManifest, cardW: number, viewW: number, viewH: number): PreparedCard {
+  private prepareCard(
+    game: GameManifest,
+    cardW: number,
+    viewW: number,
+    viewH: number,
+    density: PickerDensity,
+  ): PreparedCard {
     const colors = CARD_COLORS[game.id] ?? DEFAULT_CARD_COLORS;
     const blocked = !!game.bigScreenOnly && isPhoneSizedScreen(viewW, viewH);
-    const size = cardSizes(cardW);
+    const size = cardSizes(cardW, density);
     const pad = size.pad;
+    const afterCover = density === 'tight' ? 6 : density === 'snug' ? 8 : 14;
+    const afterPills = density === 'tight' ? 6 : density === 'snug' ? 8 : 12;
+    const afterTitle = density === 'tight' ? 4 : density === 'snug' ? 5 : 8;
+    const afterBlurb = density === 'tight' ? 8 : density === 'snug' ? 10 : 18;
     const innerW = cardW - pad * 2;
     const inner = this.add.container(0, 0);
 
@@ -552,10 +564,10 @@ export class GamePickerScene extends Phaser.Scene {
     const staW = status.displayWidth;
     let y = pad;
     if (game.cover) {
-      const coverH = coverHeight(innerW);
+      const coverH = coverHeight(innerW, density);
       const picture = paintCover(this.coverFor(game), innerW, coverH, this.dpr);
       inner.add(this.addArt(picture, innerW, coverH, cardW / 2, pad + coverH / 2));
-      y += coverH + 14;
+      y += coverH + afterCover;
     }
     if (tagW + 6 + staW <= innerW) {
       const x = (cardW - (tagW + 6 + staW)) / 2;
@@ -569,7 +581,7 @@ export class GamePickerScene extends Phaser.Scene {
       y += status.displayHeight;
     }
     inner.add([tagline, status]);
-    y += 12;
+    y += afterPills;
 
     const title = this.text(cardW / 2, y, displayTitle, {
       fontSize: `${size.titleSize}px`,
@@ -580,18 +592,18 @@ export class GamePickerScene extends Phaser.Scene {
       wordWrap: { width: innerW },
     }).setOrigin(0.5, 0);
     inner.add(title);
-    y += title.height + 8;
+    y += title.height + afterTitle;
 
     const blurb = BLURB_KEYS[game.id];
     const desc = this.text(cardW / 2, y, blurb ? t(blurb) : game.description, {
       fontSize: `${size.blurbSize}px`,
       color: HUB_MUTED,
       align: 'center',
-      lineSpacing: 4,
+      lineSpacing: density === 'roomy' ? 4 : 2,
       wordWrap: { width: innerW },
     }).setOrigin(0.5, 0);
     inner.add(desc);
-    y += desc.height + 18;
+    y += desc.height + afterBlurb;
 
     if (blocked) {
       const notice = this.text(cardW / 2, y, t('menu.bigScreen'), {
@@ -602,10 +614,19 @@ export class GamePickerScene extends Phaser.Scene {
         wordWrap: { width: innerW },
       }).setOrigin(0.5, 0);
       inner.add(notice);
-      y += notice.height + 18;
+      y += notice.height + afterBlurb;
     }
 
-    return { game, accent: colors.accent, edge: colors.edge, inner, natH: y + PLAY_H + pad, pad, blocked };
+    return {
+      game,
+      accent: colors.accent,
+      edge: colors.edge,
+      inner,
+      natH: y + size.playH + pad,
+      pad,
+      playH: size.playH,
+      blocked,
+    };
   }
 
   private finishCard(
@@ -623,20 +644,23 @@ export class GamePickerScene extends Phaser.Scene {
     const panel = this.addArt(paintCardPanel(cardW, cardH, p.accent, this.dpr), artW, artH, 0, 0);
     p.inner.setPosition(-cardW / 2, -cardH / 2);
 
+    const playH = p.playH;
+    const playFont = playH <= 36 ? '12px' : playH <= 42 ? '13px' : '15px';
     const label = this.text(0, 0, t('hub.play').toUpperCase(), {
-      fontSize: '15px',
+      fontSize: playFont,
       fontStyle: '900',
       color: HUB_INK_DARK,
     }).setOrigin(0.5);
-    const keyW = Math.ceil(label.width + 56);
+    const keyW = Math.ceil(label.width + (playH <= 40 ? 40 : 56));
+    const corner = playH <= 40 ? 10 : 14;
     const edge = this.add.graphics();
     edge.fillStyle(hexNumber(p.edge), 1);
-    edge.fillRoundedRect(-keyW / 2, -PLAY_H / 2 + PLAY_EDGE, keyW, PLAY_H, 14);
+    edge.fillRoundedRect(-keyW / 2, -playH / 2 + PLAY_EDGE, keyW, playH, corner);
     const face = this.add.graphics();
     face.fillStyle(hexNumber(p.accent), 1);
-    face.fillRoundedRect(-keyW / 2, -PLAY_H / 2, keyW, PLAY_H, 14);
+    face.fillRoundedRect(-keyW / 2, -playH / 2, keyW, playH, corner);
     const playFace = this.add.container(0, 0, [face, label]);
-    const play = this.add.container(0, cardH / 2 - p.pad - PLAY_H / 2 - PLAY_EDGE / 2, [edge, playFace]);
+    const play = this.add.container(0, cardH / 2 - p.pad - playH / 2 - PLAY_EDGE / 2, [edge, playFace]);
     if (p.blocked) play.setAlpha(0.5);
 
     const ring = this.add.graphics();
