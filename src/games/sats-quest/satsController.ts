@@ -163,6 +163,8 @@ export class SatsQuestController {
 
   private leave(): void {
     playSfx('ui');
+    // Persist settings even when leaving via Back (Done already persists).
+    void this.persist();
     this.exit();
   }
 

@@ -12,11 +12,9 @@ describe('softLaunchStatusStrip', () => {
     const strip = softLaunchStatusStrip();
     expect(strip).toContain(softLaunchHubPathTip());
     expect(strip).toContain(softLaunchKanePathTip());
-    expect(strip).toContain('/kane/');
+    expect(strip).toContain('/?game=kane');
     expect(strip).toContain(softLaunchBlobPathTip());
-    expect(strip).toContain('/blob-evolution/');
-    expect(strip).not.toMatch(/(^|[^/])\/kane([^/]|$)/);
-    expect(strip).not.toMatch(/(^|[^/])\/blob-evolution([^/]|$)/);
+    expect(strip).toContain('/?game=blob-evolution');
   });
 
   it('labels the hub soft-launch path tip as Hub · /', () => {
@@ -24,12 +22,12 @@ describe('softLaunchStatusStrip', () => {
     expect(softLaunchHubPathTip()).toContain('/');
   });
 
-  it('labels the Kane soft-launch play path with a trailing slash', () => {
-    expect(softLaunchKanePathTip()).toBe('/kane/');
+  it('labels the Kane soft-launch play path as a picker deep link', () => {
+    expect(softLaunchKanePathTip()).toBe('/?game=kane');
   });
 
-  it('labels the Blob soft-launch play path with a trailing slash', () => {
-    expect(softLaunchBlobPathTip()).toBe('/blob-evolution/');
+  it('labels the Blob soft-launch play path as a picker deep link', () => {
+    expect(softLaunchBlobPathTip()).toBe('/?game=blob-evolution');
   });
 });
 

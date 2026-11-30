@@ -114,11 +114,9 @@ describe('games registry', () => {
     expect(page).toMatch(/id="hub-back"[^>]*aria-label="Back to Games hub"/);
   });
 
-  it('marks Kane live and Blob Evolution experimental for hub status badges', () => {
+  it('marks Kane and Blob Evolution live for hub status badges', () => {
     expect(GAMES.find((game) => game.id === 'kane')?.status).toBe('live');
-    expect(GAMES.find((game) => game.id === 'blob-evolution')?.status).toBe(
-      'experimental',
-    );
+    expect(GAMES.find((game) => game.id === 'blob-evolution')?.status).toBe('live');
     for (const game of GAMES) {
       expect(['live', 'experimental']).toContain(game.status);
     }
@@ -181,12 +179,12 @@ describe('games registry', () => {
     expect(hub).toContain("location.replace('./kane/' + location.search + location.hash)");
   });
 
-  it('starts the installed app at /kane/ and keeps the app id at /', () => {
+  it('starts the installed app at the Kane picker deep link and keeps the app id at /', () => {
     const manifest = JSON.parse(
       readFileSync(resolve(gamesDir, '../public/manifest.webmanifest'), 'utf8'),
     ) as { id: string; start_url: string; scope: string };
     expect(manifest.id).toBe('/');
-    expect(manifest.start_url).toBe('./kane/');
+    expect(manifest.start_url).toBe('./?game=kane');
     expect(manifest.scope).toBe('./');
   });
 

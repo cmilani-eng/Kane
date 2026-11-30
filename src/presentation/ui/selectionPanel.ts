@@ -546,7 +546,14 @@ export function unmountSelectionPanel(): void {
   lastVisible = false;
   const root = document.getElementById(PANEL_ID);
   if (!root) return;
-  root.classList.remove('is-visible');
+  root.classList.remove('is-visible', 'is-paused');
+}
+
+/** Blocks DOM panel clicks while the Phaser pause menu is up (z-index sits above it). */
+export function setSelectionPanelPaused(paused: boolean): void {
+  const root = document.getElementById(PANEL_ID);
+  if (!root) return;
+  root.classList.toggle('is-paused', paused);
 }
 
 /** Approximate panel height for Phaser HUD / minimap insets. */

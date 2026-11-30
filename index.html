@@ -39,6 +39,17 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // Old bookmarks used /#admin before Kane moved behind the picker.
+      (function () {
+        var h = location.hash;
+        if (h !== '#admin' && h !== '#/admin') return;
+        var url = new URL(location.href);
+        if (url.searchParams.get('game') === 'kane') return;
+        url.searchParams.set('game', 'kane');
+        location.replace(url.pathname + '?' + url.searchParams.toString() + url.hash);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

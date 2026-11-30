@@ -700,8 +700,15 @@ export class GamePickerScene extends Phaser.Scene {
 
   private moveFocus(step: 1 | -1): void {
     const previous = this.cards[this.focusIndex];
-    // The cards first, then the Scoreboard button.
-    this.focusIndex = nextFocus(this.focusIndex, this.cards.length + 1, step);
+    const slots = this.cards.length + 1; // cards, then Scoreboard
+    let index = nextFocus(this.focusIndex, slots, step);
+    // Skip phone-blocked cards so Enter never lands on a no-op target.
+    for (let i = 0; i < slots; i += 1) {
+      const card = this.cards[index];
+      if (!card || !card.blocked) break;
+      index = nextFocus(index, slots, step);
+    }
+    this.focusIndex = index;
     this.boardRing?.setVisible(this.focusIndex === this.cards.length);
     if (previous) this.refreshCard(previous, true);
     const next = this.cards[this.focusIndex];

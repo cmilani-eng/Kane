@@ -27,7 +27,12 @@ function applyLabels(link: HTMLAnchorElement): void {
   link.setAttribute('aria-label', copy.ariaLabel);
 }
 
-export function showMenuGamesLink(): HTMLAnchorElement {
+/**
+ * Screen-reader twin for the Phaser "← Games" control.
+ * Prefer an in-scene return (`onActivate`) over a full page reload so the
+ * picker matches every other game's back path.
+ */
+export function showMenuGamesLink(onActivate?: () => void): HTMLAnchorElement {
   let link = document.getElementById(MENU_GAMES_LINK_ID) as HTMLAnchorElement | null;
   if (!link) {
     link = document.createElement('a');
@@ -38,6 +43,11 @@ export function showMenuGamesLink(): HTMLAnchorElement {
   }
   applyLabels(link);
   link.hidden = false;
+  link.onclick = (event) => {
+    if (!onActivate) return;
+    event.preventDefault();
+    onActivate();
+  };
   if (!localeWatch) {
     localeWatch = subscribeLocale(() => {
       const live = document.getElementById(MENU_GAMES_LINK_ID) as HTMLAnchorElement | null;

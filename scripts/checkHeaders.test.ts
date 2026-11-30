@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import firebaseJson from '../firebase.json';
-import games from '../games/games.json';
-import { checkSite, checkSiteWithRetries, expectedSecurityHeaders } from './checkHeaders.mjs';
+import {
+  checkSite,
+  checkSiteWithRetries,
+  expectedSecurityHeaders,
+  gamePathsFromHosting,
+} from './checkHeaders.mjs';
 
 const BASE = 'https://example.test';
 const ASSET = '/assets/index-abc.js';
 const MISSING = '/assets/missing-file-check.js';
 const security = expectedSecurityHeaders(firebaseJson) as Record<string, string>;
+const gamePages = gamePathsFromHosting(firebaseJson);
+const gameCount = gamePages.length / 2;
 
 type Overrides = Record<string, { headers?: Record<string, string | null>; status?: number; body?: string }>;
 
@@ -29,7 +35,7 @@ function site(overrides: Overrides = {}) {
 }
 
 const check = (fetchImpl: (url: URL) => Promise<Response>) =>
-  checkSite(BASE, { fetchImpl: fetchImpl as typeof fetch, firebaseJson, games });
+  checkSite(BASE, { fetchImpl: fetchImpl as typeof fetch, firebaseJson });
 
 describe('expectedSecurityHeaders', () => {
   it('reads the headers firebase.json sends on every path', () => {
@@ -88,22 +94,23 @@ describe('checkSite', () => {
     expect(problems).toEqual([`${MISSING}: status 200, expected 404`]);
   });
 
-  it('checks every game page in games.json, with and without the trailing slash', async () => {
+  it('checks every Hosting game redirect path, with and without the trailing slash', async () => {
     const seen: string[] = [];
     const fetchImpl = site();
     await check(async (url) => {
       seen.push(url.pathname);
       return fetchImpl(url);
     });
-    for (const { id } of games) expect(seen).toEqual(expect.arrayContaining([`/${id}`, `/${id}/`]));
+    expect(gamePages.length).toBeGreaterThanOrEqual(12);
+    for (const path of gamePages) expect(seen).toEqual(expect.arrayContaining([path]));
   });
 });
 
 describe('checkSiteWithRetries', () => {
-  const options = { firebaseJson, games };
+  const options = { firebaseJson };
   const fast = { attempts: 3, delayMs: 0 };
   // `/`, two pages per game, `/privacy`, `/terms`, the manifest, the hashed asset, the missing file.
-  const requestsPerPass = 1 + games.length * 2 + 3 + 1 + 1;
+  const requestsPerPass = 1 + gameCount * 2 + 3 + 1 + 1;
 
   it('succeeds when a later attempt sees the new release', async () => {
     let calls = 0;

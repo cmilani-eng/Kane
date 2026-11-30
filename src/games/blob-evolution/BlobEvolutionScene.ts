@@ -282,19 +282,21 @@ export class BlobEvolutionScene extends Phaser.Scene {
     const baseRadius = 66;
     const knobRadius = 29;
 
+    // Draw at local (0,0) and place the Graphics at the screen base — setPosition
+    // on a Graphics that was drawn at (baseX, baseY) double-offsets the stick.
     this.stickBase = this.add.graphics();
     this.stickBase.fillStyle(0x12253c, 0.55);
     this.stickBase.lineStyle(2, 0x7be0ff, 0.35);
-    this.stickBase.fillCircle(baseX, baseY, baseRadius);
-    this.stickBase.strokeCircle(baseX, baseY, baseRadius);
-    this.stickBase.setScrollFactor(0).setDepth(10).setVisible(false);
+    this.stickBase.fillCircle(0, 0, baseRadius);
+    this.stickBase.strokeCircle(0, 0, baseRadius);
+    this.stickBase.setPosition(baseX, baseY).setScrollFactor(0).setDepth(10).setVisible(false);
 
     this.stickKnob = this.add.graphics();
     this.stickKnob.fillStyle(0x7be0ff, 0.88);
     this.stickKnob.lineStyle(2, 0xffffff, 0.55);
-    this.stickKnob.fillCircle(baseX, baseY, knobRadius);
-    this.stickKnob.strokeCircle(baseX, baseY, knobRadius);
-    this.stickKnob.setScrollFactor(0).setDepth(11).setVisible(false);
+    this.stickKnob.fillCircle(0, 0, knobRadius);
+    this.stickKnob.strokeCircle(0, 0, knobRadius);
+    this.stickKnob.setPosition(baseX, baseY).setScrollFactor(0).setDepth(11).setVisible(false);
   }
 
   private setupInput(): void {
@@ -311,7 +313,21 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.input.on('pointermove', this.onPointerMove, this);
     this.input.on('pointerup', this.onPointerUp, this);
     this.input.on('pointerupoutside', this.onPointerUp, this);
+    // Alt-tab while holding a key leaves isDown stuck until another key event.
+    this.game.events.on(Phaser.Core.Events.BLUR, this.clearStuckKeys, this);
   }
+
+  private clearStuckKeys = (): void => {
+    this.keys?.up.reset();
+    this.keys?.down.reset();
+    this.keys?.left.reset();
+    this.keys?.right.reset();
+    this.wasdKeys?.W.reset();
+    this.wasdKeys?.A.reset();
+    this.wasdKeys?.S.reset();
+    this.wasdKeys?.D.reset();
+    this.releaseStick();
+  };
 
   private onPointerDown = (pointer: Phaser.Input.Pointer): void => {
     if ((this.running && !this.duelBusy) || this.chase?.stage === 'chase') {
@@ -421,9 +437,13 @@ export class BlobEvolutionScene extends Phaser.Scene {
   }
 
   private showStartPanel(): void {
+    // Chase end "menu" lands here — tear the chase down first or update() keeps
+    // rendering it behind the panel.
+    this.endChase();
+    this.restoreClassicHud();
     this.openPanel({
       pill: t('blob.pill'),
-      title: 'Blob Evolution',
+      title: 'Blob Evolution 3D',
       copy: t('blob.startBlurb'),
       chain: blobChain(),
       // The gold line, so what can kill you stands out.
@@ -1122,6 +1142,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
 
   private onShutdown = (): void => {
     this.scale.off('resize', this.onResize, this);
+    this.game.events.off(Phaser.Core.Events.BLUR, this.clearStuckKeys, this);
     this.input.off('pointerdown', this.onPointerDown, this);
     this.input.off('pointermove', this.onPointerMove, this);
     this.input.off('pointerup', this.onPointerUp, this);

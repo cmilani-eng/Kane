@@ -23,7 +23,7 @@
         Phase 7 legal placeholder — not final counsel copy. Ads stay off (adsEnabled=false). Local Vite remains the primary playtest path.
       </p>
       <p id="legal-body">
-        Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off.
+        Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off. The optional site scoreboard may send anonymous totals (visitors, plays, Skate Rush tops) to Google Realtime Database on the live host only — no names, accounts or free text; see docs/scoreboard.md.
       </p>
       <ul id="legal-points">
         <li>No sale of personal data in this stub.</li>
@@ -33,7 +33,7 @@
       <p>
         <a id="hub-back" href="/">← Games</a>
         ·
-        <a id="legal-play" href="/kane/">Play KANE</a>
+        <a id="legal-play" href="/?game=kane">Play KANE</a>
       </p>
     </main>
     <script type="module" src="./legal/legal.ts"></script>
