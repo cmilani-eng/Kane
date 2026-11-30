@@ -70,6 +70,22 @@ type Tool =
   | { kind: 'pose'; pose: PoseId }
   | { kind: 'erase' };
 
+type HudCategory = 'scene' | 'duration' | 'cast' | 'object' | 'pose' | 'edit' | 'transport';
+
+/** Face / edge / active fill + label colors so each HUD row reads as its own tool group. */
+const HUD_CAT: Record<
+  HudCategory,
+  { face: number; edge: number; active: number; text: string; activeText: string }
+> = {
+  scene: { face: 0x1a3a48, edge: 0x4eb8c9, active: 0x6ad4e4, text: '#c8eef4', activeText: HUB_INK },
+  duration: { face: 0x3a3020, edge: 0xc9a04e, active: 0xffd23f, text: '#ffe9b0', activeText: HUB_INK },
+  cast: { face: 0x3a2428, edge: 0xe07a7a, active: 0xff8e8e, text: '#ffd0d0', activeText: HUB_INK },
+  object: { face: 0x1f3a28, edge: 0x4ec97a, active: 0x6be09a, text: '#c8f0d8', activeText: HUB_INK },
+  pose: { face: 0x2a3048, edge: 0x8aa0d0, active: 0xa8c0f0, text: '#d8e4ff', activeText: HUB_INK },
+  edit: { face: 0x3a2820, edge: 0xd99a4e, active: 0xffb060, text: '#ffe0c0', activeText: HUB_INK },
+  transport: { face: 0x143048, edge: 0x7be0ff, active: 0x7be0ff, text: '#c8f0ff', activeText: HUB_INK },
+};
+
 interface HudBtn {
   id: string;
   label: string;
@@ -78,6 +94,7 @@ interface HudBtn {
   w: number;
   h: number;
   onClick: () => void;
+  category: HudCategory;
   active?: boolean;
   /** Greyed out and non-interactive. */
   disabled?: boolean;
@@ -206,12 +223,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const h = Math.max(320, this.scale.height);
     const pad = w < 700 ? 12 : 24;
     const top = 56;
-    const bottomHud = h < 640 ? 190 : 210;
+    // Scenes + duration + cast + objects + poses (+ wrap) + edit + transport + scrubber.
+    const bottomHud = h < 640 ? 250 : 280;
     this.stage = {
       x: pad,
       y: top,
       w: w - pad * 2,
-      h: Math.max(180, h - top - bottomHud - pad),
+      h: Math.max(160, h - top - bottomHud - pad),
     };
     this.world3d?.setSize(w, h);
   }
@@ -479,10 +497,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
     let x = this.stage.x;
     let y = y0;
 
+    const newRow = (): void => {
+      x = this.stage.x;
+      y += btnH + gap;
+    };
+
     const add = (
       id: string,
       label: string,
       bw: number,
+      category: HudCategory,
       onClick: () => void,
       active = false,
       disabled = false,
@@ -491,13 +515,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
         x = this.stage.x;
         y += btnH + gap;
       }
-      this.hudBtns.push({ id, label, x, y, w: bw, h: btnH, onClick, active, disabled });
+      this.hudBtns.push({ id, label, x, y, w: bw, h: btnH, onClick, category, active, disabled });
       x += bw + gap;
     };
 
     // Scenes
     for (const scene of SCENE_IDS) {
-      add(`scene-${scene}`, t(`movie.scene.${scene}`), narrow ? 64 : 72, () => {
+      add(`scene-${scene}`, t(`movie.scene.${scene}`), narrow ? 64 : 72, 'scene', () => {
         this.movie = setScene(this.movie, scene);
         this.world3d?.setBackdrop(scene);
         this.rebuildHud();
@@ -505,11 +529,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }, this.movie.scene === scene);
     }
 
-    x = this.stage.x;
-    y += btnH + gap;
+    newRow();
 
     for (const secs of MOVIE_DURATIONS) {
-      add(`dur-${secs}`, t('movie.duration.n', { n: secs }), narrow ? 64 : 72, () => {
+      add(`dur-${secs}`, t('movie.duration.n', { n: secs }), narrow ? 64 : 72, 'duration', () => {
         const was = this.movie.duration;
         this.movie = setDuration(this.movie, secs);
         if (this.playhead > this.movie.duration) this.playhead = this.movie.duration;
@@ -519,40 +542,37 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }, this.movie.duration === secs);
     }
 
-    x = this.stage.x;
-    y += btnH + gap;
+    newRow();
 
     if (this.movie.mode === '2d') {
       for (const color of STICK_COLORS) {
-        add(`char-${color}`, t(`movie.stick.${color}`), narrow ? 70 : 78, () => {
+        add(`char-${color}`, t(`movie.stick.${color}`), narrow ? 70 : 78, 'cast', () => {
           this.tool = { kind: 'character', variant: color };
           this.rebuildHud();
         }, this.tool.kind === 'character' && this.tool.variant === color);
       }
     } else {
       for (const body of BODY_TYPES) {
-        add(`char-${body}`, t(`movie.body.${body}`), narrow ? 70 : 78, () => {
+        add(`char-${body}`, t(`movie.body.${body}`), narrow ? 70 : 78, 'cast', () => {
           this.tool = { kind: 'character', variant: body };
           this.rebuildHud();
         }, this.tool.kind === 'character' && this.tool.variant === body);
       }
     }
 
-    x = this.stage.x;
-    y += btnH + gap;
+    newRow();
 
     for (const obj of OBJECT_KINDS) {
-      add(`obj-${obj}`, t(`movie.object.${obj}`), narrow ? 64 : 70, () => {
+      add(`obj-${obj}`, t(`movie.object.${obj}`), narrow ? 64 : 70, 'object', () => {
         this.tool = { kind: 'object', variant: obj };
         this.rebuildHud();
       }, this.tool.kind === 'object' && this.tool.variant === obj);
     }
 
-    x = this.stage.x;
-    y += btnH + gap;
+    newRow();
 
     for (const pose of POSES) {
-      add(`pose-${pose}`, t(`movie.pose.${pose}`), narrow ? 64 : 70, () => {
+      add(`pose-${pose}`, t(`movie.pose.${pose}`), narrow ? 64 : 70, 'pose', () => {
         if (this.selectedId) {
           this.movie = setActorPose(this.movie, this.selectedId, this.playhead, pose);
           this.redrawStage();
@@ -562,7 +582,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }, this.tool.kind === 'pose' && this.tool.pose === pose);
     }
 
-    add('erase', t('movie.tool.erase'), 78, () => {
+    newRow();
+
+    add('erase', t('movie.tool.erase'), 78, 'edit', () => {
       this.tool = { kind: 'erase' };
       this.rebuildHud();
     }, this.tool.kind === 'erase');
@@ -571,15 +593,19 @@ export class MovieAnimatorScene extends Phaser.Scene {
       'keyframe',
       t('movie.tool.keyframe', { n: actorKeyframeCount(this.movie, this.selectedId) }),
       narrow ? 92 : 110,
+      'edit',
       () => this.addKeyframeHere(),
       false,
       !this.selectedId,
     );
 
+    newRow();
+
     add(
       'play',
       this.playing ? t('movie.tool.pause') : t('movie.tool.play'),
       78,
+      'transport',
       () => {
         if (this.playing) this.playing = false;
         else {
@@ -591,7 +617,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.playing,
     );
 
-    add('rewind', t('movie.tool.rewind'), 78, () => {
+    add('rewind', t('movie.tool.rewind'), 78, 'transport', () => {
       this.playhead = 0;
       this.playing = false;
       this.rebuildHud();
@@ -603,6 +629,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       'finish',
       t('movie.tool.finish'),
       96,
+      'transport',
       () => this.showFinish(),
       false,
       !ready,
@@ -611,20 +638,21 @@ export class MovieAnimatorScene extends Phaser.Scene {
     // Draw buttons
     this.hudGfx.clear();
     for (const btn of this.hudBtns) {
-      const face = btn.disabled ? 0x152233 : btn.active ? 0x7be0ff : 0x1c3148;
-      const edge = btn.active ? 0x328da8 : 0xffffff;
+      const cat = HUD_CAT[btn.category];
+      const face = btn.disabled ? 0x152233 : btn.active ? cat.active : cat.face;
+      const edge = btn.disabled ? 0x2a3a4c : cat.edge;
       this.hudGfx.fillStyle(0x000000, 0.25);
       this.hudGfx.fillRoundedRect(btn.x, btn.y + 2, btn.w, btn.h, 10);
-      this.hudGfx.fillStyle(face, btn.disabled ? 0.55 : btn.active ? 1 : 0.92);
+      this.hudGfx.fillStyle(face, btn.disabled ? 0.55 : btn.active ? 1 : 0.95);
       this.hudGfx.fillRoundedRect(btn.x, btn.y, btn.w, btn.h, 10);
-      this.hudGfx.lineStyle(1, edge, btn.active ? 0.5 : 0.14);
+      this.hudGfx.lineStyle(1.5, edge, btn.active ? 0.85 : 0.45);
       this.hudGfx.strokeRoundedRect(btn.x + 0.5, btn.y + 0.5, btn.w - 1, btn.h - 1, 9.5);
       const label = this.add
         .text(btn.x + btn.w / 2, btn.y + btn.h / 2, btn.label, {
           fontFamily: HUB_FONT,
           fontSize: '11px',
           fontStyle: '800',
-          color: btn.disabled ? '#6a7a90' : btn.active ? HUB_INK : HUB_PILL,
+          color: btn.disabled ? '#6a7a90' : btn.active ? cat.activeText : cat.text,
         })
         .setOrigin(0.5)
         .setDepth(6);
