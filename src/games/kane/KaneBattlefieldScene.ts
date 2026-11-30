@@ -184,6 +184,7 @@ import {
   resolveUnitAnimPhase,
 } from '../../presentation/units/unitSilhouette';
 import { inView, viewBoundsFromCamera, type ViewBounds } from '../../presentation/perf/mobileBudget';
+import { reportPlay } from '../../scoreboard/scoreboard';
 
 type PointerMode =
   | 'none'
@@ -314,6 +315,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       : createBattlefieldWorld(playerSpecies, difficulty, data?.mapId, matchSeed);
     this.world.controlTeam = this.me;
     if (data?.pvp) this.startLockstep(data.pvp);
+    // Every battle starts here. A two-player battle is one game, so only its host counts it.
+    if (data?.pvp?.role !== 'guest') reportPlay('kane');
     this.placeables = placeableBuildings(playerSpecies);
     this.placeIndex = 0;
     this.placeType = this.placeables[0] ?? 'bonker_hut';

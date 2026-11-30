@@ -176,6 +176,7 @@ export const COPY = {
     'We save: the hero you chose, your rank and chapters in each realm, your stars and XP, your settings, and how many questions you have tried and got right in each topic.',
     'We do not save: your answers, your real name, your age or your school.',
     'Only you can see your quest, when you are signed in. Nobody else, including other players, can see it.',
+    'The games scoreboard counts how many quests have been started. It is only a total: nothing about you or your answers goes with it, and your marks are never on it.',
     'When "Ask Owl" is switched on, only the sum and the answers are sent to the computer that writes the explanation — never your name or anything about you.',
     'You can delete everything SATs Quest has saved at any time.',
   ],

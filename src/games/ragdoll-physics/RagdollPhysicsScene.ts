@@ -47,6 +47,7 @@ import { goalNameKey, hintKey, toolKey, type PricedItem } from './ragdollText';
 import { dropTextures } from './ragdollTextures';
 import { RagdollView } from './ragdollView';
 import { RagdollWorld, STEP_MS } from './ragdollWorld';
+import { reportPlay } from '../../scoreboard/scoreboard';
 
 const PAGE_COLOR = 0x0a1628;
 const SLOW_MOTION = 0.25;
@@ -453,6 +454,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     this.acc = 0;
     if (this.welcomed) return;
     this.welcomed = true;
+    reportPlay('ragdoll-physics'); // one play per visit to the lab
     // Someone to experiment on drops in.
     const world = this.room();
     world.addFigure(world.width / 2, world.height * 0.42, 0);

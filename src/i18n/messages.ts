@@ -1200,6 +1200,36 @@ export const enGB = {
   'ragdoll.fx.fired': 'WHEEE!',
   'ragdoll.fx.bye': 'BYE-BYE!',
   'ragdoll.fx.ding': 'DING!',
+  'hub.scoreboard': 'Scoreboard',
+  'board.title': 'Scoreboard',
+  'board.close': 'Close',
+  'board.loading': 'Loading the scoreboard…',
+  'board.off':
+    'The scoreboard is not available yet. Totals for the whole site will show here once it is switched on.',
+  'board.error': 'The scoreboard could not be loaded. Check your connection and try again.',
+  'board.retry': 'Try again',
+  'board.testData': 'Test data from a local test database. These are not real site totals.',
+  'board.visitors': 'Visitors',
+  'board.game': 'Game',
+  'board.plays': 'Games played',
+  'board.topScore': 'Top score',
+  'board.noScoreYet': 'No score yet',
+  'board.why.kane': 'No score: a battle is won or lost',
+  'board.why.blob': 'No score: you win or lose',
+  'board.why.sats': 'Not shown: practice is not a contest',
+  'board.why.chess': 'No score: win, draw or loss',
+  'board.why.ragdoll': 'No score: free play',
+  'board.about.visitors':
+    'Visitors: each browser counts once. Another device, a private window or cleared site data counts again, and people sharing a browser count once.',
+  'board.about.plays':
+    'Games played: every round, match or quest started. A two-player KANE match counts once.',
+  'board.about.scores': 'Top score: the best finished Skate Rush 2D run on each level.',
+  'board.about.since':
+    'Counting starts when the scoreboard is switched on. Earlier visits and games are not included.',
+  'board.about.trust':
+    'Players’ browsers send these numbers and nobody checks them, so treat them as just for fun.',
+  'board.about.saved':
+    'Only totals are saved: no names, accounts or anything that says who you are. Your browser keeps a note that it has been counted.',
 } as const;
 
 export type MessageKey = keyof typeof enGB;
@@ -2404,6 +2434,36 @@ export const ptBR = {
   'ragdoll.fx.fired': 'UHUUU!',
   'ragdoll.fx.bye': 'TCHAU!',
   'ragdoll.fx.ding': 'PLIM!',
+  'hub.scoreboard': 'Placar',
+  'board.title': 'Placar',
+  'board.close': 'Fechar',
+  'board.loading': 'Carregando o placar…',
+  'board.off':
+    'O placar ainda não está disponível. Os totais de todo o site vão aparecer aqui quando ele for ativado.',
+  'board.error': 'Não foi possível carregar o placar. Verifique sua conexão e tente de novo.',
+  'board.retry': 'Tentar de novo',
+  'board.testData': 'Dados de teste de um banco local. Não são os totais reais do site.',
+  'board.visitors': 'Visitantes',
+  'board.game': 'Jogo',
+  'board.plays': 'Partidas jogadas',
+  'board.topScore': 'Recorde',
+  'board.noScoreYet': 'Sem pontuação ainda',
+  'board.why.kane': 'Sem pontos: a batalha é ganha ou perdida',
+  'board.why.blob': 'Sem pontos: você ganha ou perde',
+  'board.why.sats': 'Não aparece: treino não é competição',
+  'board.why.chess': 'Sem pontos: vitória, empate ou derrota',
+  'board.why.ragdoll': 'Sem pontos: jogo livre',
+  'board.about.visitors':
+    'Visitantes: cada navegador conta uma vez. Outro aparelho, uma janela anônima ou dados do site apagados contam de novo, e quem divide um navegador conta uma vez só.',
+  'board.about.plays':
+    'Partidas jogadas: cada rodada, partida ou missão iniciada. Uma partida de KANE a dois conta uma vez.',
+  'board.about.scores': 'Recorde: a melhor corrida terminada de Skate Rush 2D em cada nível.',
+  'board.about.since':
+    'A contagem começa quando o placar é ativado. Visitas e partidas anteriores não entram.',
+  'board.about.trust':
+    'Os navegadores dos jogadores enviam estes números e ninguém os confere, então leve na brincadeira.',
+  'board.about.saved':
+    'Só os totais são salvos: sem nomes, contas ou qualquer coisa que diga quem você é. Seu navegador guarda uma anotação de que já foi contado.',
 } satisfies Catalog;
 
 export const es = {
@@ -3603,6 +3663,36 @@ export const es = {
   'ragdoll.fx.fired': '¡YUJUUU!',
   'ragdoll.fx.bye': '¡ADIÓS!',
   'ragdoll.fx.ding': '¡TIN!',
+  'hub.scoreboard': 'Marcador',
+  'board.title': 'Marcador',
+  'board.close': 'Cerrar',
+  'board.loading': 'Cargando el marcador…',
+  'board.off':
+    'El marcador aún no está disponible. Los totales de todo el sitio aparecerán aquí cuando se active.',
+  'board.error': 'No se pudo cargar el marcador. Revisa tu conexión e inténtalo de nuevo.',
+  'board.retry': 'Reintentar',
+  'board.testData': 'Datos de prueba de una base local. No son los totales reales del sitio.',
+  'board.visitors': 'Visitantes',
+  'board.game': 'Juego',
+  'board.plays': 'Partidas jugadas',
+  'board.topScore': 'Récord',
+  'board.noScoreYet': 'Aún sin puntuación',
+  'board.why.kane': 'Sin puntos: la batalla se gana o se pierde',
+  'board.why.blob': 'Sin puntos: se gana o se pierde',
+  'board.why.sats': 'No se muestra: practicar no es competir',
+  'board.why.chess': 'Sin puntos: victoria, tablas o derrota',
+  'board.why.ragdoll': 'Sin puntos: juego libre',
+  'board.about.visitors':
+    'Visitantes: cada navegador cuenta una vez. Otro dispositivo, una ventana privada o borrar los datos del sitio cuentan de nuevo, y quienes comparten un navegador cuentan una sola vez.',
+  'board.about.plays':
+    'Partidas jugadas: cada ronda, partida o misión iniciada. Una partida de KANE para dos cuenta una vez.',
+  'board.about.scores': 'Récord: la mejor carrera terminada de Skate Rush 2D en cada nivel.',
+  'board.about.since':
+    'El conteo empieza cuando se activa el marcador. Las visitas y partidas anteriores no cuentan.',
+  'board.about.trust':
+    'Los navegadores de los jugadores envían estos números y nadie los comprueba, así que tómalos solo como diversión.',
+  'board.about.saved':
+    'Solo se guardan los totales: ni nombres, ni cuentas, ni nada que diga quién eres. Tu navegador guarda una nota de que ya fue contado.',
 } satisfies Catalog;
 
 export const CATALOGS = {

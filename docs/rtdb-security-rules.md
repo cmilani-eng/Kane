@@ -16,10 +16,11 @@ Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStor
 | `stats/daily/$day` | Daily rollup — **client read OK, client write denied** (Function/Admin SDK later) |
 | `moderation/events/$id` | Admin moderation log — **client write denied** |
 | `profiles/$uid` | Own profile only (display name, age-gate flag) |
+| `scoreboard` | Site totals: **anyone may read**; without sign-in a counter may only go up by one and a Skate Rush top score may only rise, up to a limit. Numbers only ([scoreboard.md](./scoreboard.md)) |
 
 ## Assumptions
 
-1. **Firebase Auth** is required for any non-denied path (`auth != null`). Anonymous Auth is enough for lobby spikes.
+1. **Firebase Auth** is required for any non-denied path (`auth != null`), with one deliberate exception: `scoreboard`, so that no visitor needs an account to be counted. `rulesGuard.test.ts` lists its four public grants exactly. Anonymous Auth is enough for lobby spikes.
 2. **Age positioning (13+)** is a product/legal framing concern, not an in-game gate. RTDB cannot prove age; `profiles.ageGateOk` remains a mirror flag only.
 3. **Lobby codes** are `A–Z0–9`, length 4–8 (matches local stub generator).
 4. **Command writes** are per-uid under `matches/$id/commands/$tick/$uid` — players cannot forge another uid’s commands.

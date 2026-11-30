@@ -7,6 +7,7 @@
  * Called by: SatsQuestScene.ts
  */
 import { isReduceMotion, setReduceMotion } from '../../database/motionPrefs';
+import { reportPlay } from '../../scoreboard/scoreboard';
 import { isFirebaseSdkReady } from '../../firebase/app';
 import { isCloudAccount, subscribeAuth } from '../../firebase/auth';
 import type { KaneAuthUser } from '../../firebase/types';
@@ -414,6 +415,7 @@ export class SatsQuestController {
       phase: 'idle',
     };
     this.run = run;
+    reportPlay('sats-quest');
     this.showTrialQuestion(run, null);
   }
 
@@ -548,7 +550,14 @@ export class SatsQuestController {
         'A wrong answer never costs you time.',
       ],
       buttons: [
-        { label: COPY.begin, kind: 'primary', onClick: () => this.showBattleQuestion(run) },
+        {
+          label: COPY.begin,
+          kind: 'primary',
+          onClick: () => {
+            reportPlay('sats-quest'); // one play per quest begun; nothing about the child goes with it
+            this.showBattleQuestion(run);
+          },
+        },
         { label: COPY.notNow, onClick: () => this.showHome() },
       ],
     });

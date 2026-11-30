@@ -4,6 +4,7 @@ import {
   cardTiltDeg,
   clampScroll,
   coverHeight,
+  headerFit,
   maxScroll,
   nextFocus,
   pickerMetrics,
@@ -86,6 +87,31 @@ describe('pickerMetrics', () => {
     expect(pickerMetrics(360)!.titleSize).toBe(40);
     expect(pickerMetrics(600)!.titleSize).toBe(54);
     expect(pickerMetrics(2000)!.titleSize).toBe(64);
+  });
+});
+
+// The Scoreboard button shares the header row with the language chips, so it adds no height.
+describe('headerFit', () => {
+  const chips = 160;
+  const withWord = 224;
+
+  it('keeps the word "Language" and the button at full size when both fit', () => {
+    expect(headerFit(1294, 130, chips, withWord)).toEqual({ showLanguageWord: true, buttonScale: 1 });
+    expect(headerFit(366, 130, chips, withWord)).toEqual({ showLanguageWord: true, buttonScale: 1 });
+  });
+
+  it('drops the word first on a phone', () => {
+    expect(headerFit(335, 130, chips, withWord)).toEqual({ showLanguageWord: false, buttonScale: 1 });
+  });
+
+  it('then shrinks the button to the room left of the chips', () => {
+    const fit = headerFit(280, 130, chips, withWord);
+    expect(fit.showLanguageWord).toBe(false);
+    expect(fit.buttonScale).toBeCloseTo((280 - chips - 12) / 130);
+  });
+
+  it('never gives a negative size', () => {
+    expect(headerFit(100, 130, chips, withWord).buttonScale).toBe(0);
   });
 });
 

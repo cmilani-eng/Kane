@@ -17,6 +17,7 @@ import { ChessMastersScene } from './games/chess-masters/ChessMastersScene';
 import { RagdollPhysicsScene } from './games/ragdoll-physics/RagdollPhysicsScene';
 import { GamePickerScene } from './presentation/scenes/GamePickerScene';
 import { releaseKeyCapturesBetweenScenes } from './presentation/input/keyCaptures';
+import { reportVisit } from './scoreboard/scoreboard';
 
 const parent = document.getElementById('app');
 if (!parent) {
@@ -25,6 +26,7 @@ if (!parent) {
 
 document.title = 'KANE · Game picker';
 applyDocumentLanguage();
+reportVisit(); // counts this browser once for the site scoreboard; never blocks the page
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
