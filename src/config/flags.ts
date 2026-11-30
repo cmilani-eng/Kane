@@ -24,9 +24,9 @@ export const flags = {
   /** Prefer email Auth for Account / cloud progression when SDK ready. */
   firebaseAuthUi: true as const,
   /**
-   * Friend lobby. Host and join use the live lobbies when Firebase is configured, and
-   * fall back to a short "online service needed" message when it is not. Matches do
-   * not start yet, so a joined lobby only shows the seat.
+   * Friend lobby + Kane PvP. Host/join use live RTDB lobbies when Firebase is configured,
+   * then start a lockstep match from the lobby card. Falls back to an offline message
+   * when Firebase is not configured.
    */
   multiplayerLobby: true as const,
   /**

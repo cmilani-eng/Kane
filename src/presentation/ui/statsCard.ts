@@ -7,7 +7,7 @@ import { loadMatchSummaries } from '../../database/matchSummary';
 import type { SpeciesId } from '../../data/speciesStub';
 import { difficultyCopy, speciesName, t } from '../../i18n';
 import { formatMatchClock } from './matchClock';
-import { markMenuOverlay } from './menuOverlays';
+import { markMenuOverlay, registerMenuOverlayCloser } from './menuOverlays';
 import {
   PICKER_CARD_CLASSES,
   PICKER_TAG_CLASSES,
@@ -106,9 +106,12 @@ export function showStatsCard(onClose: () => void): void {
   overlay.append(card);
 
   let finished = false;
+  let unregisterCloser: (() => void) | null = null;
   const destroy = (): void => {
     if (finished) return;
     finished = true;
+    unregisterCloser?.();
+    unregisterCloser = null;
     window.removeEventListener('keydown', onKey);
     overlay.remove();
     onClose();
@@ -120,6 +123,7 @@ export function showStatsCard(onClose: () => void): void {
   close.addEventListener('click', destroy);
   done.addEventListener('click', destroy);
   window.addEventListener('keydown', onKey);
+  unregisterCloser = registerMenuOverlayCloser(destroy);
   document.body.append(overlay);
   done.focus();
 }

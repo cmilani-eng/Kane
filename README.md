@@ -29,29 +29,27 @@ Playable **battlefield** (select / move / attack / build / train):
 - **LMB** select · **Shift** add/toggle · **drag** box · **RMB** attack enemy or move
 - Health bars, attack range when selected, death removal, no friendly fire
 
-**Parked:** live multiplayer, Firebase friend lobby, ads, offline service worker.
+**Soft-launch:** experimental friend lobby + Kane PvP over Firebase RTDB when configured. Ads off. No offline service worker yet.
 
 ## Games in this repo
 
-The site is a game picker at `/`. Each game lives in its own folder under `games/` and is served at `/<id>/`.
+The live site is a **single Phaser engine**: `/` opens the picker (`GamePickerScene`). Games are listed in [`src/games/registry.ts`](src/games/registry.ts) and loaded lazily. Short paths such as `/kane/` are Hosting redirects to `/?game=<id>`. The path contract is [`games/PATHS.md`](games/PATHS.md).
 
-| Game | Folder | URL | Build | Status |
-|------|--------|-----|-------|--------|
-| KANE | `games/kane/` (code in `src/`) | `/kane/` | `vite` | Live |
-| Blob Evolution 3D | `games/blob-evolution/` | `/blob-evolution/` | `vite` | Experimental |
+| Game | Code | URL | Status |
+|------|------|-----|--------|
+| KANE | `src/games/kane/` | `/?game=kane` | Live |
+| Blob Evolution 3D | `src/games/blob-evolution/` | `/?game=blob-evolution` | Live |
+| Skate Rush 2D | `src/games/skate-rush/` | `/?game=skate-rush` | Live |
+| Chess Masters | `src/games/chess-masters/` | `/?game=chess-masters` | Live |
+| Ragdoll Physics | `src/games/ragdoll-physics/` | `/?game=ragdoll-physics` | Live |
+| Movie Animator | `src/games/movie-animator/` | `/?game=movie-animator` | Experimental |
+| SATs Quest | `src/games/sats-quest/` | `/?game=sats-quest` | Experimental |
 
-`games/games.json` is the list of games. The hub cards, the Vite build inputs and the registry test all read it. The path contract — which URL is canonical, and that Kane's client stays in `src/` — is [`games/PATHS.md`](games/PATHS.md).
+`games/games.json` and `games/hub/` are **legacy** (not what Hosting serves as `/`). Prefer `GAME_REGISTRY`.
 
-- **`vite`** games are bundled from `games/<id>/index.html` (TypeScript, npm packages, lint and tests).
-- **`static`** games are copied to `dist/<id>/` untouched, so a single self-contained HTML file (CDN scripts, import maps) works as-is.
+To add a game: add `src/games/<id>/` with `registerScenes`, register it in `GAME_REGISTRY`, add Hosting redirects in `firebase.json`, cover art under `public/covers/`. See `games/PATHS.md`.
 
-To add a game:
-
-1. Create `games/<id>/index.html`.
-2. Add an entry to `games/games.json` (`id`, `title`, `tagline`, `description`, `build`, `status`).
-3. Nothing to add to `firebase.json`: Hosting serves `/<id>` and `/<id>/` from the built page. There is deliberately no rewrite, so a missing file returns a real 404; `npm test` fails if a rewrite is added that would catch one.
-
-Old links to `/#…` (e.g. `/#admin`) are forwarded to `/kane/#…`.
+Old links to `/#admin` are forwarded to `/?game=kane#admin`.
 
 ## Architecture
 

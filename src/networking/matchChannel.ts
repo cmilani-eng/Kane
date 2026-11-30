@@ -79,7 +79,16 @@ export function createMatchChannel(
     },
     onPeerOrders(listener) {
       return onChildAdded(ref(db, `${base}/cmd/${peer}`), (snap) => {
-        listener(Number(snap.key), JSON.parse(String(snap.val())) as BattleCommand[]);
+        const tick = Number(snap.key);
+        if (!Number.isFinite(tick)) return;
+        let commands: BattleCommand[] = [];
+        try {
+          const parsed: unknown = JSON.parse(String(snap.val()));
+          commands = Array.isArray(parsed) ? (parsed as BattleCommand[]) : [];
+        } catch (error) {
+          console.warn(`[KANE] bad peer orders at tick ${tick}`, error);
+        }
+        listener(tick, commands);
       });
     },
     sendReady(ready) {

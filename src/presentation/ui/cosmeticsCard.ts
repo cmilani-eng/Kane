@@ -8,7 +8,7 @@ import { equipSkin, getEquippedSkinId } from '../../database/cosmeticsLoadout';
 import { speciesName, t } from '../../i18n';
 import { playSfx } from '../audio/sfx';
 import { cosmeticsSkinCopy } from './cosmeticsPanel';
-import { markMenuOverlay } from './menuOverlays';
+import { markMenuOverlay, registerMenuOverlayCloser } from './menuOverlays';
 import {
   PICKER_BODY_CLASSES,
   PICKER_CARD_CLASSES,
@@ -155,9 +155,12 @@ export function showCosmeticsCard(onClose: () => void): void {
   });
 
   let finished = false;
+  let unregisterCloser: (() => void) | null = null;
   const destroy = (): void => {
     if (finished) return;
     finished = true;
+    unregisterCloser?.();
+    unregisterCloser = null;
     window.removeEventListener('keydown', onKey);
     overlay.remove();
     onClose();
@@ -168,6 +171,7 @@ export function showCosmeticsCard(onClose: () => void): void {
 
   close.addEventListener('click', destroy);
   window.addEventListener('keydown', onKey);
+  unregisterCloser = registerMenuOverlayCloser(destroy);
   refresh();
   document.body.append(overlay);
   equip.focus();

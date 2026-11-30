@@ -3,9 +3,15 @@
  * writes them as the match setup; the guest writes their species and waits for the
  * setup. Both then launch the battle scene with the same seed, map and difficulty.
  */
-import { get, ref } from 'firebase/database';
+import { get, ref, type Database } from 'firebase/database';
 import { loadMatchPrefs } from '../database/matchPrefs';
-import { watchMatchSetup, writeGuestSpecies, writeMatchSetup, type MatchSetup } from './matchChannel';
+import {
+  watchGuestSpecies,
+  watchMatchSetup,
+  writeGuestSpecies,
+  writeMatchSetup,
+  type MatchSetup,
+} from './matchChannel';
 import { getMatchDatabase } from './matchDatabase';
 
 export interface PvpLaunch {
@@ -22,7 +28,35 @@ export interface PvpLaunch {
   sessionId: string;
 }
 
-/** The host starts: writes the setup and reads the guest's species. Null when offline. */
+const GUEST_SPECIES_WAIT_MS = 8_000;
+
+/** Wait until the guest has written their species, or time out with null. */
+export function waitForGuestSpecies(
+  db: Database,
+  code: string,
+  timeoutMs = GUEST_SPECIES_WAIT_MS,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: string | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stop();
+      resolve(value);
+    };
+    const stop = watchGuestSpecies(db, code, (species) => finish(species));
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    void get(ref(db, `matches/${code}/guestSpecies`)).then((snap) => {
+      if (typeof snap.val() === 'string') finish(snap.val() as string);
+    });
+  });
+}
+
+/**
+ * The host starts: writes the setup and waits for the guest's species.
+ * Null when offline or the guest never wrote a species (fail closed — no silent host-species fallback).
+ */
 export async function startAsHost(code: string, hostUid: string, guestUid: string): Promise<PvpLaunch | null> {
   const db = getMatchDatabase();
   if (!db) return null;
@@ -36,8 +70,11 @@ export async function startAsHost(code: string, hostUid: string, guestUid: strin
     startedAt: Date.now(),
   };
   await writeMatchSetup(db, code, setup);
-  const guestSnap = await get(ref(db, `matches/${code}/guestSpecies`));
-  const guestSpecies = typeof guestSnap.val() === 'string' ? (guestSnap.val() as string) : prefs.species;
+  const guestSpecies = await waitForGuestSpecies(db, code);
+  if (!guestSpecies) {
+    console.warn('[KANE] PvP start aborted: guest species never arrived');
+    return null;
+  }
   return {
     code,
     role: 'host',
