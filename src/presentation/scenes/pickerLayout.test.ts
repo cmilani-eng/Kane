@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ABS_MIN_CARD_W,
   cardSizes,
   cardTiltDeg,
   clampScroll,
@@ -11,7 +12,9 @@ import {
 } from './pickerLayout';
 
 describe('cardSizes', () => {
-  it('uses less padding and smaller text on narrow cards', () => {
+  it('uses less padding and smaller text on narrower cards', () => {
+    expect(cardSizes(170)).toEqual({ pad: 12, titleSize: 18, blurbSize: 12 });
+    expect(cardSizes(195)).toEqual({ pad: 14, titleSize: 20, blurbSize: 13 });
     expect(cardSizes(236)).toEqual({ pad: 18, titleSize: 24, blurbSize: 14 });
     expect(cardSizes(360)).toEqual({ pad: 24, titleSize: 30, blurbSize: 15 });
   });
@@ -37,16 +40,16 @@ describe('pickerMetrics', () => {
     expect(pickerMetrics(Number.NaN)).toBeNull();
   });
 
-  it('shows six games in one row on a 15-16 inch laptop, so nothing needs scrolling', () => {
-    for (const width of [1366, 1440, 1536, 1728, 1920]) {
-      const m = pickerMetrics(width, 6)!;
-      expect(m.columns).toBe(6);
-      expect(m.cardW).toBeGreaterThanOrEqual(200);
+  it('shows seven games in one row on a 15-16 inch laptop, so nothing needs scrolling', () => {
+    for (const width of [1280, 1366, 1440, 1536, 1728, 1920]) {
+      const m = pickerMetrics(width, 7)!;
+      expect(m.columns).toBe(7);
+      expect(m.cardW).toBeGreaterThanOrEqual(ABS_MIN_CARD_W);
     }
-    const wide = pickerMetrics(1728, 6)!;
-    expect(wide.contentW).toBe(1500);
-    expect(wide.cardW).toBe(236);
-    expect(wide.titleSize).toBe(64);
+    const laptop = pickerMetrics(1536, 7)!;
+    expect(laptop.contentW).toBe(1464);
+    expect(laptop.cardW).toBe(195);
+    expect(laptop.titleSize).toBe(64);
   });
 
   it('keeps cards a comfortable size when there are only a few games', () => {
@@ -58,25 +61,25 @@ describe('pickerMetrics', () => {
   });
 
   it('uses fewer, wider columns on smaller screens', () => {
-    expect(pickerMetrics(1024, 6)!.columns).toBe(4);
-    expect(pickerMetrics(768, 6)!.columns).toBe(3);
-    expect(pickerMetrics(768, 6)!.cardW).toBe(224);
+    expect(pickerMetrics(1024, 7)!.columns).toBe(4);
+    expect(pickerMetrics(768, 7)!.columns).toBe(3);
+    expect(pickerMetrics(768, 7)!.cardW).toBe(224);
   });
 
   it('stacks the cards in one column on a phone, capped so a card does not stretch', () => {
-    const phone = pickerMetrics(375, 6)!;
+    const phone = pickerMetrics(375, 7)!;
     expect(phone.columns).toBe(1);
     expect(phone.cardW).toBe(335);
-    const wider = pickerMetrics(450, 6)!;
+    const wider = pickerMetrics(450, 7)!;
     expect(wider.columns).toBe(1);
     expect(wider.cardW).toBe(360);
   });
 
-  it('never makes a multi-column card narrower than 200px, and the row always fits', () => {
+  it('never makes a multi-column card narrower than the absolute minimum, and the row always fits', () => {
     for (let width = 320; width <= 2400; width += 40) {
       for (let count = 1; count <= 8; count++) {
         const m = pickerMetrics(width, count)!;
-        if (m.columns > 1) expect(m.cardW).toBeGreaterThanOrEqual(200);
+        if (m.columns > 1) expect(m.cardW).toBeGreaterThanOrEqual(ABS_MIN_CARD_W);
         expect(m.columns * m.cardW + (m.columns - 1) * m.gap).toBeLessThanOrEqual(m.contentW);
         expect(m.columns).toBeLessThanOrEqual(Math.max(1, count));
       }
