@@ -19,12 +19,15 @@ if (!chromePath) {
   process.exit(1);
 }
 
-/** Representative matrix: live + experimental, including bigScreenOnly Kane. */
+/**
+ * Representative matrix: live + experimental, including bigScreenOnly Kane.
+ * `scenes` lists acceptable landing scenes (KaneBoot hands off to KaneMenu immediately).
+ */
 const PATHS = [
-  { game: 'chess-masters', scene: 'ChessMasters' },
-  { game: 'blob-evolution', scene: 'BlobEvolution' },
-  { game: 'movie-animator', scene: 'MovieAnimator' },
-  { game: 'kane', scene: 'KaneBoot' },
+  { game: 'chess-masters', scenes: ['ChessMasters'] },
+  { game: 'blob-evolution', scenes: ['BlobEvolution'] },
+  { game: 'movie-animator', scenes: ['MovieAnimator'] },
+  { game: 'kane', scenes: ['KaneBoot', 'KaneMenu'] },
 ];
 
 const browser = await chromium.launch({
@@ -37,15 +40,15 @@ const errors = [];
 page.on('pageerror', (err) => errors.push(String(err)));
 
 try {
-  for (const { game, scene } of PATHS) {
+  for (const { game, scenes } of PATHS) {
     await page.goto(`${base}/?game=${game}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
 
     await page.waitForFunction(
-      (sceneKey) => {
+      (sceneKeys) => {
         const g = globalThis.__KANE_GAME;
-        return Boolean(g?.scene?.isActive?.(sceneKey));
+        return sceneKeys.some((key) => Boolean(g?.scene?.isActive?.(key)));
       },
-      scene,
+      scenes,
       { timeout: 45_000 },
     );
 
