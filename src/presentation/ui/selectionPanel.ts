@@ -17,6 +17,7 @@ import { SPECIES_MATCHUP_TIP, type SpeciesId } from '../../data/speciesStub';
 import {
   buildingDisplayName,
   getLocale,
+  heroAbilityName,
   speciesCopy,
   speciesName,
   t,
@@ -961,11 +962,11 @@ function controlHintFor(
       const eCd = cds?.find((a) => a.slot === 'ultimate')?.cdSec ?? 0;
       let tip = t('sel.heroHotkeys', {
         q: q.hotkey,
-        qName: abilityNameWithCd(q.name, qCd),
+        qName: abilityNameWithCd(heroAbilityName(q.id), qCd),
         w: w.hotkey,
-        wName: abilityNameWithCd(w.name, wCd),
+        wName: abilityNameWithCd(heroAbilityName(w.id), wCd),
         e: e.hotkey,
-        eName: abilityNameWithCd(e.name, eCd),
+        eName: abilityNameWithCd(heroAbilityName(e.id), eCd),
       });
       if (hero.speciesId === 'weirdos' && hasGrabber) {
         tip = `${tip} · ${t('sel.grabberMutTip')}`;
@@ -1074,7 +1075,7 @@ function heroAbilityViews(
       ab.costCrystals <= 0 || wallet.magic_crystals >= ab.costCrystals;
     return {
       slot,
-      name: ab.name,
+      name: heroAbilityName(ab.id),
       hotkey: ab.hotkey,
       cdSec,
       ready: cdSec <= 0,

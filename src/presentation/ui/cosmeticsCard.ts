@@ -8,6 +8,7 @@ import { equipSkin, getEquippedSkinId } from '../../database/cosmeticsLoadout';
 import { speciesName, t } from '../../i18n';
 import { playSfx } from '../audio/sfx';
 import { cosmeticsSkinCopy } from './cosmeticsPanel';
+import { markMenuOverlay } from './menuOverlays';
 import {
   PICKER_BODY_CLASSES,
   PICKER_CARD_CLASSES,
@@ -33,6 +34,7 @@ export function showCosmeticsCard(onClose: () => void): void {
 
   const overlay = document.createElement('div');
   overlay.className = OVERLAY_CLASSES;
+  markMenuOverlay(overlay);
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', t('menu.cosmetics'));

@@ -6,7 +6,7 @@
 import './styles.css';
 import Phaser from 'phaser';
 import { BRAND } from './config/brand';
-import { applyDocumentLanguage } from './i18n';
+import { applyDocumentLanguage, applyPickerDocumentChrome } from './i18n';
 import { GamePickerScene } from './presentation/scenes/GamePickerScene';
 import { releaseKeyCapturesBetweenScenes } from './presentation/input/keyCaptures';
 import { reportVisit } from './scoreboard/scoreboard';
@@ -16,8 +16,8 @@ if (!parent) {
   throw new Error('#app root missing');
 }
 
-document.title = 'KANE · Game picker';
 applyDocumentLanguage();
+applyPickerDocumentChrome();
 reportVisit(); // counts this browser once for the site scoreboard; never blocks the page
 
 const config: Phaser.Types.Core.GameConfig = {
