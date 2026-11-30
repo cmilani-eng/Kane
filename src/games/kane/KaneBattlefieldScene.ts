@@ -1785,7 +1785,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     ).length;
     const durationMs = Math.max(0, Math.floor(this.matchElapsedMs));
     const won = result === 'victory';
-    const species = this.world.speciesId;
+    // Prefer the viewer's faction so a PvP guest's abandon/finish is not credited to the host.
+    const species = this.viewerSpecies();
     const difficulty = this.world.aiDifficulty;
     rememberMatchPrefs(
       species,
