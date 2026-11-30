@@ -20,14 +20,17 @@ if (!chromePath) {
 }
 
 /**
- * Representative matrix: live + experimental, including bigScreenOnly Kane.
- * `scenes` lists acceptable landing scenes (KaneBoot hands off to KaneMenu immediately).
+ * Landing-scene checks. KaneBoot hands off to KaneMenu immediately; Kane also
+ * hops into a short SP battlefield then back to the picker.
  */
 const PATHS = [
   { game: 'chess-masters', scenes: ['ChessMasters'] },
   { game: 'blob-evolution', scenes: ['BlobEvolution'] },
   { game: 'movie-animator', scenes: ['MovieAnimator'] },
-  { game: 'kane', scenes: ['KaneBoot', 'KaneMenu'] },
+  { game: 'skate-rush', scenes: ['SkateRush'] },
+  { game: 'ragdoll-physics', scenes: ['RagdollPhysics'] },
+  { game: 'sats-quest', scenes: ['SatsQuest'] },
+  { game: 'kane', scenes: ['KaneBoot', 'KaneMenu'], kaneBattlefieldHop: true },
 ];
 
 const browser = await chromium.launch({
@@ -39,33 +42,51 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', (err) => errors.push(String(err)));
 
-try {
-  for (const { game, scenes } of PATHS) {
-    await page.goto(`${base}/?game=${game}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+async function waitForAnyScene(sceneKeys, timeout = 45_000) {
+  await page.waitForFunction(
+    (keys) => {
+      const g = globalThis.__KANE_GAME;
+      return keys.some((key) => Boolean(g?.scene?.isActive?.(key)));
+    },
+    sceneKeys,
+    { timeout },
+  );
+}
 
-    await page.waitForFunction(
-      (sceneKeys) => {
+try {
+  for (const { game, scenes, kaneBattlefieldHop } of PATHS) {
+    await page.goto(`${base}/?game=${game}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await waitForAnyScene(scenes);
+
+    if (kaneBattlefieldHop) {
+      // Short SP path: menu → battlefield create → picker (no full match).
+      await page.waitForFunction(
+        () => Boolean(globalThis.__KANE_GAME?.scene?.isActive?.('KaneMenu')),
+        { timeout: 20_000 },
+      );
+      await page.evaluate(() => {
         const g = globalThis.__KANE_GAME;
-        return sceneKeys.some((key) => Boolean(g?.scene?.isActive?.(key)));
-      },
-      scenes,
-      { timeout: 45_000 },
-    );
+        g.scene.start('KaneBattlefield', {
+          species: 'brutes',
+          difficulty: 'easy',
+          mapId: 'crossing',
+        });
+      });
+      await waitForAnyScene(['KaneBattlefield'], 45_000);
+    }
 
     await page.evaluate(() => {
       const g = globalThis.__KANE_GAME;
       g.scene.start('GamePicker');
     });
 
-    await page.waitForFunction(
-      () => {
-        const g = globalThis.__KANE_GAME;
-        return Boolean(g?.scene?.isActive?.('GamePicker'));
-      },
-      { timeout: 15_000 },
-    );
+    await waitForAnyScene(['GamePicker'], 15_000);
 
-    console.log(`smokePicker: ok — ${game} → GamePicker`);
+    console.log(
+      kaneBattlefieldHop
+        ? `smokePicker: ok — ${game} → KaneMenu → KaneBattlefield → GamePicker`
+        : `smokePicker: ok — ${game} → GamePicker`,
+    );
   }
 
   if (errors.length) {

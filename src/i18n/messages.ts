@@ -42,6 +42,8 @@ export const enGB = {
   'lobby.reason.codeTaken': 'Could not open a code. Try again.',
   'lobby.reason.badCode': 'Codes use letters and numbers, without I, O, 0 or 1.',
   'lobby.reason.failed': 'Could not join. Check the code and try again.',
+  'lobby.reason.startFailed':
+    'Could not start the match. Check your friend is ready and try again.',
   'pvp.waiting': 'Waiting for your friend…',
   'pvp.waitingJoin': 'Waiting for your friend to join the match…',
   'pvp.peerAway': 'Your friend paused or left the tab. The match waits until they come back.',
@@ -1395,6 +1397,8 @@ export const ptBR = {
   'lobby.reason.codeTaken': 'Não foi possível abrir um código. Tente de novo.',
   'lobby.reason.badCode': 'Os códigos usam letras e números, sem I, O, 0 ou 1.',
   'lobby.reason.failed': 'Não foi possível entrar. Confira o código e tente de novo.',
+  'lobby.reason.startFailed':
+    'Não foi possível começar a partida. Confira se seu amigo está pronto e tente de novo.',
   'pvp.waiting': 'Aguardando seu amigo…',
   'pvp.waitingJoin': 'Aguardando seu amigo entrar na partida…',
   'pvp.peerAway': 'Seu amigo pausou ou saiu da aba. A partida espera até ele voltar.',
@@ -2743,6 +2747,8 @@ export const es = {
   'lobby.reason.codeTaken': 'No se pudo abrir un código. Inténtalo de nuevo.',
   'lobby.reason.badCode': 'Los códigos usan letras y números, sin I, O, 0 ni 1.',
   'lobby.reason.failed': 'No se pudo entrar. Revisa el código e inténtalo de nuevo.',
+  'lobby.reason.startFailed':
+    'No se pudo empezar la partida. Comprueba que tu amigo esté listo e inténtalo de nuevo.',
   'pvp.waiting': 'Esperando a tu amigo…',
   'pvp.waitingJoin': 'Esperando a que tu amigo se una a la partida…',
   'pvp.peerAway': 'Tu amigo pausó o dejó la pestaña. La partida espera a que vuelva.',

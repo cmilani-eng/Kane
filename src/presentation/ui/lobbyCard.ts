@@ -176,7 +176,12 @@ export function showLobbyCard(
     const uid = getCurrentAuthUser()?.uid;
     if (st.status === 'hosted' && st.code && st.peerUid && uid) {
       void startAsHost(st.code, uid, st.peerUid).then((launch) => {
-        if (launch) launchMatch(launch);
+        if (launch) {
+          launchMatch(launch);
+          return;
+        }
+        status.textContent = t('lobby.reason.startFailed');
+        status.style.color = '#ff9b7a';
       });
       return;
     }

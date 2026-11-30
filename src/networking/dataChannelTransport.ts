@@ -18,7 +18,7 @@ export type DataChannelLike = {
   removeEventListener(type: 'message', listener: (ev: { data: unknown }) => void): void;
 };
 
-type OrderListener = (tick: number, commands: BattleCommand[]) => void;
+type OrderListener = (tick: number, commands: BattleCommand[] | null) => void;
 type ReadyListener = (ready: LockstepReady) => void;
 type HashListener = (tick: number, hash: string) => void;
 
@@ -80,8 +80,28 @@ export function createDataChannelTransport(channel: DataChannelLike): LockstepTr
 
   const onMessage = (ev: { data: unknown }): void => {
     const wire = parseLockstepWire(ev.data);
-    if (!wire) return;
+    if (!wire) {
+      // Corrupt order frame → poison lockstep instead of stalling forever.
+      if (typeof ev.data === 'string') {
+        try {
+          const parsed: unknown = JSON.parse(ev.data);
+          if (parsed && typeof parsed === 'object') {
+            const msg = parsed as { k?: unknown; t?: unknown };
+            if (msg.k === 'o' && typeof msg.t === 'number' && Number.isFinite(msg.t)) {
+              for (const listener of orderListeners) listener(msg.t, null);
+            }
+          }
+        } catch {
+          /* ignore non-JSON */
+        }
+      }
+      return;
+    }
     if (wire.k === 'o') {
+      if (wire.c.length === 0) {
+        for (const listener of orderListeners) listener(wire.t, null);
+        return;
+      }
       for (const listener of orderListeners) listener(wire.t, wire.c);
       return;
     }

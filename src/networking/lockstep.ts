@@ -52,8 +52,12 @@ export interface LockstepTransport {
    * only after the command write is durable, and must list `tick` in ready.`c`.
    */
   sendOrders(tick: number, commands: readonly BattleCommand[]): void;
-  /** Calls `listener` for each non-empty batch the other player sends. Returns the stop function. */
-  onPeerOrders(listener: (tick: number, commands: BattleCommand[]) => void): () => void;
+  /**
+   * Calls `listener` for each non-empty batch the other player sends. Pass `null`
+   * commands when the peer payload is corrupt so lockstep can abort as out-of-sync.
+   * Returns the stop function.
+   */
+  onPeerOrders(listener: (tick: number, commands: BattleCommand[] | null) => void): () => void;
   /**
    * Publishes the ready frontier. Ticks at or below `ready.t` that are not in
    * `ready.c` and have no command child are empty.
@@ -82,8 +86,14 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
   let peerReadyT = -1;
   /** Ticks the peer said carry commands but whose payloads have not arrived yet. */
   const peerExpectCmd = new Set<number>();
+  /** First tick with a corrupt peer payload — sticky until read by desyncTick. */
+  let poisonTick: number | null = null;
 
   const stopOrders = transport.onPeerOrders((tick, commands) => {
+    if (commands === null) {
+      if (poisonTick === null) poisonTick = tick;
+      return;
+    }
     peerExpectCmd.delete(tick);
     peer.set(tick, commands);
   });
@@ -158,6 +168,7 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
      * other player stay until they arrive.
      */
     desyncTick(): number | null {
+      if (poisonTick !== null) return poisonTick;
       let mismatch: number | null = null;
       for (const [tick, hash] of [...localHashes.entries()].sort((a, b) => a[0] - b[0])) {
         const theirs = peerHashes.get(tick);
