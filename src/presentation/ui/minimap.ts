@@ -483,7 +483,8 @@ export class Minimap {
     });
 
     this.layout();
-    scene.scale.on('resize', () => this.layout());
+    // Resize is owned by KaneBattlefieldScene's cleaned-up handler — do not
+    // register an anonymous scale listener here (it leaks across rematches).
   }
 
   objects(): Phaser.GameObjects.GameObject[] {

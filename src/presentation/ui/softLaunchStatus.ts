@@ -16,12 +16,12 @@ export function softLaunchHubPathTip(path = '/'): string {
 }
 
 /** Canonical Kane soft-launch play path tip for the menu strip. */
-export function softLaunchKanePathTip(path = '/kane/'): string {
+export function softLaunchKanePathTip(path = '/?game=kane'): string {
   return path;
 }
 
 /** Canonical Blob Evolution soft-launch play path tip for the menu strip. */
-export function softLaunchBlobPathTip(path = '/blob-evolution/'): string {
+export function softLaunchBlobPathTip(path = '/?game=blob-evolution'): string {
   return path;
 }
 

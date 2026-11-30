@@ -201,7 +201,7 @@ export const enGB = {
   'legal.privacyNote':
     'Phase 7 legal placeholder — not final counsel copy. Ads stay off (adsEnabled=false). Local Vite remains the primary playtest path.',
   'legal.privacyBody':
-    'Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off.',
+    'Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off. The optional site scoreboard may send anonymous totals (visitors, plays, Skate Rush tops) to Google Realtime Database on the live host only — no names, accounts or free text; see docs/scoreboard.md.',
   'legal.privacySale': 'No sale of personal data in this stub.',
   'legal.privacyAuth': 'Online Auth / cloud profiles arrive later behind emulators.',
   'legal.privacyContact': 'Contact: project owner (Cassio) via the repo.',
@@ -1435,7 +1435,7 @@ export const ptBR = {
   'legal.privacyNote':
     'Espaço reservado da fase 7 — ainda não é o texto final. Os anúncios ficam desligados (adsEnabled=false). O Vite local segue como o caminho principal de teste.',
   'legal.privacyBody':
-    'Kane é um RTS de fantasia gratuito no navegador. No modo local, guardamos os contadores da partida e os rascunhos opcionais de idade e admin neste aparelho (localStorage). Nenhum SDK de anúncio é carregado enquanto os anúncios estão desligados.',
+    'Kane é um RTS de fantasia gratuito no navegador. No modo local, guardamos os contadores da partida e os rascunhos opcionais de idade e admin neste aparelho (localStorage). Nenhum SDK de anúncio é carregado enquanto os anúncios estão desligados. O placar opcional do site pode enviar totais anónimos (visitas, partidas, tops do Skate Rush) ao Realtime Database do Google só no host ao vivo — sem nomes, contas ou texto livre; ver docs/scoreboard.md.',
   'legal.privacySale': 'Não há venda de dados pessoais neste rascunho.',
   'legal.privacyAuth':
     'A autenticação online e os perfis na nuvem chegam depois, nos emuladores.',
@@ -2665,7 +2665,7 @@ export const es = {
   'legal.privacyNote':
     'Texto provisional de la fase 7 — todavía no es la redacción final. Los anuncios siguen apagados (adsEnabled=false). Vite en local sigue siendo la vía principal de prueba.',
   'legal.privacyBody':
-    'Kane es un RTS de fantasía gratis en el navegador. En el modo local guardamos los contadores de la partida y los borradores opcionales de edad y admin en este aparato (localStorage). No se carga ningún SDK de anuncios mientras los anuncios están apagados.',
+    'Kane es un RTS de fantasía gratis en el navegador. En el modo local guardamos los contadores de la partida y los borradores opcionales de edad y admin en este aparato (localStorage). No se carga ningún SDK de anuncios mientras los anuncios estén apagados. El marcador opcional del sitio puede enviar totales anónimos (visitas, partidas, tops de Skate Rush) a Realtime Database de Google solo en el host en vivo — sin nombres, cuentas ni texto libre; ver docs/scoreboard.md.',
   'legal.privacySale': 'No hay venta de datos personales en este borrador.',
   'legal.privacyAuth':
     'La autenticación en línea y los perfiles en la nube llegan después, en los emuladores.',

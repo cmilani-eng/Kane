@@ -46,7 +46,7 @@ export class AiClient {
     this.makeWorker = makeWorker;
   }
 
-  /** Resolves with the computer's reply. A cancelled request never resolves. */
+  /** Resolves with the computer's reply, or null if cancelled / the search failed. */
   think(input: AiInput, settings: AiSettings): Promise<AiReply | null> {
     this.cancel();
     return new Promise((resolve) => {
@@ -68,6 +68,8 @@ export class AiClient {
   cancel(): void {
     if (!this.pending) return;
     this.clearTimer(this.pending);
+    // Resolve null so any await think() does not hang forever.
+    this.pending.resolve(null);
     this.pending = null;
     // The worker is busy with a search nobody wants any more: stop it.
     this.closeWorker();

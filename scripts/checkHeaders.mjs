@@ -34,10 +34,26 @@ function headerProblems(label, headers, expected, cacheControl) {
   return problems;
 }
 
+/** Short game paths from Hosting redirects (kept in sync with GAME_REGISTRY by hostingRoutes.test.ts). */
+export function gamePathsFromHosting(firebaseJson) {
+  const redirects = firebaseJson.hosting?.[0]?.redirects ?? [];
+  const ids = new Set();
+  for (const rule of redirects) {
+    const dest = String(rule.destination ?? '');
+    const match = dest.match(/[?&]game=([^&]+)/);
+    if (match) ids.add(match[1]);
+  }
+  return [...ids].sort().flatMap((id) => [`/${id}`, `/${id}/`]);
+}
+
 /** One pass over the site. Returns a list of problems; empty means the headers are right. */
 export async function checkSite(base, { fetchImpl = fetch, firebaseJson, games } = {}) {
   const expected = expectedSecurityHeaders(firebaseJson);
-  const pages = ['/', ...games.flatMap(({ id }) => [`/${id}`, `/${id}/`]), '/privacy', '/terms', '/manifest.webmanifest'];
+  // Prefer Hosting redirects (all six games). Fall back to games.json for older callers.
+  const gamePages = firebaseJson
+    ? gamePathsFromHosting(firebaseJson)
+    : (games ?? []).flatMap(({ id }) => [`/${id}`, `/${id}/`]);
+  const pages = ['/', ...gamePages, '/privacy', '/terms', '/manifest.webmanifest'];
   const problems = [];
   let asset = null;
 
@@ -84,7 +100,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const problems = await checkSiteWithRetries(base, {
     firebaseJson: readJson('firebase.json'),
-    games: readJson('games/games.json'),
   });
   if (problems.length > 0) {
     console.error(`Header check failed for ${base}:\n- ${problems.join('\n- ')}`);

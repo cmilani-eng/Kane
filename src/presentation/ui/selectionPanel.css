@@ -15,6 +15,10 @@
   #kane-selection-panel.is-visible {
     display: block;
   }
+  #kane-selection-panel.is-paused .kane-sel-inner,
+  #kane-selection-panel.is-paused button {
+    pointer-events: none;
+  }
   #kane-selection-panel.is-empty .kane-sel-portrait,
   #kane-selection-panel.is-empty .kane-sel-hp,
   #kane-selection-panel.is-empty .kane-sel-carry,

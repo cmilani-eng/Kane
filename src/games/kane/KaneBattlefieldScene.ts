@@ -56,6 +56,7 @@ import {
   mountSelectionPanel,
   renderSelectionPanel,
   selectionPanelInsetPx,
+  setSelectionPanelPaused,
   unmountSelectionPanel,
 } from '../../presentation/ui/selectionPanel';
 import { CoreVictoryBanner } from '../../presentation/ui/coreVictoryBanner';
@@ -118,6 +119,7 @@ import { isCoachSeen } from '../../database/coachPrefs';
 import { isReduceMotion } from '../../database/motionPrefs';
 import { rematchPrefsFromWorld } from '../../gameplay/battlefield/rematchPrefs';
 import { recordGameStarted } from '../../database/localStats';
+import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
 import { writeMatchSummaryFunctionStub } from '../../server/matchSummaryFunctionStub';
 import {
   maybeRecordCloudGameStarted,
@@ -279,6 +281,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   /** The side this player controls: 'player' in single-player and for the host, 'enemy' for the guest. */
   private me: 'player' | 'enemy' = 'player';
   private pvp = false;
+  /** Kept so Rematch can restart the same two-player match instead of a solo skirmish. */
+  private pvpMatch: PvpMatch | null = null;
   private lockstep: Lockstep | null = null;
   private schedule = createCommandSchedule();
   private simTick = 0;
@@ -319,6 +323,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     // Picked here, not in the simulation, so each match differs and clients can share the seed.
     const matchSeed = Math.floor(Math.random() * 0x100000000);
     this.pvp = data?.pvp !== undefined;
+    this.pvpMatch = data?.pvp ?? null;
     this.me = data?.pvp?.role === 'guest' ? 'enemy' : 'player';
     this.world = data?.pvp
       ? createBattlefieldWorld(data.pvp.hostSpecies, difficulty, data.mapId, data.pvp.seed, data.pvp.guestSpecies)
@@ -387,10 +392,20 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       getSpeciesId: () => this.world.speciesId,
     });
     mountSelectionPanel({
-      stop: () => this.issueStopCommand(),
-      attackMove: () => this.toggleAttackMoveMode(),
-      rally: () => this.toggleRallyMode(),
+      stop: () => {
+        if (this.paused || this.matchResult !== 'ongoing') return;
+        this.issueStopCommand();
+      },
+      attackMove: () => {
+        if (this.paused || this.matchResult !== 'ongoing') return;
+        this.toggleAttackMoveMode();
+      },
+      rally: () => {
+        if (this.paused || this.matchResult !== 'ongoing') return;
+        this.toggleRallyMode();
+      },
       clearRally: () => {
+        if (this.paused || this.matchResult !== 'ongoing') return;
         const b = this.selectedBuilding;
         if (!b || b.team !== this.me || !buildingCanRally(b)) return;
         clearBuildingRally(b);
@@ -399,6 +414,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         playSfx('ui');
       },
       cancelQueue: (index) => {
+        if (this.paused || this.matchResult !== 'ongoing') return;
         const b = this.selectedBuilding;
         if (!b || b.team !== this.me) return;
         if (this.pvp) {
@@ -420,6 +436,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         }
       },
       train: (typeId) => {
+        if (this.paused || this.matchResult !== 'ongoing') return;
         const b = this.selectedBuilding;
         if (!b || b.team !== this.me) return;
         if (this.pvp) {
@@ -431,7 +448,10 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         else playSfx('ui');
       },
       placeBuilding: (typeId) => this.armPlacementFromPanel(typeId),
-      castAbility: (slot) => this.useHeroAbility(slot),
+      castAbility: (slot) => {
+        if (this.paused || this.matchResult !== 'ongoing') return;
+        this.useHeroAbility(slot);
+      },
       toggleFormation: () => {
         if (this.paused || this.matchResult !== 'ongoing') return;
         if (this.world.speciesId !== 'nobles') {
@@ -472,7 +492,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       scene: this,
       onResume: () => this.setPaused(false),
       onRematch: () => this.rematchSameSkirmish(),
-      onQuit: () => this.scene.start('GamePicker'),
+      onQuit: () => this.quitToPicker(),
       ignoreOnMain: (objs) => {
         this.cameras.main.ignore(objs);
       },
@@ -795,12 +815,14 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       if (value && !this.pauseMenu.isOpen) {
         this.pauseMenu.show(this.pauseSnapshot());
         this.setGameplayBlur(true);
+        setSelectionPanelPaused(true);
       }
       return;
     }
     this.paused = value;
     // In PvP, pausing stops lockstep sends — mark away so the friend sees why, not a silent wait.
     this.presence?.setMenuPaused(value);
+    setSelectionPanelPaused(value);
     if (value) {
       this.clearAttackMoveMode();
       this.touchOrderPress = null;
@@ -1038,7 +1060,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   }
 
   /** The species this viewer plays: the host's in the host's battle, the friend's in the friend's. */
-  private viewerSpecies(): string {
+  private viewerSpecies(): SpeciesId {
     return this.pvp && this.me === 'enemy' ? this.world.enemySpeciesId : this.world.speciesId;
   }
 
@@ -1685,7 +1707,12 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   }
 
   private stepUpDifficulty(difficulty: AiDifficultyId): void {
-    const { species, mapId } = rematchPrefsFromWorld(this.world);
+    if (this.phoneBlocksMatch()) {
+      this.scene.start('KaneMenu');
+      return;
+    }
+    const { mapId } = rematchPrefsFromWorld(this.world);
+    const species = this.viewerSpecies();
     rememberMatchPrefs(species, difficulty, mapId);
     recordGameStarted(species);
     void maybeRecordCloudGameStarted(species);
@@ -1693,6 +1720,10 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   }
 
   private stepUpSpecies(species: SpeciesId, mapId: SkirmishMapId): void {
+    if (this.phoneBlocksMatch()) {
+      this.scene.start('KaneMenu');
+      return;
+    }
     rememberMatchPrefs(species, 'hard', mapId);
     recordGameStarted(species);
     void maybeRecordCloudGameStarted(species);
@@ -1704,15 +1735,53 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   }
 
   private stepUpMap(mapId: SkirmishMapId): void {
-    const { species, difficulty } = rematchPrefsFromWorld(this.world);
+    if (this.phoneBlocksMatch()) {
+      this.scene.start('KaneMenu');
+      return;
+    }
+    const { difficulty } = rematchPrefsFromWorld(this.world);
+    const species = this.viewerSpecies();
     rememberMatchPrefs(species, difficulty, mapId);
     recordGameStarted(species);
     void maybeRecordCloudGameStarted(species);
     this.scene.start('KaneBattlefield', { species, difficulty, mapId });
   }
 
+  /** Soft-launch: Kane needs a tablet or computer. */
+  private phoneBlocksMatch(): boolean {
+    return isPhoneSizedScreen(this.scale.width, this.scale.height);
+  }
+
+  /** Mid-match Rematch/Quit used to bump games-started without a finish. */
+  private recordAbandonIfNeeded(): void {
+    if (this.matchResult !== 'ongoing') return;
+    this.matchResult = 'defeat';
+    this.writeEndMatchSummary('defeat');
+  }
+
+  private quitToPicker(): void {
+    this.recordAbandonIfNeeded();
+    this.scene.start('GamePicker');
+  }
+
   private rematchSameSkirmish(): void {
-    const { species, difficulty, mapId } = rematchPrefsFromWorld(this.world);
+    this.recordAbandonIfNeeded();
+    if (this.phoneBlocksMatch()) {
+      this.scene.start('KaneMenu');
+      return;
+    }
+    const difficulty = this.world.aiDifficulty;
+    const mapId = this.world.mapId;
+    if (this.pvpMatch) {
+      const match = this.pvpMatch;
+      const species = match.role === 'host' ? match.hostSpecies : match.guestSpecies;
+      rememberMatchPrefs(species, difficulty, mapId);
+      recordGameStarted(species);
+      void maybeRecordCloudGameStarted(species);
+      this.scene.start('KaneBattlefield', { species, difficulty, mapId, pvp: match });
+      return;
+    }
+    const species = this.viewerSpecies();
     rememberMatchPrefs(species, difficulty, mapId);
     recordGameStarted(species);
     void maybeRecordCloudGameStarted(species);
@@ -1732,7 +1801,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     ).length;
     const durationMs = Math.max(0, Math.floor(this.matchElapsedMs));
     const won = result === 'victory';
-    const species = this.world.speciesId;
+    // Prefer the viewer's faction so a PvP guest's abandon/finish is not credited to the host.
+    const species = this.viewerSpecies();
     const difficulty = this.world.aiDifficulty;
     rememberMatchPrefs(
       species,

@@ -1,40 +1,46 @@
 # Path contract
 
-`games/games.json` lists the games. This file is the rule for where each URL and folder lives. The registry test fails if Kane's page, the old-link forward, or the installed-app manifest drifts from it.
+The live site is a **single Phaser engine**: root `index.html` → `src/main.ts` →
+`GamePickerScene`, with games listed in `src/games/registry.ts` (`GAME_REGISTRY`).
+Short paths such as `/kane/` are Hosting **redirects** to `/?game=<id>`
+(`firebase.json`), kept in sync by `games/hostingRoutes.test.ts`.
 
-Kane's match code stays in `src/`. A move under `games/kane/` waits until a second TypeScript game needs its own client. Gameplay still does not import presentation.
+`games/games.json` and the HTML hub under `games/hub/` / `games/index.html` are
+**legacy**. Prefer `GAME_REGISTRY` for product work. Do not add games only to
+`games.json`.
+
+Kane match code stays in `src/`. Gameplay still does not import presentation.
 
 ## URLs
 
 | URL | What it serves |
 |-----|----------------|
-| `/` | The picker, `games/index.html`. A hash here is forwarded to `/kane/` with the same search and hash, so an old link such as `/#admin` still opens Kane. |
-| `/kane/` | Kane. `games/kane/index.html` loads `games/kane/main.ts`, and that entry imports the client in `src/`. The page must not point the browser at `/src/main.ts`. This is the canonical play URL, including for the soft-launch checklist. |
-| `/blob-evolution/` | Blob Evolution 3D. `games/blob-evolution/index.html` loads `./main.js` (Vite-bundled). Experimental. |
-| Installed app | `public/manifest.webmanifest` keeps `id` `/` and `scope` `./`, and starts at `./kane/`. An existing install stays the same app and opens Kane. |
+| `/` | Phaser game picker (`index.html` → `src/main.ts`). Hash `#admin` / `#/admin` is forwarded to `/?game=kane` with the same hash. |
+| `/?game=<id>` | Auto-starts that game once per page load (`pickerAutoStart`). |
+| `/kane/`, `/blob-evolution/`, `/skate-rush/`, … | Hosting 302 → `/?game=<id>`. Work on Firebase Hosting; local Vite serves no such redirects unless added. |
+| Installed app | `public/manifest.webmanifest`: `id` `/`, `scope` `./`, `start_url` `./?game=kane`. |
+| `/privacy`, `/terms` | Legal stubs (`games/privacy.html`, `games/terms.html`). |
 
-Hosting serves `/kane` and `/kane/` from the same built page (`cleanUrls`); only the dev server redirects `/kane` to `/kane/`. Hosting has no rewrites, so an unknown path or a missing file returns a real 404 instead of the picker. `games/registry.test.ts` fails if a rewrite is added that would catch one.
+Hosting has no catch-all rewrite, so an unknown path or missing file returns a real 404 instead of the picker.
 
 ## Folders
 
 | Folder | Owns |
 |--------|------|
-| `src/` | The Kane client: gameplay, presentation, and data. |
-| `games/kane/main.ts` | Kane's Vite entry, inside the Vite root. |
-| `games/blob-evolution/main.js` | Blob Evolution Vite entry, inside the Vite root. |
-| `games/<id>/` | The page served at `/<id>/`. |
-| `games/games.json` | The list. Hub cards, Vite inputs for `build: "vite"` games, and the registry test read it. |
-| `public/` | Shared icons and the manifest. |
-| `games/privacy.html`, `games/terms.html` | Legal stubs (menu / hub links at `/privacy.html` and `/terms.html`). |
-| Repo-root env files | Vite `envDir`. Do not put env files inside a game folder. |
-| `dist/` | Build output, at the repo root. |
+| `src/` | Shared engine, picker, and every live game (`src/games/<id>/`). |
+| `src/games/registry.ts` | **Canonical** game list for the picker, scoreboard, and redirects tests. |
+| `games/games.json` | Legacy two-game list still used by some hub/header tests. Keep Blob/Kane status aligned with `GAME_REGISTRY` when editing. |
+| `games/blob-evolution/main.js` | **LEGACY** Three.js page — not in the Vite build. Live Blob is `src/games/blob-evolution/`. |
+| `games/hub/`, `games/index.html` | Legacy HTML hub — not what Hosting serves as `/`. |
+| `public/` | Shared icons, covers, and the manifest. |
+| `dist/` | Build output at the repo root. |
 
-Vite's project root is `games/`. `publicDir` is `public/`, and `outDir` is `dist/`.
+Vite's project root is the **repo root**. Inputs: `index.html`, `games/privacy.html`, `games/terms.html`.
 
 ## Adding a game
 
-1. Create `games/<id>/index.html`.
-2. Add a row to `games/games.json` (`id`, `title`, `tagline`, `description`, `build`, `status`).
-3. Nothing else: Hosting serves the built page. Do not add a rewrite.
-
-`vite` games are bundled. `static` games are copied to `dist/<id>/` untouched.
+1. Add `src/games/<id>/` with a Phaser scene and register it in `src/games/registry.ts`.
+2. Register the scene in `src/main.ts` (eager today; code-split later).
+3. Add Hosting redirects in `firebase.json` for `/<id>` and `/<id>/` → `/?game=<id>`.
+4. Cover art under `public/covers/`.
+5. Scoreboard rules / `SCORES` if the game reports plays or tops.
