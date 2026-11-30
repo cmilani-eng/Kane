@@ -138,6 +138,10 @@
           "transport": {
             ".write": "auth != null && root.child('lobbies').child($code).child('hostUid').val() === auth.uid",
             ".validate": "newData.val().matches(/^(webrtc|rtdb)$/)"
+          },
+          "delayTicks": {
+            ".write": "auth != null && root.child('lobbies').child($code).child('hostUid').val() === auth.uid",
+            ".validate": "newData.isNumber() && newData.val() >= 4 && newData.val() <= 12 && newData.val() % 1 === 0"
           }
         }
       }

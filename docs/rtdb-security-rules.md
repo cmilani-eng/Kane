@@ -26,7 +26,7 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 4. **Command writes** are per-uid under `matches/$id/cmd/$uid/$tick` — players cannot forge another uid’s commands. Empty ticks are not written; see `ready`.
 5. **Ready frontier** is per-uid under `matches/$id/ready/$uid` as `{ t, c }` (`t` monotonic whole number; `c` = ticks with command payloads). Ticks ≤ `t` not listed in `c` are empty.
 6. **Desync hashes** follow the same per-uid write rule under `matches/$id/hash/$uid/$tick`.
-7. **WebRTC signal** under `matches/$id/signal`: host writes `sessionId` / `offer` / `transport`; guest writes `answer`; each uid writes own `ice` and `dcOpen`. Command traffic prefers a data channel when `transport` is `webrtc`.
+7. **WebRTC signal** under `matches/$id/signal`: host writes `sessionId` / `offer` / `transport` / `delayTicks` (4–12); guest writes `answer`; each uid writes own `ice` and `dcOpen`. Command traffic prefers a data channel when `transport` is `webrtc`. `delayTicks` is the host-agreed adaptive lockstep delay from measured RTT.
 8. **Daily rollups** are produced by a trusted writer (Cloud Function / Admin SDK). Rules keep `.write: false` on `stats/daily` for clients so `#/admin` rollup stubs stay local until Functions deploy.
 9. **Moderation** events are Admin-SDK-only writes; clients may read their own authored events later if needed.
 10. **Ads** remain off (`adsEnabled=false`) — unrelated to RTDB, listed so soft-launch posture stays consistent.

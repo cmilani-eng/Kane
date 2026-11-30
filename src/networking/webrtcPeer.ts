@@ -14,7 +14,10 @@ import {
   type SignalIceCandidate,
 } from './matchSignal';
 
-/** Default STUN — enough for many friend lobbies; TURN can be added later if NAT fails. */
+/**
+ * Default STUN — enough for many friend lobbies. Prefer `loadIceServers()` so
+ * optional TURN from `VITE_TURN_*` is included when configured.
+ */
 export const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },

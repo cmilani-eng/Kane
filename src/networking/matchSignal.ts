@@ -4,12 +4,14 @@
  * scopes the handshake so rematches do not reuse stale SDP.
  */
 import {
+  get,
   onChildAdded,
   onValue,
   push,
   ref,
   remove,
   set,
+  update,
   type Database,
   type Unsubscribe,
 } from 'firebase/database';
@@ -73,6 +75,29 @@ export async function writeSignalTransport(
   await set(ref(db, `${signalBasePath(code)}/transport`), mode);
 }
 
+/** Host-published lockstep delay both peers must use for this session. */
+export async function writeSignalDelayTicks(db: Database, code: string, delayTicks: number): Promise<void> {
+  await set(ref(db, `${signalBasePath(code)}/delayTicks`), delayTicks);
+}
+
+/** Host publishes transport mode and delay together so guests do not race. */
+export async function writeSignalTransportDecision(
+  db: Database,
+  code: string,
+  mode: SignalTransportMode,
+  delayTicks: number,
+): Promise<void> {
+  await update(ref(db, signalBasePath(code)), { transport: mode, delayTicks });
+}
+
+/** One-shot read of the host-agreed delay (null if missing/invalid). */
+export async function readSignalDelayTicks(db: Database, code: string): Promise<number | null> {
+  const snap = await get(ref(db, `${signalBasePath(code)}/delayTicks`));
+  const value = snap.val();
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
+  return null;
+}
+
 export function watchSignalOffer(
   db: Database,
   code: string,
@@ -132,6 +157,18 @@ export function watchSignalTransport(
   });
 }
 
+/** Calls `onDelay` when the host publishes an agreed lockstep delay. */
+export function watchSignalDelayTicks(
+  db: Database,
+  code: string,
+  onDelay: (delayTicks: number) => void,
+): Unsubscribe {
+  return onValue(ref(db, `${signalBasePath(code)}/delayTicks`), (snap) => {
+    const value = snap.val();
+    if (typeof value === 'number' && Number.isInteger(value) && value > 0) onDelay(value);
+  });
+}
+
 /** Calls `onSession` whenever the host's signaling session id changes. */
 export function watchSignalSessionId(
   db: Database,
@@ -153,6 +190,7 @@ export async function clearMatchSignal(db: Database, code: string): Promise<void
   const base = signalBasePath(code);
   await Promise.all([
     remove(ref(db, `${base}/transport`)).catch(() => undefined),
+    remove(ref(db, `${base}/delayTicks`)).catch(() => undefined),
     remove(ref(db, `${base}/offer`)).catch(() => undefined),
     remove(ref(db, `${base}/answer`)).catch(() => undefined),
     remove(ref(db, `${base}/sessionId`)).catch(() => undefined),

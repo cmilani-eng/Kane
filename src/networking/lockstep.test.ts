@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
 import {
   createLockstep,
+  delayTicksFromRttMs,
+  LOCKSTEP_DELAY_MAX_TICKS,
+  LOCKSTEP_DELAY_MIN_TICKS,
   LOCKSTEP_DELAY_TICKS,
   LOCKSTEP_READY_HEARTBEAT_TICKS,
   type LockstepReady,
@@ -303,5 +306,20 @@ describe('lockstep', () => {
     side.pruneApplied(40, 4);
     // peerRanThrough = 30 - 6 = 24; min(40, 24) - 4 = 20
     expect(pruned).toEqual([20]);
+  });
+});
+
+describe('delayTicksFromRttMs', () => {
+  it('maps RTT into clamped tick delay', () => {
+    expect(delayTicksFromRttMs(50)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // ceil(1)+1=2 → floor 4
+    expect(delayTicksFromRttMs(100)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // 3 → 4
+    expect(delayTicksFromRttMs(200)).toBe(5); // ceil(4)+1
+    expect(delayTicksFromRttMs(250)).toBe(6);
+    expect(delayTicksFromRttMs(2000)).toBe(LOCKSTEP_DELAY_MAX_TICKS);
+  });
+
+  it('falls back to the default for invalid RTT', () => {
+    expect(delayTicksFromRttMs(Number.NaN)).toBe(LOCKSTEP_DELAY_TICKS);
+    expect(delayTicksFromRttMs(-10)).toBe(LOCKSTEP_DELAY_TICKS);
   });
 });
