@@ -11,7 +11,7 @@ Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStor
 | Path | Intent |
 |------|--------|
 | `lobbies/$code` | Friend lobby create/join stub shape (`hostUid`, `guestUid`, `status`, `createdAt`) |
-| `matches/$matchId` | Lockstep: `cmd/{uid}/{tick}`, monotonic `ready/{uid}`, `hash/{uid}/{tick}`, `presence/{uid}`, plus setup/guestSpecies |
+| `matches/$matchId` | Lockstep over RTDB or WebRTC: `cmd`/`ready`/`hash` (RTDB fallback), `presence`, setup/guestSpecies, and `signal` (WebRTC SDP/ICE/transport) |
 | `stats/summaries/$id` | Per-match summary write by owner (mirrors local `#/admin` payloads) |
 | `stats/daily/$day` | Daily rollup — **client read OK, client write denied** (Function/Admin SDK later) |
 | `moderation/events/$id` | Admin moderation log — **client write denied** |
@@ -26,10 +26,11 @@ Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStor
 4. **Command writes** are per-uid under `matches/$id/cmd/$uid/$tick` — players cannot forge another uid’s commands. Empty ticks are not written; see `ready`.
 5. **Ready frontier** is per-uid under `matches/$id/ready/$uid` as `{ t, c }` (`t` monotonic whole number; `c` = ticks with command payloads). Ticks ≤ `t` not listed in `c` are empty.
 6. **Desync hashes** follow the same per-uid write rule under `matches/$id/hash/$uid/$tick`.
-7. **Daily rollups** are produced by a trusted writer (Cloud Function / Admin SDK). Rules keep `.write: false` on `stats/daily` for clients so `#/admin` rollup stubs stay local until Functions deploy.
-8. **Moderation** events are Admin-SDK-only writes; clients may read their own authored events later if needed.
-9. **Ads** remain off (`adsEnabled=false`) — unrelated to RTDB, listed so soft-launch posture stays consistent.
-10. **Emulator testing:** `firebase emulators:start` + the rules unit tests (`npm run test:rules`) before any prod deploy.
+7. **WebRTC signal** under `matches/$id/signal`: host writes `sessionId` / `offer` / `transport`; guest writes `answer`; each uid writes own `ice` and `dcOpen`. Command traffic prefers a data channel when `transport` is `webrtc`.
+8. **Daily rollups** are produced by a trusted writer (Cloud Function / Admin SDK). Rules keep `.write: false` on `stats/daily` for clients so `#/admin` rollup stubs stay local until Functions deploy.
+9. **Moderation** events are Admin-SDK-only writes; clients may read their own authored events later if needed.
+10. **Ads** remain off (`adsEnabled=false`) — unrelated to RTDB, listed so soft-launch posture stays consistent.
+11. **Emulator testing:** `firebase emulators:start` + the rules unit tests (`npm run test:rules`) before any prod deploy.
 
 ## Out of scope (this draft)
 

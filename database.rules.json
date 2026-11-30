@@ -104,6 +104,38 @@
             ".write": "auth != null && $uid === auth.uid && (root.child('lobbies').child($code).child('hostUid').val() === auth.uid || root.child('lobbies').child($code).child('guestUid').val() === auth.uid)",
             ".validate": "newData.isString() && newData.val().matches(/^(here|away)$/)"
           }
+        },
+        "signal": {
+          "sessionId": {
+            ".write": "auth != null && root.child('lobbies').child($code).child('hostUid').val() === auth.uid",
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64"
+          },
+          "offer": {
+            ".write": "auth != null && root.child('lobbies').child($code).child('hostUid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['sdp', 'type', 'sessionId', 'fromUid', 'at']) && newData.child('type').val() === 'offer' && newData.child('fromUid').val() === auth.uid && newData.child('sdp').isString() && newData.child('sdp').val().length <= 20000 && newData.child('sessionId').isString() && newData.child('at').isNumber()"
+          },
+          "answer": {
+            ".write": "auth != null && root.child('lobbies').child($code).child('guestUid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['sdp', 'type', 'sessionId', 'fromUid', 'at']) && newData.child('type').val() === 'answer' && newData.child('fromUid').val() === auth.uid && newData.child('sdp').isString() && newData.child('sdp').val().length <= 20000 && newData.child('sessionId').isString() && newData.child('at').isNumber()"
+          },
+          "ice": {
+            "$uid": {
+              "$id": {
+                ".write": "auth != null && $uid === auth.uid && (root.child('lobbies').child($code).child('hostUid').val() === auth.uid || root.child('lobbies').child($code).child('guestUid').val() === auth.uid)",
+                ".validate": "newData.hasChildren(['candidate', 'sessionId']) && newData.child('candidate').isString() && newData.child('candidate').val().length <= 2000 && newData.child('sessionId').isString()"
+              }
+            }
+          },
+          "dcOpen": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid && (root.child('lobbies').child($code).child('hostUid').val() === auth.uid || root.child('lobbies').child($code).child('guestUid').val() === auth.uid)",
+              ".validate": "newData.isBoolean()"
+            }
+          },
+          "transport": {
+            ".write": "auth != null && root.child('lobbies').child($code).child('hostUid').val() === auth.uid",
+            ".validate": "newData.val().matches(/^(webrtc|rtdb)$/)"
+          }
         }
       }
     },

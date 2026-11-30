@@ -265,5 +265,56 @@ describe('signed in as alice', () => {
       await assertFails(as('alice').ref('matches/ABCD/presence/alice').set({ at: 1 }));
       await assertFails(as('carol').ref('matches/ABCD/presence/carol').set('here'));
     });
+
+    it('the host writes WebRTC session, offer and transport; the guest writes the answer', async () => {
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/sessionId').set('s1'));
+      await assertSucceeds(
+        as('alice').ref('matches/ABCD/signal/offer').set({
+          sdp: 'v=0',
+          type: 'offer',
+          sessionId: 's1',
+          fromUid: 'alice',
+          at: past(),
+        }),
+      );
+      await assertSucceeds(
+        as('bob').ref('matches/ABCD/signal/answer').set({
+          sdp: 'v=0',
+          type: 'answer',
+          sessionId: 's1',
+          fromUid: 'bob',
+          at: past(),
+        }),
+      );
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/transport').set('webrtc'));
+      await assertFails(as('bob').ref('matches/ABCD/signal/transport').set('rtdb'));
+      await assertFails(as('bob').ref('matches/ABCD/signal/offer').set({
+        sdp: 'v=0',
+        type: 'offer',
+        sessionId: 's1',
+        fromUid: 'bob',
+        at: past(),
+      }));
+    });
+
+    it('each player writes only their own ICE and dcOpen flags', async () => {
+      await assertSucceeds(
+        as('alice').ref('matches/ABCD/signal/ice/alice/c1').set({ candidate: 'cand', sessionId: 's1' }),
+      );
+      await assertFails(
+        as('alice').ref('matches/ABCD/signal/ice/bob/c1').set({ candidate: 'cand', sessionId: 's1' }),
+      );
+      await assertSucceeds(as('bob').ref('matches/ABCD/signal/dcOpen/bob').set(true));
+      await assertFails(as('alice').ref('matches/ABCD/signal/dcOpen/bob').set(false));
+      await assertFails(as('carol').ref('matches/ABCD/signal/dcOpen/carol').set(true));
+    });
+
+    it('the host can clear transport and offer between sessions', async () => {
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/sessionId').set('s1'));
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/transport').set('webrtc'));
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/transport').remove());
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/sessionId').remove());
+      await assertFails(as('bob').ref('matches/ABCD/signal/transport').remove());
+    });
   });
 });
