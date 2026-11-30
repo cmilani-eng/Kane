@@ -39,6 +39,15 @@ jobs:
       - name: Build (tsc + Vite)
         run: npm run build
 
+      - name: Preview + picker smoke
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          SMOKE_BASE=http://127.0.0.1:4173 npm run test:smoke
+
   rules:
     runs-on: ubuntu-latest
     timeout-minutes: 15

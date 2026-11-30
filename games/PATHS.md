@@ -39,8 +39,10 @@ Vite's project root is the **repo root**. Inputs: `index.html`, `games/privacy.h
 
 ## Adding a game
 
-1. Add `src/games/<id>/` with a Phaser scene and register it in `src/games/registry.ts`.
-2. Register the scene in `src/main.ts` (eager today; code-split later).
+1. Add `src/games/<id>/` with a Phaser scene and an `index.ts` that exports `registerScenes(game)`.
+2. Add the game to `src/games/registry.ts` (`GAME_REGISTRY`) with `dynamicImport` and `sceneKey`.
 3. Add Hosting redirects in `firebase.json` for `/<id>` and `/<id>/` → `/?game=<id>`.
 4. Cover art under `public/covers/`.
 5. Scoreboard rules / `SCORES` if the game reports plays or tops.
+
+Scenes are registered lazily on first open — do not add them to `src/main.ts`.

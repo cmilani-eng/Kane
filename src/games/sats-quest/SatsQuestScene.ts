@@ -2,7 +2,7 @@
  * SatsQuestScene — a thin Phaser wrapper. The stage art draws the storybook world, the
  * controller runs the quest, and this scene only forwards time and resizes and cleans up.
  *
- * Called by: src/main.ts (scene list) and src/games/registry.ts (sceneKey 'SatsQuest').
+ * Called by: SATs registerScenes → GamePickerScene.startGame('sats-quest').
  */
 import Phaser from 'phaser';
 import { isReduceMotion } from '../../database/motionPrefs';

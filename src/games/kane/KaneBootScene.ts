@@ -3,7 +3,7 @@
  * There is no splash: the game opens straight on the menu.
  * Asset keys are prefixed with 'kane_' to avoid collisions in the single-engine build.
  *
- * Called by: src/main.ts (registers in scene array as 'KaneBoot')
+ * Called by: Kane registerScenes → GamePickerScene.startGame('kane')
  * Replaces: src/presentation/scenes/BootScene.ts (for Kane-specific boot)
  * Reads: tilesetAssets functions with prefix parameter
  */

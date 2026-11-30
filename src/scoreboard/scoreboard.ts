@@ -12,6 +12,7 @@
  * Tested by: ./scoreboard.test.ts
  */
 import { loadFirebasePublicConfig } from '../firebase/publicConfig';
+import { deviceStorage } from '../storage/deviceJsonStore';
 import { createScoreboardRemote, type ScoreboardRemote } from './scoreboardRemote';
 import {
   bestPath,
@@ -116,14 +117,6 @@ export function createScoreboard({ remote, storage, mayReport: reports, testData
 }
 
 // ---------------------------------------------------------------- this page's scoreboard
-
-function deviceStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 function forThisPage(): Scoreboard {
   const databaseUrl = loadFirebasePublicConfig().databaseURL;

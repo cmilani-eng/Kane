@@ -6,6 +6,7 @@
  * Called by: src/games/skate-rush/SkateRushScene.ts
  * Tested by: src/games/skate-rush/skateStore.test.ts
  */
+import { loadJson, saveJson, type StorageLike } from '../../storage/deviceJsonStore';
 import { BOARD_IDS, BOARD_PRICES, SKATERS, type BoardId, type SkaterId } from './skateRules';
 
 export const STORAGE_KEY = 'kane.skateRush.v1';
@@ -24,18 +25,8 @@ export interface Progress {
   leaders: Leader[];
 }
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
-
 export function emptyProgress(): Progress {
   return { coins: 0, owned: ['basic'], leaders: [] };
-}
-
-function deviceStorage(): StorageLike | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 const isBoard = (v: unknown): v is BoardId => typeof v === 'string' && (BOARD_IDS as readonly string[]).includes(v);
@@ -68,23 +59,12 @@ function clean(raw: unknown): Progress {
   };
 }
 
-export function loadProgress(storage: StorageLike | null = deviceStorage()): Progress {
-  if (!storage) return emptyProgress();
-  try {
-    const text = storage.getItem(STORAGE_KEY);
-    return text ? clean(JSON.parse(text)) : emptyProgress();
-  } catch {
-    return emptyProgress();
-  }
+export function loadProgress(storage?: StorageLike | null): Progress {
+  return loadJson(STORAGE_KEY, emptyProgress, clean, storage);
 }
 
-export function saveProgress(progress: Progress, storage: StorageLike | null = deviceStorage()): void {
-  if (!storage) return;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // ignore quota / private mode: progress just will not persist
-  }
+export function saveProgress(progress: Progress, storage?: StorageLike | null): void {
+  saveJson(STORAGE_KEY, progress, storage);
 }
 
 export type PurchaseResult = 'bought' | 'owned' | 'short';

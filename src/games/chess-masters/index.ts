@@ -1,4 +1,12 @@
 /**
- * Chess Masters entry point — exports the game's scene for dynamic import by the registry.
+ * Chess Masters entry — exports and registers the scene for lazy load.
  */
-export { ChessMastersScene } from './ChessMastersScene';
+import type Phaser from 'phaser';
+import { ensureScenes } from '../registerScenes';
+import { ChessMastersScene } from './ChessMastersScene';
+
+export { ChessMastersScene };
+
+export function registerScenes(game: Phaser.Game): void {
+  ensureScenes(game, [['ChessMasters', ChessMastersScene]]);
+}

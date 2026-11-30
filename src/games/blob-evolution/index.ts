@@ -1,5 +1,12 @@
 /**
- * Blob Evolution game scene entry point.
- * Exports scene class for registration in the main Phaser game.
+ * Blob Evolution entry — exports and registers the scene for lazy load.
  */
-export { BlobEvolutionScene } from './BlobEvolutionScene';
+import type Phaser from 'phaser';
+import { ensureScenes } from '../registerScenes';
+import { BlobEvolutionScene } from './BlobEvolutionScene';
+
+export { BlobEvolutionScene };
+
+export function registerScenes(game: Phaser.Game): void {
+  ensureScenes(game, [['BlobEvolution', BlobEvolutionScene]]);
+}
