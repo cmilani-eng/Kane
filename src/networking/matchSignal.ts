@@ -132,9 +132,29 @@ export function watchSignalTransport(
   });
 }
 
-/** Clears the signaling tree for a match (best-effort; used when falling back or shutting down). */
-export async function clearMatchSignal(db: Database, code: string): Promise<void> {
-  await remove(ref(db, signalBasePath(code))).catch(() => {
-    /* already gone */
+/** Calls `onSession` whenever the host's signaling session id changes. */
+export function watchSignalSessionId(
+  db: Database,
+  code: string,
+  onSession: (sessionId: string) => void,
+): Unsubscribe {
+  return onValue(ref(db, `${signalBasePath(code)}/sessionId`), (snap) => {
+    const value = snap.val();
+    if (typeof value === 'string' && value.length > 0) onSession(value);
   });
+}
+
+/**
+ * Clears host-owned signaling fields so a rematch cannot reuse a stale transport
+ * decision. ICE/dcOpen under each uid are left for that uid to overwrite; session
+ * filters ignore them when sessionId changes.
+ */
+export async function clearMatchSignal(db: Database, code: string): Promise<void> {
+  const base = signalBasePath(code);
+  await Promise.all([
+    remove(ref(db, `${base}/transport`)).catch(() => undefined),
+    remove(ref(db, `${base}/offer`)).catch(() => undefined),
+    remove(ref(db, `${base}/answer`)).catch(() => undefined),
+    remove(ref(db, `${base}/sessionId`)).catch(() => undefined),
+  ]);
 }

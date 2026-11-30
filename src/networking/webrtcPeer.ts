@@ -10,7 +10,6 @@ import {
   writeSignalAnswer,
   writeSignalIce,
   writeSignalOffer,
-  writeSignalSessionId,
   type SignalDescription,
   type SignalIceCandidate,
 } from './matchSignal';
@@ -121,7 +120,7 @@ export function startWebrtcPeer(options: WebrtcPeerOptions): WebrtcPeerHandle {
     settleOpen(dc);
     void (async () => {
       try {
-        await writeSignalSessionId(db, code, sessionId);
+        // sessionId is written by createMatchTransport before negotiation starts.
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         const local = pc.localDescription;

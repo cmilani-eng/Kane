@@ -308,5 +308,13 @@ describe('signed in as alice', () => {
       await assertFails(as('alice').ref('matches/ABCD/signal/dcOpen/bob').set(false));
       await assertFails(as('carol').ref('matches/ABCD/signal/dcOpen/carol').set(true));
     });
+
+    it('the host can clear transport and offer between sessions', async () => {
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/sessionId').set('s1'));
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/transport').set('webrtc'));
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/transport').remove());
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/sessionId').remove());
+      await assertFails(as('bob').ref('matches/ABCD/signal/transport').remove());
+    });
   });
 });

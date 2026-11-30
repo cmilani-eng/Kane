@@ -221,8 +221,10 @@ export interface PvpMatch {
   seed: number;
   hostSpecies: SpeciesId;
   guestSpecies: SpeciesId;
-  /** WebRTC signaling session; rematch mints a new one. */
+  /** WebRTC signaling session; rematch bumps rematchIndex so both peers share the next id. */
   sessionId: string;
+  /** How many rematches have been started from this lobby seat (shared via the carried PvpMatch). */
+  rematchIndex?: number;
 }
 
 export class KaneBattlefieldScene extends Phaser.Scene {
@@ -1804,12 +1806,18 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       rememberMatchPrefs(species, difficulty, mapId);
       recordGameStarted(species);
       void maybeRecordCloudGameStarted(species);
-      // New signaling session so rematch does not reuse stale WebRTC SDP.
+      // Both peers carry the same rematchIndex from the prior PvpMatch, so they mint
+      // the same sessionId instead of divergent Date.now() values.
+      const rematchIndex = (match.rematchIndex ?? 0) + 1;
       this.scene.start('KaneBattlefield', {
         species,
         difficulty,
         mapId,
-        pvp: { ...match, sessionId: `${Date.now()}` },
+        pvp: {
+          ...match,
+          rematchIndex,
+          sessionId: `${match.sessionId}:r${rematchIndex}`,
+        },
       });
       return;
     }

@@ -1,27 +1,31 @@
 /**
  * Picks a lockstep transport for a two-player match: WebRTC data channel when both
- * peers open one in time, otherwise the existing RTDB match channel. Lobby setup and
- * presence stay on RTDB either way.
+ * peers open one and exchange an in-band hello for this sessionId; otherwise the
+ * RTDB match channel. Lobby setup and presence stay on RTDB either way.
+ *
+ * Transport agreement does not trust RTDB `dcOpen` flags (those can be stale or
+ * spoofed). The host only publishes `transport: webrtc` after a real data-channel
+ * hello from the peer for the current sessionId.
  */
 import type { Database } from 'firebase/database';
 import { flags } from '../config/flags';
-import { createDataChannelTransport } from './dataChannelTransport';
+import { createDataChannelTransport, type DataChannelLike } from './dataChannelTransport';
 import { createMatchChannel } from './matchChannel';
 import type { LockstepTransport } from './lockstep';
 import {
   clearMatchSignal,
-  watchSignalDcOpen,
+  watchSignalSessionId,
   watchSignalTransport,
-  writeSignalDcOpen,
+  writeSignalSessionId,
   writeSignalTransport,
   type SignalTransportMode,
 } from './matchSignal';
 import { startWebrtcPeer } from './webrtcPeer';
 
-/** How long each side waits for its own data channel before marking dcOpen false. */
+/** How long each side waits for its own data channel. */
 export const WEBRTC_OPEN_TIMEOUT_MS = 4000;
-/** Extra time the host waits for the guest's dcOpen flag before choosing RTDB. */
-export const WEBRTC_PEER_OPEN_TIMEOUT_MS = 2000;
+/** How long to wait for a peer hello on an open data channel. */
+export const WEBRTC_HELLO_TIMEOUT_MS = 2000;
 
 export interface MatchTransportOptions {
   db: Database;
@@ -31,7 +35,7 @@ export interface MatchTransportOptions {
   peerUid: string;
   sessionId: string;
   openTimeoutMs?: number;
-  peerOpenTimeoutMs?: number;
+  helloTimeoutMs?: number;
 }
 
 export interface MatchTransportHandle {
@@ -43,6 +47,66 @@ export interface MatchTransportHandle {
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
+  });
+}
+
+/** In-band readiness proof: both peers must see each other's hello for this session. */
+export function waitForPeerHello(
+  channel: DataChannelLike,
+  sessionId: string,
+  timeoutMs: number,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean): void => {
+      if (settled) return;
+      settled = true;
+      channel.removeEventListener('message', onMessage);
+      resolve(ok);
+    };
+    const onMessage = (ev: { data: unknown }): void => {
+      if (typeof ev.data !== 'string') return;
+      try {
+        const parsed = JSON.parse(ev.data) as { k?: unknown; s?: unknown };
+        if (parsed.k === 'hello' && parsed.s === sessionId) finish(true);
+      } catch {
+        /* ignore non-JSON while negotiating */
+      }
+    };
+    channel.addEventListener('message', onMessage);
+    try {
+      if (channel.readyState === 'open') {
+        channel.send(JSON.stringify({ k: 'hello', s: sessionId }));
+      }
+    } catch {
+      finish(false);
+      return;
+    }
+    void delay(timeoutMs).then(() => finish(false));
+  });
+}
+
+function waitForMatchingSessionId(
+  db: Database,
+  code: string,
+  sessionId: string,
+  timeoutMs: number,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const stop = watchSignalSessionId(db, code, (value) => {
+      if (settled) return;
+      if (value !== sessionId) return;
+      settled = true;
+      stop();
+      resolve(true);
+    });
+    void delay(timeoutMs).then(() => {
+      if (settled) return;
+      settled = true;
+      stop();
+      resolve(false);
+    });
   });
 }
 
@@ -60,31 +124,6 @@ function waitForTransportMode(db: Database, code: string, timeoutMs: number): Pr
       settled = true;
       stop();
       resolve('rtdb');
-    });
-  });
-}
-
-function waitForPeerDcOpen(
-  db: Database,
-  code: string,
-  peerUid: string,
-  timeoutMs: number,
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const stop = watchSignalDcOpen(db, code, peerUid, (open) => {
-      if (settled) return;
-      // Guest may write false on timeout; only treat true as success.
-      if (!open) return;
-      settled = true;
-      stop();
-      resolve(true);
-    });
-    void delay(timeoutMs).then(() => {
-      if (settled) return;
-      settled = true;
-      stop();
-      resolve(false);
     });
   });
 }
@@ -113,14 +152,14 @@ async function openOwnDataChannel(
 }
 
 /**
- * Negotiates WebRTC when the feature flag is on. Host writes the chosen transport
- * mode once both sides report (or time out). Guests wait for that decision.
+ * Negotiates WebRTC when the feature flag is on. Host clears prior signaling, then
+ * publishes `transport` only after an in-band hello proves the peer data channel works.
  */
 export async function createMatchTransport(
   options: MatchTransportOptions,
 ): Promise<MatchTransportHandle> {
   const openTimeoutMs = options.openTimeoutMs ?? WEBRTC_OPEN_TIMEOUT_MS;
-  const peerOpenTimeoutMs = options.peerOpenTimeoutMs ?? WEBRTC_PEER_OPEN_TIMEOUT_MS;
+  const helloTimeoutMs = options.helloTimeoutMs ?? WEBRTC_HELLO_TIMEOUT_MS;
   const stops: Array<() => void> = [];
 
   const useRtdb = (): MatchTransportHandle => {
@@ -137,15 +176,30 @@ export async function createMatchTransport(
 
   if (!flags.webrtcLockstep) return useRtdb();
 
+  if (options.role === 'host') {
+    // Clear stale transport/offer before publishing the new sessionId so the guest
+    // never accepts a leftover webrtc/rtdb decision from the previous match.
+    await clearMatchSignal(options.db, options.code);
+    await writeSignalSessionId(options.db, options.code, options.sessionId);
+  } else {
+    const sessionReady = await waitForMatchingSessionId(
+      options.db,
+      options.code,
+      options.sessionId,
+      openTimeoutMs + helloTimeoutMs,
+    );
+    if (!sessionReady) return useRtdb();
+  }
+
   const { channel, closePeer } = await openOwnDataChannel(options, openTimeoutMs);
   stops.push(closePeer);
-  await writeSignalDcOpen(options.db, options.code, options.uid, channel !== null);
+
+  const peerHello = channel
+    ? await waitForPeerHello(channel, options.sessionId, helloTimeoutMs)
+    : false;
 
   if (options.role === 'host') {
-    const peerOpen = channel
-      ? await waitForPeerDcOpen(options.db, options.code, options.peerUid, peerOpenTimeoutMs)
-      : false;
-    const mode: SignalTransportMode = channel && peerOpen ? 'webrtc' : 'rtdb';
+    const mode: SignalTransportMode = channel && peerHello ? 'webrtc' : 'rtdb';
     await writeSignalTransport(options.db, options.code, mode);
     if (mode === 'webrtc' && channel) {
       return {
@@ -161,12 +215,14 @@ export async function createMatchTransport(
     return useRtdb();
   }
 
+  // Guest: only listen for transport after the host published this sessionId (stale
+  // transport from a prior match was cleared or is ignored until then).
   const mode = await waitForTransportMode(
     options.db,
     options.code,
-    openTimeoutMs + peerOpenTimeoutMs + 1000,
+    openTimeoutMs + helloTimeoutMs + 1000,
   );
-  if (mode === 'webrtc' && channel) {
+  if (mode === 'webrtc' && channel && peerHello) {
     return {
       transport: createDataChannelTransport(channel),
       mode: 'webrtc',
