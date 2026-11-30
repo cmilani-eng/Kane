@@ -5,7 +5,7 @@
 import { MAP } from '../config/balance';
 import type { ResourceId } from './resources';
 
-export type SkirmishMapId = 'crossing' | 'ridge' | 'gap';
+export type SkirmishMapId = 'crossing' | 'ridge' | 'gap' | 'fork';
 
 export interface SkirmishMapSpot {
   x: number;
@@ -145,13 +145,47 @@ const GAP: SkirmishMapDef = {
   ],
 };
 
+/** Fork — player south, enemy north, CORE on an east–west belt. */
+const FORK: SkirmishMapDef = {
+  id: 'fork',
+  tileSeed: 41,
+  playerBase: { x: MAP.width / 2, y: MAP.height - 380 },
+  enemyBase: { x: MAP.width / 2, y: 380 },
+  nodes: [
+    { x: MAP.width / 2 - 220, y: MAP.height - 560, resourceId: 'gold', amount: 1150 },
+    { x: MAP.width / 2 + 240, y: MAP.height - 520, resourceId: 'gold', amount: 1050 },
+    { x: 420, y: MAP.height - 700, resourceId: 'gold', amount: 1000 },
+    { x: MAP.width - 420, y: MAP.height - 680, resourceId: 'gold', amount: 1000 },
+    { x: 560, y: MAP.height / 2 + 80, resourceId: 'gold', amount: 1100 },
+    { x: MAP.width - 560, y: MAP.height / 2 - 60, resourceId: 'gold', amount: 1100 },
+    { x: 480, y: 520, resourceId: 'gold', amount: 1000 },
+    { x: MAP.width - 500, y: 560, resourceId: 'gold', amount: 950 },
+    { x: MAP.width / 2 - 180, y: 640, resourceId: 'gold', amount: 1050 },
+    { x: MAP.width / 2 + 200, y: MAP.height - 720, resourceId: 'magic_crystals', amount: 580 },
+    { x: MAP.width / 2 - 260, y: MAP.height - 640, resourceId: 'magic_crystals', amount: 540 },
+    { x: 700, y: MAP.height / 2 + 40, resourceId: 'magic_crystals', amount: 600 },
+    { x: MAP.width - 720, y: MAP.height / 2 + 20, resourceId: 'magic_crystals', amount: 560 },
+    { x: 640, y: 700, resourceId: 'magic_crystals', amount: 520 },
+    { x: MAP.width - 640, y: 720, resourceId: 'magic_crystals', amount: 540 },
+    { x: MAP.width / 2 + 160, y: 580, resourceId: 'magic_crystals', amount: 600 },
+    { x: 900, y: MAP.height - 480, resourceId: 'magic_crystals', amount: 500 },
+    { x: MAP.width - 900, y: 480, resourceId: 'magic_crystals', amount: 520 },
+  ],
+  cores: [
+    { x: MAP.width * 0.28, y: MAP.height / 2 },
+    { x: MAP.width / 2, y: MAP.height / 2 },
+    { x: MAP.width * 0.72, y: MAP.height / 2 },
+  ],
+};
+
 export const SKIRMISH_MAPS: Record<SkirmishMapId, SkirmishMapDef> = {
   crossing: CROSSING,
   ridge: RIDGE,
   gap: GAP,
+  fork: FORK,
 };
 
-export const SKIRMISH_MAP_ORDER: SkirmishMapId[] = ['crossing', 'ridge', 'gap'];
+export const SKIRMISH_MAP_ORDER: SkirmishMapId[] = ['crossing', 'ridge', 'gap', 'fork'];
 
 export const DEFAULT_SKIRMISH_MAP: SkirmishMapId = 'crossing';
 

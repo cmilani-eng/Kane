@@ -88,16 +88,19 @@ function tipKey(step: Exclude<TutorialStepId, 'done' | 'map' | 'practice'>): Mes
   }
 }
 
+const MAP_TIP_KEYS = {
+  crossing: 'tutorial.map.crossing',
+  ridge: 'tutorial.map.ridge',
+  gap: 'tutorial.map.gap',
+  fork: 'tutorial.map.fork',
+} as const satisfies Record<SkirmishMapId, MessageKey>;
+
 export function tutorialTip(
   state: TutorialState,
   mapId: SkirmishMapId = 'crossing',
 ): string {
   if (!state.visible || state.step === 'done') return '';
-  if (state.step === 'map') {
-    if (mapId === 'ridge') return t('tutorial.map.ridge');
-    if (mapId === 'gap') return t('tutorial.map.gap');
-    return t('tutorial.map.crossing');
-  }
+  if (state.step === 'map') return t(MAP_TIP_KEYS[mapId]);
   if (state.step === 'practice') return t('tutorial.practice');
   return t(tipKey(state.step));
 }
