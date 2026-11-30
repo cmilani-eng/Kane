@@ -18,6 +18,8 @@ export interface PvpLaunch {
   difficulty: string;
   hostSpecies: string;
   guestSpecies: string;
+  /** Scopes WebRTC signaling so rematches do not reuse stale SDP. */
+  sessionId: string;
 }
 
 /** The host starts: writes the setup and reads the guest's species. Null when offline. */
@@ -46,6 +48,7 @@ export async function startAsHost(code: string, hostUid: string, guestUid: strin
     difficulty: setup.difficulty,
     hostSpecies: setup.hostSpecies,
     guestSpecies,
+    sessionId: String(setup.startedAt),
   };
 }
 
@@ -77,6 +80,7 @@ export function joinAsGuest(
       difficulty: setup.difficulty,
       hostSpecies: setup.hostSpecies,
       guestSpecies: prefs.species,
+      sessionId: String(setup.startedAt),
     });
   });
 }

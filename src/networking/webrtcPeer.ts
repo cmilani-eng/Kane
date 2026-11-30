@@ -1,0 +1,196 @@
+/**
+ * Two-player WebRTC peer for lockstep. The host creates the offer and the data
+ * channel; the guest answers. Signaling rides Firebase RTDB via matchSignal helpers.
+ */
+import type { Database } from 'firebase/database';
+import {
+  watchSignalAnswer,
+  watchSignalIce,
+  watchSignalOffer,
+  writeSignalAnswer,
+  writeSignalIce,
+  writeSignalOffer,
+  writeSignalSessionId,
+  type SignalDescription,
+  type SignalIceCandidate,
+} from './matchSignal';
+
+/** Default STUN — enough for many friend lobbies; TURN can be added later if NAT fails. */
+export const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
+export type PeerConnectionFactory = (config: RTCConfiguration) => RTCPeerConnection;
+
+export interface WebrtcPeerOptions {
+  db: Database;
+  code: string;
+  role: 'host' | 'guest';
+  uid: string;
+  peerUid: string;
+  sessionId: string;
+  iceServers?: RTCIceServer[];
+  createPeerConnection?: PeerConnectionFactory;
+}
+
+export interface WebrtcPeerHandle {
+  /** Resolves with the open lockstep data channel, or rejects/never if negotiation fails. */
+  whenOpen: Promise<RTCDataChannel>;
+  close(): void;
+}
+
+function icePayload(sessionId: string, event: RTCPeerConnectionIceEvent): SignalIceCandidate | null {
+  const candidate = event.candidate;
+  if (!candidate) return null;
+  return {
+    candidate: candidate.candidate,
+    sdpMid: candidate.sdpMid,
+    sdpMLineIndex: candidate.sdpMLineIndex,
+    sessionId,
+  };
+}
+
+/**
+ * Starts host/guest WebRTC negotiation for one match session. Callers should race
+ * `whenOpen` against a timeout and fall back to RTDB when it does not resolve.
+ */
+export function startWebrtcPeer(options: WebrtcPeerOptions): WebrtcPeerHandle {
+  const {
+    db,
+    code,
+    role,
+    uid,
+    peerUid,
+    sessionId,
+    iceServers = DEFAULT_ICE_SERVERS,
+    createPeerConnection = (config) => new RTCPeerConnection(config),
+  } = options;
+
+  const pc = createPeerConnection({ iceServers });
+  const stops: Array<() => void> = [];
+  let closed = false;
+  let channel: RTCDataChannel | null = null;
+
+  let resolveOpen: (dc: RTCDataChannel) => void = () => undefined;
+  let rejectOpen: (error: unknown) => void = () => undefined;
+  const whenOpen = new Promise<RTCDataChannel>((resolve, reject) => {
+    resolveOpen = resolve;
+    rejectOpen = reject;
+  });
+
+  const settleOpen = (dc: RTCDataChannel): void => {
+    if (closed) return;
+    const finish = (): void => {
+      if (closed) return;
+      channel = dc;
+      resolveOpen(dc);
+    };
+    if (dc.readyState === 'open') finish();
+    else dc.addEventListener('open', finish, { once: true });
+  };
+
+  pc.onicecandidate = (event) => {
+    const payload = icePayload(sessionId, event);
+    if (!payload) return;
+    void writeSignalIce(db, code, uid, payload);
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+      rejectOpen(new Error(`webrtc ${pc.connectionState}`));
+    }
+  };
+
+  stops.push(
+    watchSignalIce(db, code, peerUid, sessionId, (ice) => {
+      void pc
+        .addIceCandidate({
+          candidate: ice.candidate,
+          sdpMid: ice.sdpMid,
+          sdpMLineIndex: ice.sdpMLineIndex,
+        })
+        .catch(() => {
+          /* candidate may arrive before remote description */
+        });
+    }),
+  );
+
+  if (role === 'host') {
+    const dc = pc.createDataChannel('lockstep', { ordered: true });
+    settleOpen(dc);
+    void (async () => {
+      try {
+        await writeSignalSessionId(db, code, sessionId);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        const local = pc.localDescription;
+        if (!local?.sdp) throw new Error('missing local offer');
+        const payload: SignalDescription = {
+          sdp: local.sdp,
+          type: 'offer',
+          sessionId,
+          fromUid: uid,
+          at: Date.now(),
+        };
+        await writeSignalOffer(db, code, payload);
+      } catch (error) {
+        rejectOpen(error);
+      }
+    })();
+    stops.push(
+      watchSignalAnswer(db, code, sessionId, (answer) => {
+        if (pc.currentRemoteDescription) return;
+        void pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp }).catch(rejectOpen);
+      }),
+    );
+  } else {
+    pc.ondatachannel = (event) => {
+      if (event.channel.label !== 'lockstep') return;
+      settleOpen(event.channel);
+    };
+    stops.push(
+      watchSignalOffer(db, code, sessionId, (offer) => {
+        if (pc.currentRemoteDescription) return;
+        void (async () => {
+          try {
+            await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            const local = pc.localDescription;
+            if (!local?.sdp) throw new Error('missing local answer');
+            await writeSignalAnswer(db, code, {
+              sdp: local.sdp,
+              type: 'answer',
+              sessionId,
+              fromUid: uid,
+              at: Date.now(),
+            });
+          } catch (error) {
+            rejectOpen(error);
+          }
+        })();
+      }),
+    );
+  }
+
+  return {
+    whenOpen,
+    close() {
+      if (closed) return;
+      closed = true;
+      for (const stop of stops) stop();
+      try {
+        channel?.close();
+      } catch {
+        /* ignore */
+      }
+      try {
+        pc.close();
+      } catch {
+        /* ignore */
+      }
+      rejectOpen(new Error('webrtc closed'));
+    },
+  };
+}

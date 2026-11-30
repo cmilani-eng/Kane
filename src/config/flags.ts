@@ -30,6 +30,12 @@ export const flags = {
    */
   multiplayerLobby: true as const,
   /**
+   * Prefer a WebRTC data channel for lockstep cmd/ready/hash. Lobby, setup, presence
+   * and signaling stay on RTDB. Falls back to the RTDB match channel when negotiation
+   * fails or either peer cannot open a channel in time.
+   */
+  webrtcLockstep: true as const,
+  /**
    * Point stubs at local emulator ports (see `firebase.json`).
    * Also overridable via `VITE_FIREBASE_USE_EMULATORS=true`.
    * Local SP Vite path works with this false.

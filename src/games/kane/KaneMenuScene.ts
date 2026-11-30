@@ -219,6 +219,7 @@ export class KaneMenuScene extends Phaser.Scene {
         seed: launch.seed,
         hostSpecies: launch.hostSpecies as SpeciesId,
         guestSpecies: launch.guestSpecies as SpeciesId,
+        sessionId: launch.sessionId,
       },
     });
   }

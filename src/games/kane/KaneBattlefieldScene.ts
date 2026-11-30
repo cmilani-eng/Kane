@@ -11,7 +11,7 @@ import { SIM_STEP_MS, stepBattlefieldSim } from "../../gameplay/battlefield/batt
 import { applyDueCommands, createCommandSchedule, type BattleCommand, type StanceId } from "../../gameplay/battlefield/battlefieldCommands";
 import { battlefieldHash } from "../../gameplay/battlefield/battlefieldHash";
 import { createLockstep, type Lockstep } from "../../networking/lockstep";
-import { createMatchChannel } from "../../networking/matchChannel";
+import { createMatchTransport } from "../../networking/createMatchTransport";
 import { getMatchDatabase } from "../../networking/matchDatabase";
 import {
   announcePresence,
@@ -221,6 +221,8 @@ export interface PvpMatch {
   seed: number;
   hostSpecies: SpeciesId;
   guestSpecies: SpeciesId;
+  /** WebRTC signaling session; rematch mints a new one. */
+  sessionId: string;
 }
 
 export class KaneBattlefieldScene extends Phaser.Scene {
@@ -296,6 +298,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private waitingNow = false;
   private presence: MatchPresenceHandle | null = null;
   private stopPeerWatch: (() => void) | null = null;
+  private stopTransport: (() => void) | null = null;
   private viewCull: ViewBounds | null = null;
   private playerSkinAccent = 0xf0c75e;
   private lastSelectTap = { t: 0, unitId: -1, sx: 0, sy: 0 };
@@ -1464,9 +1467,24 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.world.pvp = true;
     const db = getMatchDatabase();
     if (db) {
-      this.lockstep = createLockstep(createMatchChannel(db, pvp.code, pvp.uid, pvp.peerUid));
       this.presence = announcePresence(db, pvp.code, pvp.uid);
       this.stopPeerWatch = watchPresence(db, pvp.code, pvp.peerUid, (presence) => this.onPeerPresence(presence));
+      // Negotiate WebRTC (or fall back to RTDB) before the first peer-dependent tick.
+      void createMatchTransport({
+        db,
+        code: pvp.code,
+        role: pvp.role,
+        uid: pvp.uid,
+        peerUid: pvp.peerUid,
+        sessionId: pvp.sessionId,
+      }).then((handle) => {
+        if (!this.sys.isActive()) {
+          handle.stop();
+          return;
+        }
+        this.stopTransport = handle.stop;
+        this.lockstep = createLockstep(handle.transport);
+      });
     }
     this.waitText = this.add
       .text(this.scale.width / 2, this.scale.height * 0.18, t('pvp.waiting'), {
@@ -1482,6 +1500,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       .setVisible(false);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.lockstep?.stop();
+      this.stopTransport?.();
+      this.stopTransport = null;
       this.stopPeerWatch?.();
       this.presence?.stop();
       this.presence = null;
@@ -1513,7 +1533,13 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   /** Two-player: runs a fixed step only once the friend's orders for it have arrived. */
   private stepLockstep(delta: number): void {
     const lockstep = this.lockstep;
-    if (!lockstep || this.outOfSync) return;
+    if (this.outOfSync) return;
+    // Transport still negotiating (WebRTC or RTDB fallback) — show the wait banner.
+    if (!lockstep) {
+      this.waitingNow = true;
+      this.refreshWaitText();
+      return;
+    }
     this.simAccMs += delta;
     let waiting = false;
     for (let steps = 0; !this.peerLeft && this.simAccMs >= SIM_STEP_MS && steps < MAX_SIM_STEPS_PER_FRAME; steps++) {
@@ -1778,7 +1804,13 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       rememberMatchPrefs(species, difficulty, mapId);
       recordGameStarted(species);
       void maybeRecordCloudGameStarted(species);
-      this.scene.start('KaneBattlefield', { species, difficulty, mapId, pvp: match });
+      // New signaling session so rematch does not reuse stale WebRTC SDP.
+      this.scene.start('KaneBattlefield', {
+        species,
+        difficulty,
+        mapId,
+        pvp: { ...match, sessionId: `${Date.now()}` },
+      });
       return;
     }
     const species = this.viewerSpecies();
