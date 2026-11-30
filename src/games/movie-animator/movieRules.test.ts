@@ -1,17 +1,20 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
+  POSES,
   addActor,
   canFinish,
   characterVariantFor,
   defaultTitle,
   emptyMovie,
   makeKeyframe,
+  movieKeyframeTimes,
   removeActor,
   resetActorSerialForTests,
   sampleActor,
   sampleMovie,
   setActorAt,
   setActorPose,
+  setDuration,
   setScene,
   setTitle,
   setVisibility,
@@ -92,5 +95,20 @@ describe('movieRules', () => {
     expect(key.x).toBe(1);
     expect(key.y).toBe(0);
     expect(key.pose).toBe('jump');
+  });
+
+  it('supports longer durations and lists keyframe markers', () => {
+    expect(POSES).toContain('dance');
+    expect(POSES).toContain('run');
+    let movie = emptyMovie('2d');
+    movie = setDuration(movie, 24);
+    movie = addActor(movie, 'character', 'ink', 0.2, 0.7, 'a')!;
+    movie = setActorAt(movie, 'a', 20, 0.8, 0.7, 'dance');
+    expect(movie.duration).toBe(24);
+    expect(movieKeyframeTimes(movie)).toEqual([0, 20]);
+    movie = setDuration(movie, 8);
+    expect(movie.duration).toBe(8);
+    expect(movie.actors[0]!.keys.every((k) => k.t <= 8)).toBe(true);
+    expect(movieKeyframeTimes(movie)).toEqual([0, 8]);
   });
 });

@@ -2,8 +2,9 @@
  * Which game the address asks the picker to open (`?game=<id>`, where the short links in
  * firebase.json lead). The picker is created again every time a player comes back to it, so
  * the address counts only once per page load: otherwise "← Games" would send them straight
- * back into the same game. The address is left as it is, so a reload or a shared link still
- * opens the game.
+ * back into the same game. After that first read, GamePicker clears `?game=` from the URL
+ * (see pickerUrl.ts) so a later refresh stays on the picker; a shared link still works on
+ * a fresh page load.
  */
 
 /** Makes a reader that answers from the address on its first call and with null after that. */

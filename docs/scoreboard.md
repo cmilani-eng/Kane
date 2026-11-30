@@ -24,6 +24,7 @@ Counted: only the live site (`kane-rts-game.web.app`, `kane-rts-game.firebaseapp
 | SATs Quest | A trial, chapter battle or Grand Exam that is begun. Opening a card and choosing "Not now" does not count. | **Not shown, on purpose** | It is practice for 10 and 11 year olds. A public mark invites comparison, stars stop at 3 (a top score would be full at once) and realms and timer settings are not comparable. |
 | Chess Masters | A game that starts, against the computer or two players on one device. | None | A game ends in a win, draw or loss. Upgrade points are money for the Workshop. |
 | Ragdoll Physics | Going into the lab, once per visit to the game. | None | Free play. Stars grow with time spent. |
+| Movie Animator | Starting the studio once per visit to the game. | None | Free creation. Shelf and gallery stay on the device. |
 
 Measures that could be added later, if the owner wants them (each needs new code and a rules change): fastest KANE victory for each difficulty, fastest Angel on each Blob map, fewest moves to checkmate the Hard computer.
 
@@ -34,7 +35,7 @@ Measures that could be added later, if the owner wants them (each needs new code
 | Path | Value |
 |------|-------|
 | `visitors` | one total |
-| `plays/<game id>` | one total for each of the six games |
+| `plays/<game id>` | one total for each game in `GAME_REGISTRY` (including Movie Animator) |
 | `best/skate-rush/<level>` | one top score for each level |
 
 No names, free text, accounts, IDs, IP addresses, browser details or times.
@@ -70,6 +71,15 @@ The "counted" note is information kept on the device. UK PECR covers `localStora
 **The rules do stop:** lowering or deleting a total, adding more than one at a time, a top score above 100,000 or with a fraction, unknown games or levels, any name or text (also as a child key or a priority), replacing the whole scoreboard, and, as before, every other path without sign-in.
 
 **No server check can prove a score** while the game runs in the player's browser. A Cloud Function could slow a flood. Proving a Skate Rush score would mean sending the run's random seed and every jump, and replaying it on a server: possible, because the game's rules are pure code, but a large piece of work.
+
+## Soft-launch publish checklist
+
+The repository rules already encode the public scoreboard (read totals; increment-only visitors/plays; Skate Rush tops capped). Publishing them is still an **owner-only** step: Hosting deploys never push database rules. Before trusting the sheet on the live site:
+
+1. Privacy stub (`games/privacy.html`) must mention anonymous RTDB scoreboard traffic (it does).
+2. Compare live RTDB rules with `database.rules.json` — especially that top-level `.read` / `.write` stay false.
+3. Run `npm run test:rules`, then publish with `npx firebase deploy --only database --project kane-rts-game` (or paste only the `scoreboard` block).
+4. Treat totals as fun / soft-launch: they can be inflated; see "How far to trust the numbers".
 
 ## Switching it on
 

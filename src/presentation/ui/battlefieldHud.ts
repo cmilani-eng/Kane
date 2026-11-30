@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { flags } from '../../config/flags';
 import { heroForSpecies, type HeroAbilitySlot } from '../../data/heroes';
 import type { SpeciesId } from '../../data/speciesStub';
-import { difficultyCopy, speciesCopy, speciesName, t } from '../../i18n';
+import { difficultyCopy, heroAbilityName, speciesCopy, speciesName, t } from '../../i18n';
 import { livingByTeam } from '../../gameplay/battlefield/battlefieldCombat';
 import {
   castHeroAbility,
@@ -575,17 +575,17 @@ export class BattlefieldHud {
         {
           slot: 'ability1',
           key: 'Q',
-          name: def?.abilities.ability1.name ?? 'Ability',
+          name: def ? heroAbilityName(def.abilities.ability1.id) : 'Ability',
         },
         {
           slot: 'ability2',
           key: 'W',
-          name: def?.abilities.ability2.name ?? 'Ability',
+          name: def ? heroAbilityName(def.abilities.ability2.id) : 'Ability',
         },
         {
           slot: 'ultimate',
           key: 'E',
-          name: def?.abilities.ultimate.name ?? 'Ultimate',
+          name: def ? heroAbilityName(def.abilities.ultimate.id) : 'Ultimate',
         },
       ];
 

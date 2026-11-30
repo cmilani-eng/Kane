@@ -7,6 +7,7 @@ import { loadMatchSummaries } from '../../database/matchSummary';
 import type { SpeciesId } from '../../data/speciesStub';
 import { difficultyCopy, speciesName, t } from '../../i18n';
 import { formatMatchClock } from './matchClock';
+import { markMenuOverlay } from './menuOverlays';
 import {
   PICKER_CARD_CLASSES,
   PICKER_TAG_CLASSES,
@@ -28,6 +29,7 @@ export function showStatsCard(onClose: () => void): void {
 
   const overlay = document.createElement('div');
   overlay.className = OVERLAY_CLASSES;
+  markMenuOverlay(overlay);
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', t('menu.stats'));

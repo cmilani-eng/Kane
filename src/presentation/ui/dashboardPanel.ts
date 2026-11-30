@@ -25,6 +25,7 @@ import {
   type StatsOverviewDoc,
   type UserMatchDoc,
 } from '../../firebase/types';
+import { setPhaserMenuOverlayCloser } from './menuOverlays';
 import type { SkirmishMapId } from '../../data/skirmishMaps';
 import type { AiDifficultyId } from '../../gameplay/battlefield/aiDifficulty';
 import {
@@ -276,9 +277,14 @@ export function showDashboardPanel(
   let unsub: (() => void) | null = null;
 
   const destroy = (): void => {
+    setPhaserMenuOverlayCloser(null);
     unsub?.();
     for (const n of nodes) n.destroy();
   };
+  setPhaserMenuOverlayCloser(() => {
+    destroy();
+    onClose();
+  });
 
   const closeBtn = scene.add
     .text(cx + panelW / 2 - 18, top + 14, '✕', {
