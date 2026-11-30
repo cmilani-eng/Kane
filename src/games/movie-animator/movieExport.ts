@@ -57,7 +57,9 @@ export function downloadBlob(filename: string, blob: Blob): void {
   URL.revokeObjectURL(url);
 }
 
-export async function shareMovie(movie: Movie): Promise<'shared' | 'copied' | 'downloaded'> {
+export async function shareMovie(
+  movie: Movie,
+): Promise<'shared' | 'copied' | 'downloaded' | 'cancelled'> {
   const title = defaultTitle(movie);
   const text = `${title} · ${movie.mode.toUpperCase()} · ${movie.scene} · ${movie.duration}s`;
   const file = new File([movieToJson(movie)], movieFileName(movie, 'json'), {
@@ -74,7 +76,7 @@ export async function shareMovie(movie: Movie): Promise<'shared' | 'copied' | 'd
       return 'shared';
     }
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') return 'shared';
+    if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled';
   }
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {

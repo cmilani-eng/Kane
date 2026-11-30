@@ -782,10 +782,10 @@ export class KaneMenuScene extends Phaser.Scene {
       this.scene.start('GamePicker');
     });
     link(width / 2, t('menu.privacy'), () => {
-      if (typeof window !== 'undefined') window.open('/privacy.html', '_blank');
+      if (typeof window !== 'undefined') window.open('/privacy', '_blank');
     });
     link(width / 2 + 100, t('menu.terms'), () => {
-      if (typeof window !== 'undefined') window.open('/terms.html', '_blank');
+      if (typeof window !== 'undefined') window.open('/terms', '_blank');
     });
   }
 

@@ -389,6 +389,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.exporting = true;
     try {
       const result = await shareMovie(this.movie);
+      if (result === 'cancelled') return;
       const note =
         result === 'shared'
           ? t('movie.export.shareDone')

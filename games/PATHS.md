@@ -29,9 +29,9 @@ Hosting has no catch-all rewrite, so an unknown path or missing file returns a r
 |--------|------|
 | `src/` | Shared engine, picker, and every live game (`src/games/<id>/`). |
 | `src/games/registry.ts` | **Canonical** game list for the picker, scoreboard, and redirects tests. |
-| `games/games.json` | Legacy two-game list still used by some hub/header tests. Keep Blob/Kane status aligned with `GAME_REGISTRY` when editing. |
+| `games/games.json` | Legacy Kane/Blob snapshot for hub/header tests only — **not** the product catalogue; do not extend. Sync those two statuses with `GAME_REGISTRY` if you must touch it. |
 | `games/blob-evolution/main.js` | **LEGACY** Three.js page — not in the Vite build. Live Blob is `src/games/blob-evolution/`. |
-| `games/hub/`, `games/index.html` | Legacy HTML hub — not what Hosting serves as `/`. |
+| `games/hub/`, `games/index.html` | Legacy HTML hub — not what Hosting serves as `/`. See `games/hub/LEGACY.md`. |
 | `public/` | Shared icons, covers, and the manifest. |
 | `dist/` | Build output at the repo root. |
 

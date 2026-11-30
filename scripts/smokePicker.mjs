@@ -1,5 +1,5 @@
 /**
- * Browser smoke: open a game via ?game=, then return to the Phaser picker.
+ * Browser smoke: open games via ?game=, then return to the Phaser picker.
  * Uses system Chrome + playwright-core (no Playwright browser download).
  *
  * Usage: SMOKE_BASE=http://127.0.0.1:4173 node scripts/smokePicker.mjs
@@ -19,45 +19,61 @@ if (!chromePath) {
   process.exit(1);
 }
 
+/**
+ * Representative matrix: live + experimental, including bigScreenOnly Kane.
+ * `scenes` lists acceptable landing scenes (KaneBoot hands off to KaneMenu immediately).
+ */
+const PATHS = [
+  { game: 'chess-masters', scenes: ['ChessMasters'] },
+  { game: 'blob-evolution', scenes: ['BlobEvolution'] },
+  { game: 'movie-animator', scenes: ['MovieAnimator'] },
+  { game: 'kane', scenes: ['KaneBoot', 'KaneMenu'] },
+];
+
 const browser = await chromium.launch({
   executablePath: chromePath,
   args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
 });
 
-const page = await browser.newPage();
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', (err) => errors.push(String(err)));
 
 try {
-  await page.goto(`${base}/?game=chess-masters`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  for (const { game, scenes } of PATHS) {
+    await page.goto(`${base}/?game=${game}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
 
-  await page.waitForFunction(
-    () => {
+    await page.waitForFunction(
+      (sceneKeys) => {
+        const g = globalThis.__KANE_GAME;
+        return sceneKeys.some((key) => Boolean(g?.scene?.isActive?.(key)));
+      },
+      scenes,
+      { timeout: 45_000 },
+    );
+
+    await page.evaluate(() => {
       const g = globalThis.__KANE_GAME;
-      return Boolean(g?.scene?.isActive?.('ChessMasters'));
-    },
-    { timeout: 45_000 },
-  );
+      g.scene.start('GamePicker');
+    });
 
-  await page.evaluate(() => {
-    const g = globalThis.__KANE_GAME;
-    g.scene.start('GamePicker');
-  });
+    await page.waitForFunction(
+      () => {
+        const g = globalThis.__KANE_GAME;
+        return Boolean(g?.scene?.isActive?.('GamePicker'));
+      },
+      { timeout: 15_000 },
+    );
 
-  await page.waitForFunction(
-    () => {
-      const g = globalThis.__KANE_GAME;
-      return Boolean(g?.scene?.isActive?.('GamePicker'));
-    },
-    { timeout: 15_000 },
-  );
+    console.log(`smokePicker: ok — ${game} → GamePicker`);
+  }
 
   if (errors.length) {
     console.error('smokePicker: page errors', errors);
     process.exit(1);
   }
 
-  console.log('smokePicker: ok — chess-masters → GamePicker');
+  console.log(`smokePicker: ok — ${PATHS.map((p) => p.game).join(', ')}`);
 } finally {
   await browser.close();
 }

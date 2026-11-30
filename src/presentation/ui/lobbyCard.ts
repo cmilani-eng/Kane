@@ -145,7 +145,9 @@ export function showLobbyCard(
     unregisterCloser = null;
     unsubscribe();
     stopGuestWatch?.();
-    lobby.release();
+    // Close an open host lobby (or stop following a join) — do not release() here;
+    // release() is for match start and leaves the RTDB code joinable.
+    void lobby.leave();
     window.removeEventListener('keydown', onKey);
     overlay.remove();
     onClose();
