@@ -73,6 +73,11 @@ export async function writeSignalTransport(
   await set(ref(db, `${signalBasePath(code)}/transport`), mode);
 }
 
+/** Host-published lockstep delay both peers must use for this session. */
+export async function writeSignalDelayTicks(db: Database, code: string, delayTicks: number): Promise<void> {
+  await set(ref(db, `${signalBasePath(code)}/delayTicks`), delayTicks);
+}
+
 export function watchSignalOffer(
   db: Database,
   code: string,
@@ -132,6 +137,18 @@ export function watchSignalTransport(
   });
 }
 
+/** Calls `onDelay` when the host publishes an agreed lockstep delay. */
+export function watchSignalDelayTicks(
+  db: Database,
+  code: string,
+  onDelay: (delayTicks: number) => void,
+): Unsubscribe {
+  return onValue(ref(db, `${signalBasePath(code)}/delayTicks`), (snap) => {
+    const value = snap.val();
+    if (typeof value === 'number' && Number.isInteger(value) && value > 0) onDelay(value);
+  });
+}
+
 /** Calls `onSession` whenever the host's signaling session id changes. */
 export function watchSignalSessionId(
   db: Database,
@@ -153,6 +170,7 @@ export async function clearMatchSignal(db: Database, code: string): Promise<void
   const base = signalBasePath(code);
   await Promise.all([
     remove(ref(db, `${base}/transport`)).catch(() => undefined),
+    remove(ref(db, `${base}/delayTicks`)).catch(() => undefined),
     remove(ref(db, `${base}/offer`)).catch(() => undefined),
     remove(ref(db, `${base}/answer`)).catch(() => undefined),
     remove(ref(db, `${base}/sessionId`)).catch(() => undefined),

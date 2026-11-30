@@ -322,6 +322,11 @@ describe('signed in as alice', () => {
         fromUid: 'bob',
         at: past(),
       }));
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/delayTicks').set(6));
+      await assertFails(as('bob').ref('matches/ABCD/signal/delayTicks').set(4));
+      await assertFails(as('alice').ref('matches/ABCD/signal/delayTicks').set(3));
+      await assertFails(as('alice').ref('matches/ABCD/signal/delayTicks').set(13));
+      await assertFails(as('alice').ref('matches/ABCD/signal/delayTicks').set(6.5));
     });
 
     it('each player writes only their own ICE and dcOpen flags', async () => {
@@ -339,7 +344,9 @@ describe('signed in as alice', () => {
     it('the host can clear transport and offer between sessions', async () => {
       await assertSucceeds(as('alice').ref('matches/ABCD/signal/sessionId').set('s1'));
       await assertSucceeds(as('alice').ref('matches/ABCD/signal/transport').set('webrtc'));
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/delayTicks').set(5));
       await assertSucceeds(as('alice').ref('matches/ABCD/signal/transport').remove());
+      await assertSucceeds(as('alice').ref('matches/ABCD/signal/delayTicks').remove());
       await assertSucceeds(as('alice').ref('matches/ABCD/signal/sessionId').remove());
       await assertFails(as('bob').ref('matches/ABCD/signal/transport').remove());
     });

@@ -10,10 +10,26 @@
  * as empty only when they are not in `c`, so a ready event that races ahead of
  * `onChildAdded` cannot turn a real order into an empty list.
  */
+import { SIM_STEP_MS } from '../gameplay/battlefield/battlefieldSimStep';
 import { compareBattleCommands, type BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
 
 /** Ticks between giving an order and it taking effect: 300 ms at a 50 ms step. */
 export const LOCKSTEP_DELAY_TICKS = 6;
+
+/** Floor / ceiling for adaptive delay (ticks). */
+export const LOCKSTEP_DELAY_MIN_TICKS = 4;
+export const LOCKSTEP_DELAY_MAX_TICKS = 12;
+
+/**
+ * Maps a measured round-trip into lockstep delay ticks. Needs ~1 RTT of slack so
+ * orders issued at `t` arrive before the peer runs `t + delay`, plus one tick of
+ * safety. Clamped so a LAN match stays snappy and a bad link does not explode.
+ */
+export function delayTicksFromRttMs(rttMs: number, stepMs = SIM_STEP_MS): number {
+  if (!Number.isFinite(rttMs) || rttMs < 0) return LOCKSTEP_DELAY_TICKS;
+  const ticks = Math.ceil(rttMs / stepMs) + 1;
+  return Math.min(LOCKSTEP_DELAY_MAX_TICKS, Math.max(LOCKSTEP_DELAY_MIN_TICKS, ticks));
+}
 
 /**
  * How often an idle side refreshes its ready frontier (in ticks). Real orders

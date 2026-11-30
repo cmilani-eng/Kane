@@ -13,6 +13,7 @@ import { battlefieldHash } from "../../gameplay/battlefield/battlefieldHash";
 import { createLockstep, type Lockstep } from "../../networking/lockstep";
 import { createMatchTransport } from "../../networking/createMatchTransport";
 import { getMatchDatabase } from "../../networking/matchDatabase";
+import { logMatchMetric } from "../../networking/matchMetrics";
 import {
   announcePresence,
   watchPresence,
@@ -301,6 +302,12 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private presence: MatchPresenceHandle | null = null;
   private stopPeerWatch: (() => void) | null = null;
   private stopTransport: (() => void) | null = null;
+  /** Two-player: transport mode / RTT / delay for playtest metrics. */
+  private matchMode: 'webrtc' | 'rtdb' | null = null;
+  private matchRttMs: number | null = null;
+  private matchDelayTicks: number | null = null;
+  private stallCount = 0;
+  private wasStalling = false;
   private viewCull: ViewBounds | null = null;
   private playerSkinAccent = 0xf0c75e;
   private lastSelectTap = { t: 0, unitId: -1, sx: 0, sy: 0 };
@@ -1485,7 +1492,10 @@ export class KaneBattlefieldScene extends Phaser.Scene {
           return;
         }
         this.stopTransport = handle.stop;
-        this.lockstep = createLockstep(handle.transport);
+        this.matchMode = handle.mode;
+        this.matchRttMs = handle.rttMs;
+        this.matchDelayTicks = handle.delayTicks;
+        this.lockstep = createLockstep(handle.transport, handle.delayTicks);
       });
     }
     this.waitText = this.add
@@ -1562,8 +1572,28 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     if (this.simAccMs >= SIM_STEP_MS) this.simAccMs = 0;
     this.waitingNow = waiting || this.peerLeft;
     this.refreshWaitText();
-    if (lockstep.desyncTick() !== null) {
+    if (waiting && !this.wasStalling) {
+      this.stallCount++;
+      logMatchMetric('stall', {
+        tick: this.simTick,
+        count: this.stallCount,
+        mode: this.matchMode,
+        peer: this.peerPresence,
+        code: this.pvpMatch?.code,
+      });
+    }
+    this.wasStalling = waiting;
+    const desyncAt = lockstep.desyncTick();
+    if (desyncAt !== null) {
       this.outOfSync = true;
+      logMatchMetric('desync', {
+        tick: desyncAt,
+        mode: this.matchMode,
+        rttMs: this.matchRttMs === null ? null : Math.round(this.matchRttMs),
+        delayTicks: this.matchDelayTicks,
+        stalls: this.stallCount,
+        code: this.pvpMatch?.code,
+      });
       this.waitText?.setText(t('pvp.outOfSync')).setVisible(true);
     }
   }
