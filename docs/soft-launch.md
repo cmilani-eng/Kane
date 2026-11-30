@@ -225,7 +225,7 @@ This doc is the honest gate before any public preview URL.
 | Soft-launch Kane path tip | **OK** — menu soft-launch strip lists `/kane/` (trailing slash, PATHS.md) | `softLaunchKanePathTip`, `softLaunchStatusStrip` |
 | Soft-launch Blob path tip | **OK** — menu soft-launch strip lists `/blob-evolution/` (trailing slash, PATHS.md) | `softLaunchBlobPathTip`, `softLaunchStatusStrip` |
 | Soft-launch hub path tip | **OK** — menu soft-launch strip shows Hub · / tip (PATHS.md root) | `softLaunchHubPathTip`, `soft.hubPathTip` |
-| Hub legal footer | **OK** — Privacy / Terms footer hrefs stay `/privacy.html` and `/terms.html` after the games/ move | `hubLegalHref`, `games/privacy.html` |
+| Hub legal footer | **OK** — Privacy / Terms footer hrefs are `/privacy` and `/terms` (Vite + Hosting rewrites) | `hubLegalHref`, `vite.config.ts`, `games/privacy.html` |
 | Hub footer year | **OK** — picker footer shows `© {year}` from the calendar year | `hubFooterYear`, `hub.year`, `#hub-year` |
 | Legal hub-back | **OK** — Privacy / Terms use `← Games` `#hub-back` to `/` (Blob parity) | `games/privacy.html`, `games/terms.html` |
 | Kane → hub back | **OK** — soft-launch strip shows `hub /`; menu ← Games returns to the picker | `softLaunchStatusStrip`, `MenuScene` `menu.games` |
@@ -251,13 +251,14 @@ This doc is the honest gate before any public preview URL.
 2. **Firebase Auth / player dashboard** — email/password + anonymous guest + Firestore `users/{uid}` path in client; requires Console Email/Password + Anonymous, **rules deploy** (draft only in repo until Cassio asks), and `VITE_FIREBASE_*` in the Hosting build env. Without env, guest SP falls back to local-only.
 3. **Live multiplayer is experimental** — RTDB friend lobby + Kane lockstep when Firebase is configured; keep `database.rules.json` published in sync. Scoreboard public writes are intentionally unsigned (see `docs/scoreboard.md`).
 4. **Ads SDK not bundled** — flipping `adsEnabled` still shows stub logs only (`docs/ads-sdk.md`).
-5. **Admin allowlist is soft** — default `open` for local-dev; no Custom Claims / server enforcement. Admin **`#/admin`** tools are separate from menu **Stats**.
+5. **Admin allowlist is soft** — local Vite defaults `open`; production builds default `allowlist` via `getAdminAccessMode()`. No Custom Claims / server enforcement. Admin **`#/admin`** tools are separate from menu **Stats**.
 6. **Match writes are client-trusted** for SP MVP — Functions deferred; local `#/admin` summaries still device-local.
-7. **Legal copy is placeholder** — not counsel-reviewed. Privacy stub still understates Auth/cloud maturity.
+7. **Legal copy is placeholder** — not counsel-reviewed. Privacy stub now mentions Auth/cloud and SATs Quest; still not counsel sign-off. SATs Quest in-game UI stays British English by owner decision (`satsCopy.ts`).
 8. **Content depth** — three skirmish maps (Crossing / Ridge / Gap). The coach shows once, then stays quiet until Tips is turned back on. A win offers the next difficulty (same species and map); a loss offers the previous one. Rematch stays on the difficulty just played. Practice has no step down. Hard has no step up. A Hard win offers the next map at Hard, same species; Rematch stays on the map just played. A Hard win on the last map offers the next species at Hard on the first map.
-9. **CI** — pull requests run lint, unit tests, build, rules emulators, and a Chrome smoke (`picker → chess-masters → GamePicker`). Broader browser/gameplay smoke is still thin.
+9. **CI** — pull requests run lint, unit tests, build, rules emulators, and Chrome smoke (`chess-masters`, `blob-evolution`, `movie-animator`, and Kane menu via `KaneBoot`/`KaneMenu` → GamePicker). Broader gameplay smoke is still thin.
 10. **Cosmetics shop** — explicitly out; free unlocks only.
 11. **No offline service worker** — installability stubs exist; full offline PWA is later (`docs/pwa.md`).
+12. **Scoreboard public writes** — unsigned increment/top-set by design; watch Usage and escalate to a Cloud Function if abused (`docs/scoreboard.md`).
 
 ## Soft-launch “go” bar (minimum)
 

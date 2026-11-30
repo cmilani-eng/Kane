@@ -186,15 +186,29 @@ export const enGB = {
   'hub.experimental': 'Soft launch',
   'hub.experimentalAria': 'Status: Soft launch',
   'hub.year': '© {n}',
+  'hub.kane.title': 'KANE',
+  'hub.kane.tagline': 'BUILD. COMMAND. CONQUER.',
   'hub.kane.blurb':
     'Fantasy real-time strategy. Pick a species, build a base and crush the enemy.',
   'hub.loading': 'Loading {title}…',
   'hub.loadError': 'Failed to load game. Please try again.',
   'soft.hubPathTip': 'Hub · {path}',
+  'hub.blob.title': 'Blob Evolution 3D',
+  'hub.blob.tagline': 'Eat. Evolve. Ascend.',
   'hub.blob.blurb':
     'Start as a tiny blob and eat your way up the chain to become the Angel.',
+  'hub.sats.title': 'SATs Quest',
+  'hub.sats.tagline': 'Learn. Quest. Beat the clock.',
   'hub.sats.blurb':
     'A fairy-tale quest for Year 6: beat the guardians with SATs-style maths, grammar, spelling and reading questions before the clock runs out.',
+  'hub.skate.title': 'Skate Rush 2D',
+  'hub.skate.tagline': 'Skate. Flip. Survive.',
+  'hub.chess.title': 'Chess Masters',
+  'hub.chess.tagline': 'Think. Power up. Checkmate.',
+  'hub.ragdoll.title': 'Ragdoll Physics',
+  'hub.ragdoll.tagline': 'Drop. Fling. Experiment.',
+  'hub.movie.title': 'Movie Animator',
+  'hub.movie.tagline': 'Direct. Animate. Share.',
   'legal.privacyTitle': 'Privacy (stub)',
   'legal.privacyMeta':
     'KANE · Privacy — stub policy for the soft-launch fantasy RTS. Ads stay off; local-first play.',
@@ -203,7 +217,10 @@ export const enGB = {
   'legal.privacyBody':
     'Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off. The optional site scoreboard may send anonymous totals (visitors, plays, Skate Rush tops) to Google Realtime Database on the live host only — no names, accounts or free text; see docs/scoreboard.md.',
   'legal.privacySale': 'No sale of personal data in this stub.',
-  'legal.privacyAuth': 'Online Auth / cloud profiles arrive later behind emulators.',
+  'legal.privacyAuth':
+    'Email / anonymous Auth and a cloud profile are available when Firebase is configured; guest play stays on this device.',
+  'legal.privacySats':
+    'SATs Quest progress may stay on this device or sync when signed in — question answers are not stored for advertising. SATs Quest UI stays British English by design.',
   'legal.privacyContact': 'Contact: project owner (Cassio) via the repo.',
   'legal.termsTitle': 'Terms of use (stub)',
   'legal.termsMeta':
@@ -1522,15 +1539,29 @@ export const ptBR = {
   'hub.experimental': 'Pré-lançamento',
   'hub.experimentalAria': 'Estado: Pré-lançamento',
   'hub.year': '© {n}',
+  'hub.kane.title': 'KANE',
+  'hub.kane.tagline': 'BUILD. COMMAND. CONQUER.',
   'hub.kane.blurb':
     'Estratégia em tempo real de fantasia. Escolha uma espécie, construa uma base e esmague o inimigo.',
   'hub.loading': 'Carregando {title}…',
   'hub.loadError': 'Falha ao carregar o jogo. Tente novamente.',
   'soft.hubPathTip': 'Hub · {path}',
+  'hub.blob.title': 'Blob Evolution 3D',
+  'hub.blob.tagline': 'Coma. Evolua. Ascenda.',
   'hub.blob.blurb':
     'Comece como uma bolha minúscula e coma até o topo para virar o Anjo.',
+  'hub.sats.title': 'SATs Quest',
+  'hub.sats.tagline': 'Aprenda. Aventure-se. Vença o relógio.',
   'hub.sats.blurb':
     'Uma aventura de conto de fadas para o Year 6 da Inglaterra: vença os guardiões com questões de matemática, gramática, ortografia e leitura no estilo dos SATs, contra o relógio. O jogo é em inglês.',
+  'hub.skate.title': 'Skate Rush 2D',
+  'hub.skate.tagline': 'Patine. Manobre. Sobreviva.',
+  'hub.chess.title': 'Chess Masters',
+  'hub.chess.tagline': 'Pense. Potencialize. Xeque-mate.',
+  'hub.ragdoll.title': 'Ragdoll Physics',
+  'hub.ragdoll.tagline': 'Solte. Arremesse. Experimente.',
+  'hub.movie.title': 'Movie Animator',
+  'hub.movie.tagline': 'Dirija. Anime. Compartilhe.',
   'legal.privacyTitle': 'Privacidade (rascunho)',
   'legal.privacyMeta':
     'KANE · Privacidade — política rascunho do RTS de fantasia no lançamento. Anúncios desligados; jogo local primeiro.',
@@ -1540,7 +1571,9 @@ export const ptBR = {
     'Kane é um RTS de fantasia gratuito no navegador. No modo local, guardamos os contadores da partida e os rascunhos opcionais de idade e admin neste aparelho (localStorage). Nenhum SDK de anúncio é carregado enquanto os anúncios estão desligados. O placar opcional do site pode enviar totais anónimos (visitas, partidas, tops do Skate Rush) ao Realtime Database do Google só no host ao vivo — sem nomes, contas ou texto livre; ver docs/scoreboard.md.',
   'legal.privacySale': 'Não há venda de dados pessoais neste rascunho.',
   'legal.privacyAuth':
-    'A autenticação online e os perfis na nuvem chegam depois, nos emuladores.',
+    'Auth por e-mail ou anónimo e um perfil na nuvem estão disponíveis quando o Firebase está configurado; o jogo como visitante fica neste aparelho.',
+  'legal.privacySats':
+    'O progresso do SATs Quest pode ficar neste aparelho ou sincronizar com sessão iniciada — as respostas não são guardadas para publicidade. A UI do SATs Quest permanece em inglês britânico de propósito.',
   'legal.privacyContact': 'Contato: dono do projeto (Cassio), pelo repositório.',
   'legal.termsTitle': 'Termos de uso (rascunho)',
   'legal.termsMeta':
@@ -2854,15 +2887,29 @@ export const es = {
   'hub.experimental': 'Prelanzamiento',
   'hub.experimentalAria': 'Estado: Prelanzamiento',
   'hub.year': '© {n}',
+  'hub.kane.title': 'KANE',
+  'hub.kane.tagline': 'BUILD. COMMAND. CONQUER.',
   'hub.kane.blurb':
     'Estrategia en tiempo real de fantasía. Elige una especie, construye una base y aplasta al enemigo.',
   'hub.loading': 'Cargando {title}…',
   'hub.loadError': 'Error al cargar el juego. Inténtalo de nuevo.',
   'soft.hubPathTip': 'Hub · {path}',
+  'hub.blob.title': 'Blob Evolution 3D',
+  'hub.blob.tagline': 'Come. Evoluciona. Ascende.',
   'hub.blob.blurb':
     'Empieza como una masa diminuta y come hasta la cima para convertirte en el Ángel.',
+  'hub.sats.title': 'SATs Quest',
+  'hub.sats.tagline': 'Aprende. Aventúrate. Gana al reloj.',
   'hub.sats.blurb':
     'Una aventura de cuento de hadas para Year 6 en Inglaterra: vence a los guardianes con preguntas de matemáticas, gramática, ortografía y lectura al estilo de los SATs, contra el reloj. El juego está en inglés.',
+  'hub.skate.title': 'Skate Rush 2D',
+  'hub.skate.tagline': 'Patina. Gira. Sobrevive.',
+  'hub.chess.title': 'Chess Masters',
+  'hub.chess.tagline': 'Piensa. Potencia. Jaque mate.',
+  'hub.ragdoll.title': 'Ragdoll Physics',
+  'hub.ragdoll.tagline': 'Suelta. Lanza. Experimenta.',
+  'hub.movie.title': 'Movie Animator',
+  'hub.movie.tagline': 'Dirige. Anima. Comparte.',
   'legal.privacyTitle': 'Privacidad (borrador)',
   'legal.privacyMeta':
     'KANE · Privacidad — política en borrador del RTS de fantasía en el lanzamiento. Anuncios apagados; juego local primero.',
@@ -2872,7 +2919,9 @@ export const es = {
     'Kane es un RTS de fantasía gratis en el navegador. En el modo local guardamos los contadores de la partida y los borradores opcionales de edad y admin en este aparato (localStorage). No se carga ningún SDK de anuncios mientras los anuncios estén apagados. El marcador opcional del sitio puede enviar totales anónimos (visitas, partidas, tops de Skate Rush) a Realtime Database de Google solo en el host en vivo — sin nombres, cuentas ni texto libre; ver docs/scoreboard.md.',
   'legal.privacySale': 'No hay venta de datos personales en este borrador.',
   'legal.privacyAuth':
-    'La autenticación en línea y los perfiles en la nube llegan después, en los emuladores.',
+    'Auth por correo o anónimo y un perfil en la nube están disponibles cuando Firebase está configurado; jugar como invitado se queda en este aparato.',
+  'legal.privacySats':
+    'El progreso de SATs Quest puede quedarse en este aparato o sincronizarse al iniciar sesión — las respuestas no se guardan para publicidad. La UI de SATs Quest sigue en inglés británico a propósito.',
   'legal.privacyContact': 'Contacto: dueño del proyecto (Cassio), por el repositorio.',
   'legal.termsTitle': 'Términos de uso (borrador)',
   'legal.termsMeta':

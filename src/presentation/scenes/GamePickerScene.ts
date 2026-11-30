@@ -78,6 +78,26 @@ const BLURB_KEYS: Record<string, MessageKey> = {
   'movie-animator': 'hub.movie.blurb',
 };
 
+const TITLE_KEYS: Record<string, MessageKey> = {
+  kane: 'hub.kane.title',
+  'blob-evolution': 'hub.blob.title',
+  'skate-rush': 'hub.skate.title',
+  'sats-quest': 'hub.sats.title',
+  'chess-masters': 'hub.chess.title',
+  'ragdoll-physics': 'hub.ragdoll.title',
+  'movie-animator': 'hub.movie.title',
+};
+
+const TAGLINE_KEYS: Record<string, MessageKey> = {
+  kane: 'hub.kane.tagline',
+  'blob-evolution': 'hub.blob.tagline',
+  'skate-rush': 'hub.skate.tagline',
+  'sats-quest': 'hub.sats.tagline',
+  'chess-masters': 'hub.chess.tagline',
+  'ragdoll-physics': 'hub.ragdoll.tagline',
+  'movie-animator': 'hub.movie.tagline',
+};
+
 const PLAY_H = 48;
 const PLAY_EDGE = 5;
 const DRAG_PX = 10;
@@ -214,6 +234,9 @@ export class GamePickerScene extends Phaser.Scene {
       this.rebuild();
     };
     // A missing picture just leaves the placeholder: the card still works.
+    image.onerror = () => {
+      this.covers.set(url, null);
+    };
     image.src = url;
     return null;
   }
@@ -402,8 +425,8 @@ export class GamePickerScene extends Phaser.Scene {
     page.add([year, privacy, terms]);
 
     for (const [item, href] of [
-      [privacy, '/privacy.html'],
-      [terms, '/terms.html'],
+      [privacy, '/privacy'],
+      [terms, '/terms'],
     ] as const) {
       const line = this.add.graphics();
       line.lineStyle(1, hexNumber(HUB_SUBTLE), 1);
@@ -516,7 +539,11 @@ export class GamePickerScene extends Phaser.Scene {
     const innerW = cardW - pad * 2;
     const inner = this.add.container(0, 0);
 
-    const tagline = this.pill(game.tagline, PILL_FILL, HUB_PILL, -3, innerW);
+    const titleKey = TITLE_KEYS[game.id];
+    const taglineKey = TAGLINE_KEYS[game.id];
+    const displayTitle = titleKey ? t(titleKey) : game.title;
+    const displayTagline = taglineKey ? t(taglineKey) : game.tagline;
+    const tagline = this.pill(displayTagline, PILL_FILL, HUB_PILL, -3, innerW);
     const status =
       game.status === 'live'
         ? this.pill(t('hub.live'), LIVE_FILL, HUB_ACCENT, 2.5)
@@ -544,7 +571,7 @@ export class GamePickerScene extends Phaser.Scene {
     inner.add([tagline, status]);
     y += 12;
 
-    const title = this.text(cardW / 2, y, game.title, {
+    const title = this.text(cardW / 2, y, displayTitle, {
       fontSize: `${size.titleSize}px`,
       fontStyle: 'bold',
       color: HUB_INK,
@@ -763,7 +790,8 @@ export class GamePickerScene extends Phaser.Scene {
     if (this.starting) return;
     this.starting = true;
     playSfx('ui');
-    this.showLoading(t('hub.loading', { title: game.title }));
+    const titleKey = TITLE_KEYS[game.id];
+    this.showLoading(t('hub.loading', { title: titleKey ? t(titleKey) : game.title }));
     try {
       const mod = await game.dynamicImport();
       mod.registerScenes(this.game);

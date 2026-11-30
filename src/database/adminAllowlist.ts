@@ -32,7 +32,7 @@ function normalizeId(id: string): string {
   return id.trim().toLowerCase();
 }
 
-/** Effective mode: localStorage override → env → flags default (open). */
+/** Effective mode: localStorage → env → production allowlist → flags (open in local Vite). */
 export function getAdminAccessMode(): AdminAccessMode {
   if (canStore()) {
     try {
@@ -44,6 +44,8 @@ export function getAdminAccessMode(): AdminAccessMode {
   }
   const env = import.meta.env.VITE_ADMIN_ACCESS_MODE;
   if (env === 'open' || env === 'allowlist') return env;
+  // Hosted builds must not leave #/admin wide open by default.
+  if (import.meta.env.PROD) return 'allowlist';
   return flags.adminAccessMode;
 }
 
