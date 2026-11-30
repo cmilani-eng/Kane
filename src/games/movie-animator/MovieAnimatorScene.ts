@@ -699,9 +699,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
     if (this.tool.kind === 'character' || this.tool.kind === 'object') {
       if (hit) {
-        this.selectedId = hit;
-        this.dragging = true;
-        this.redrawStage();
+        this.beginDrag(hit);
         return;
       }
       const norm = stageToNorm(this.stage, x, y);
@@ -714,11 +712,14 @@ export class MovieAnimatorScene extends Phaser.Scene {
         this.selectedId = next.actors[next.actors.length - 1]!.id;
         this.rebuildHud();
         this.redrawStage();
+      } else {
+        this.tipText?.setText(t('movie.tip.castFull'));
       }
       return;
     }
 
     if (this.tool.kind === 'pose' && hit) {
+      this.pausePlayback();
       this.selectedId = hit;
       this.movie = setActorPose(this.movie, hit, this.playhead, this.tool.pose);
       this.redrawStage();
@@ -726,13 +727,25 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
 
     if (hit) {
-      this.selectedId = hit;
-      this.dragging = true;
-      this.redrawStage();
+      this.beginDrag(hit);
     } else {
       this.selectedId = null;
       this.redrawStage();
     }
+  }
+
+  /** Pause preview so edits land on one frozen playhead, not a moving timeline. */
+  private pausePlayback(): void {
+    if (!this.playing) return;
+    this.playing = false;
+    this.rebuildHud();
+  }
+
+  private beginDrag(actorId: string): void {
+    this.pausePlayback();
+    this.selectedId = actorId;
+    this.dragging = true;
+    this.redrawStage();
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
