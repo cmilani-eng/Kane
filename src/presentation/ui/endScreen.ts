@@ -1,6 +1,6 @@
 /**
- * Match end overlay — KANE-brand victory / defeat tone.
- * Procedural Phaser shapes + short tweens; mobile-friendly.
+ * LEGACY match end overlay — unused.
+ * Live path is endCard.ts (showEndCard) from KaneBattlefieldScene.
  */
 import Phaser from 'phaser';
 import { showPostMatchInterstitialStub } from '../../ads/adsSdkStub';

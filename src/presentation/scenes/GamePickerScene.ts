@@ -122,6 +122,8 @@ export class GamePickerScene extends Phaser.Scene {
   private builtFor = '';
   private dpr = 1;
   private resizeTimer: Phaser.Time.TimerEvent | null = null;
+  /** Polls for missed resize/DPR changes; must be cleared on shutdown. */
+  private rebuildPoll: Phaser.Time.TimerEvent | null = null;
   private localeUnsub: (() => void) | null = null;
   private loadingText: Phaser.GameObjects.Text | null = null;
   private starting = false;
@@ -150,7 +152,8 @@ export class GamePickerScene extends Phaser.Scene {
     this.localeUnsub = subscribeLocale(() => this.rebuild());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     // Safety net for a size or pixel-ratio change that sends no resize event.
-    this.time.addEvent({ delay: 400, loop: true, callback: () => this.rebuild() });
+    // rebuild() no-ops when the layout key is unchanged.
+    this.rebuildPoll = this.time.addEvent({ delay: 400, loop: true, callback: () => this.rebuild() });
     this.rebuild();
     this.autoStartFromUrl();
   }
@@ -166,6 +169,8 @@ export class GamePickerScene extends Phaser.Scene {
     this.localeUnsub = null;
     this.resizeTimer?.remove();
     this.resizeTimer = null;
+    this.rebuildPoll?.remove();
+    this.rebuildPoll = null;
     this.scoreboard?.close(); // a game link can start a game while the sheet is open
     this.teardown();
   }
