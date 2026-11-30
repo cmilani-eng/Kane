@@ -39,7 +39,14 @@ import {
   type PoseId,
   type SceneId,
 } from './movieRules';
-import { keepPrivate, loadLibrary, postMovie, saveLibrary, type MovieLibrary } from './movieStore';
+import {
+  keepPrivate,
+  loadLibrary,
+  postMovie,
+  privateOnly,
+  saveLibrary,
+  type MovieLibrary,
+} from './movieStore';
 import { createMovieWorld3d, type MovieWorld3d } from './movieWorld3d';
 
 const PAGE = 0x0a1628;
@@ -62,6 +69,8 @@ interface HudBtn {
   h: number;
   onClick: () => void;
   active?: boolean;
+  /** Greyed out and non-interactive. */
+  disabled?: boolean;
 }
 
 export class MovieAnimatorScene extends Phaser.Scene {
@@ -73,14 +82,17 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private playhead = 0;
   private playing = false;
   private dragging = false;
+  private scrubbing = false;
   private reported = false;
 
   private panel: GamePanel | null = null;
   private stageGfx: Phaser.GameObjects.Graphics | null = null;
   private actorGfx: Phaser.GameObjects.Graphics | null = null;
   private hudGfx: Phaser.GameObjects.Graphics | null = null;
+  private scrubGfx: Phaser.GameObjects.Graphics | null = null;
   private hudLabels: Phaser.GameObjects.Text[] = [];
   private hudBtns: HudBtn[] = [];
+  private timelineHit: { x: number; y: number; w: number; h: number } | null = null;
   private stage: StageRect = { x: 40, y: 70, w: 720, h: 360 };
   private world3d: MovieWorld3d | null = null;
   private tipText: Phaser.GameObjects.Text | null = null;
@@ -99,12 +111,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.playhead = 0;
     this.playing = false;
     this.dragging = false;
+    this.scrubbing = false;
     this.reported = false;
+    this.timelineHit = null;
 
     this.cameras.main.setBackgroundColor(PAGE);
     this.stageGfx = this.add.graphics().setDepth(1);
     this.actorGfx = this.add.graphics().setDepth(2);
     this.hudGfx = this.add.graphics().setDepth(5);
+    this.scrubGfx = this.add.graphics().setDepth(5.5);
     this.tipText = this.add
       .text(0, 0, '', {
         fontFamily: HUB_FONT,
@@ -251,10 +266,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private showFinish(): void {
-    if (!canFinish(this.movie)) return;
+    if (!canFinish(this.movie)) {
+      this.tipText?.setText(t('movie.tip.needCast'));
+      return;
+    }
     this.playing = false;
+    this.scrubbing = false;
     this.phase = 'finish';
     this.hideStudioChrome();
+    this.teardown3d();
+    this.cameras.main.setBackgroundColor(PAGE);
     this.openPanel({
       pill: t('movie.finish.pill'),
       title: t('movie.finish.title'),
@@ -275,6 +296,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
           onClick: () => {
             this.closePanel();
             this.phase = 'studio';
+            if (this.movie.mode === '3d') this.ensure3d();
             this.showStudioChrome();
             this.rebuildHud();
             this.redrawStage();
@@ -286,11 +308,25 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private finishAs(visibility: 'posted' | 'private'): void {
+    if (!canFinish(this.movie)) return;
     const titled = setTitle(this.movie, defaultTitle(this.movie));
     const saved = setVisibility(titled, visibility);
-    this.library =
+    const next =
       visibility === 'posted' ? postMovie(this.library, saved) : keepPrivate(this.library, saved);
-    saveLibrary(this.library);
+    if (!saveLibrary(next)) {
+      this.openPanel({
+        pill: t('movie.saveFailed.pill'),
+        title: t('movie.saveFailed.title'),
+        copy: t('movie.saveFailed.copy'),
+        note: t('movie.saveFailed.note'),
+        buttons: [
+          { label: t('movie.backStudio'), onClick: () => this.showFinish(), primary: true },
+          { label: t('movie.new'), onClick: () => this.showStart() },
+        ],
+      });
+      return;
+    }
+    this.library = next;
     this.movie = saved;
     this.phase = 'done';
     this.openPanel({
@@ -318,7 +354,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.teardown3d();
     this.cameras.main.setBackgroundColor(PAGE);
     const posted = this.library.postedMovies;
-    const priv = this.library.privateMovies;
+    const priv = privateOnly(this.library);
     const lines: string[] = [];
     if (posted.length === 0 && priv.length === 0) {
       lines.push(t('movie.gallery.empty'));
@@ -355,6 +391,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.stageGfx?.setVisible(true);
     this.actorGfx?.setVisible(true);
     this.hudGfx?.setVisible(true);
+    this.scrubGfx?.setVisible(true);
   }
 
   private hideStudioChrome(): void {
@@ -363,9 +400,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.stageGfx?.clear().setVisible(false);
     this.actorGfx?.clear().setVisible(false);
     this.hudGfx?.clear().setVisible(false);
+    this.scrubGfx?.clear().setVisible(false);
     for (const label of this.hudLabels) label.destroy();
     this.hudLabels = [];
     this.hudBtns = [];
+    this.timelineHit = null;
   }
 
   private rebuildHud(): void {
@@ -383,12 +422,19 @@ export class MovieAnimatorScene extends Phaser.Scene {
     let x = this.stage.x;
     let y = y0;
 
-    const add = (id: string, label: string, bw: number, onClick: () => void, active = false): void => {
+    const add = (
+      id: string,
+      label: string,
+      bw: number,
+      onClick: () => void,
+      active = false,
+      disabled = false,
+    ): void => {
       if (x + bw > this.stage.x + this.stage.w) {
         x = this.stage.x;
         y += btnH + gap;
       }
-      this.hudBtns.push({ id, label, x, y, w: bw, h: btnH, onClick, active });
+      this.hudBtns.push({ id, label, x, y, w: bw, h: btnH, onClick, active, disabled });
       x += bw + gap;
     };
 
@@ -472,22 +518,24 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.redrawStage();
     });
 
+    const ready = canFinish(this.movie);
     add(
       'finish',
       t('movie.tool.finish'),
       96,
       () => this.showFinish(),
       false,
+      !ready,
     );
 
     // Draw buttons
     this.hudGfx.clear();
     for (const btn of this.hudBtns) {
-      const face = btn.active ? 0x7be0ff : 0x1c3148;
+      const face = btn.disabled ? 0x152233 : btn.active ? 0x7be0ff : 0x1c3148;
       const edge = btn.active ? 0x328da8 : 0xffffff;
       this.hudGfx.fillStyle(0x000000, 0.25);
       this.hudGfx.fillRoundedRect(btn.x, btn.y + 2, btn.w, btn.h, 10);
-      this.hudGfx.fillStyle(face, btn.active ? 1 : 0.92);
+      this.hudGfx.fillStyle(face, btn.disabled ? 0.55 : btn.active ? 1 : 0.92);
       this.hudGfx.fillRoundedRect(btn.x, btn.y, btn.w, btn.h, 10);
       this.hudGfx.lineStyle(1, edge, btn.active ? 0.5 : 0.14);
       this.hudGfx.strokeRoundedRect(btn.x + 0.5, btn.y + 0.5, btn.w - 1, btn.h - 1, 9.5);
@@ -496,31 +544,19 @@ export class MovieAnimatorScene extends Phaser.Scene {
           fontFamily: HUB_FONT,
           fontSize: '11px',
           fontStyle: '800',
-          color: btn.active ? HUB_INK : HUB_PILL,
+          color: btn.disabled ? '#6a7a90' : btn.active ? HUB_INK : HUB_PILL,
         })
         .setOrigin(0.5)
         .setDepth(6);
       this.hudLabels.push(label);
     }
 
-    // Timeline scrubber
+    // Timeline scrubber (drawn on scrubGfx so playback can clear/redraw without ghosts).
     const tx = this.stage.x;
     const ty = Math.min(h - 28, y + btnH + 14);
     const tw = this.stage.w;
-    this.hudGfx.fillStyle(0x12253c, 0.9);
-    this.hudGfx.fillRoundedRect(tx, ty, tw, 10, 5);
-    const u = this.movie.duration > 0 ? this.playhead / this.movie.duration : 0;
-    this.hudGfx.fillStyle(0x7be0ff, 1);
-    this.hudGfx.fillCircle(tx + u * tw, ty + 5, 7);
-    this.hudBtns.push({
-      id: 'timeline',
-      label: '',
-      x: tx,
-      y: ty - 8,
-      w: tw,
-      h: 26,
-      onClick: () => undefined,
-    });
+    this.timelineHit = { x: tx, y: ty - 8, w: tw, h: 26 };
+    this.drawScrubber();
 
     // Keep the tip clear of the ← Games back pill (top-left).
     const tipX = Math.max(this.stage.x + 118, this.stage.x + this.stage.w * 0.28);
@@ -530,13 +566,43 @@ export class MovieAnimatorScene extends Phaser.Scene {
       .setText(`${this.playhead.toFixed(1)}s / ${this.movie.duration.toFixed(0)}s`);
   }
 
+  private drawScrubber(): void {
+    if (!this.scrubGfx || !this.timelineHit) return;
+    const { x: tx, w: tw } = this.timelineHit;
+    const ty = this.timelineHit.y + 8;
+    this.scrubGfx.clear();
+    this.scrubGfx.fillStyle(0x12253c, 0.9);
+    this.scrubGfx.fillRoundedRect(tx, ty, tw, 10, 5);
+    const u = this.movie.duration > 0 ? this.playhead / this.movie.duration : 0;
+    this.scrubGfx.fillStyle(0x7be0ff, 1);
+    this.scrubGfx.fillCircle(tx + u * tw, ty + 5, 7);
+  }
+
   private tipCopy(): string {
+    if (!canFinish(this.movie) && this.tool.kind === 'none') return t('movie.tip.needCast');
     if (this.tool.kind === 'character') return t('movie.tip.placeChar');
     if (this.tool.kind === 'object') return t('movie.tip.placeObj');
     if (this.tool.kind === 'erase') return t('movie.tip.erase');
     if (this.tool.kind === 'pose') return t('movie.tip.pose');
     if (this.selectedId) return t('movie.tip.drag');
     return t('movie.tip.idle');
+  }
+
+  private hitActorAt(sx: number, sy: number): string | null {
+    if (this.movie.mode === '3d' && this.world3d) {
+      const norm = stageToNorm(this.stage, sx, sy);
+      return this.world3d.pickAt(norm.x, norm.y);
+    }
+    return hitTestActors(this.stage, sampleMovie(this.movie, this.playhead), sx, sy);
+  }
+
+  private scrubTo(pointerX: number): void {
+    if (!this.timelineHit) return;
+    const u = Math.max(0, Math.min(1, (pointerX - this.timelineHit.x) / this.timelineHit.w));
+    this.playhead = u * this.movie.duration;
+    this.playing = false;
+    this.drawScrubber();
+    this.timeText?.setText(`${this.playhead.toFixed(1)}s / ${this.movie.duration.toFixed(0)}s`);
   }
 
   // ---------------------------------------------------------------- drawing / 3d
@@ -576,18 +642,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (this.timeText?.visible) {
       this.timeText.setText(`${this.playhead.toFixed(1)}s / ${this.movie.duration.toFixed(0)}s`);
     }
-    // Keep the playhead marker in sync while playing without rebuilding every label.
-    if (this.playing && this.hudGfx) {
-      const timeline = this.hudBtns.find((b) => b.id === 'timeline');
-      if (timeline) {
-        const u = this.movie.duration > 0 ? this.playhead / this.movie.duration : 0;
-        // Redraw only the scrubber track.
-        this.hudGfx.fillStyle(0x12253c, 0.9);
-        this.hudGfx.fillRoundedRect(timeline.x, timeline.y + 8, timeline.w, 10, 5);
-        this.hudGfx.fillStyle(0x7be0ff, 1);
-        this.hudGfx.fillCircle(timeline.x + u * timeline.w, timeline.y + 13, 7);
-      }
-    }
+    if (this.playing || this.scrubbing) this.drawScrubber();
   }
 
   // ---------------------------------------------------------------- pointer
@@ -596,16 +651,25 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (this.phase !== 'studio' || this.panel) return;
     const { x, y } = pointer;
 
+    if (
+      this.timelineHit &&
+      x >= this.timelineHit.x &&
+      x <= this.timelineHit.x + this.timelineHit.w &&
+      y >= this.timelineHit.y &&
+      y <= this.timelineHit.y + this.timelineHit.h
+    ) {
+      this.scrubbing = true;
+      this.scrubTo(x);
+      this.redrawStage();
+      return;
+    }
+
     const btn = this.hudBtns.find(
       (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
     );
     if (btn) {
-      if (btn.id === 'timeline') {
-        const u = Math.max(0, Math.min(1, (x - btn.x) / btn.w));
-        this.playhead = u * this.movie.duration;
-        this.playing = false;
-        this.rebuildHud();
-        this.redrawStage();
+      if (btn.disabled) {
+        if (btn.id === 'finish') this.tipText?.setText(t('movie.tip.needCast'));
         return;
       }
       btn.onClick();
@@ -621,13 +685,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
       return;
     }
 
-    const samples = sampleMovie(this.movie, this.playhead);
-    const hit = hitTestActors(this.stage, samples, x, y);
+    const hit = this.hitActorAt(x, y);
 
     if (this.tool.kind === 'erase') {
       if (hit) {
         this.movie = removeActor(this.movie, hit);
         if (this.selectedId === hit) this.selectedId = null;
+        this.rebuildHud();
         this.redrawStage();
       }
       return;
@@ -648,6 +712,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       if (next) {
         this.movie = next;
         this.selectedId = next.actors[next.actors.length - 1]!.id;
+        this.rebuildHud();
         this.redrawStage();
       }
       return;
@@ -671,7 +736,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
-    if (!this.dragging || !this.selectedId || this.phase !== 'studio') return;
+    if (this.phase !== 'studio') return;
+    if (this.scrubbing) {
+      this.scrubTo(pointer.x);
+      this.redrawStage();
+      return;
+    }
+    if (!this.dragging || !this.selectedId) return;
     const norm = stageToNorm(this.stage, pointer.x, pointer.y);
     this.movie = setActorAt(this.movie, this.selectedId, this.playhead, norm.x, norm.y);
     this.redrawStage();
@@ -679,5 +750,6 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private onUp(): void {
     this.dragging = false;
+    this.scrubbing = false;
   }
 }

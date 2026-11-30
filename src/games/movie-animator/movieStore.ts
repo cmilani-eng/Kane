@@ -147,8 +147,9 @@ export function loadLibrary(storage: StorageLike | null = deviceStorage()): Movi
   }
 }
 
-export function saveLibrary(library: MovieLibrary, storage: StorageLike | null = deviceStorage()): void {
-  if (!storage) return;
+/** Returns false when the store is missing or refused the write. */
+export function saveLibrary(library: MovieLibrary, storage: StorageLike | null = deviceStorage()): boolean {
+  if (!storage) return false;
   try {
     storage.setItem(
       STORAGE_KEY,
@@ -157,9 +158,17 @@ export function saveLibrary(library: MovieLibrary, storage: StorageLike | null =
         postedMovies: library.postedMovies.slice(0, MAX_SAVED),
       }),
     );
+    return storage.getItem(STORAGE_KEY) != null;
   } catch {
     // Full or blocked store: the movie just will not outlast the page.
+    return false;
   }
+}
+
+/** Private shelf entries that were not also posted (so the gallery does not list them twice). */
+export function privateOnly(library: MovieLibrary): readonly Movie[] {
+  const posted = new Set(library.postedMovies.map((m) => m.id));
+  return library.privateMovies.filter((m) => !posted.has(m.id));
 }
 
 /** Keep for yourself: lands on the private shelf (replaces an older copy with the same id). */

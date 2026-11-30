@@ -15,6 +15,8 @@ export interface MovieWorld3d {
   setSize(width: number, height: number): void;
   setBackdrop(sceneId: SceneId): void;
   syncActors(samples: readonly ActorSample[], selectedId: string | null): void;
+  /** Pick the nearest actor under a normalised stage point (0..1), or null. */
+  pickAt(nx: number, ny: number): string | null;
   render(): void;
   dispose(): void;
 }
@@ -103,10 +105,12 @@ function applyPose(group: THREE.Group, pose: PoseId, phase: number): void {
   const legR = group.getObjectByName('legR');
   const swing = Math.sin(phase * Math.PI * 2) * 0.55;
 
-  if (armL) armL.rotation.x = 0;
-  if (armR) armR.rotation.x = 0;
-  if (legL) legL.rotation.x = 0;
-  if (legR) legR.rotation.x = 0;
+  for (const limb of [armL, armR, legL, legR]) {
+    if (!limb) continue;
+    limb.rotation.x = 0;
+    limb.rotation.y = 0;
+    limb.rotation.z = 0;
+  }
   group.position.y = 0;
 
   if (pose === 'walk') {
@@ -203,18 +207,28 @@ function makeObject(kind: ObjectKind): THREE.Group {
   return group;
 }
 
+function disposeObject(root: THREE.Object3D): void {
+  const freed = new Set<THREE.BufferGeometry | THREE.Material>();
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.geometry && !freed.has(obj.geometry)) {
+      freed.add(obj.geometry);
+      obj.geometry.dispose();
+    }
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!mat || freed.has(mat)) continue;
+      freed.add(mat);
+      mat.dispose();
+    }
+  });
+}
+
 function clearGroup(group: THREE.Group): void {
   while (group.children.length) {
     const child = group.children[0]!;
     group.remove(child);
-    child.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        const mat = obj.material;
-        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-        else mat.dispose();
-      }
-    });
+    disposeObject(child);
   }
 }
 
@@ -332,12 +346,36 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
         byId.delete(id);
       }
     },
+    pickAt(nx, ny) {
+      // Map normalised stage coords onto the same floor plane used by syncActors.
+      const x = (nx - 0.5) * 8;
+      const z = (ny - 0.55) * 6;
+      let bestId: string | null = null;
+      let bestDist = 0.95;
+      for (const [id, group] of byId) {
+        const dx = group.position.x - x;
+        const dz = group.position.z - z;
+        const d = Math.hypot(dx, dz);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = id;
+        }
+      }
+      return bestId;
+    },
     render() {
       renderer.render(scene, camera);
     },
     dispose() {
-      for (const group of byId.values()) clearGroup(group);
+      for (const group of byId.values()) {
+        actorsRoot.remove(group);
+        clearGroup(group);
+      }
       byId.clear();
+      for (const child of [...scene.children]) {
+        scene.remove(child);
+        disposeObject(child);
+      }
       renderer.dispose();
       canvas.remove();
     },

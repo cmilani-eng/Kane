@@ -6,6 +6,7 @@ import {
   keepPrivate,
   loadLibrary,
   postMovie,
+  privateOnly,
   saveLibrary,
 } from './movieStore';
 
@@ -55,6 +56,13 @@ describe('movieStore', () => {
     expect(library.privateMovies).toHaveLength(1);
     expect(library.postedMovies[0]!.visibility).toBe('posted');
     expect(library.postedMovies[0]!.actors[0]!.variant).toBe('strong');
+    expect(privateOnly(library)).toHaveLength(0);
+  });
+
+  it('reports whether the library write stuck', () => {
+    const storage = memory();
+    expect(saveLibrary(emptyLibrary(), storage)).toBe(true);
+    expect(saveLibrary(emptyLibrary(), null)).toBe(false);
   });
 
   it('ignores corrupted storage instead of throwing', () => {

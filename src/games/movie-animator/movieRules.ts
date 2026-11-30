@@ -65,7 +65,7 @@ export interface ActorSample {
   readonly x: number;
   readonly y: number;
   readonly pose: PoseId;
-  /** 0..1 blend into the next keyframe's pose (for walk cycle phase). */
+  /** 0..1 cycle phase for walk/wave/jump motion (driven by time, not keyframe blend). */
   readonly phase: number;
 }
 
@@ -237,19 +237,26 @@ function lerp(a: number, b: number, u: number): number {
   return a + (b - a) * u;
 }
 
+/** Cycle phase for poses that loop (about 1.25 Hz). */
+function posePhase(t: number): number {
+  const scaled = Math.max(0, t) * 1.25;
+  return scaled - Math.floor(scaled);
+}
+
 /** Sample an actor's transform at time t by lerping neighbouring keyframes. */
 export function sampleActor(actor: Actor, t: number): ActorSample {
   const keys = sortKeys(actor.keys);
+  const phase = posePhase(t);
   if (keys.length === 0) {
-    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: 0.5, y: 0.7, pose: 'idle', phase: 0 };
+    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: 0.5, y: 0.7, pose: 'idle', phase };
   }
   if (t <= keys[0]!.t) {
     const k = keys[0]!;
-    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: k.x, y: k.y, pose: k.pose, phase: 0 };
+    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: k.x, y: k.y, pose: k.pose, phase };
   }
   const last = keys[keys.length - 1]!;
   if (t >= last.t) {
-    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: last.x, y: last.y, pose: last.pose, phase: 0 };
+    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: last.x, y: last.y, pose: last.pose, phase };
   }
   let i = 0;
   while (i < keys.length - 1 && keys[i + 1]!.t < t) i += 1;
@@ -264,7 +271,7 @@ export function sampleActor(actor: Actor, t: number): ActorSample {
     x: lerp(a.x, b.x, u),
     y: lerp(a.y, b.y, u),
     pose: u < 0.5 ? a.pose : b.pose,
-    phase: u,
+    phase,
   };
 }
 

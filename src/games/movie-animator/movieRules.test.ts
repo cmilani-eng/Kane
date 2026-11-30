@@ -59,6 +59,17 @@ describe('movieRules', () => {
     expect(late.pose).toBe('walk');
   });
 
+  it('drives pose phase from time even with a single keyframe', () => {
+    let movie = emptyMovie('2d');
+    movie = addActor(movie, 'character', 'ink', 0.4, 0.7, 'solo')!;
+    movie = setActorPose(movie, 'solo', 0, 'walk');
+    const a = sampleActor(movie.actors[0]!, 0.2);
+    const b = sampleActor(movie.actors[0]!, 0.6);
+    expect(a.pose).toBe('walk');
+    expect(b.pose).toBe('walk');
+    expect(a.phase).not.toBeCloseTo(b.phase, 5);
+  });
+
   it('samples the whole cast and supports pose / scene / title edits', () => {
     let movie = emptyMovie('2d', 'beach');
     movie = addActor(movie, 'character', 'green', 0.3, 0.6, 'a')!;
