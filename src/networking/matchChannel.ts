@@ -2,10 +2,15 @@
  * The database side of a two-player match, keyed by the lobby code. Each player writes
  * only their own orders and hashes; both can read the match. The host writes the
  * setup (seed, map, difficulty, host species); the guest writes their species.
+ *
+ * Idle ticks do not create command children. A single `ready/{uid}` value holds
+ * `{ t, c }`: the frontier tick and the ticks in that window that carry commands.
+ * All match writes on this channel are serialized so ready never races ahead of a
+ * command child on the wire.
  */
-import { onChildAdded, onValue, ref, set, type Database } from 'firebase/database';
+import { onChildAdded, onValue, ref, remove, set, type Database } from 'firebase/database';
 import type { BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
-import type { LockstepTransport } from './lockstep';
+import type { LockstepReady, LockstepTransport } from './lockstep';
 
 export interface MatchSetup {
   seed: number;
@@ -13,6 +18,20 @@ export interface MatchSetup {
   difficulty: string;
   hostSpecies: string;
   startedAt: number;
+}
+
+function parseReady(value: unknown): LockstepReady | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    // Older clients wrote a bare tick; treat as empty-command frontier.
+    return { t: value, c: [] };
+  }
+  if (!value || typeof value !== 'object') return null;
+  const record = value as { t?: unknown; c?: unknown };
+  if (typeof record.t !== 'number' || !Number.isFinite(record.t)) return null;
+  const c = Array.isArray(record.c)
+    ? record.c.filter((tick): tick is number => typeof tick === 'number' && Number.isFinite(tick))
+    : [];
+  return { t: record.t, c };
 }
 
 /** Lockstep transport over the match's paths: each side writes its own orders and hashes. */
@@ -23,27 +42,79 @@ export function createMatchChannel(
   peer: string,
 ): LockstepTransport {
   const base = `matches/${code}`;
-  const write = (path: string, value: string): void => {
-    set(ref(db, path), value).catch((error: unknown) => {
-      console.warn(`[KANE] match write failed at ${path}`, error);
+  const readyPath = `${base}/ready/${me}`;
+  const peerReadyPath = `${base}/ready/${peer}`;
+  const myCmd = `${base}/cmd/${me}`;
+  const myHash = `${base}/hash/${me}`;
+
+  /** Serializes cmd/ready writes so ready cannot commit before an earlier command. */
+  let writeChain: Promise<void> = Promise.resolve();
+  /** Command ticks not yet included in a flushed ready payload. */
+  let pendingCmdTicks: number[] = [];
+  let readySent = -1;
+  /** Highest tick whose local cmd/hash children have already been removed. */
+  let prunedThrough = -1;
+
+  const enqueue = (work: () => Promise<void>): void => {
+    writeChain = writeChain.then(work).catch((error: unknown) => {
+      console.warn(`[KANE] match write failed`, error);
     });
   };
+
+  const flushReady = (tick: number): Promise<void> => {
+    if (tick < readySent) return Promise.resolve();
+    const c = pendingCmdTicks.filter((t) => t <= tick);
+    pendingCmdTicks = pendingCmdTicks.filter((t) => t > tick);
+    readySent = tick;
+    return set(ref(db, readyPath), { t: tick, c });
+  };
+
   return {
     sendOrders(tick, commands) {
-      write(`${base}/cmd/${me}/${tick}`, JSON.stringify(commands));
+      enqueue(async () => {
+        await set(ref(db, `${myCmd}/${tick}`), JSON.stringify(commands));
+        pendingCmdTicks.push(tick);
+        await flushReady(tick);
+      });
     },
     onPeerOrders(listener) {
       return onChildAdded(ref(db, `${base}/cmd/${peer}`), (snap) => {
         listener(Number(snap.key), JSON.parse(String(snap.val())) as BattleCommand[]);
       });
     },
+    sendReady(ready) {
+      enqueue(async () => {
+        await flushReady(ready.t);
+      });
+    },
+    onPeerReady(listener) {
+      return onValue(ref(db, peerReadyPath), (snap) => {
+        const ready = parseReady(snap.val());
+        if (ready) listener(ready);
+      });
+    },
     sendHash(tick, hash) {
-      write(`${base}/hash/${me}/${tick}`, hash);
+      set(ref(db, `${myHash}/${tick}`), hash).catch((error: unknown) => {
+        console.warn(`[KANE] match write failed at ${myHash}/${tick}`, error);
+      });
     },
     onPeerHash(listener) {
       return onChildAdded(ref(db, `${base}/hash/${peer}`), (snap) => {
         listener(Number(snap.key), String(snap.val()));
       });
+    },
+    pruneThrough(tick) {
+      const from = prunedThrough + 1;
+      if (tick < from) return;
+      for (let t = from; t <= tick; t++) {
+        remove(ref(db, `${myCmd}/${t}`)).catch(() => {
+          /* already gone */
+        });
+        remove(ref(db, `${myHash}/${t}`)).catch(() => {
+          /* already gone */
+        });
+      }
+      prunedThrough = tick;
     },
   };
 }

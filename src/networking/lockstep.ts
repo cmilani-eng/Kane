@@ -3,19 +3,52 @@
  * given, so both clients can apply the same orders on the same tick. A client does
  * not run tick N until it has the other player's orders for N, which keeps the two
  * simulations in step without sending the whole match.
+ *
+ * Empty ticks are not written as command children. Instead each side publishes a
+ * ready frontier `{ t, c }`: `t` is the highest fully published tick, and `c` lists
+ * ticks in that window that have a command payload. The peer fills missing ticks
+ * as empty only when they are not in `c`, so a ready event that races ahead of
+ * `onChildAdded` cannot turn a real order into an empty list.
  */
 import { compareBattleCommands, type BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
 
 /** Ticks between giving an order and it taking effect: 300 ms at a 50 ms step. */
 export const LOCKSTEP_DELAY_TICKS = 6;
 
+/**
+ * How often an idle side refreshes its ready frontier (in ticks). Real orders
+ * always bump ready immediately after their command write lands.
+ */
+export const LOCKSTEP_READY_HEARTBEAT_TICKS = 2;
+
+/** Ready frontier payload: highest published tick, plus ticks that carry commands. */
+export interface LockstepReady {
+  /** Highest tick this player has fully published (empties included). */
+  t: number;
+  /** Ticks at or below `t` that have a non-empty command child (still in flight or present). */
+  c: number[];
+}
+
 export interface LockstepTransport {
-  /** Sends this player's orders that take effect on `tick` (possibly none). */
+  /**
+   * Sends this player's non-empty orders that take effect on `tick`. Empty lists
+   * are omitted; the ready frontier covers them. The transport must advance ready
+   * only after the command write is durable, and must list `tick` in ready.`c`.
+   */
   sendOrders(tick: number, commands: readonly BattleCommand[]): void;
-  /** Calls `listener` for each batch the other player sends. Returns the stop function. */
+  /** Calls `listener` for each non-empty batch the other player sends. Returns the stop function. */
   onPeerOrders(listener: (tick: number, commands: BattleCommand[]) => void): () => void;
+  /**
+   * Publishes the ready frontier. Ticks at or below `ready.t` that are not in
+   * `ready.c` and have no command child are empty.
+   */
+  sendReady(ready: LockstepReady): void;
+  /** Calls `listener` whenever the peer's ready frontier advances. */
+  onPeerReady(listener: (ready: LockstepReady) => void): () => void;
   sendHash(tick: number, hash: string): void;
   onPeerHash(listener: (tick: number, hash: string) => void): () => void;
+  /** Removes this player's command and hash nodes at or before `tick`, if supported. */
+  pruneThrough?(tick: number): void;
 }
 
 export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DELAY_TICKS) {
@@ -27,9 +60,35 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
   const peer = new Map<number, BattleCommand[]>();
   const peerHashes = new Map<number, string>();
   const localHashes = new Map<number, string>();
+  /** Highest tick this side has published on the ready frontier. */
+  let localReadySent = -1;
+  /** Highest ready.t observed from the peer (what they have published, not what they have run). */
+  let peerReadyT = -1;
+  /** Ticks the peer said carry commands but whose payloads have not arrived yet. */
+  const peerExpectCmd = new Set<number>();
 
-  const stopOrders = transport.onPeerOrders((tick, commands) => peer.set(tick, commands));
+  const stopOrders = transport.onPeerOrders((tick, commands) => {
+    peerExpectCmd.delete(tick);
+    peer.set(tick, commands);
+  });
+  const stopReady = transport.onPeerReady((ready) => {
+    if (ready.t > peerReadyT) peerReadyT = ready.t;
+    // Cap how many command ticks we wait on from one ready message (stall griefing).
+    const listed = ready.c.filter((tick) => tick <= ready.t).slice(0, 32);
+    for (const tick of listed) peerExpectCmd.add(tick);
+    // Fill only ticks the peer declared empty. Ticks in `c` wait for onPeerOrders.
+    for (let tick = 0; tick <= ready.t; tick++) {
+      if (peerExpectCmd.has(tick) || peer.has(tick)) continue;
+      peer.set(tick, []);
+    }
+  });
   const stopHashes = transport.onPeerHash((tick, hash) => peerHashes.set(tick, hash));
+
+  const publishReady = (tick: number, force: boolean): void => {
+    if (!force && tick - localReadySent < LOCKSTEP_READY_HEARTBEAT_TICKS) return;
+    localReadySent = tick;
+    transport.sendReady({ t: tick, c: [] });
+  };
 
   return {
     /** Records an order given while `currentTick` is the next tick to run. */
@@ -38,7 +97,10 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
       outbox.set(at, [...(outbox.get(at) ?? []), command]);
     },
 
-    /** True once the other player's orders for `tick` have arrived, or none can be due yet. */
+    /**
+     * True once the other player's orders for `tick` are known. Ready alone never
+     * counts for a tick listed in `c` until the command payload arrives.
+     */
     canRun(tick: number): boolean {
       return tick < delay || peer.has(tick);
     },
@@ -53,7 +115,13 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
       const mine = outbox.get(at) ?? [];
       outbox.delete(at);
       sent.set(at, mine);
-      transport.sendOrders(at, mine);
+      if (mine.length > 0) {
+        // Transport lists `at` in ready.c and advances ready only after the cmd write.
+        transport.sendOrders(at, mine);
+        localReadySent = at;
+      } else {
+        publishReady(at, false);
+      }
 
       const ours = sent.get(tick) ?? [];
       sent.delete(tick);
@@ -85,8 +153,21 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
       return mismatch;
     },
 
+    /**
+     * Asks the transport to drop command and hash nodes the peer has already consumed.
+     * The peer publishes ready for `runTick + delay` when they run `runTick`, so they have
+     * consumed our orders for tick T once `peerReadyT >= T + delay`. Never prune from
+     * local sim alone — that can delete payloads a lagging peer still needs.
+     */
+    pruneApplied(localTick: number, margin = 4): void {
+      const peerRanThrough = peerReadyT - delay;
+      const pruneAt = Math.min(localTick, peerRanThrough) - margin;
+      if (pruneAt >= 0) transport.pruneThrough?.(pruneAt);
+    },
+
     stop(): void {
       stopOrders();
+      stopReady();
       stopHashes();
     },
   };

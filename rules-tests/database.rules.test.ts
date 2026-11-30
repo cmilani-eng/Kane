@@ -242,6 +242,16 @@ describe('signed in as alice', () => {
       await assertFails(as('bob').ref('matches/ABCD/hash/alice/30').set('ffffffff'));
     });
 
+    it('each player advances only their own ready frontier, and only forwards', async () => {
+      await assertSucceeds(as('alice').ref('matches/ABCD/ready/alice').set({ t: 6, c: [] }));
+      await assertSucceeds(as('alice').ref('matches/ABCD/ready/alice').set({ t: 8, c: [7] }));
+      await assertFails(as('alice').ref('matches/ABCD/ready/alice').set({ t: 7, c: [] }));
+      await assertFails(as('bob').ref('matches/ABCD/ready/alice').set({ t: 10, c: [] }));
+      await assertFails(as('alice').ref('matches/ABCD/ready/alice').set({ t: 8.5, c: [] }));
+      await assertFails(as('alice').ref('matches/ABCD/ready/alice').set(8));
+      await assertFails(as('carol').ref('matches/ABCD/ready/carol').set({ t: 1, c: [] }));
+    });
+
     it('each player marks their own presence as here or away, and only theirs', async () => {
       await assertSucceeds(as('alice').ref('matches/ABCD/presence/alice').set('here'));
       await assertSucceeds(as('bob').ref('matches/ABCD/presence/bob').set('away'));
