@@ -60,7 +60,7 @@ describe('AiClient', () => {
     expect(findLegalAction(input.pos, (await waiting)!.action)).not.toBeNull();
   });
 
-  it('drops a cancelled question and stops that worker', async () => {
+  it('resolves null for a cancelled question and stops that worker', async () => {
     const workers: (WorkerLike & { stopped: boolean })[] = [];
     let late: (() => void) | undefined;
     const client = new AiClient(() => {
@@ -75,7 +75,7 @@ describe('AiClient', () => {
     client.cancel();
     late?.();
     await Promise.resolve();
-    expect(heard).not.toHaveBeenCalled();
+    expect(heard).toHaveBeenCalledWith(null);
     expect(workers[0]!.stopped).toBe(true);
   });
 });

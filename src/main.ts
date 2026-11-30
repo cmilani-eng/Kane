@@ -1,7 +1,7 @@
 /**
  * KANE ENGINE bootstrap — Phaser 4 + TypeScript.
  * Single entry point for all games. GamePickerScene is the first scene.
- * Games are lazily loaded via GAME_REGISTRY dynamic imports.
+ * Scenes are registered eagerly today (see GAME_REGISTRY for the catalog).
  */
 import './styles.css';
 import Phaser from 'phaser';

@@ -1,8 +1,12 @@
 /**
- * Victory / defeat — keep destroyed, army wiped, or CORE hold win.
+ * Victory / defeat — keep destroyed or CORE hold win.
+ *
+ * A "wipe" (army + barracks gone while the keep still stands) is not used: the
+ * keep trains workers who can rebuild, and at match start neither side has
+ * barracks yet, so wipe would fire incorrectly.
  */
 import { CORE_FRAGMENT } from './battlefieldCoreFragments';
-import { keepAlive, livingByTeam } from './battlefieldCombat';
+import { keepAlive } from './battlefieldCombat';
 import type { BattlefieldWorld } from './battlefieldWorld';
 
 export type MatchResult = 'ongoing' | 'victory' | 'defeat';
@@ -13,26 +17,12 @@ export function resultForTeam(result: MatchResult, team: 'player' | 'enemy'): Ma
   return result === 'victory' ? 'defeat' : 'victory';
 }
 
+/** Why the match ended (for end-screen copy). `wipe` is kept for older summaries only. */
 export type MatchEndReason = 'keep' | 'wipe' | 'core_hold' | null;
 
 export function evaluateMatch(world: BattlefieldWorld): MatchResult {
-  const playerKeep = keepAlive(world, 'player');
-  const enemyKeep = keepAlive(world, 'enemy');
-  const playerUnits = livingByTeam(world, 'player');
-  const enemyUnits = livingByTeam(world, 'enemy');
-
-  if (!playerKeep) return 'defeat';
-  if (!enemyKeep) return 'victory';
-
-  // Wipe: no units and no production buildings left to rebuild army
-  const playerProd = world.buildings.some(
-    (b) => b.team === 'player' && b.complete && b.hp > 0,
-  );
-  const enemyProd = world.buildings.some(
-    (b) => b.team === 'enemy' && b.complete && b.hp > 0,
-  );
-  if (playerUnits === 0 && !playerProd) return 'defeat';
-  if (enemyUnits === 0 && !enemyProd) return 'victory';
+  if (!keepAlive(world, 'player')) return 'defeat';
+  if (!keepAlive(world, 'enemy')) return 'victory';
 
   const winMs = CORE_FRAGMENT.holdWinMs;
   if ((world.playerCoreHoldMs ?? 0) >= winMs) return 'victory';
@@ -55,5 +45,6 @@ export function matchEndReason(
   }
   if (result === 'victory' && !keepAlive(world, 'enemy')) return 'keep';
   if (result === 'defeat' && !keepAlive(world, 'player')) return 'keep';
-  return 'wipe';
+  // Older code paths could report wipe; live matches only end on keep or CORE hold.
+  return 'keep';
 }

@@ -1,5 +1,5 @@
 /**
- * Skate Rush 3 — saved progress (coin wallet, owned decks, top scores) in localStorage.
+ * Skate Rush 2D — saved progress (coin wallet, owned decks, top scores) in localStorage.
  * Stored as one JSON value under `kane.skateRush.v1`, like the other Kane prefs; everything read
  * back is validated, so a hand-edited or older value can never break the game.
  *

@@ -84,7 +84,7 @@ export class KaneMenuScene extends Phaser.Scene {
 
   create(): void {
     hideDomHud();
-    showMenuGamesLink();
+    showMenuGamesLink(() => this.scene.start('GamePicker'));
     const prefs = loadMatchPrefs();
     this.difficulty = prefs.difficulty;
     this.mapId = prefs.mapId;
@@ -205,6 +205,7 @@ export class KaneMenuScene extends Phaser.Scene {
 
   /** A two-player match from the friend lobby: both players open the same battle. */
   private startPvpMatch(launch: PvpLaunch): void {
+    if (isPhoneSizedScreen(this.scale.width, this.scale.height)) return;
     const species = (launch.role === 'host' ? launch.hostSpecies : launch.guestSpecies) as SpeciesId;
     this.scene.start('KaneBattlefield', {
       species,
@@ -263,10 +264,12 @@ export class KaneMenuScene extends Phaser.Scene {
    */
   private addBigScreenNotice(width: number, height: number): void {
     if (!isPhoneSizedScreen(width, height)) return;
+    // Interactive so clicks cannot reach Play / Friends / cosmetics underneath.
     this.add
       .rectangle(width / 2, height / 2, width, height, 0x0a1220, 0.84)
       .setScrollFactor(0)
-      .setDepth(400);
+      .setDepth(400)
+      .setInteractive();
     this.add
       .text(width / 2, height / 2, t('menu.bigScreen'), {
         fontFamily: 'system-ui, sans-serif',
@@ -770,7 +773,7 @@ export class KaneMenuScene extends Phaser.Scene {
         });
 
     link(width / 2 - 100, t('menu.games'), () => {
-      if (typeof window !== 'undefined') window.location.assign('/');
+      this.scene.start('GamePicker');
     });
     link(width / 2, t('menu.privacy'), () => {
       if (typeof window !== 'undefined') window.open('/privacy.html', '_blank');

@@ -3,7 +3,9 @@
  *
  * The picker (GamePickerScene) imports ONLY this file — no gameplay code.
  * Each game provides a `dynamicImport` that returns its Phaser scene module.
- * The picker calls `dynamicImport()` on user click, then starts the scene by key.
+ * Note: `src/main.ts` currently registers every scene eagerly for direct
+ * `scene.start()` transitions; `dynamicImport` is still the catalog hook for
+ * future code-splitting.
  */
 
 export interface GameManifest {

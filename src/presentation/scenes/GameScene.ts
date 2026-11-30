@@ -1,3 +1,7 @@
+/**
+ * LEGACY prototype scene — not registered in src/main.ts.
+ * Live Kane battle is KaneBattlefieldScene.
+ */
 import Phaser from 'phaser';
 import { UNITS, WARDSTONE, type UnitKind } from '../../config/balance';
 import { flags } from '../../config/flags';
