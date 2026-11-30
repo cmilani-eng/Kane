@@ -4,11 +4,12 @@ import {
   createLockstep,
   LOCKSTEP_DELAY_TICKS,
   LOCKSTEP_READY_HEARTBEAT_TICKS,
+  type LockstepReady,
   type LockstepTransport,
 } from './lockstep';
 
 type OrderListener = (tick: number, commands: BattleCommand[]) => void;
-type ReadyListener = (tick: number) => void;
+type ReadyListener = (ready: LockstepReady) => void;
 type HashListener = (tick: number, hash: string) => void;
 
 /**
@@ -16,7 +17,7 @@ type HashListener = (tick: number, hash: string) => void;
  * is called, so a test can choose when each one arrives.
  *
  * Empty ticks publish ready only (no order message), matching the live transport.
- * Non-empty ticks publish the order batch, then ready, in that order on the queue.
+ * Non-empty ticks publish the order batch, then ready with that tick in `c`.
  */
 function duo() {
   const queue: Array<() => void> = [];
@@ -24,7 +25,7 @@ function duo() {
   const readyListeners: Record<'a' | 'b', Set<ReadyListener>> = { a: new Set(), b: new Set() };
   const hashListeners: Record<'a' | 'b', Set<HashListener>> = { a: new Set(), b: new Set() };
   const sentOrders: Array<{ from: 'a' | 'b'; tick: number; count: number }> = [];
-  const sentReady: Array<{ from: 'a' | 'b'; tick: number }> = [];
+  const sentReady: Array<{ from: 'a' | 'b'; ready: LockstepReady }> = [];
   const pruned: Array<{ from: 'a' | 'b'; tick: number }> = [];
 
   const transport = (me: 'a' | 'b'): LockstepTransport => {
@@ -34,19 +35,18 @@ function duo() {
         sentOrders.push({ from: me, tick, count: commands.length });
         const copy = commands.map((c) => ({ ...c, unitIds: [...c.unitIds] }));
         queue.push(() => orderListeners[other].forEach((l) => l(tick, copy)));
-        // Ready follows the order payload, as the live channel chains the writes.
-        queue.push(() => {
-          sentReady.push({ from: me, tick });
-          readyListeners[other].forEach((l) => l(tick));
-        });
+        // Ready follows the order payload and lists this tick in `c`.
+        const ready: LockstepReady = { t: tick, c: [tick] };
+        sentReady.push({ from: me, ready });
+        queue.push(() => readyListeners[other].forEach((l) => l(ready)));
       },
       onPeerOrders(listener) {
         orderListeners[me].add(listener);
         return () => orderListeners[me].delete(listener);
       },
-      sendReady(tick) {
-        sentReady.push({ from: me, tick });
-        queue.push(() => readyListeners[other].forEach((l) => l(tick)));
+      sendReady(ready) {
+        sentReady.push({ from: me, ready });
+        queue.push(() => readyListeners[other].forEach((l) => l(ready)));
       },
       onPeerReady(listener) {
         readyListeners[me].add(listener);
@@ -143,7 +143,6 @@ describe('lockstep', () => {
     d.b.issue(2, move('enemy', 500));
     let aTick = 0;
     let bTick = 0;
-    // Deliver only every third round, so the two sides see the traffic in different rhythms.
     for (let round = 0; round < 200; round++) {
       if (round % 3 === 0) d.deliver();
       aTick = advance(d.a, aTick, aApplied);
@@ -200,20 +199,21 @@ describe('lockstep', () => {
     advance(d.a, 0, aApplied);
     expect(d.sentOrders.filter((s) => s.from === 'a')).toEqual([]);
     expect(d.sentReady.filter((s) => s.from === 'a').length).toBeGreaterThan(0);
-    // Heartbeat spacing: ready advances at least every LOCKSTEP_READY_HEARTBEAT_TICKS.
-    const readyTicks = d.sentReady.filter((s) => s.from === 'a').map((s) => s.tick);
+    const readyTicks = d.sentReady.filter((s) => s.from === 'a').map((s) => s.ready.t);
     for (let i = 1; i < readyTicks.length; i++) {
       expect(readyTicks[i]! - readyTicks[i - 1]!).toBeLessThanOrEqual(LOCKSTEP_READY_HEARTBEAT_TICKS);
     }
   });
 
-  it('writes a command payload only for ticks that have orders, then advances ready', () => {
+  it('writes a command payload only for ticks that have orders, then advances ready with c', () => {
     const d = duo();
     d.a.issue(0, move('player', 300));
     const aApplied = new Map<number, BattleCommand[]>();
     advance(d.a, 0, aApplied);
     const orders = d.sentOrders.filter((s) => s.from === 'a');
     expect(orders).toEqual([{ from: 'a', tick: LOCKSTEP_DELAY_TICKS, count: 1 }]);
+    const ready = d.sentReady.filter((s) => s.from === 'a' && s.ready.c.includes(LOCKSTEP_DELAY_TICKS));
+    expect(ready.length).toBeGreaterThan(0);
   });
 
   it('treats a peer ready frontier as empty orders so both sides stay in step', () => {
@@ -233,6 +233,42 @@ describe('lockstep', () => {
       expect(aApplied.get(tick)).toEqual([]);
       expect(bApplied.get(tick)).toEqual([]);
     }
+  });
+
+  it('waits for a command listed in ready.c even if ready is observed first', () => {
+    const orderListeners = new Set<OrderListener>();
+    const readyListeners = new Set<ReadyListener>();
+    const transport: LockstepTransport = {
+      sendOrders() {},
+      onPeerOrders(listener) {
+        orderListeners.add(listener);
+        return () => orderListeners.delete(listener);
+      },
+      sendReady() {},
+      onPeerReady(listener) {
+        readyListeners.add(listener);
+        return () => readyListeners.delete(listener);
+      },
+      sendHash() {},
+      onPeerHash() {
+        return () => undefined;
+      },
+    };
+    const side = createLockstep(transport);
+    const applied = new Map<number, BattleCommand[]>();
+    const tick = advance(side, 0, applied);
+    expect(tick).toBe(LOCKSTEP_DELAY_TICKS);
+    // Ready arrives first, listing the command tick — must not fill it as empty.
+    for (const listener of readyListeners) {
+      listener({ t: LOCKSTEP_DELAY_TICKS, c: [LOCKSTEP_DELAY_TICKS] });
+    }
+    expect(side.canRun(LOCKSTEP_DELAY_TICKS)).toBe(false);
+    for (const listener of orderListeners) {
+      listener(LOCKSTEP_DELAY_TICKS, [move('enemy', 500)]);
+    }
+    expect(side.canRun(LOCKSTEP_DELAY_TICKS)).toBe(true);
+    advance(side, tick, applied);
+    expect(applied.get(LOCKSTEP_DELAY_TICKS)?.[0]?.kind).toBe('move');
   });
 
   it('forwards pruneThrough to the transport', () => {

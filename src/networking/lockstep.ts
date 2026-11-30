@@ -5,10 +5,10 @@
  * simulations in step without sending the whole match.
  *
  * Empty ticks are not written as command children. Instead each side publishes a
- * ready frontier: every tick at or below that value without a command payload is
- * treated as an empty order list. That cuts idle Realtime Database traffic from
- * one new child per tick down to overwrites of a single ready node (plus real
- * orders when someone issues a command).
+ * ready frontier `{ t, c }`: `t` is the highest fully published tick, and `c` lists
+ * ticks in that window that have a command payload. The peer fills missing ticks
+ * as empty only when they are not in `c`, so a ready event that races ahead of
+ * `onChildAdded` cannot turn a real order into an empty list.
  */
 import { compareBattleCommands, type BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
 
@@ -21,22 +21,30 @@ export const LOCKSTEP_DELAY_TICKS = 6;
  */
 export const LOCKSTEP_READY_HEARTBEAT_TICKS = 2;
 
+/** Ready frontier payload: highest published tick, plus ticks that carry commands. */
+export interface LockstepReady {
+  /** Highest tick this player has fully published (empties included). */
+  t: number;
+  /** Ticks at or below `t` that have a non-empty command child (still in flight or present). */
+  c: number[];
+}
+
 export interface LockstepTransport {
   /**
    * Sends this player's non-empty orders that take effect on `tick`. Empty lists
-   * are omitted; the ready frontier covers them.
+   * are omitted; the ready frontier covers them. The transport must advance ready
+   * only after the command write is durable, and must list `tick` in ready.`c`.
    */
   sendOrders(tick: number, commands: readonly BattleCommand[]): void;
   /** Calls `listener` for each non-empty batch the other player sends. Returns the stop function. */
   onPeerOrders(listener: (tick: number, commands: BattleCommand[]) => void): () => void;
   /**
-   * Publishes the highest tick for which this player has finished sending orders
-   * (empty ticks included). Ticks at or below this value with no command child
-   * are empty.
+   * Publishes the ready frontier. Ticks at or below `ready.t` that are not in
+   * `ready.c` and have no command child are empty.
    */
-  sendReady(tick: number): void;
+  sendReady(ready: LockstepReady): void;
   /** Calls `listener` whenever the peer's ready frontier advances. */
-  onPeerReady(listener: (tick: number) => void): () => void;
+  onPeerReady(listener: (ready: LockstepReady) => void): () => void;
   sendHash(tick: number, hash: string): void;
   onPeerHash(listener: (tick: number, hash: string) => void): () => void;
   /** Removes this player's command and hash nodes at or before `tick`, if supported. */
@@ -52,21 +60,31 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
   const peer = new Map<number, BattleCommand[]>();
   const peerHashes = new Map<number, string>();
   const localHashes = new Map<number, string>();
-  /** Highest tick the peer has fully published (empties included). */
-  let peerReady = -1;
   /** Highest tick this side has published on the ready frontier. */
   let localReadySent = -1;
+  /** Ticks the peer said carry commands but whose payloads have not arrived yet. */
+  const peerExpectCmd = new Set<number>();
 
-  const stopOrders = transport.onPeerOrders((tick, commands) => peer.set(tick, commands));
-  const stopReady = transport.onPeerReady((tick) => {
-    if (tick > peerReady) peerReady = tick;
+  const stopOrders = transport.onPeerOrders((tick, commands) => {
+    peerExpectCmd.delete(tick);
+    peer.set(tick, commands);
+  });
+  const stopReady = transport.onPeerReady((ready) => {
+    for (const tick of ready.c) {
+      if (tick <= ready.t) peerExpectCmd.add(tick);
+    }
+    // Fill only ticks the peer declared empty. Ticks in `c` wait for onPeerOrders.
+    for (let tick = 0; tick <= ready.t; tick++) {
+      if (peerExpectCmd.has(tick) || peer.has(tick)) continue;
+      peer.set(tick, []);
+    }
   });
   const stopHashes = transport.onPeerHash((tick, hash) => peerHashes.set(tick, hash));
 
   const publishReady = (tick: number, force: boolean): void => {
     if (!force && tick - localReadySent < LOCKSTEP_READY_HEARTBEAT_TICKS) return;
     localReadySent = tick;
-    transport.sendReady(tick);
+    transport.sendReady({ t: tick, c: [] });
   };
 
   return {
@@ -77,11 +95,11 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
     },
 
     /**
-     * True once the other player's orders for `tick` are known: either an explicit
-     * batch arrived, or their ready frontier has passed the tick (meaning empty).
+     * True once the other player's orders for `tick` are known. Ready alone never
+     * counts for a tick listed in `c` until the command payload arrives.
      */
     canRun(tick: number): boolean {
-      return tick < delay || peer.has(tick) || peerReady >= tick;
+      return tick < delay || peer.has(tick);
     },
 
     /**
@@ -95,8 +113,7 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
       outbox.delete(at);
       sent.set(at, mine);
       if (mine.length > 0) {
-        // Transport advances the ready frontier only after the command write lands,
-        // so the peer never treats a non-empty tick as empty.
+        // Transport lists `at` in ready.c and advances ready only after the cmd write.
         transport.sendOrders(at, mine);
         localReadySent = at;
       } else {

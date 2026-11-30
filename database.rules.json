@@ -80,7 +80,15 @@
         "ready": {
           "$uid": {
             ".write": "auth != null && $uid === auth.uid && (root.child('lobbies').child($code).child('hostUid').val() === auth.uid || root.child('lobbies').child($code).child('guestUid').val() === auth.uid)",
-            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && (!data.exists() || newData.val() >= data.val())"
+            ".validate": "newData.hasChildren(['t']) && newData.child('t').isNumber() && newData.child('t').val() % 1 === 0 && newData.child('t').val() >= 0 && (!data.exists() || newData.child('t').val() >= data.child('t').val())",
+            "t": {
+              ".validate": "newData.isNumber()"
+            },
+            "c": {
+              "$i": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0"
+              }
+            }
           }
         },
         "hash": {

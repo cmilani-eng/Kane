@@ -24,7 +24,7 @@ Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStor
 2. **Age positioning (13+)** is a product/legal framing concern, not an in-game gate. RTDB cannot prove age; `profiles.ageGateOk` remains a mirror flag only.
 3. **Lobby codes** are `A–Z0–9`, length 4–8 (matches local stub generator).
 4. **Command writes** are per-uid under `matches/$id/cmd/$uid/$tick` — players cannot forge another uid’s commands. Empty ticks are not written; see `ready`.
-5. **Ready frontier** is per-uid under `matches/$id/ready/$uid` (monotonic whole number). Ticks at or below ready with no `cmd` child are empty order lists.
+5. **Ready frontier** is per-uid under `matches/$id/ready/$uid` as `{ t, c }` (`t` monotonic whole number; `c` = ticks with command payloads). Ticks ≤ `t` not listed in `c` are empty.
 6. **Desync hashes** follow the same per-uid write rule under `matches/$id/hash/$uid/$tick`.
 7. **Daily rollups** are produced by a trusted writer (Cloud Function / Admin SDK). Rules keep `.write: false` on `stats/daily` for clients so `#/admin` rollup stubs stay local until Functions deploy.
 8. **Moderation** events are Admin-SDK-only writes; clients may read their own authored events later if needed.
