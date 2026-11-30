@@ -1,29 +1,56 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
-import { createLockstep, LOCKSTEP_DELAY_TICKS, type LockstepTransport } from './lockstep';
+import {
+  createLockstep,
+  LOCKSTEP_DELAY_TICKS,
+  LOCKSTEP_READY_HEARTBEAT_TICKS,
+  type LockstepTransport,
+} from './lockstep';
 
 type OrderListener = (tick: number, commands: BattleCommand[]) => void;
+type ReadyListener = (tick: number) => void;
 type HashListener = (tick: number, hash: string) => void;
 
 /**
  * Two players linked by a message queue. Messages wait in the queue until `deliver`
  * is called, so a test can choose when each one arrives.
+ *
+ * Empty ticks publish ready only (no order message), matching the live transport.
+ * Non-empty ticks publish the order batch, then ready, in that order on the queue.
  */
 function duo() {
   const queue: Array<() => void> = [];
   const orderListeners: Record<'a' | 'b', Set<OrderListener>> = { a: new Set(), b: new Set() };
+  const readyListeners: Record<'a' | 'b', Set<ReadyListener>> = { a: new Set(), b: new Set() };
   const hashListeners: Record<'a' | 'b', Set<HashListener>> = { a: new Set(), b: new Set() };
+  const sentOrders: Array<{ from: 'a' | 'b'; tick: number; count: number }> = [];
+  const sentReady: Array<{ from: 'a' | 'b'; tick: number }> = [];
+  const pruned: Array<{ from: 'a' | 'b'; tick: number }> = [];
 
   const transport = (me: 'a' | 'b'): LockstepTransport => {
     const other = me === 'a' ? 'b' : 'a';
     return {
       sendOrders(tick, commands) {
+        sentOrders.push({ from: me, tick, count: commands.length });
         const copy = commands.map((c) => ({ ...c, unitIds: [...c.unitIds] }));
         queue.push(() => orderListeners[other].forEach((l) => l(tick, copy)));
+        // Ready follows the order payload, as the live channel chains the writes.
+        queue.push(() => {
+          sentReady.push({ from: me, tick });
+          readyListeners[other].forEach((l) => l(tick));
+        });
       },
       onPeerOrders(listener) {
         orderListeners[me].add(listener);
         return () => orderListeners[me].delete(listener);
+      },
+      sendReady(tick) {
+        sentReady.push({ from: me, tick });
+        queue.push(() => readyListeners[other].forEach((l) => l(tick)));
+      },
+      onPeerReady(listener) {
+        readyListeners[me].add(listener);
+        return () => readyListeners[me].delete(listener);
       },
       sendHash(tick, hash) {
         queue.push(() => hashListeners[other].forEach((l) => l(tick, hash)));
@@ -32,12 +59,18 @@ function duo() {
         hashListeners[me].add(listener);
         return () => hashListeners[me].delete(listener);
       },
+      pruneThrough(tick) {
+        pruned.push({ from: me, tick });
+      },
     };
   };
 
   return {
     a: createLockstep(transport('a')),
     b: createLockstep(transport('b')),
+    sentOrders,
+    sentReady,
+    pruned,
     deliver(): void {
       while (queue.length > 0) queue.shift()!();
     },
@@ -159,5 +192,52 @@ describe('lockstep', () => {
     d.b.recordHash(30, 'zzzz');
     d.deliver();
     expect(d.a.desyncTick()).toBe(30);
+  });
+
+  it('does not write command payloads for empty ticks, only ready heartbeats', () => {
+    const d = duo();
+    const aApplied = new Map<number, BattleCommand[]>();
+    advance(d.a, 0, aApplied);
+    expect(d.sentOrders.filter((s) => s.from === 'a')).toEqual([]);
+    expect(d.sentReady.filter((s) => s.from === 'a').length).toBeGreaterThan(0);
+    // Heartbeat spacing: ready advances at least every LOCKSTEP_READY_HEARTBEAT_TICKS.
+    const readyTicks = d.sentReady.filter((s) => s.from === 'a').map((s) => s.tick);
+    for (let i = 1; i < readyTicks.length; i++) {
+      expect(readyTicks[i]! - readyTicks[i - 1]!).toBeLessThanOrEqual(LOCKSTEP_READY_HEARTBEAT_TICKS);
+    }
+  });
+
+  it('writes a command payload only for ticks that have orders, then advances ready', () => {
+    const d = duo();
+    d.a.issue(0, move('player', 300));
+    const aApplied = new Map<number, BattleCommand[]>();
+    advance(d.a, 0, aApplied);
+    const orders = d.sentOrders.filter((s) => s.from === 'a');
+    expect(orders).toEqual([{ from: 'a', tick: LOCKSTEP_DELAY_TICKS, count: 1 }]);
+  });
+
+  it('treats a peer ready frontier as empty orders so both sides stay in step', () => {
+    const d = duo();
+    const aApplied = new Map<number, BattleCommand[]>();
+    const bApplied = new Map<number, BattleCommand[]>();
+    let aTick = 0;
+    let bTick = 0;
+    for (let round = 0; round < 40; round++) {
+      aTick = advance(d.a, aTick, aApplied);
+      bTick = advance(d.b, bTick, bApplied);
+      d.deliver();
+    }
+    expect(aTick).toBeGreaterThan(LOCKSTEP_DELAY_TICKS);
+    expect(aTick).toBe(bTick);
+    for (let tick = 0; tick < aTick; tick++) {
+      expect(aApplied.get(tick)).toEqual([]);
+      expect(bApplied.get(tick)).toEqual([]);
+    }
+  });
+
+  it('forwards pruneThrough to the transport', () => {
+    const d = duo();
+    d.a.pruneThrough(12);
+    expect(d.pruned).toEqual([{ from: 'a', tick: 12 }]);
   });
 });

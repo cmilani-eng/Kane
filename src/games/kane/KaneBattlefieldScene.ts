@@ -10,10 +10,15 @@
 import { SIM_STEP_MS, stepBattlefieldSim } from "../../gameplay/battlefield/battlefieldSimStep";
 import { applyDueCommands, createCommandSchedule, type BattleCommand, type StanceId } from "../../gameplay/battlefield/battlefieldCommands";
 import { battlefieldHash } from "../../gameplay/battlefield/battlefieldHash";
-import { createLockstep, type Lockstep } from "../../networking/lockstep";
+import { createLockstep, LOCKSTEP_DELAY_TICKS, type Lockstep } from "../../networking/lockstep";
 import { createMatchChannel } from "../../networking/matchChannel";
 import { getMatchDatabase } from "../../networking/matchDatabase";
-import { announcePresence, watchPresence, type PeerPresence } from "../../networking/matchPresence";
+import {
+  announcePresence,
+  watchPresence,
+  type MatchPresenceHandle,
+  type PeerPresence,
+} from "../../networking/matchPresence";
 import Phaser from 'phaser';
 import { BRAND } from '../../config/brand';
 import { flags } from '../../config/flags';
@@ -195,10 +200,15 @@ type PointerMode =
   | 'attackMove'
   | 'rally';
 
-/** Most sim steps run in one frame; past this the backlog is dropped (see update). */
-const MAX_SIM_STEPS_PER_FRAME = 8;
+/**
+ * Most sim steps run in one frame; past this the backlog is dropped (see update).
+ * Slightly higher in catch-up after a brief network stall so the match feels less sticky.
+ */
+const MAX_SIM_STEPS_PER_FRAME = 12;
 /** Ticks between state hashes that the two players compare. */
 const HASH_EVERY_TICKS = 30;
+/** Keep a few command ticks around the delay window before pruning RTDB children. */
+const PRUNE_MARGIN_TICKS = 4;
 
 /** A two-player match, as the lobby hands it to the battle scene. */
 export interface PvpMatch {
@@ -280,7 +290,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private peerLeft = false;
   /** Two-player: true while the last step could not run because the friend's orders are missing. */
   private waitingNow = false;
-  private stopPresence: (() => void) | null = null;
+  private presence: MatchPresenceHandle | null = null;
   private stopPeerWatch: (() => void) | null = null;
   private viewCull: ViewBounds | null = null;
   private playerSkinAccent = 0xf0c75e;
@@ -789,6 +799,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       return;
     }
     this.paused = value;
+    // In PvP, pausing stops lockstep sends — mark away so the friend sees why, not a silent wait.
+    this.presence?.setMenuPaused(value);
     if (value) {
       this.clearAttackMoveMode();
       this.touchOrderPress = null;
@@ -1431,7 +1443,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     const db = getMatchDatabase();
     if (db) {
       this.lockstep = createLockstep(createMatchChannel(db, pvp.code, pvp.uid, pvp.peerUid));
-      this.stopPresence = announcePresence(db, pvp.code, pvp.uid);
+      this.presence = announcePresence(db, pvp.code, pvp.uid);
       this.stopPeerWatch = watchPresence(db, pvp.code, pvp.peerUid, (presence) => this.onPeerPresence(presence));
     }
     this.waitText = this.add
@@ -1449,7 +1461,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.lockstep?.stop();
       this.stopPeerWatch?.();
-      this.stopPresence?.();
+      this.presence?.stop();
+      this.presence = null;
     });
   }
 
@@ -1489,7 +1502,11 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       for (const command of lockstep.beginTick(this.simTick)) this.schedule.add(this.simTick, command);
       applyDueCommands(this.world, this.schedule, this.simTick);
       stepBattlefieldSim(this.world, this.ai);
-      if (this.simTick % HASH_EVERY_TICKS === 0) lockstep.recordHash(this.simTick, battlefieldHash(this.world));
+      if (this.simTick % HASH_EVERY_TICKS === 0) {
+        lockstep.recordHash(this.simTick, battlefieldHash(this.world));
+        const pruneAt = this.simTick - LOCKSTEP_DELAY_TICKS - PRUNE_MARGIN_TICKS;
+        if (pruneAt >= 0) lockstep.pruneThrough(pruneAt);
+      }
       this.simTick++;
       this.simAccMs -= SIM_STEP_MS;
     }

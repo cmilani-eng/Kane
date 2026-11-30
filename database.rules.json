@@ -77,6 +77,12 @@
             }
           }
         },
+        "ready": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && (root.child('lobbies').child($code).child('hostUid').val() === auth.uid || root.child('lobbies').child($code).child('guestUid').val() === auth.uid)",
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && (!data.exists() || newData.val() >= data.val())"
+          }
+        },
         "hash": {
           "$uid": {
             "$tick": {

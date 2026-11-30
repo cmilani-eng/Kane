@@ -1,36 +1,54 @@
 /**
  * Who is in a two-player match right now. Each player marks themselves at
  * `matches/{code}/presence/{uid}` while the battle runs. The database clears the mark when
- * that player's connection drops, and a hidden tab marks itself `away`, since its battle
- * stops while hidden. Both players read the other's mark to tell "still joining",
- * "in the background" and "left".
+ * that player's connection drops, and a hidden tab or open pause menu marks itself `away`,
+ * since its battle stops while hidden or paused. Both players read the other's mark to tell
+ * "still joining", "in the background" and "left".
  */
 import { onDisconnect, onValue, ref, set, type Database } from 'firebase/database';
 
 export type PeerPresence = 'missing' | 'here' | 'away';
+
+export interface MatchPresenceHandle {
+  /** Clears the mark and stops listening for tab visibility. */
+  stop: () => void;
+  /**
+   * Pause menu open/closed. While paused the player is `away` so the friend sees a clear
+   * reason instead of a silent lockstep stall.
+   */
+  setMenuPaused: (paused: boolean) => void;
+}
 
 /** Reads a presence value. Anything other than `here` or `away` means the player is not in the match. */
 export function peerPresenceOf(value: unknown): PeerPresence {
   return value === 'here' || value === 'away' ? value : 'missing';
 }
 
-/** Marks `uid` as in the match and keeps the mark current. Returns the function that leaves. */
-export function announcePresence(db: Database, code: string, uid: string): () => void {
+/** Marks `uid` as in the match and keeps the mark current. Returns controls to leave or pause. */
+export function announcePresence(db: Database, code: string, uid: string): MatchPresenceHandle {
   const mine = ref(db, `matches/${code}/presence/${uid}`);
+  let menuPaused = false;
   const mark = (value: 'here' | 'away' | null): void => {
     set(mine, value).catch((error: unknown) => {
       console.warn(`[KANE] presence write failed at matches/${code}/presence/${uid}`, error);
     });
   };
-  const current = (): 'here' | 'away' => (document.visibilityState === 'hidden' ? 'away' : 'here');
+  const current = (): 'here' | 'away' =>
+    menuPaused || document.visibilityState === 'hidden' ? 'away' : 'here';
   const onVisibility = (): void => mark(current());
   mark(current());
   void onDisconnect(mine).remove();
   document.addEventListener('visibilitychange', onVisibility);
-  return () => {
-    document.removeEventListener('visibilitychange', onVisibility);
-    void onDisconnect(mine).cancel();
-    mark(null);
+  return {
+    stop: () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      void onDisconnect(mine).cancel();
+      mark(null);
+    },
+    setMenuPaused: (paused: boolean) => {
+      menuPaused = paused;
+      mark(current());
+    },
   };
 }
 

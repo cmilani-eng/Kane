@@ -11,7 +11,7 @@ Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStor
 | Path | Intent |
 |------|--------|
 | `lobbies/$code` | Friend lobby create/join stub shape (`hostUid`, `guestUid`, `status`, `createdAt`) |
-| `matches/$matchId` | Command log + desync hashes + tick meta for lockstep spike |
+| `matches/$matchId` | Lockstep: `cmd/{uid}/{tick}`, monotonic `ready/{uid}`, `hash/{uid}/{tick}`, `presence/{uid}`, plus setup/guestSpecies |
 | `stats/summaries/$id` | Per-match summary write by owner (mirrors local `#/admin` payloads) |
 | `stats/daily/$day` | Daily rollup — **client read OK, client write denied** (Function/Admin SDK later) |
 | `moderation/events/$id` | Admin moderation log — **client write denied** |
@@ -23,12 +23,13 @@ Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStor
 1. **Firebase Auth** is required for any non-denied path (`auth != null`), with one deliberate exception: `scoreboard`, so that no visitor needs an account to be counted. `rulesGuard.test.ts` lists its four public grants exactly. Anonymous Auth is enough for lobby spikes.
 2. **Age positioning (13+)** is a product/legal framing concern, not an in-game gate. RTDB cannot prove age; `profiles.ageGateOk` remains a mirror flag only.
 3. **Lobby codes** are `A–Z0–9`, length 4–8 (matches local stub generator).
-4. **Command writes** are per-uid under `matches/$id/commands/$tick/$uid` — players cannot forge another uid’s commands.
-5. **Desync hashes** follow the same per-uid write rule under `hashes/$tick/$uid`.
-6. **Daily rollups** are produced by a trusted writer (Cloud Function / Admin SDK). Rules keep `.write: false` on `stats/daily` for clients so `#/admin` rollup stubs stay local until Functions deploy.
-7. **Moderation** events are Admin-SDK-only writes; clients may read their own authored events later if needed.
-8. **Ads** remain off (`adsEnabled=false`) — unrelated to RTDB, listed so soft-launch posture stays consistent.
-9. **Emulator testing:** `firebase emulators:start` + the rules unit tests (`npm run test:rules`) before any prod deploy.
+4. **Command writes** are per-uid under `matches/$id/cmd/$uid/$tick` — players cannot forge another uid’s commands. Empty ticks are not written; see `ready`.
+5. **Ready frontier** is per-uid under `matches/$id/ready/$uid` (monotonic whole number). Ticks at or below ready with no `cmd` child are empty order lists.
+6. **Desync hashes** follow the same per-uid write rule under `matches/$id/hash/$uid/$tick`.
+7. **Daily rollups** are produced by a trusted writer (Cloud Function / Admin SDK). Rules keep `.write: false` on `stats/daily` for clients so `#/admin` rollup stubs stay local until Functions deploy.
+8. **Moderation** events are Admin-SDK-only writes; clients may read their own authored events later if needed.
+9. **Ads** remain off (`adsEnabled=false`) — unrelated to RTDB, listed so soft-launch posture stays consistent.
+10. **Emulator testing:** `firebase emulators:start` + the rules unit tests (`npm run test:rules`) before any prod deploy.
 
 ## Out of scope (this draft)
 
