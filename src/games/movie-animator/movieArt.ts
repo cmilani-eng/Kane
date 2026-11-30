@@ -131,6 +131,13 @@ export function drawStickman(
     armR = 0.4 - swing;
     legL = -0.25 + swing;
     legR = 0.25 - swing;
+  } else if (pose === 'run') {
+    const swing = Math.sin(phase * Math.PI * 2) * 0.7;
+    armL = -0.55 + swing;
+    armR = 0.55 - swing;
+    legL = -0.4 + swing;
+    legR = 0.4 - swing;
+    lift = -s * 0.04;
   } else if (pose === 'wave') {
     armR = 0.75;
     armRY = -0.55 - Math.sin(phase * Math.PI * 2) * 0.15;
@@ -142,6 +149,29 @@ export function drawStickman(
     armRY = -0.2;
     legL = -0.2;
     legR = 0.2;
+  } else if (pose === 'sit') {
+    armL = -0.45;
+    armR = 0.45;
+    armLY = 0.25;
+    armRY = 0.25;
+    legL = -0.55;
+    legR = 0.55;
+    lift = s * 0.12;
+  } else if (pose === 'dance') {
+    const swing = Math.sin(phase * Math.PI * 2);
+    armL = -0.7;
+    armR = 0.7;
+    armLY = -0.35 + swing * 0.25;
+    armRY = -0.35 - swing * 0.25;
+    legL = -0.2 + swing * 0.2;
+    legR = 0.2 - swing * 0.2;
+    lift = -s * (0.04 + Math.abs(swing) * 0.04);
+  } else if (pose === 'look') {
+    armL = -0.35;
+    armR = 0.85;
+    armRY = -0.15;
+    legL = -0.3;
+    legR = 0.3;
   }
 
   const ox = cx;

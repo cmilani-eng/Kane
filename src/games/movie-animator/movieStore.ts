@@ -74,7 +74,7 @@ function cleanActor(raw: unknown, mode: MovieMode): Actor | null {
   const keys = (Array.isArray(a.keys) ? a.keys : [])
     .map(cleanKeyframe)
     .filter((k): k is Keyframe => k !== null)
-    .slice(0, 24);
+    .slice(0, 48);
   if (keys.length === 0) return null;
   return { id, kind, variant, keys };
 }
