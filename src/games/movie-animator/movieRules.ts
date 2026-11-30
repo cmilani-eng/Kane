@@ -21,12 +21,14 @@ export type ObjectKind = (typeof OBJECT_KINDS)[number];
 export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle'] as const;
 export type SceneId = (typeof SCENE_IDS)[number];
 
-export const POSES = ['idle', 'walk', 'wave', 'jump'] as const;
+export const POSES = ['idle', 'walk', 'run', 'wave', 'jump', 'sit', 'dance', 'look'] as const;
 export type PoseId = (typeof POSES)[number];
 
-export const MOVIE_DURATION = 8;
+export const MOVIE_DURATIONS = [8, 16, 24] as const;
+export type MovieDuration = (typeof MOVIE_DURATIONS)[number];
+export const MOVIE_DURATION: MovieDuration = 8;
 export const MAX_ACTORS = 12;
-export const MAX_KEYFRAMES = 24;
+export const MAX_KEYFRAMES = 48;
 
 export type ActorKind = 'character' | 'object';
 
@@ -165,12 +167,38 @@ export function setScene(movie: Movie, scene: SceneId): Movie {
   return { ...movie, scene };
 }
 
+export function setDuration(movie: Movie, duration: number): Movie {
+  const next = (MOVIE_DURATIONS as readonly number[]).includes(duration)
+    ? (duration as MovieDuration)
+    : MOVIE_DURATION;
+  const actors = movie.actors.map((actor) => ({
+    ...actor,
+    keys: sortKeys(actor.keys.map((k) => makeKeyframe(Math.min(k.t, next), k.x, k.y, k.pose))),
+  }));
+  return { ...movie, duration: next, actors };
+}
+
 export function setTitle(movie: Movie, title: string): Movie {
   return { ...movie, title: title.trim().slice(0, 40) };
 }
 
 export function setVisibility(movie: Movie, visibility: MovieVisibility): Movie {
   return { ...movie, visibility };
+}
+
+/** Unique keyframe times across the cast, for timeline markers. */
+export function movieKeyframeTimes(movie: Movie): readonly number[] {
+  const times = new Set<number>();
+  for (const actor of movie.actors) {
+    for (const key of actor.keys) times.add(key.t);
+  }
+  return [...times].sort((a, b) => a - b);
+}
+
+/** Keyframe count for one actor (0 if missing). */
+export function actorKeyframeCount(movie: Movie, actorId: string | null): number {
+  if (!actorId) return 0;
+  return movie.actors.find((a) => a.id === actorId)?.keys.length ?? 0;
 }
 
 function sortKeys(keys: readonly Keyframe[]): Keyframe[] {

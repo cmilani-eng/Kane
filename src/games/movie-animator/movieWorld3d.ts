@@ -118,6 +118,13 @@ function applyPose(group: THREE.Group, pose: PoseId, phase: number): void {
     if (armR) armR.rotation.x = -swing;
     if (legL) legL.rotation.x = -swing;
     if (legR) legR.rotation.x = swing;
+  } else if (pose === 'run') {
+    const hard = swing * 1.35;
+    if (armL) armL.rotation.x = hard;
+    if (armR) armR.rotation.x = -hard;
+    if (legL) legL.rotation.x = -hard;
+    if (legR) legR.rotation.x = hard;
+    group.position.y = 0.08;
   } else if (pose === 'wave') {
     if (armR) {
       armR.rotation.z = -1.2;
@@ -129,7 +136,33 @@ function applyPose(group: THREE.Group, pose: PoseId, phase: number): void {
     if (armR) armR.rotation.z = -0.8;
     if (legL) legL.rotation.x = 0.35;
     if (legR) legR.rotation.x = 0.35;
+  } else if (pose === 'sit') {
+    group.position.y = -0.35;
+    if (legL) legL.rotation.x = -1.1;
+    if (legR) legR.rotation.x = -1.1;
+    if (armL) armL.rotation.x = 0.35;
+    if (armR) armR.rotation.x = 0.35;
+  } else if (pose === 'dance') {
+    const bounce = Math.abs(Math.sin(phase * Math.PI * 2));
+    group.position.y = 0.12 + bounce * 0.18;
+    if (armL) {
+      armL.rotation.z = 1.1;
+      armL.rotation.x = swing * 0.5;
+    }
+    if (armR) {
+      armR.rotation.z = -1.1;
+      armR.rotation.x = -swing * 0.5;
+    }
+    if (legL) legL.rotation.x = -swing * 0.4;
+    if (legR) legR.rotation.x = swing * 0.4;
+  } else if (pose === 'look') {
+    if (armR) {
+      armR.rotation.z = -0.6;
+      armR.rotation.x = -0.5;
+    }
+    group.rotation.y = 0.35;
   }
+  if (pose !== 'look') group.rotation.y = 0;
 }
 
 function makeObject(kind: ObjectKind): THREE.Group {

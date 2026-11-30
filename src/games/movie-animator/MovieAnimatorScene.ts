@@ -17,19 +17,29 @@ import {
   type StageRect,
 } from './movieArt';
 import {
+  downloadMovieJson,
+  downloadMovieVideo,
+  shareMovie,
+} from './movieExport';
+import {
   BODY_TYPES,
+  MOVIE_DURATIONS,
   OBJECT_KINDS,
   POSES,
   SCENE_IDS,
   STICK_COLORS,
+  actorKeyframeCount,
   addActor,
   canFinish,
   defaultTitle,
   emptyMovie,
+  movieKeyframeTimes,
   removeActor,
+  sampleActor,
   sampleMovie,
   setActorAt,
   setActorPose,
+  setDuration,
   setScene,
   setTitle,
   setVisibility,
@@ -84,6 +94,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private dragging = false;
   private scrubbing = false;
   private reported = false;
+  private exporting = false;
 
   private panel: GamePanel | null = null;
   private stageGfx: Phaser.GameObjects.Graphics | null = null;
@@ -195,7 +206,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const h = Math.max(320, this.scale.height);
     const pad = w < 700 ? 12 : 24;
     const top = 56;
-    const bottomHud = h < 640 ? 150 : 168;
+    const bottomHud = h < 640 ? 190 : 210;
     this.stage = {
       x: pad,
       y: top,
@@ -329,22 +340,68 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.library = next;
     this.movie = saved;
     this.phase = 'done';
+    this.showDone(visibility === 'posted');
+  }
+
+  private showDone(posted: boolean, note?: string): void {
     this.openPanel({
-      pill: visibility === 'posted' ? t('movie.posted.pill') : t('movie.kept.pill'),
-      title: visibility === 'posted' ? t('movie.posted.title') : t('movie.kept.title'),
-      copy:
-        visibility === 'posted'
-          ? t('movie.posted.copy', { title: defaultTitle(saved) })
-          : t('movie.kept.copy', { title: defaultTitle(saved) }),
-      note: t('movie.done.note'),
+      pill: posted ? t('movie.posted.pill') : t('movie.kept.pill'),
+      title: posted ? t('movie.posted.title') : t('movie.kept.title'),
+      copy: posted
+        ? t('movie.posted.copy', { title: defaultTitle(this.movie) })
+        : t('movie.kept.copy', { title: defaultTitle(this.movie) }),
+      note: note ?? t('movie.done.note'),
       buttons: [
-        { label: t('movie.new'), onClick: () => this.showStart(), primary: true },
-        {
-          label: t('movie.gallery'),
-          onClick: () => this.showGallery(),
-        },
+        { label: t('movie.export.video'), onClick: () => void this.exportVideo() },
+        { label: t('movie.export.json'), onClick: () => this.exportJson() },
+        { label: t('movie.export.share'), onClick: () => void this.exportShare(), newRow: true },
+        { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
+        { label: t('movie.gallery'), onClick: () => this.showGallery() },
       ],
     });
+  }
+
+  private exportJson(): void {
+    downloadMovieJson(this.movie);
+    this.showDone(this.movie.visibility === 'posted', t('movie.export.jsonDone'));
+  }
+
+  private async exportShare(): Promise<void> {
+    if (this.exporting) return;
+    this.exporting = true;
+    try {
+      const result = await shareMovie(this.movie);
+      const note =
+        result === 'shared'
+          ? t('movie.export.shareDone')
+          : result === 'copied'
+            ? t('movie.export.copyDone')
+            : t('movie.export.jsonDone');
+      this.showDone(this.movie.visibility === 'posted', note);
+    } finally {
+      this.exporting = false;
+    }
+  }
+
+  private async exportVideo(): Promise<void> {
+    if (this.exporting) return;
+    this.exporting = true;
+    this.openPanel({
+      pill: t('movie.export.pill'),
+      title: t('movie.export.recording'),
+      copy: t('movie.export.recordingCopy'),
+      note: t('movie.export.recordingNote'),
+      buttons: [],
+    });
+    try {
+      const ok = await downloadMovieVideo(this.movie);
+      this.showDone(
+        this.movie.visibility === 'posted',
+        ok ? t('movie.export.videoDone') : t('movie.export.videoFail'),
+      );
+    } finally {
+      this.exporting = false;
+    }
   }
 
   private showGallery(): void {
@@ -451,6 +508,20 @@ export class MovieAnimatorScene extends Phaser.Scene {
     x = this.stage.x;
     y += btnH + gap;
 
+    for (const secs of MOVIE_DURATIONS) {
+      add(`dur-${secs}`, t('movie.duration.n', { n: secs }), narrow ? 64 : 72, () => {
+        const was = this.movie.duration;
+        this.movie = setDuration(this.movie, secs);
+        if (this.playhead > this.movie.duration) this.playhead = this.movie.duration;
+        if (was !== this.movie.duration) this.playing = false;
+        this.rebuildHud();
+        this.redrawStage();
+      }, this.movie.duration === secs);
+    }
+
+    x = this.stage.x;
+    y += btnH + gap;
+
     if (this.movie.mode === '2d') {
       for (const color of STICK_COLORS) {
         add(`char-${color}`, t(`movie.stick.${color}`), narrow ? 70 : 78, () => {
@@ -495,6 +566,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.tool = { kind: 'erase' };
       this.rebuildHud();
     }, this.tool.kind === 'erase');
+
+    add(
+      'keyframe',
+      t('movie.tool.keyframe', { n: actorKeyframeCount(this.movie, this.selectedId) }),
+      narrow ? 92 : 110,
+      () => this.addKeyframeHere(),
+      false,
+      !this.selectedId,
+    );
 
     add(
       'play',
@@ -573,9 +653,30 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.scrubGfx.clear();
     this.scrubGfx.fillStyle(0x12253c, 0.9);
     this.scrubGfx.fillRoundedRect(tx, ty, tw, 10, 5);
-    const u = this.movie.duration > 0 ? this.playhead / this.movie.duration : 0;
+    const duration = Math.max(1e-6, this.movie.duration);
+    this.scrubGfx.fillStyle(0xffd23f, 0.85);
+    for (const time of movieKeyframeTimes(this.movie)) {
+      const mx = tx + (time / duration) * tw;
+      this.scrubGfx.fillRect(mx - 1.5, ty - 2, 3, 14);
+    }
+    const u = this.playhead / duration;
     this.scrubGfx.fillStyle(0x7be0ff, 1);
     this.scrubGfx.fillCircle(tx + u * tw, ty + 5, 7);
+  }
+
+  private addKeyframeHere(): void {
+    if (!this.selectedId) {
+      this.tipText?.setText(t('movie.tip.needSelect'));
+      return;
+    }
+    this.pausePlayback();
+    const actor = this.movie.actors.find((a) => a.id === this.selectedId);
+    if (!actor) return;
+    const at = sampleActor(actor, this.playhead);
+    this.movie = setActorAt(this.movie, this.selectedId, this.playhead, at.x, at.y, at.pose);
+    this.rebuildHud();
+    this.redrawStage();
+    this.tipText?.setText(t('movie.tip.keyframeAdded', { n: actorKeyframeCount(this.movie, this.selectedId) }));
   }
 
   private tipCopy(): string {
