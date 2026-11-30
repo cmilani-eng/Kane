@@ -12,6 +12,7 @@ import {
 import { SPECIES } from '../../data/speciesStub';
 import { getUnitType } from '../../data/units';
 import { getBuildingType } from '../../data/buildings';
+import { heroAbilityName } from '../../i18n';
 import { dist } from '../math';
 import { walletOf } from './battlefieldEconomy';
 import { canAfford, pay } from './battlefieldBuildings';
@@ -251,7 +252,7 @@ export function castHeroAbility(
   const life =
     slot === 'ultimate' ? 720 : kindForAbility(ab.id) === 'buff' ? 640 : 560;
   pushVfx(world, hero.x, hero.y, ab.radius, color, life, {
-    label: ab.name,
+    label: heroAbilityName(ab.id),
     heroId: def.id,
     abilityId: ab.id,
     kind: kindForAbility(ab.id),
@@ -570,9 +571,9 @@ export function heroHudState(world: BattlefieldWorld): HeroHudState {
     kind: 'live',
     name: hero.name,
     hp: Math.ceil(hero.hp),
-    q: slot('ability1', def.abilities.ability1.name),
-    w: slot('ability2', def.abilities.ability2.name),
-    e: slot('ultimate', def.abilities.ultimate.name),
+    q: slot('ability1', heroAbilityName(def.abilities.ability1.id)),
+    w: slot('ability2', heroAbilityName(def.abilities.ability2.id)),
+    e: slot('ultimate', heroAbilityName(def.abilities.ultimate.id)),
     chaosSec: rt.chaosUntilMs > 0 ? Math.ceil(rt.chaosUntilMs / 1000) : null,
   };
 }
