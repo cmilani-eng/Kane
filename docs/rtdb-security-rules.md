@@ -4,13 +4,13 @@ Source of truth: [`database.rules.json`](../database.rules.json) (wired from `fi
 
 **Deny-by-default:** root `.read` / `.write` are `false`. Every path below must opt in.
 
-Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStorage stubs). These rules are the contract for when emulator Auth + RTDB wire up.
+Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Firebase is configured (`flags.multiplayerLobby`). The site scoreboard also uses RTDB (unsigned, increment-only — see [scoreboard.md](./scoreboard.md)). These rules are the contract for that live traffic and for emulator tests.
 
 ## Paths
 
 | Path | Intent |
 |------|--------|
-| `lobbies/$code` | Friend lobby create/join stub shape (`hostUid`, `guestUid`, `status`, `createdAt`) |
+| `lobbies/$code` | Friend lobby create/join (`hostUid` must be `auth.uid` on create; guest may only seat themselves as `full`; host alone closes) |
 | `matches/$matchId` | Lockstep over RTDB or WebRTC: `cmd`/`ready`/`hash` (RTDB fallback), `presence`, setup/guestSpecies, and `signal` (WebRTC SDP/ICE/transport) |
 | `stats/summaries/$id` | Per-match summary write by owner (mirrors local `#/admin` payloads) |
 | `stats/daily/$day` | Daily rollup — **client read OK, client write denied** (Function/Admin SDK later) |
@@ -35,8 +35,8 @@ Local Vite / SP vs AI **never** talks to RTDB today (lobby + stats are localStor
 ## Out of scope (this draft)
 
 - Firestore rules (see `firestore.rules`)
-- Live MP sync / presence
 - Admin allowlist enforcement inside RTDB (allowlist is still local stub / future Custom Claims)
+- Rate limits / App Check on public scoreboard writes
 
 ## How to validate
 

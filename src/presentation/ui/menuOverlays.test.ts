@@ -3,6 +3,7 @@ import {
   forceCloseAllMenuOverlays,
   markMenuOverlay,
   MENU_OVERLAY_ATTR,
+  registerMenuOverlayCloser,
   setPhaserMenuOverlayCloser,
 } from './menuOverlays';
 
@@ -15,33 +16,34 @@ import { hideAuthPanel } from './authPanel';
 describe('menuOverlays', () => {
   afterEach(() => {
     setPhaserMenuOverlayCloser(null);
+    forceCloseAllMenuOverlays();
     vi.mocked(hideAuthPanel).mockClear();
   });
 
-  it('marks an element for shutdown cleanup', () => {
+  it('marks an element for leftover sweep', () => {
     const el = { setAttribute: vi.fn() } as unknown as HTMLElement;
     markMenuOverlay(el);
     expect(el.setAttribute).toHaveBeenCalledWith(MENU_OVERLAY_ATTR, '1');
   });
 
-  it('removes marked DOM overlays and runs the Phaser closer', () => {
-    const remove = vi.fn();
+  it('runs registered DOM closers and the Phaser closer', () => {
     Object.defineProperty(globalThis, 'document', {
-      value: {
-        querySelectorAll: () => [{ remove }],
-      },
+      value: { querySelectorAll: () => [] },
       configurable: true,
     });
-    const closer = vi.fn();
-    setPhaserMenuOverlayCloser(closer);
+    const domClose = vi.fn();
+    const unregister = registerMenuOverlayCloser(domClose);
+    const phaserClose = vi.fn();
+    setPhaserMenuOverlayCloser(phaserClose);
 
     forceCloseAllMenuOverlays();
 
-    expect(remove).toHaveBeenCalledOnce();
-    expect(closer).toHaveBeenCalledOnce();
+    expect(domClose).toHaveBeenCalledOnce();
+    expect(phaserClose).toHaveBeenCalledOnce();
     expect(hideAuthPanel).toHaveBeenCalledOnce();
-    // second call should not re-run the closer
+
+    unregister();
     forceCloseAllMenuOverlays();
-    expect(closer).toHaveBeenCalledOnce();
+    expect(domClose).toHaveBeenCalledOnce();
   });
 });

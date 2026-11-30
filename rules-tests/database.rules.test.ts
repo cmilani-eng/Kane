@@ -111,11 +111,19 @@ describe('signed in as alice', () => {
   });
 
   describe('lobbies', () => {
-    const lobby = () => ({ hostUid: 'alice', createdAt: past(), status: 'open' });
+    // Guest join rules require hostUid/createdAt to match the open lobby, so keep one stamp per suite.
+    const createdAt = past();
+    const lobby = () => ({ hostUid: 'alice', createdAt, status: 'open' });
 
     it('opens a lobby and reads it as the host', async () => {
       await assertSucceeds(as('alice').ref('lobbies/ABCD').set(lobby()));
       await assertSucceeds(read(as('alice'), 'lobbies/ABCD'));
+    });
+
+    it('does not let alice open a lobby under bob as hostUid', async () => {
+      await assertFails(
+        as('alice').ref('lobbies/ABCD').set({ hostUid: 'bob', createdAt, status: 'open' }),
+      );
     });
 
     it.each(['abcd', 'AB', 'ABCDEFGHI'])('rejects the code %s', async (code) => {
@@ -139,6 +147,24 @@ describe('signed in as alice', () => {
       );
       await assertFails(
         as('carol').ref('lobbies/ABCD').set({ ...lobby(), guestUid: 'carol', status: 'full' }),
+      );
+    });
+
+    it('does not let a seated guest close the lobby or rewrite host fields', async () => {
+      await assertSucceeds(as('alice').ref('lobbies/ABCD').set(lobby()));
+      await assertSucceeds(
+        as('bob').ref('lobbies/ABCD').set({ ...lobby(), guestUid: 'bob', status: 'full' }),
+      );
+      await assertFails(
+        as('bob').ref('lobbies/ABCD').set({ ...lobby(), guestUid: 'bob', status: 'closed' }),
+      );
+      await assertFails(
+        as('bob').ref('lobbies/ABCD').set({
+          hostUid: 'bob',
+          createdAt,
+          guestUid: 'bob',
+          status: 'full',
+        }),
       );
     });
 
@@ -187,7 +213,8 @@ describe('signed in as alice', () => {
   });
 
   describe('matches', () => {
-    const lobby = () => ({ hostUid: 'alice', createdAt: past(), status: 'open' });
+    const createdAt = past();
+    const lobby = () => ({ hostUid: 'alice', createdAt, status: 'open' });
     const setup = () => ({ seed: 7, mapId: 'crossing', difficulty: 'normal', hostSpecies: 'brutes', startedAt: past() });
 
     /** A full lobby: alice hosts, bob is seated. The match node is keyed by the lobby code. */

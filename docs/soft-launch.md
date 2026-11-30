@@ -191,7 +191,7 @@ This doc is the honest gate before any public preview URL.
 | Easy AI cushion | **OK** — Easy gives player start gold/crystal cushion + slower AI eco; menu shows a short tip only while Easy is selected | `aiDifficulty`, `MenuScene`, `createBattlefieldWorld` |
 | Hard lean tip | **OK** — Hard shows a quiet leaner-start tip (same pattern as Easy); Normal stays tip-free; short/landscape menu shows the tip too | `MenuScene`, `menu.hardTip` |
 | In-match tips | **OK** — coach copy covers Pause/Esc, Home, Army, Idle chip, Rematch | `battlefieldTutorial`, `tutorialCoach` |
-| Friend lobby UI | **OK** — Create / Join / Leave local stub; quiet “no live sync” note | `lobbyPanel`, `lobbyStub` |
+| Friend lobby UI | **OK** — Create / Join / Leave via RTDB when Firebase is configured; offline message when not | `lobbyCard`, `lobbyChannel`, `flags.multiplayerLobby` |
 | Lobby map tip | **OK** — lobby shows {label} · {blurb} (U+00B7) from selected match prefs map; en/pt-BR/es middot; same copy shape as menu map tip, distinct key/surface (`lobby.mapTip` vs `menu.mapTip`); distinct from Last map · / Best map · / Map · w×h / Map · name / difficulty · blurb / motto / setup | `lobbyMapTipLine`, `lobby.mapTip` |
 | Lobby faction tip | **OK** — lobby shows {name} · {blurb} (U+00B7) from selected match prefs species; en/pt-BR/es middot; same copy as pause species motto tip, distinct key/surface (`lobby.factionTip` vs `pause.speciesMotto`); distinct from Last · / Favorite · / Map · / Objective · / Difficulty · / setup line | `lobbyFactionTipLine`, `lobby.factionTip` |
 | Lobby last faction tip | **OK** — lobby shows Last · name (U+00B7) from match prefs species; en/pt-BR/es middot; distinct from Favorite · / Played · / Last · duration / Last · Won-Lost / selected motto tip | `lobbyLastFactionTipLine`, `lobby.lastFactionTip`, `matchPrefs.species` |
@@ -217,10 +217,11 @@ This doc is the honest gate before any public preview URL.
 | Lobby win rate tip | **OK** — lobby shows Win rate · n% (U+00B7) from matchPrefs gamesWon / gamesPlayed; en/pt-BR/es middot; distinct from Played · / Record · / Streak · / Wins ·; same copy as pause/end Win rate ·, distinct key/surface | `lobbyWinRateTipLine`, `lobby.winRateTip`, `matchPrefs.gamesWon` |
 | Lobby difficulty tip | **OK** — lobby shows {label} · {blurb} (U+00B7) from selected match prefs difficulty; en/pt-BR/es middot; same copy as pause difficulty tip, distinct key/surface (`lobby.difficultyTip` vs `pause.difficultyTip`); distinct from Last difficulty · / end Difficulty · (double-spaced) / setup line / Objective · / Map · / motto | `lobbyDifficultyTipLine`, `lobby.difficultyTip` |
 | Lobby match length | **OK** — lobby shows ~min estimate from recent local summaries (default ~10 min) | `lobbyMatchLengthTipLine`, `lobby.matchLength*` |
-| Hub → Kane path | **OK** — picker cards link `./kane/`; hash forward + manifest start_url match `games/PATHS.md` | `hub.gamePlayHref`, `games/registry.test.ts` |
-| Hub Kane path tip | **OK** — Kane hub card shows Soft-launch path · /kane/ tip | `hubKanePathTip`, `hub.kanePathTip` |
-| Hub Blob path tip | **OK** — Blob Evolution hub card shows Soft-launch path · /blob-evolution/ tip | `hubBlobPathTip`, `hub.blobPathTip` |
-| Hub → Blob path | **OK** — picker cards link `./blob-evolution/`; Vite entry `main.js` guarded in registry tests | `hubLinks`, `games/PATHS.md` |
+| Live picker | **OK** — `/` is Phaser `GamePickerScene`; short paths redirect to `/?game=<id>` (`games/PATHS.md`) | `GamePickerScene`, `GAME_REGISTRY`, `firebase.json` |
+| Hub → Kane path | **legacy** — `games/hub/` cards link `./kane/`; not what Hosting serves as `/` | `hub.gamePlayHref`, `games/registry.test.ts` |
+| Hub Kane path tip | **legacy** — Kane hub card Soft-launch path · /kane/ tip | `hubKanePathTip`, `hub.kanePathTip` |
+| Hub Blob path tip | **legacy** — Blob Evolution hub card Soft-launch path · /blob-evolution/ tip | `hubBlobPathTip`, `hub.blobPathTip` |
+| Hub → Blob path | **legacy** — hub cards link `./blob-evolution/` | `hubLinks`, `games/PATHS.md` |
 | Soft-launch Kane path tip | **OK** — menu soft-launch strip lists `/kane/` (trailing slash, PATHS.md) | `softLaunchKanePathTip`, `softLaunchStatusStrip` |
 | Soft-launch Blob path tip | **OK** — menu soft-launch strip lists `/blob-evolution/` (trailing slash, PATHS.md) | `softLaunchBlobPathTip`, `softLaunchStatusStrip` |
 | Soft-launch hub path tip | **OK** — menu soft-launch strip shows Hub · / tip (PATHS.md root) | `softLaunchHubPathTip`, `soft.hubPathTip` |
@@ -248,13 +249,13 @@ This doc is the honest gate before any public preview URL.
 
 1. **Hosting** — live site https://kane-rts-game.web.app (`kane-rts-game`). GHA deploy on `dev` uses `FIREBASE_SERVICE_ACCOUNT_KANE_RTS_GAME` (Firebase Hosting GitHub integration — see `docs/firebase-hosting.md`).
 2. **Firebase Auth / player dashboard** — email/password + anonymous guest + Firestore `users/{uid}` path in client; requires Console Email/Password + Anonymous, **rules deploy** (draft only in repo until Cassio asks), and `VITE_FIREBASE_*` in the Hosting build env. Without env, guest SP falls back to local-only.
-3. **No live multiplayer** — lobby codes and command-sync spike are local/transport stubs only.
+3. **Live multiplayer is experimental** — RTDB friend lobby + Kane lockstep when Firebase is configured; keep `database.rules.json` published in sync. Scoreboard public writes are intentionally unsigned (see `docs/scoreboard.md`).
 4. **Ads SDK not bundled** — flipping `adsEnabled` still shows stub logs only (`docs/ads-sdk.md`).
 5. **Admin allowlist is soft** — default `open` for local-dev; no Custom Claims / server enforcement. Admin **`#/admin`** tools are separate from menu **Stats**.
 6. **Match writes are client-trusted** for SP MVP — Functions deferred; local `#/admin` summaries still device-local.
-7. **Legal copy is placeholder** — not counsel-reviewed.
+7. **Legal copy is placeholder** — not counsel-reviewed. Privacy stub still understates Auth/cloud maturity.
 8. **Content depth** — three skirmish maps (Crossing / Ridge / Gap). The coach shows once, then stays quiet until Tips is turned back on. A win offers the next difficulty (same species and map); a loss offers the previous one. Rematch stays on the difficulty just played. Practice has no step down. Hard has no step up. A Hard win offers the next map at Hard, same species; Rematch stays on the map just played. A Hard win on the last map offers the next species at Hard on the first map.
-9. **CI is thin** — pull requests run lint, unit tests and the build (`.github/workflows/ci.yml`) and a push to `dev` runs the same checks before auto-deploying Hosting (see `docs/firebase-hosting.md`); there are no browser or gameplay tests yet.
+9. **CI** — pull requests run lint, unit tests, build, rules emulators, and a Chrome smoke (`picker → chess-masters → GamePicker`). Broader browser/gameplay smoke is still thin.
 10. **Cosmetics shop** — explicitly out; free unlocks only.
 11. **No offline service worker** — installability stubs exist; full offline PWA is later (`docs/pwa.md`).
 

@@ -8,7 +8,7 @@ import { getCurrentAuthUser } from '../../firebase/auth';
 import { getLobbySession } from '../../networking/lobbySingleton';
 import { joinAsGuest, startAsHost, type PvpLaunch } from '../../networking/matchStart';
 import { playSfx } from '../audio/sfx';
-import { markMenuOverlay } from './menuOverlays';
+import { markMenuOverlay, registerMenuOverlayCloser } from './menuOverlays';
 import {
   PICKER_BODY_CLASSES,
   PICKER_CARD_CLASSES,
@@ -137,11 +137,15 @@ export function showLobbyCard(
   let done = false;
   let unsubscribe = (): void => {};
   let stopGuestWatch: (() => void) | null = null;
+  let unregisterCloser: (() => void) | null = null;
   const destroy = (): void => {
     if (done) return;
     done = true;
+    unregisterCloser?.();
+    unregisterCloser = null;
     unsubscribe();
     stopGuestWatch?.();
+    lobby.release();
     window.removeEventListener('keydown', onKey);
     overlay.remove();
     onClose();
@@ -154,6 +158,8 @@ export function showLobbyCard(
   const launchMatch = (launch: PvpLaunch): void => {
     if (done) return;
     done = true;
+    unregisterCloser?.();
+    unregisterCloser = null;
     unsubscribe();
     stopGuestWatch?.();
     lobby.release();
@@ -218,6 +224,7 @@ export function showLobbyCard(
 
   refresh();
   unsubscribe = lobby.subscribe(refresh);
+  unregisterCloser = registerMenuOverlayCloser(destroy);
   document.body.append(overlay);
   create.focus();
 }
