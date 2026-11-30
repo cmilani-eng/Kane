@@ -11,18 +11,25 @@ export interface PickerMetrics {
   contentW: number;
   /** Gap between cards in px. */
   gap: number;
-  /** How many cards fit side by side (1 to 4). */
+  /** How many cards fit side by side. */
   columns: number;
   cardW: number;
   /** Size of the gradient "Games" title in px. */
   titleSize: number;
 }
 
-const MAX_CONTENT_W = 1500;
+/** Wide enough for seven ~220px cards on a large 15–16" laptop. */
+const MAX_CONTENT_W = 1720;
+/** Comfortable width when a single row is not required. */
 const MIN_CARD_W = 200;
+/**
+ * Narrowest multi-column card. Seven of these (+ gaps) fit in the content width of a
+ * 1280px 15" laptop, so all hub games stay on one row without scrolling.
+ */
+export const ABS_MIN_CARD_W = 156;
 const GAP = 16;
-/** Up to six cards in one row, so a 15-16 inch laptop shows six games without scrolling. */
-const MAX_COLUMNS = 6;
+/** Cap so a future eighth game can still sit in one row on a wide laptop. */
+const MAX_COLUMNS = 8;
 const MAX_CARD_W = 360;
 
 function clamp(min: number, value: number, max: number): number {
@@ -32,14 +39,19 @@ function clamp(min: number, value: number, max: number): number {
 /**
  * Returns null while the canvas has no size yet, so the scene waits for a resize.
  * `count` is how many games there are: with only a few, the cards stay a comfortable size
- * instead of spreading thin across the row.
+ * instead of spreading thin across the row. When every game fits side by side at
+ * {@link ABS_MIN_CARD_W}, they share one row (15–16" laptops with seven games).
  */
 export function pickerMetrics(width: number, count = MAX_COLUMNS): PickerMetrics | null {
   if (!Number.isFinite(width) || width < 1) return null;
   const margin = clamp(20, Math.round(width * 0.04), 36);
   const contentW = Math.max(1, Math.min(MAX_CONTENT_W, width - margin * 2));
-  const fitting = clamp(1, Math.floor((contentW + GAP) / (MIN_CARD_W + GAP)), MAX_COLUMNS);
-  const columns = Math.min(fitting, Math.max(1, count));
+  const n = Math.max(1, count);
+  const oneRowMin = n * ABS_MIN_CARD_W + Math.max(0, n - 1) * GAP;
+  // Prefer one row whenever the canvas is wide enough, even if cards dip below 200px.
+  const minCard = oneRowMin <= contentW && n <= MAX_COLUMNS ? ABS_MIN_CARD_W : MIN_CARD_W;
+  const fitting = clamp(1, Math.floor((contentW + GAP) / (minCard + GAP)), MAX_COLUMNS);
+  const columns = Math.min(fitting, n);
   const raw = Math.floor((contentW - GAP * (columns - 1)) / columns);
   const cardW = Math.min(MAX_CARD_W, raw);
   return {
@@ -102,6 +114,8 @@ export function coverHeight(width: number): number {
 
 /** Padding and text sizes inside a card: narrower cards (several per row) use smaller ones. */
 export function cardSizes(cardW: number): { pad: number; titleSize: number; blurbSize: number } {
-  const narrow = cardW < 320;
-  return { pad: narrow ? 18 : 24, titleSize: narrow ? 24 : 30, blurbSize: narrow ? 14 : 15 };
+  if (cardW < 180) return { pad: 12, titleSize: 18, blurbSize: 12 };
+  if (cardW < 220) return { pad: 14, titleSize: 20, blurbSize: 13 };
+  if (cardW < 320) return { pad: 18, titleSize: 24, blurbSize: 14 };
+  return { pad: 24, titleSize: 30, blurbSize: 15 };
 }
