@@ -65,6 +65,14 @@ export function applyDocumentLanguage(locale: LocaleId = getLocale()): void {
   document.documentElement.lang = locale;
 }
 
+/** Picker tab title and `#hub-meta` description for the current locale. */
+export function applyPickerDocumentChrome(): void {
+  if (typeof document === 'undefined') return;
+  document.title = t('hub.documentTitle');
+  const meta = document.getElementById('hub-meta');
+  if (meta) meta.setAttribute('content', t('hub.meta'));
+}
+
 /** Clears session state. Tests only. */
 export function resetLocaleForTests(): void {
   sessionLocale = null;
@@ -119,6 +127,24 @@ export function speciesCopy(id: SpeciesId): { name: string; motto: string; mecha
 
 export function speciesName(id: SpeciesId): string {
   return speciesCopy(id).name;
+}
+
+const HERO_ABILITY_NAME_KEY = {
+  ground_smash: 'hero.ability.ground_smash.name',
+  get_angry: 'hero.ability.get_angry.name',
+  big_bonk: 'hero.ability.big_bonk.name',
+  royal_order: 'hero.ability.royal_order.name',
+  emergency_repairs: 'hero.ability.emergency_repairs.name',
+  royal_decree: 'hero.ability.royal_decree.name',
+  brain_zap: 'hero.ability.brain_zap.name',
+  portal_trick: 'hero.ability.portal_trick.name',
+  what_is_happening: 'hero.ability.what_is_happening.name',
+} as const satisfies Record<string, MessageKey>;
+
+/** Display name for a hero ability. Data tables stay English. */
+export function heroAbilityName(id: string): string {
+  const key = (HERO_ABILITY_NAME_KEY as Partial<Record<string, MessageKey>>)[id];
+  return key ? t(key) : id;
 }
 
 const UNIT_NAME_KEY = {

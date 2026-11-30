@@ -11,6 +11,7 @@ import Phaser from 'phaser';
 import { isReduceMotion } from '../../database/motionPrefs';
 import { GAME_REGISTRY, type GameManifest } from '../../games/registry';
 import {
+  applyPickerDocumentChrome,
   getLocale,
   LOCALE_CHOICES,
   setLocale,
@@ -18,6 +19,7 @@ import {
   t,
   type MessageKey,
 } from '../../i18n';
+import { clearGameSearchParam } from './pickerUrl';
 import { playSfx } from '../audio/sfx';
 import {
   CARD_ART_PAD,
@@ -151,13 +153,18 @@ export class GamePickerScene extends Phaser.Scene {
     this.input.on('wheel', this.onWheel, this);
     this.input.on('pointermove', this.onPointerMove, this);
     this.scale.on('resize', this.onResize, this);
-    this.localeUnsub = subscribeLocale(() => this.rebuild());
+    this.localeUnsub = subscribeLocale(() => {
+      applyPickerDocumentChrome();
+      this.rebuild();
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     // Safety net for a size or pixel-ratio change that sends no resize event.
     // rebuild() no-ops when the layout key is unchanged.
     this.rebuildPoll = this.time.addEvent({ delay: 400, loop: true, callback: () => this.rebuild() });
+    applyPickerDocumentChrome();
     this.rebuild();
     this.autoStartFromUrl();
+    clearGameSearchParam();
   }
 
   private onShutdown(): void {

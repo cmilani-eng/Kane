@@ -24,6 +24,7 @@ import {
   localAdminCandidateId,
 } from '../../database/adminAllowlist';
 import { formatMatchClock } from './matchClock';
+import { setPhaserMenuOverlayCloser } from './menuOverlays';
 import {
   recordModerationEvent,
   resetModerationLog,
@@ -145,6 +146,7 @@ function showAdminDenied(scene: Phaser.Scene, onClose: () => void): void {
     });
 
   const destroy = (): void => {
+    setPhaserMenuOverlayCloser(null);
     overlay.destroy();
     panel.destroy();
     title.destroy();
@@ -152,6 +154,10 @@ function showAdminDenied(scene: Phaser.Scene, onClose: () => void): void {
     closeBtn.destroy();
     clearAdminHash();
   };
+  setPhaserMenuOverlayCloser(() => {
+    destroy();
+    onClose();
+  });
 }
 
 export function showStatsPanel(
@@ -424,7 +430,12 @@ export function showStatsPanel(
   layoutBodies();
 
   const destroy = (): void => {
+    setPhaserMenuOverlayCloser(null);
     for (const n of nodes) n.destroy();
     if (wantAdmin) clearAdminHash();
   };
+  setPhaserMenuOverlayCloser(() => {
+    destroy();
+    onClose();
+  });
 }

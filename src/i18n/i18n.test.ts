@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CATALOGS,
   getLocale,
+  heroAbilityName,
   resetLocaleForTests,
   setLocale,
   subscribeLocale,
@@ -93,6 +94,15 @@ describe('catalogs', () => {
     expect(translate('es', 'core.enemyHold', { owned: 2, needed: 3 })).toContain(
       'ENEMIGA',
     );
+  });
+});
+
+describe('heroAbilityName', () => {
+  it('localises ability ids and falls back for unknowns', () => {
+    expect(heroAbilityName('ground_smash')).toBe('Ground Smash');
+    setLocale('pt-BR');
+    expect(heroAbilityName('ground_smash')).toBe('Pancada no Chão');
+    expect(heroAbilityName('not-a-real-ability')).toBe('not-a-real-ability');
   });
 });
 

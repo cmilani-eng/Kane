@@ -8,6 +8,7 @@ import { getCurrentAuthUser } from '../../firebase/auth';
 import { getLobbySession } from '../../networking/lobbySingleton';
 import { joinAsGuest, startAsHost, type PvpLaunch } from '../../networking/matchStart';
 import { playSfx } from '../audio/sfx';
+import { markMenuOverlay } from './menuOverlays';
 import {
   PICKER_BODY_CLASSES,
   PICKER_CARD_CLASSES,
@@ -42,6 +43,7 @@ export function showLobbyCard(
 
   const overlay = document.createElement('div');
   overlay.className = OVERLAY_CLASSES;
+  markMenuOverlay(overlay);
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', t('lobby.title'));

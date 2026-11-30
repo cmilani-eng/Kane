@@ -49,11 +49,12 @@ import {
 import { ensureAmbientBgm } from '../../presentation/audio/bgm';
 import { playSfx } from '../../presentation/audio/sfx';
 import { hideDomHud } from '../../presentation/ui/domHud';
-import { showAuthPanel, hideAuthPanel } from '../../presentation/ui/authPanel';
+import { showAuthPanel } from '../../presentation/ui/authPanel';
 import { showCosmeticsCard } from '../../presentation/ui/cosmeticsCard';
 import { accountChipName, showDashboardPanel } from '../../presentation/ui/dashboardPanel';
 import { flags } from '../../config/flags';
 import { showLobbyCard } from '../../presentation/ui/lobbyCard';
+import { forceCloseAllMenuOverlays } from '../../presentation/ui/menuOverlays';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
 import { hideMenuGamesLink, showMenuGamesLink } from '../../presentation/ui/menuGamesLink';
 import { softLaunchStatusStrip } from '../../presentation/ui/softLaunchStatus';
@@ -108,8 +109,12 @@ export class KaneMenuScene extends Phaser.Scene {
       this.authUnsub = null;
       this.localeUnsub?.();
       this.localeUnsub = null;
+      forceCloseAllMenuOverlays();
+      this.statsOpen = false;
+      this.lobbyOpen = false;
+      this.cosmeticsOpen = false;
+      this.accountOpen = false;
       hideMenuGamesLink();
-      hideAuthPanel();
       hideMenuBannerStub();
     });
     if (wantsStatsPanel()) {
