@@ -1,39 +1,25 @@
 /**
  * Movie Animator — Phaser studio. Pick 2D stickmen or 3D body-type characters, build a short
- * movie with scenes and objects, preview it, then post it or keep it private.
+ * movie with scenes and objects, preview it, then post it or keep it private. The stage is a
+ * painted film frame (movieStageArt.ts) and every control lives in the dock (movieHud.ts).
  *
  * Called by: src/games/movie-animator/index.ts (registry), src/main.ts
  */
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
-import { HUB_FONT, HUB_INK, HUB_MUTED, HUB_PILL } from '../../presentation/ui/hubCardArt';
 import { reportPlay } from '../../scoreboard/scoreboard';
+import { drawActors2d, hitTestActors, stageToNorm, type StageRect } from './movieArt';
+import { downloadMovieJson, downloadMovieVideo, shareMovie } from './movieExport';
+import { MovieHud, type HudState } from './movieHud';
+import { type DockTab, type TransportKey } from './movieLayout';
 import {
-  drawActors2d,
-  drawSceneBackdrop,
-  hitTestActors,
-  stageToNorm,
-  type StageRect,
-} from './movieArt';
-import {
-  downloadMovieJson,
-  downloadMovieVideo,
-  shareMovie,
-} from './movieExport';
-import {
-  BODY_TYPES,
-  MOVIE_DURATIONS,
-  OBJECT_KINDS,
-  POSES,
-  SCENE_IDS,
-  STICK_COLORS,
   actorKeyframeCount,
   addActor,
   canFinish,
   defaultTitle,
   emptyMovie,
-  movieKeyframeTimes,
+  isPoseId,
   removeActor,
   sampleActor,
   sampleMovie,
@@ -45,10 +31,10 @@ import {
   setVisibility,
   type Movie,
   type MovieMode,
-  type ObjectKind,
   type PoseId,
   type SceneId,
 } from './movieRules';
+import { paintBackdrop } from './movieStageArt';
 import {
   keepPrivate,
   loadLibrary,
@@ -57,74 +43,42 @@ import {
   saveLibrary,
   type MovieLibrary,
 } from './movieStore';
+import { dropTextures, panelTexture } from './movieTextures';
 import { createMovieWorld3d, type MovieWorld3d } from './movieWorld3d';
 
 const PAGE = 0x0a1628;
+/** How long a one-off message holds the advice line. */
+const FLASH_MS = 2400;
 
 type Phase = 'start' | 'studio' | 'finish' | 'done' | 'gallery';
-type Tool =
-  | { kind: 'none' }
-  | { kind: 'character'; variant: string }
-  | { kind: 'object'; variant: ObjectKind }
-  | { kind: 'scene'; scene: SceneId }
-  | { kind: 'pose'; pose: PoseId }
-  | { kind: 'erase' };
 
-type HudCategory = 'scene' | 'duration' | 'cast' | 'object' | 'pose' | 'edit' | 'transport';
-
-/** Face / edge / active fill + label colors so each HUD row reads as its own tool group. */
-const HUD_CAT: Record<
-  HudCategory,
-  { face: number; edge: number; active: number; text: string; activeText: string }
-> = {
-  scene: { face: 0x1a3a48, edge: 0x4eb8c9, active: 0x6ad4e4, text: '#c8eef4', activeText: HUB_INK },
-  duration: { face: 0x3a3020, edge: 0xc9a04e, active: 0xffd23f, text: '#ffe9b0', activeText: HUB_INK },
-  cast: { face: 0x3a2428, edge: 0xe07a7a, active: 0xff8e8e, text: '#ffd0d0', activeText: HUB_INK },
-  object: { face: 0x1f3a28, edge: 0x4ec97a, active: 0x6be09a, text: '#c8f0d8', activeText: HUB_INK },
-  pose: { face: 0x2a3048, edge: 0x8aa0d0, active: 0xa8c0f0, text: '#d8e4ff', activeText: HUB_INK },
-  edit: { face: 0x3a2820, edge: 0xd99a4e, active: 0xffb060, text: '#ffe0c0', activeText: HUB_INK },
-  transport: { face: 0x143048, edge: 0x7be0ff, active: 0x7be0ff, text: '#c8f0ff', activeText: HUB_INK },
-};
-
-interface HudBtn {
-  id: string;
-  label: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  onClick: () => void;
-  category: HudCategory;
-  active?: boolean;
-  /** Greyed out and non-interactive. */
-  disabled?: boolean;
-}
+/** What a tap on the stage does: place this, or nothing while only poses are being set. */
+type Brush = { kind: 'character' | 'object'; variant: string } | null;
 
 export class MovieAnimatorScene extends Phaser.Scene {
   private phase: Phase = 'start';
   private movie: Movie = emptyMovie('2d');
   private library: MovieLibrary = loadLibrary();
-  private tool: Tool = { kind: 'none' };
+  private tab: DockTab = 'cast';
+  private brush: Brush = null;
+  private pose: PoseId = 'walk';
+  private erasing = false;
   private selectedId: string | null = null;
   private playhead = 0;
   private playing = false;
   private dragging = false;
-  private scrubbing = false;
   private reported = false;
   private exporting = false;
+  private flashLeft = 0;
 
   private panel: GamePanel | null = null;
-  private stageGfx: Phaser.GameObjects.Graphics | null = null;
+  private backdrop: Phaser.GameObjects.Image | null = null;
+  private frameGfx: Phaser.GameObjects.Graphics | null = null;
   private actorGfx: Phaser.GameObjects.Graphics | null = null;
-  private hudGfx: Phaser.GameObjects.Graphics | null = null;
-  private scrubGfx: Phaser.GameObjects.Graphics | null = null;
-  private hudLabels: Phaser.GameObjects.Text[] = [];
-  private hudBtns: HudBtn[] = [];
-  private timelineHit: { x: number; y: number; w: number; h: number } | null = null;
-  private stage: StageRect = { x: 40, y: 70, w: 720, h: 360 };
+  private hud: MovieHud | null = null;
+  private stage: StageRect = { x: 40, y: 56, w: 720, h: 360 };
   private world3d: MovieWorld3d | null = null;
-  private tipText: Phaser.GameObjects.Text | null = null;
-  private timeText: Phaser.GameObjects.Text | null = null;
+  private scene3d: SceneId | null = null;
 
   constructor() {
     super('MovieAnimator');
@@ -134,41 +88,26 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.phase = 'start';
     this.movie = emptyMovie('2d');
     this.library = loadLibrary();
-    this.tool = { kind: 'none' };
+    this.tab = 'cast';
+    this.brush = null;
+    this.pose = 'walk';
+    this.erasing = false;
     this.selectedId = null;
     this.playhead = 0;
     this.playing = false;
     this.dragging = false;
-    this.scrubbing = false;
     this.reported = false;
-    this.timelineHit = null;
 
     this.cameras.main.setBackgroundColor(PAGE);
-    this.stageGfx = this.add.graphics().setDepth(1);
-    this.actorGfx = this.add.graphics().setDepth(2);
-    this.hudGfx = this.add.graphics().setDepth(5);
-    this.scrubGfx = this.add.graphics().setDepth(5.5);
-    this.tipText = this.add
-      .text(0, 0, '', {
-        fontFamily: HUB_FONT,
-        fontSize: '13px',
-        color: HUB_MUTED,
-      })
-      .setOrigin(0, 0.5)
-      .setDepth(6)
-      .setVisible(false);
-    this.timeText = this.add
-      .text(0, 0, '', {
-        fontFamily: HUB_FONT,
-        fontSize: '14px',
-        fontStyle: '700',
-        color: HUB_PILL,
-        backgroundColor: '#12253cb8',
-        padding: { x: 8, y: 4 },
-      })
-      .setOrigin(1, 0.5)
-      .setDepth(6)
-      .setVisible(false);
+    this.backdrop = this.add.image(0, 0, '__WHITE').setOrigin(0).setDepth(1).setVisible(false);
+    this.frameGfx = this.add.graphics().setDepth(2);
+    this.actorGfx = this.add.graphics().setDepth(3);
+    this.hud = new MovieHud(this, {
+      onTab: (tab) => this.pickTab(tab),
+      onCell: (tab, id) => this.pickCell(tab, id),
+      onTransport: (key) => this.pressTransport(key),
+      onScrub: (fraction, done) => this.scrub(fraction, done),
+    });
 
     createBackPill(this, `← ${t('hub.title')}`, () => this.leave());
 
@@ -179,7 +118,6 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.scale.on('resize', this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
-    this.layoutStage();
     this.showStart();
   }
 
@@ -190,10 +128,18 @@ export class MovieAnimatorScene extends Phaser.Scene {
       if (this.playhead >= this.movie.duration) {
         this.playhead = this.movie.duration;
         this.playing = false;
-        this.rebuildHud();
       }
     }
     this.redrawStage();
+    this.hud?.update(this.hudState());
+    this.flashLeft = Math.max(0, this.flashLeft - delta);
+    if (this.flashLeft === 0) this.hud?.setTip(this.tipCopy());
+  }
+
+  /** A short message that holds the advice line for a moment before the hint returns. */
+  private flash(message: string): void {
+    this.flashLeft = FLASH_MS;
+    this.hud?.setTip(message);
   }
 
   private leave(): void {
@@ -203,8 +149,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private onShutdown(): void {
     this.teardown3d();
+    this.hud?.destroy();
+    this.hud = null;
     this.panel?.destroy();
     this.panel = null;
+    dropTextures(this);
     this.input.off('pointerdown', this.onDown, this);
     this.input.off('pointermove', this.onMove, this);
     this.input.off('pointerup', this.onUp, this);
@@ -213,25 +162,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private onResize(): void {
-    this.layoutStage();
-    if (this.phase === 'studio') this.rebuildHud();
-    this.redrawStage();
-  }
-
-  private layoutStage(): void {
-    const w = Math.max(320, this.scale.width);
-    const h = Math.max(320, this.scale.height);
-    const pad = w < 700 ? 12 : 24;
-    const top = 56;
-    // Scenes + duration + cast + objects + poses (+ wrap) + edit + transport + scrubber.
-    const bottomHud = h < 640 ? 250 : 280;
-    this.stage = {
-      x: pad,
-      y: top,
-      w: w - pad * 2,
-      h: Math.max(160, h - top - bottomHud - pad),
-    };
-    this.world3d?.setSize(w, h);
+    if (this.phase !== 'studio') return;
+    this.buildStudio();
   }
 
   // ---------------------------------------------------------------- panels
@@ -260,11 +192,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       buttons: [
         { label: t('movie.mode.2d'), onClick: () => this.beginStudio('2d'), primary: true },
         { label: t('movie.mode.3d'), onClick: () => this.beginStudio('3d') },
-        {
-          label: t('movie.gallery'),
-          onClick: () => this.showGallery(),
-          newRow: true,
-        },
+        { label: t('movie.gallery'), onClick: () => this.showGallery(), newRow: true },
       ],
     });
   }
@@ -272,10 +200,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private beginStudio(mode: MovieMode): void {
     this.closePanel();
     this.movie = emptyMovie(mode, 'park');
-    this.tool =
-      mode === '2d'
-        ? { kind: 'character', variant: 'ink' }
-        : { kind: 'character', variant: 'normal' };
+    this.tab = 'cast';
+    this.brush = { kind: 'character', variant: mode === '2d' ? 'ink' : 'normal' };
+    this.pose = 'walk';
+    this.erasing = false;
     this.selectedId = null;
     this.playhead = 0;
     this.playing = false;
@@ -286,21 +214,17 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
     if (mode === '3d') this.ensure3d();
     else this.teardown3d();
-    this.cameras.main.setBackgroundColor(mode === '3d' ? 0x000000 : PAGE);
-    // Transparent Phaser canvas so Three.js shows through in 3D mode.
-    if (mode === '3d') this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
-    this.showStudioChrome();
-    this.rebuildHud();
-    this.redrawStage();
+    // A transparent camera in 3D so the Three.js canvas behind shows through.
+    this.cameras.main.setBackgroundColor(mode === '3d' ? 'rgba(0,0,0,0)' : PAGE);
+    this.buildStudio();
   }
 
   private showFinish(): void {
     if (!canFinish(this.movie)) {
-      this.tipText?.setText(t('movie.tip.needCast'));
+      this.flash(t('movie.tip.needCast'));
       return;
     }
     this.playing = false;
-    this.scrubbing = false;
     this.phase = 'finish';
     this.hideStudioChrome();
     this.teardown3d();
@@ -311,24 +235,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
       copy: t('movie.finish.copy', { title: defaultTitle(this.movie) }),
       note: t('movie.finish.note'),
       buttons: [
-        {
-          label: t('movie.post'),
-          onClick: () => this.finishAs('posted'),
-          primary: true,
-        },
-        {
-          label: t('movie.keep'),
-          onClick: () => this.finishAs('private'),
-        },
+        { label: t('movie.post'), onClick: () => this.finishAs('posted'), primary: true },
+        { label: t('movie.keep'), onClick: () => this.finishAs('private') },
         {
           label: t('movie.backStudio'),
           onClick: () => {
             this.closePanel();
             this.phase = 'studio';
             if (this.movie.mode === '3d') this.ensure3d();
-            this.showStudioChrome();
-            this.rebuildHud();
-            this.redrawStage();
+            this.buildStudio();
           },
           newRow: true,
         },
@@ -389,7 +304,6 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.exporting = true;
     try {
       const result = await shareMovie(this.movie);
-      if (result === 'cancelled') return;
       const note =
         result === 'shared'
           ? t('movie.export.shareDone')
@@ -437,15 +351,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
     } else {
       if (posted.length) {
         lines.push(t('movie.gallery.postedHeader'));
-        for (const m of posted.slice(0, 5)) {
-          lines.push(`· ${defaultTitle(m)} (${m.mode.toUpperCase()})`);
-        }
+        for (const m of posted.slice(0, 5)) lines.push(`· ${defaultTitle(m)} (${m.mode.toUpperCase()})`);
       }
       if (priv.length) {
         lines.push(t('movie.gallery.privateHeader'));
-        for (const m of priv.slice(0, 5)) {
-          lines.push(`· ${defaultTitle(m)} (${m.mode.toUpperCase()})`);
-        }
+        for (const m of priv.slice(0, 5)) lines.push(`· ${defaultTitle(m)} (${m.mode.toUpperCase()})`);
       }
     }
     this.openPanel({
@@ -453,249 +363,148 @@ export class MovieAnimatorScene extends Phaser.Scene {
       title: t('movie.gallery.title'),
       copy: lines.join('\n'),
       note: t('movie.gallery.note'),
-      buttons: [
-        { label: t('movie.new'), onClick: () => this.showStart(), primary: true },
-      ],
+      buttons: [{ label: t('movie.new'), onClick: () => this.showStart(), primary: true }],
     });
   }
 
   // ---------------------------------------------------------------- studio chrome
 
-  private showStudioChrome(): void {
-    this.tipText?.setVisible(true);
-    this.timeText?.setVisible(true);
-    this.stageGfx?.setVisible(true);
+  /** Lays the dock out for the open tab and rebuilds every control. */
+  private buildStudio(): void {
+    const hud = this.hud;
+    if (!hud || this.phase !== 'studio') return;
+    const layout = hud.layoutFor(this.scale.width, this.scale.height, this.tab, this.movie.mode);
+    this.stage = layout.stage;
+    this.frame3d();
+    hud.build(layout, this.hudState());
+    hud.setVisible(true);
+    hud.setTip(this.tipCopy());
+    this.backdrop?.setVisible(this.movie.mode === '2d');
+    this.frameGfx?.setVisible(true);
     this.actorGfx?.setVisible(true);
-    this.hudGfx?.setVisible(true);
-    this.scrubGfx?.setVisible(true);
+    this.redrawStage();
   }
 
   private hideStudioChrome(): void {
-    this.tipText?.setVisible(false);
-    this.timeText?.setVisible(false);
-    this.stageGfx?.clear().setVisible(false);
+    this.hud?.setVisible(false);
+    this.backdrop?.setVisible(false);
+    this.frameGfx?.clear().setVisible(false);
     this.actorGfx?.clear().setVisible(false);
-    this.hudGfx?.clear().setVisible(false);
-    this.scrubGfx?.clear().setVisible(false);
-    for (const label of this.hudLabels) label.destroy();
-    this.hudLabels = [];
-    this.hudBtns = [];
-    this.timelineHit = null;
   }
 
-  private rebuildHud(): void {
-    for (const label of this.hudLabels) label.destroy();
-    this.hudLabels = [];
-    this.hudBtns = [];
-    if (!this.hudGfx || this.phase !== 'studio') return;
-
-    const w = Math.max(320, this.scale.width);
-    const h = Math.max(320, this.scale.height);
-    const y0 = this.stage.y + this.stage.h + 10;
-    const narrow = w < 720;
-    const btnH = 28;
-    const gap = 6;
-    let x = this.stage.x;
-    let y = y0;
-
-    const newRow = (): void => {
-      x = this.stage.x;
-      y += btnH + gap;
+  private hudState(): HudState {
+    return {
+      movie: this.movie,
+      tab: this.tab,
+      activeCell: this.activeCell(),
+      playing: this.playing,
+      playhead: this.playhead,
+      canFinish: canFinish(this.movie),
+      keyframes: actorKeyframeCount(this.movie, this.selectedId),
+      hasSelection: this.selectedId !== null,
+      erasing: this.erasing,
     };
+  }
 
-    const add = (
-      id: string,
-      label: string,
-      bw: number,
-      category: HudCategory,
-      onClick: () => void,
-      active = false,
-      disabled = false,
-    ): void => {
-      if (x + bw > this.stage.x + this.stage.w) {
-        x = this.stage.x;
-        y += btnH + gap;
-      }
-      this.hudBtns.push({ id, label, x, y, w: bw, h: btnH, onClick, category, active, disabled });
-      x += bw + gap;
-    };
-
-    // Scenes
-    for (const scene of SCENE_IDS) {
-      add(`scene-${scene}`, t(`movie.scene.${scene}`), narrow ? 64 : 72, 'scene', () => {
-        this.movie = setScene(this.movie, scene);
-        this.world3d?.setBackdrop(scene);
-        this.rebuildHud();
-        this.redrawStage();
-      }, this.movie.scene === scene);
+  /** Which cell of the open tab is switched on. */
+  private activeCell(): string | null {
+    switch (this.tab) {
+      case 'scene':
+        return this.movie.scene;
+      case 'cast':
+        return this.brush?.kind === 'character' ? this.brush.variant : null;
+      case 'prop':
+        return this.brush?.kind === 'object' ? this.brush.variant : null;
+      case 'pose':
+        return this.pose;
+      case 'length':
+        return String(this.movie.duration);
     }
+  }
 
-    newRow();
+  private pickTab(tab: DockTab): void {
+    if (this.tab === tab) return;
+    this.tab = tab;
+    // A tab switch re-lays the dock, because each tab holds a different number of cells.
+    this.buildStudio();
+    this.hud?.setTip(this.tipCopy());
+  }
 
-    for (const secs of MOVIE_DURATIONS) {
-      add(`dur-${secs}`, t('movie.duration.n', { n: secs }), narrow ? 64 : 72, 'duration', () => {
+  private pickCell(tab: DockTab, id: string): void {
+    switch (tab) {
+      case 'scene':
+        this.movie = setScene(this.movie, id as SceneId);
+        this.world3d?.setBackdrop(this.movie.scene);
+        break;
+      case 'cast':
+        this.brush = { kind: 'character', variant: id };
+        this.erasing = false;
+        break;
+      case 'prop':
+        this.brush = { kind: 'object', variant: id };
+        this.erasing = false;
+        break;
+      case 'pose': {
+        if (!isPoseId(id)) break;
+        this.pose = id;
+        this.erasing = false;
+        if (this.selectedId) {
+          this.pausePlayback();
+          this.movie = setActorPose(this.movie, this.selectedId, this.playhead, id);
+        }
+        break;
+      }
+      case 'length': {
+        const seconds = Number(id);
         const was = this.movie.duration;
-        this.movie = setDuration(this.movie, secs);
+        this.movie = setDuration(this.movie, seconds);
         if (this.playhead > this.movie.duration) this.playhead = this.movie.duration;
         if (was !== this.movie.duration) this.playing = false;
-        this.rebuildHud();
-        this.redrawStage();
-      }, this.movie.duration === secs);
-    }
-
-    newRow();
-
-    if (this.movie.mode === '2d') {
-      for (const color of STICK_COLORS) {
-        add(`char-${color}`, t(`movie.stick.${color}`), narrow ? 70 : 78, 'cast', () => {
-          this.tool = { kind: 'character', variant: color };
-          this.rebuildHud();
-        }, this.tool.kind === 'character' && this.tool.variant === color);
-      }
-    } else {
-      for (const body of BODY_TYPES) {
-        add(`char-${body}`, t(`movie.body.${body}`), narrow ? 70 : 78, 'cast', () => {
-          this.tool = { kind: 'character', variant: body };
-          this.rebuildHud();
-        }, this.tool.kind === 'character' && this.tool.variant === body);
+        break;
       }
     }
+    this.hud?.setTip(this.tipCopy());
+    this.redrawStage();
+  }
 
-    newRow();
-
-    for (const obj of OBJECT_KINDS) {
-      add(`obj-${obj}`, t(`movie.object.${obj}`), narrow ? 64 : 70, 'object', () => {
-        this.tool = { kind: 'object', variant: obj };
-        this.rebuildHud();
-      }, this.tool.kind === 'object' && this.tool.variant === obj);
-    }
-
-    newRow();
-
-    for (const pose of POSES) {
-      add(`pose-${pose}`, t(`movie.pose.${pose}`), narrow ? 64 : 70, 'pose', () => {
-        if (this.selectedId) {
-          this.movie = setActorPose(this.movie, this.selectedId, this.playhead, pose);
-          this.redrawStage();
-        }
-        this.tool = { kind: 'pose', pose };
-        this.rebuildHud();
-      }, this.tool.kind === 'pose' && this.tool.pose === pose);
-    }
-
-    newRow();
-
-    add('erase', t('movie.tool.erase'), 78, 'edit', () => {
-      this.tool = { kind: 'erase' };
-      this.rebuildHud();
-    }, this.tool.kind === 'erase');
-
-    add(
-      'keyframe',
-      t('movie.tool.keyframe', { n: actorKeyframeCount(this.movie, this.selectedId) }),
-      narrow ? 92 : 110,
-      'edit',
-      () => this.addKeyframeHere(),
-      false,
-      !this.selectedId,
-    );
-
-    newRow();
-
-    add(
-      'play',
-      this.playing ? t('movie.tool.pause') : t('movie.tool.play'),
-      78,
-      'transport',
-      () => {
+  private pressTransport(key: TransportKey): void {
+    switch (key) {
+      case 'play':
         if (this.playing) this.playing = false;
         else {
           if (this.playhead >= this.movie.duration - 0.05) this.playhead = 0;
           this.playing = true;
         }
-        this.rebuildHud();
-      },
-      this.playing,
-    );
-
-    add('rewind', t('movie.tool.rewind'), 78, 'transport', () => {
-      this.playhead = 0;
-      this.playing = false;
-      this.rebuildHud();
-      this.redrawStage();
-    });
-
-    const ready = canFinish(this.movie);
-    add(
-      'finish',
-      t('movie.tool.finish'),
-      96,
-      'transport',
-      () => this.showFinish(),
-      false,
-      !ready,
-    );
-
-    // Draw buttons
-    this.hudGfx.clear();
-    for (const btn of this.hudBtns) {
-      const cat = HUD_CAT[btn.category];
-      const face = btn.disabled ? 0x152233 : btn.active ? cat.active : cat.face;
-      const edge = btn.disabled ? 0x2a3a4c : cat.edge;
-      this.hudGfx.fillStyle(0x000000, 0.25);
-      this.hudGfx.fillRoundedRect(btn.x, btn.y + 2, btn.w, btn.h, 10);
-      this.hudGfx.fillStyle(face, btn.disabled ? 0.55 : btn.active ? 1 : 0.95);
-      this.hudGfx.fillRoundedRect(btn.x, btn.y, btn.w, btn.h, 10);
-      this.hudGfx.lineStyle(1.5, edge, btn.active ? 0.85 : 0.45);
-      this.hudGfx.strokeRoundedRect(btn.x + 0.5, btn.y + 0.5, btn.w - 1, btn.h - 1, 9.5);
-      const label = this.add
-        .text(btn.x + btn.w / 2, btn.y + btn.h / 2, btn.label, {
-          fontFamily: HUB_FONT,
-          fontSize: '11px',
-          fontStyle: '800',
-          color: btn.disabled ? '#6a7a90' : btn.active ? cat.activeText : cat.text,
-        })
-        .setOrigin(0.5)
-        .setDepth(6);
-      this.hudLabels.push(label);
+        break;
+      case 'rewind':
+        this.playhead = 0;
+        this.playing = false;
+        break;
+      case 'key':
+        this.addKeyframeHere();
+        break;
+      case 'erase':
+        this.erasing = !this.erasing;
+        if (this.erasing) this.brush = null;
+        this.hud?.setTip(this.tipCopy());
+        break;
+      case 'finish':
+        this.showFinish();
+        break;
     }
-
-    // Timeline scrubber (drawn on scrubGfx so playback can clear/redraw without ghosts).
-    const tx = this.stage.x;
-    const ty = Math.min(h - 28, y + btnH + 14);
-    const tw = this.stage.w;
-    this.timelineHit = { x: tx, y: ty - 8, w: tw, h: 26 };
-    this.drawScrubber();
-
-    // Keep the tip clear of the ← Games back pill (top-left).
-    const tipX = Math.max(this.stage.x + 118, this.stage.x + this.stage.w * 0.28);
-    this.tipText?.setPosition(tipX, this.stage.y - 18).setText(this.tipCopy());
-    this.timeText
-      ?.setPosition(this.stage.x + this.stage.w, this.stage.y - 18)
-      .setText(`${this.playhead.toFixed(1)}s / ${this.movie.duration.toFixed(0)}s`);
+    this.redrawStage();
   }
 
-  private drawScrubber(): void {
-    if (!this.scrubGfx || !this.timelineHit) return;
-    const { x: tx, w: tw } = this.timelineHit;
-    const ty = this.timelineHit.y + 8;
-    this.scrubGfx.clear();
-    this.scrubGfx.fillStyle(0x12253c, 0.9);
-    this.scrubGfx.fillRoundedRect(tx, ty, tw, 10, 5);
-    const duration = Math.max(1e-6, this.movie.duration);
-    this.scrubGfx.fillStyle(0xffd23f, 0.85);
-    for (const time of movieKeyframeTimes(this.movie)) {
-      const mx = tx + (time / duration) * tw;
-      this.scrubGfx.fillRect(mx - 1.5, ty - 2, 3, 14);
-    }
-    const u = this.playhead / duration;
-    this.scrubGfx.fillStyle(0x7be0ff, 1);
-    this.scrubGfx.fillCircle(tx + u * tw, ty + 5, 7);
+  private scrub(fraction: number, done: boolean): void {
+    if (done) return;
+    this.playhead = fraction * this.movie.duration;
+    this.playing = false;
+    this.redrawStage();
   }
 
   private addKeyframeHere(): void {
     if (!this.selectedId) {
-      this.tipText?.setText(t('movie.tip.needSelect'));
+      this.flash(t('movie.tip.needSelect'));
       return;
     }
     this.pausePlayback();
@@ -703,18 +512,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (!actor) return;
     const at = sampleActor(actor, this.playhead);
     this.movie = setActorAt(this.movie, this.selectedId, this.playhead, at.x, at.y, at.pose);
-    this.rebuildHud();
-    this.redrawStage();
-    this.tipText?.setText(t('movie.tip.keyframeAdded', { n: actorKeyframeCount(this.movie, this.selectedId) }));
+    this.flash(t('movie.tip.keyframeAdded', { n: actorKeyframeCount(this.movie, this.selectedId) }));
   }
 
   private tipCopy(): string {
-    if (!canFinish(this.movie) && this.tool.kind === 'none') return t('movie.tip.needCast');
-    if (this.tool.kind === 'character') return t('movie.tip.placeChar');
-    if (this.tool.kind === 'object') return t('movie.tip.placeObj');
-    if (this.tool.kind === 'erase') return t('movie.tip.erase');
-    if (this.tool.kind === 'pose') return t('movie.tip.pose');
+    if (this.erasing) return t('movie.tip.erase');
+    if (!canFinish(this.movie)) return t('movie.tip.needCast');
+    if (this.tab === 'pose') return t('movie.tip.pose');
     if (this.selectedId) return t('movie.tip.drag');
+    if (this.brush?.kind === 'character') return t('movie.tip.placeChar');
+    if (this.brush?.kind === 'object') return t('movie.tip.placeObj');
     return t('movie.tip.idle');
   }
 
@@ -726,53 +533,62 @@ export class MovieAnimatorScene extends Phaser.Scene {
     return hitTestActors(this.stage, sampleMovie(this.movie, this.playhead), sx, sy);
   }
 
-  private scrubTo(pointerX: number): void {
-    if (!this.timelineHit) return;
-    const u = Math.max(0, Math.min(1, (pointerX - this.timelineHit.x) / this.timelineHit.w));
-    this.playhead = u * this.movie.duration;
-    this.playing = false;
-    this.drawScrubber();
-    this.timeText?.setText(`${this.playhead.toFixed(1)}s / ${this.movie.duration.toFixed(0)}s`);
-  }
-
   // ---------------------------------------------------------------- drawing / 3d
 
   private ensure3d(): void {
     if (this.world3d) return;
     const parent = this.game.canvas.parentElement ?? document.body;
     this.world3d = createMovieWorld3d(parent);
-    this.world3d.setSize(this.scale.width, this.scale.height);
+    this.frame3d();
     this.world3d.setBackdrop(this.movie.scene);
+    this.scene3d = this.movie.scene;
+  }
+
+  /** Keeps the 3D canvas sitting exactly inside the film frame the HUD left for it. */
+  private frame3d(): void {
+    const world = this.world3d;
+    if (!world) return;
+    const canvas = this.game.canvas;
+    world.setViewport({
+      x: canvas.offsetLeft + this.stage.x,
+      y: canvas.offsetTop + this.stage.y,
+      w: this.stage.w,
+      h: this.stage.h,
+    });
   }
 
   private teardown3d(): void {
     this.world3d?.dispose();
     this.world3d = null;
+    this.scene3d = null;
   }
 
   private redrawStage(): void {
-    if (this.phase !== 'studio' || !this.stageGfx || !this.actorGfx) return;
+    if (this.phase !== 'studio' || !this.actorGfx || !this.frameGfx) return;
     const samples = sampleMovie(this.movie, this.playhead);
+    const { x, y, w, h } = this.stage;
 
+    this.frameGfx.clear();
     if (this.movie.mode === '3d' && this.world3d) {
-      this.stageGfx.clear();
+      this.backdrop?.setVisible(false);
       this.actorGfx.clear();
-      // Soft frame so the stage bounds stay visible over the 3D view.
-      this.stageGfx.lineStyle(2, 0xffffff, 0.22);
-      this.stageGfx.strokeRoundedRect(this.stage.x, this.stage.y, this.stage.w, this.stage.h, 16);
-      this.world3d.setBackdrop(this.movie.scene);
+      this.frameGfx.lineStyle(2, 0x9fd3ff, 0.3);
+      this.frameGfx.strokeRoundedRect(x, y, w, h, 16);
+      if (this.scene3d !== this.movie.scene) {
+        this.world3d.setBackdrop(this.movie.scene);
+        this.scene3d = this.movie.scene;
+      }
       this.world3d.syncActors(samples, this.selectedId);
       this.world3d.render();
-    } else {
-      drawSceneBackdrop(this.stageGfx, this.stage, this.movie.scene);
-      this.actorGfx.clear();
-      drawActors2d(this.actorGfx, this.stage, samples, this.selectedId);
+      return;
     }
 
-    if (this.timeText?.visible) {
-      this.timeText.setText(`${this.playhead.toFixed(1)}s / ${this.movie.duration.toFixed(0)}s`);
-    }
-    if (this.playing || this.scrubbing) this.drawScrubber();
+    const key = panelTexture(this, `bg-${this.movie.scene}`, w, h, (ctx, pw, ph) =>
+      paintBackdrop(ctx, pw, ph, this.movie.scene),
+    );
+    this.backdrop?.setTexture(key).setPosition(x, y).setDisplaySize(w, h).setVisible(true);
+    this.actorGfx.clear();
+    drawActors2d(this.actorGfx, this.stage, samples, this.selectedId, this.movie.scene);
   }
 
   // ---------------------------------------------------------------- pointer
@@ -780,111 +596,65 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private onDown(pointer: Phaser.Input.Pointer): void {
     if (this.phase !== 'studio' || this.panel) return;
     const { x, y } = pointer;
-
-    if (
-      this.timelineHit &&
-      x >= this.timelineHit.x &&
-      x <= this.timelineHit.x + this.timelineHit.w &&
-      y >= this.timelineHit.y &&
-      y <= this.timelineHit.y + this.timelineHit.h
-    ) {
-      this.scrubbing = true;
-      this.scrubTo(x);
-      this.redrawStage();
-      return;
-    }
-
-    const btn = this.hudBtns.find(
-      (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
-    );
-    if (btn) {
-      if (btn.disabled) {
-        if (btn.id === 'finish') this.tipText?.setText(t('movie.tip.needCast'));
-        return;
-      }
-      btn.onClick();
-      return;
-    }
-
-    if (
-      x < this.stage.x ||
-      y < this.stage.y ||
-      x > this.stage.x + this.stage.w ||
-      y > this.stage.y + this.stage.h
-    ) {
+    if (this.hud?.pressTrack(x, y)) return;
+    // The dock takes its own taps through its buttons.
+    if (this.hud?.coversPoint(x, y)) return;
+    if (x < this.stage.x || y < this.stage.y || x > this.stage.x + this.stage.w || y > this.stage.y + this.stage.h) {
       return;
     }
 
     const hit = this.hitActorAt(x, y);
 
-    if (this.tool.kind === 'erase') {
+    if (this.erasing) {
       if (hit) {
         this.movie = removeActor(this.movie, hit);
         if (this.selectedId === hit) this.selectedId = null;
-        this.rebuildHud();
         this.redrawStage();
       }
-      return;
-    }
-
-    if (this.tool.kind === 'character' || this.tool.kind === 'object') {
-      if (hit) {
-        this.beginDrag(hit);
-        return;
-      }
-      const norm = stageToNorm(this.stage, x, y);
-      const next =
-        this.tool.kind === 'character'
-          ? addActor(this.movie, 'character', this.tool.variant, norm.x, norm.y)
-          : addActor(this.movie, 'object', this.tool.variant, norm.x, norm.y);
-      if (next) {
-        this.movie = next;
-        this.selectedId = next.actors[next.actors.length - 1]!.id;
-        this.rebuildHud();
-        this.redrawStage();
-      } else {
-        this.tipText?.setText(t('movie.tip.castFull'));
-      }
-      return;
-    }
-
-    if (this.tool.kind === 'pose' && hit) {
-      this.pausePlayback();
-      this.selectedId = hit;
-      this.movie = setActorPose(this.movie, hit, this.playhead, this.tool.pose);
-      this.redrawStage();
       return;
     }
 
     if (hit) {
       this.beginDrag(hit);
-    } else {
-      this.selectedId = null;
+      // Working in the pose tab, a tap also strikes the chosen pose.
+      if (this.tab === 'pose') this.movie = setActorPose(this.movie, hit, this.playhead, this.pose);
+      this.hud?.setTip(this.tipCopy());
       this.redrawStage();
+      return;
     }
+
+    if (this.brush) {
+      const norm = stageToNorm(this.stage, x, y);
+      const next = addActor(this.movie, this.brush.kind, this.brush.variant, norm.x, norm.y);
+      if (next) {
+        this.movie = next;
+        this.selectedId = next.actors[next.actors.length - 1]!.id;
+      } else {
+        this.flash(t('movie.tip.castFull'));
+      }
+      this.redrawStage();
+      return;
+    }
+
+    this.selectedId = null;
+    this.hud?.setTip(this.tipCopy());
+    this.redrawStage();
   }
 
   /** Pause preview so edits land on one frozen playhead, not a moving timeline. */
   private pausePlayback(): void {
-    if (!this.playing) return;
     this.playing = false;
-    this.rebuildHud();
   }
 
   private beginDrag(actorId: string): void {
     this.pausePlayback();
     this.selectedId = actorId;
     this.dragging = true;
-    this.redrawStage();
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
     if (this.phase !== 'studio') return;
-    if (this.scrubbing) {
-      this.scrubTo(pointer.x);
-      this.redrawStage();
-      return;
-    }
+    if (this.hud?.dragTrack(pointer.x)) return;
     if (!this.dragging || !this.selectedId) return;
     const norm = stageToNorm(this.stage, pointer.x, pointer.y);
     this.movie = setActorAt(this.movie, this.selectedId, this.playhead, norm.x, norm.y);
@@ -893,6 +663,6 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private onUp(): void {
     this.dragging = false;
-    this.scrubbing = false;
+    this.hud?.releaseTrack();
   }
 }

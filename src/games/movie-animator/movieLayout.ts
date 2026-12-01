@@ -1,0 +1,135 @@
+/**
+ * Movie Animator — where the studio chrome goes, as pure numbers. The stage fills the top, and
+ * a dock along the bottom holds the timeline, a row of tabs (scene, cast, props, poses, length),
+ * the picture cells of the open tab and the transport keys. One tab at a time keeps the cells
+ * big enough to tap on a phone instead of stacking five rows of pills.
+ *
+ * Called by: MovieAnimatorScene.ts, movieHud.ts
+ * Tested by: movieLayout.test.ts
+ */
+
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export const DOCK_TABS = ['scene', 'cast', 'prop', 'pose', 'length'] as const;
+export type DockTab = (typeof DOCK_TABS)[number];
+
+export const TRANSPORT_KEYS = ['play', 'rewind', 'key', 'erase', 'finish'] as const;
+export type TransportKey = (typeof TRANSPORT_KEYS)[number];
+
+export interface MovieLayout {
+  /** Picture area: the film frame the movie plays in. */
+  readonly stage: Box;
+  /** The panel behind the timeline, tabs, cells and transport. */
+  readonly dock: Box;
+  /** The line above the track: the hint on the left, the clock on the right. */
+  readonly info: Box;
+  /** Hit area of the scrub track (taller than the track it draws). */
+  readonly timeline: Box;
+  /** In the order of `DOCK_TABS`. */
+  readonly tabs: readonly Box[];
+  /** One per item of the open tab, left aligned in a single row. */
+  readonly cells: readonly Box[];
+  readonly transport: Readonly<Record<TransportKey, Box>>;
+  /** Cells shrink on a small screen; the HUD sizes its pictures from this. */
+  readonly cellW: number;
+  readonly cellH: number;
+  readonly narrow: boolean;
+}
+
+/** Room kept at the top left for the "← Games" pill. */
+export const BACK_PILL_W = 124;
+const GAP = 6;
+const INFO_H = 18;
+const TRACK_H = 30;
+const TAB_H = 28;
+
+export const inBox = (box: Box, x: number, y: number): boolean =>
+  x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+
+/** Lays boxes of one width left to right from `left`, and reports where the row ended. */
+function row(count: number, left: number, y: number, w: number, h: number, gap: number): Box[] {
+  const boxes: Box[] = [];
+  for (let i = 0; i < count; i++) boxes.push({ x: left + i * (w + gap), y, w, h });
+  return boxes;
+}
+
+export function movieLayout(width: number, height: number, cellCount: number): MovieLayout {
+  const w = Math.max(320, width);
+  const h = Math.max(320, height);
+  const narrow = w < 760;
+  const short = h < 620;
+  const side = narrow ? 10 : 20;
+  const inner = w - side * 2;
+
+  const cellH = short ? 52 : narrow ? 58 : 64;
+  // Cells share the row evenly, but never grow past a comfortable thumb-sized square, and wrap
+  // onto a second row rather than shrinking below a fingertip.
+  const count = Math.max(1, cellCount);
+  const spread = Math.floor((inner - GAP * (count - 1)) / count);
+  const cellW = Math.max(46, Math.min(narrow ? 72 : 88, spread));
+  const cols = Math.max(1, Math.floor((inner + GAP) / (cellW + GAP)));
+  const cellRows = Math.ceil(count / cols);
+
+  const transportH = short ? 38 : 42;
+  const dockPad = narrow ? 8 : 12;
+  const cellsH = cellRows * cellH + (cellRows - 1) * GAP;
+  const dockH = dockPad * 2 + INFO_H + TRACK_H + GAP + TAB_H + GAP + cellsH + GAP + transportH;
+  const dockY = h - dockH;
+
+  const top = 52;
+  const stage: Box = {
+    x: side,
+    y: top,
+    w: inner,
+    h: Math.max(150, dockY - top - 12),
+  };
+
+  let y = dockY + dockPad;
+  const info: Box = { x: stage.x, y, w: stage.w, h: INFO_H };
+  y += INFO_H;
+  const timeline: Box = { x: stage.x, y, w: stage.w, h: TRACK_H };
+  y += TRACK_H + GAP;
+
+  const tabW = Math.floor((inner - GAP * (DOCK_TABS.length - 1)) / DOCK_TABS.length);
+  const tabs = row(DOCK_TABS.length, side, y, tabW, TAB_H, GAP);
+  y += TAB_H + GAP;
+
+  // Cells are centred, so a short row does not leave the dock looking lopsided.
+  const cells: Box[] = [];
+  for (let i = 0; i < count; i++) {
+    const line = Math.floor(i / cols);
+    const inLine = Math.min(cols, count - line * cols);
+    const lineW = inLine * cellW + (inLine - 1) * GAP;
+    cells.push({
+      x: Math.round(side + (inner - lineW) / 2) + (i % cols) * (cellW + GAP),
+      y: y + line * (cellH + GAP),
+      w: cellW,
+      h: cellH,
+    });
+  }
+  y += cellsH + GAP;
+
+  // Transport: the edit and playback keys on the left, Finish held apart on the right.
+  const keyW = narrow ? Math.floor((inner - GAP * 4) / 5) : 108;
+  const [play, rewind, key, erase] = row(4, side, y, keyW, transportH, GAP);
+  const finishW = narrow ? keyW : 132;
+  const finish: Box = { x: side + inner - finishW, y, w: finishW, h: transportH };
+
+  return {
+    stage,
+    dock: { x: 0, y: dockY, w, h: dockH },
+    info,
+    timeline,
+    tabs,
+    cells,
+    transport: { play: play!, rewind: rewind!, key: key!, erase: erase!, finish },
+    cellW,
+    cellH,
+    narrow,
+  };
+}

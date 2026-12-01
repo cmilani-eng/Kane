@@ -1,11 +1,15 @@
 /**
- * Movie Animator — 2D stickmen, objects and scene backdrops drawn with Phaser Graphics.
+ * Movie Animator — the cast on the 2D stage: stick figures, props and their shadows, drawn with
+ * Phaser Graphics over the painted backdrop (movieStageArt.ts). Figures carry a dark halo so they
+ * read against a bright sky, and the cast is drawn back to front so the near ones overlap.
  *
  * Called by: MovieAnimatorScene.ts
  * Tested by: movieArt.test.ts
  */
 import type Phaser from 'phaser';
+import { poseRig } from './moviePose';
 import type { ActorSample, ObjectKind, PoseId, SceneId, StickColor } from './movieRules';
+import { HORIZON } from './movieStageArt';
 
 export interface StageRect {
   readonly x: number;
@@ -15,7 +19,7 @@ export interface StageRect {
 }
 
 const STICK_HEX: Record<StickColor, number> = {
-  ink: 0x1a2233,
+  ink: 0x121b2b,
   blue: 0x2f6dff,
   red: 0xe23d4a,
   green: 0x2fbf6e,
@@ -36,67 +40,33 @@ export function sceneColors(scene: SceneId): { sky: number; ground: number; acce
   }
 }
 
+/** The flat-colour fallback backdrop, used by the tests and before a texture is ready. */
 export function drawSceneBackdrop(g: Phaser.GameObjects.Graphics, stage: StageRect, scene: SceneId): void {
-  const { sky, ground, accent } = sceneColors(scene);
+  const { sky, ground } = sceneColors(scene);
   g.clear();
   g.fillStyle(sky, 1);
   g.fillRoundedRect(stage.x, stage.y, stage.w, stage.h, 16);
-  const groundH = stage.h * 0.28;
+  const groundH = stage.h * (1 - HORIZON);
   g.fillStyle(ground, 1);
   g.fillRect(stage.x, stage.y + stage.h - groundH, stage.w, groundH);
-
-  if (scene === 'park') {
-    g.fillStyle(accent, 0.9);
-    g.fillCircle(stage.x + stage.w * 0.82, stage.y + stage.h * 0.18, stage.h * 0.08);
-    g.fillStyle(0x2e7d42, 1);
-    g.fillTriangle(
-      stage.x + stage.w * 0.12,
-      stage.y + stage.h - groundH,
-      stage.x + stage.w * 0.18,
-      stage.y + stage.h * 0.45,
-      stage.x + stage.w * 0.24,
-      stage.y + stage.h - groundH,
-    );
-  } else if (scene === 'city') {
-    g.fillStyle(0x3a4558, 1);
-    for (let i = 0; i < 5; i++) {
-      const bx = stage.x + stage.w * (0.1 + i * 0.16);
-      const bh = stage.h * (0.25 + (i % 3) * 0.12);
-      g.fillRect(bx, stage.y + stage.h - groundH - bh, stage.w * 0.1, bh);
-    }
-  } else if (scene === 'beach') {
-    g.fillStyle(0x3aa0e8, 0.55);
-    g.fillRect(stage.x, stage.y + stage.h - groundH - stage.h * 0.08, stage.w, stage.h * 0.1);
-    g.fillStyle(accent, 1);
-    g.fillCircle(stage.x + stage.w * 0.78, stage.y + stage.h * 0.2, stage.h * 0.09);
-  } else if (scene === 'studio') {
-    g.lineStyle(2, accent, 0.35);
-    for (let i = 1; i < 6; i++) {
-      const gx = stage.x + (stage.w * i) / 6;
-      g.lineBetween(gx, stage.y, gx, stage.y + stage.h);
-    }
-    g.fillStyle(accent, 0.2);
-    g.fillCircle(stage.x + stage.w * 0.5, stage.y + stage.h * 0.15, stage.h * 0.12);
-  } else {
-    g.fillStyle(0x7a6a58, 1);
-    g.fillRect(stage.x + stage.w * 0.3, stage.y + stage.h * 0.25, stage.w * 0.4, stage.h - groundH - stage.h * 0.25);
-    g.fillStyle(0x8a7a68, 1);
-    g.fillTriangle(
-      stage.x + stage.w * 0.25,
-      stage.y + stage.h * 0.28,
-      stage.x + stage.w * 0.5,
-      stage.y + stage.h * 0.12,
-      stage.x + stage.w * 0.75,
-      stage.y + stage.h * 0.28,
-    );
-  }
-
   g.lineStyle(2, 0xffffff, 0.2);
   g.strokeRoundedRect(stage.x + 1, stage.y + 1, stage.w - 2, stage.h - 2, 15);
 }
 
 function stickColor(variant: string): number {
-  return STICK_HEX[(variant as StickColor)] ?? STICK_HEX.ink;
+  return STICK_HEX[variant as StickColor] ?? STICK_HEX.ink;
+}
+
+/** Head-to-toe height of a figure on this stage: about a fifth of the shorter side. */
+export function actorScale(stage: StageRect): number {
+  return Math.min(stage.w * 0.5, stage.h) * 0.2;
+}
+
+/** A soft ellipse on the ground; it shrinks and fades as the figure leaves it. */
+function drawShadow(g: Phaser.GameObjects.Graphics, cx: number, groundY: number, scale: number, lift: number): void {
+  const shrink = Math.max(0.45, 1 - Math.abs(Math.min(0, lift)) * 2.6);
+  g.fillStyle(0x071320, 0.3 * shrink);
+  g.fillEllipse(cx, groundY, scale * 0.52 * shrink, scale * 0.15 * shrink);
 }
 
 /** Draw a stick figure. `scale` is roughly head-to-toe height in pixels. */
@@ -109,86 +79,58 @@ export function drawStickman(
   pose: PoseId,
   phase: number,
   selected = false,
+  halo = 0x05101d,
 ): void {
   const color = stickColor(variant);
   const s = scale;
-  const headR = s * 0.12;
-  const bodyTop = cy - s * 0.35;
-  const bodyBot = cy + s * 0.05;
-  const hipY = bodyBot;
-
-  let armL = -0.55;
-  let armR = 0.55;
-  let legL = -0.35;
-  let legR = 0.35;
-  let armLY = 0.15;
-  let armRY = 0.15;
-  let lift = 0;
-
-  if (pose === 'walk') {
-    const swing = Math.sin(phase * Math.PI * 2) * 0.45;
-    armL = -0.4 + swing;
-    armR = 0.4 - swing;
-    legL = -0.25 + swing;
-    legR = 0.25 - swing;
-  } else if (pose === 'run') {
-    const swing = Math.sin(phase * Math.PI * 2) * 0.7;
-    armL = -0.55 + swing;
-    armR = 0.55 - swing;
-    legL = -0.4 + swing;
-    legR = 0.4 - swing;
-    lift = -s * 0.04;
-  } else if (pose === 'wave') {
-    armR = 0.75;
-    armRY = -0.55 - Math.sin(phase * Math.PI * 2) * 0.15;
-  } else if (pose === 'jump') {
-    lift = -s * (0.12 + Math.sin(phase * Math.PI) * 0.08);
-    armL = -0.7;
-    armR = 0.7;
-    armLY = -0.2;
-    armRY = -0.2;
-    legL = -0.2;
-    legR = 0.2;
-  } else if (pose === 'sit') {
-    armL = -0.45;
-    armR = 0.45;
-    armLY = 0.25;
-    armRY = 0.25;
-    legL = -0.55;
-    legR = 0.55;
-    lift = s * 0.12;
-  } else if (pose === 'dance') {
-    const swing = Math.sin(phase * Math.PI * 2);
-    armL = -0.7;
-    armR = 0.7;
-    armLY = -0.35 + swing * 0.25;
-    armRY = -0.35 - swing * 0.25;
-    legL = -0.2 + swing * 0.2;
-    legR = 0.2 - swing * 0.2;
-    lift = -s * (0.04 + Math.abs(swing) * 0.04);
-  } else if (pose === 'look') {
-    armL = -0.35;
-    armR = 0.85;
-    armRY = -0.15;
-    legL = -0.3;
-    legR = 0.3;
-  }
-
-  const ox = cx;
+  const rig = poseRig(pose, phase);
+  const lift = rig.lift * s;
   const oy = cy + lift;
+  const headR = s * 0.13;
+  const shoulder = oy - s * 0.24;
+  const hip = oy + s * 0.08;
+  const limb = Math.max(2.5, s * 0.055);
+
+  drawShadow(g, cx, cy + s * 0.4, s, rig.lift);
 
   if (selected) {
-    g.lineStyle(3, 0xffd23f, 0.85);
-    g.strokeCircle(ox, oy - s * 0.15, s * 0.42);
+    g.fillStyle(0xffd23f, 0.08);
+    g.fillCircle(cx, oy - s * 0.12, s * 0.5);
+    g.lineStyle(2.5, 0xffd23f, 0.9);
+    g.strokeCircle(cx, oy - s * 0.12, s * 0.48);
   }
 
-  g.lineStyle(Math.max(2, s * 0.045), color, 1);
-  g.strokeCircle(ox, bodyTop - headR, headR);
-  g.lineBetween(ox, bodyTop, ox, hipY);
-  g.lineBetween(ox, bodyTop + s * 0.08, ox + armL * s, oy + armLY * s);
-  g.lineBetween(ox, bodyTop + s * 0.08, ox + armR * s, oy + armRY * s);
-  g.lineBetween(ox, hipY, ox + legL * s, oy + s * 0.4);
-  g.lineBetween(ox, hipY, ox + legR * s, oy + s * 0.4);
+  const joints: [number, number][] = [
+    [cx + rig.armL * s, oy + rig.armLY * s],
+    [cx + rig.armR * s, oy + rig.armRY * s],
+    [cx + rig.legL * s, oy + s * 0.4],
+    [cx + rig.legR * s, oy + s * 0.4],
+  ];
+
+  // A halo first, then the figure: dark against a bright sky, pale against a night set.
+  for (const [width, tint, alpha] of [
+    [limb + 3, halo, 0.35],
+    [limb, color, 1],
+  ] as const) {
+    g.lineStyle(width, tint, alpha);
+    g.beginPath();
+    g.moveTo(cx, shoulder - headR * 0.6);
+    g.lineTo(cx, hip);
+    for (const [jx, jy] of joints.slice(0, 2)) {
+      g.moveTo(cx, shoulder);
+      g.lineTo(jx, jy);
+    }
+    for (const [jx, jy] of joints.slice(2)) {
+      g.moveTo(cx, hip);
+      g.lineTo(jx, jy);
+    }
+    g.strokePath();
+    g.lineStyle(width, tint, alpha);
+    g.strokeCircle(cx, shoulder - headR * 1.55, headR);
+  }
+
+  g.fillStyle(color, 1);
+  for (const [jx, jy] of joints) g.fillCircle(jx, jy, limb * 0.55);
 }
 
 export function drawObject2d(
@@ -200,8 +142,11 @@ export function drawObject2d(
   selected = false,
 ): void {
   const s = scale * 0.55;
+  drawShadow(g, cx, cy + s * 0.5, scale, 0);
   if (selected) {
-    g.lineStyle(3, 0xffd23f, 0.85);
+    g.fillStyle(0xffd23f, 0.16);
+    g.fillCircle(cx, cy, s * 1.2);
+    g.lineStyle(2.5, 0xffd23f, 0.9);
     g.strokeCircle(cx, cy, s * 1.15);
   }
   switch (kind) {
@@ -209,7 +154,7 @@ export function drawObject2d(
       g.fillStyle(0xff5d73, 1);
       g.fillCircle(cx, cy, s * 0.55);
       g.fillStyle(0xffffff, 0.35);
-      g.fillCircle(cx - s * 0.15, cy - s * 0.15, s * 0.18);
+      g.fillCircle(cx - s * 0.17, cy - s * 0.17, s * 0.18);
       break;
     case 'crate':
       g.fillStyle(0xd99a4e, 1);
@@ -223,6 +168,8 @@ export function drawObject2d(
       g.fillRect(cx - s * 0.1, cy - s * 0.1, s * 0.2, s * 0.55);
       g.fillStyle(0x2fbf6e, 1);
       g.fillCircle(cx, cy - s * 0.35, s * 0.45);
+      g.fillStyle(0x38d57d, 1);
+      g.fillCircle(cx + s * 0.2, cy - s * 0.45, s * 0.26);
       break;
     case 'car':
       g.fillStyle(0x4fb8ff, 1);
@@ -253,10 +200,13 @@ export function drawObject2d(
       break;
     }
     case 'bench':
+      g.fillStyle(0xa4703a, 1);
+      g.fillRect(cx - s * 0.7, cy - s * 0.18, s * 1.4, s * 0.12);
       g.fillStyle(0x8b5a2b, 1);
-      g.fillRect(cx - s * 0.7, cy - s * 0.05, s * 1.4, s * 0.14);
-      g.fillRect(cx - s * 0.65, cy + s * 0.08, s * 0.12, s * 0.35);
-      g.fillRect(cx + s * 0.53, cy + s * 0.08, s * 0.12, s * 0.35);
+      g.fillRect(cx - s * 0.7, cy - s * 0.02, s * 1.4, s * 0.14);
+      g.fillStyle(0x6d4515, 1);
+      g.fillRect(cx - s * 0.62, cy + s * 0.1, s * 0.12, s * 0.33);
+      g.fillRect(cx + s * 0.5, cy + s * 0.1, s * 0.12, s * 0.33);
       break;
   }
 }
@@ -266,13 +216,18 @@ export function drawActors2d(
   stage: StageRect,
   samples: readonly ActorSample[],
   selectedId: string | null,
+  scene: SceneId = 'park',
 ): void {
-  const scale = Math.min(stage.w, stage.h) * 0.28;
-  for (const sample of samples) {
+  const scale = actorScale(stage);
+  // Night sets swallow a dark outline, so the halo turns pale there.
+  const halo = scene === 'studio' || scene === 'castle' || scene === 'city' ? 0xcfe6ff : 0x05101d;
+  // Back to front, so an actor standing nearer the camera overlaps one behind.
+  const order = [...samples].sort((a, b) => a.y - b.y);
+  for (const sample of order) {
     const px = stage.x + sample.x * stage.w;
     const py = stage.y + sample.y * stage.h;
     if (sample.kind === 'character') {
-      drawStickman(g, px, py, scale, sample.variant, sample.pose, sample.phase, sample.id === selectedId);
+      drawStickman(g, px, py, scale, sample.variant, sample.pose, sample.phase, sample.id === selectedId, halo);
     } else {
       drawObject2d(g, px, py, scale, sample.variant as ObjectKind, sample.id === selectedId);
     }
@@ -286,7 +241,7 @@ export function hitTestActors(
   sx: number,
   sy: number,
 ): string | null {
-  const radius = Math.min(stage.w, stage.h) * 0.12;
+  const radius = Math.max(26, actorScale(stage) * 0.5);
   for (let i = samples.length - 1; i >= 0; i--) {
     const sample = samples[i]!;
     const px = stage.x + sample.x * stage.w;

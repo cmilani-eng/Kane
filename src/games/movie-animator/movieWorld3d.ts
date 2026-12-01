@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { ActorSample, BodyType, ObjectKind, PoseId, SceneId } from './movieRules';
 import { sceneColors } from './movieArt';
+import { paintGroundTile, paintSkyWall } from './movieStageArt';
 
 export interface MovieWorld3d {
   readonly canvas: HTMLCanvasElement;
@@ -13,6 +14,8 @@ export interface MovieWorld3d {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   setSize(width: number, height: number): void;
+  /** Put the 3D view inside the stage frame, in CSS pixels of the game canvas. */
+  setViewport(box: { x: number; y: number; w: number; h: number }): void;
   setBackdrop(sceneId: SceneId): void;
   syncActors(samples: readonly ActorSample[], selectedId: string | null): void;
   /** Pick the nearest actor under a normalised stage point (0..1), or null. */
@@ -47,28 +50,37 @@ const BODY_COLOR: Record<BodyType, number> = {
 function makeCharacter(type: BodyType): THREE.Group {
   const group = new THREE.Group();
   const s = bodyScale(type);
-  const mat = new THREE.MeshStandardMaterial({ color: BODY_COLOR[type], roughness: 0.55, metalness: 0.08 });
+  const mat = new THREE.MeshStandardMaterial({ color: BODY_COLOR[type], roughness: 0.5, metalness: 0.05 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 0.7 });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(s.torsoW, s.torsoH, s.torsoD), mat);
+  // A capsule torso reads as a body rather than a crate, and takes the light more softly.
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, s.torsoH * 0.62, 6, 16), mat);
+  torso.scale.set(s.torsoW / 0.75, 1, s.torsoD / 0.45);
   torso.position.y = 1.15;
   torso.castShadow = true;
   group.add(torso);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), mat);
-  head.position.y = 1.15 + s.torsoH * 0.5 + 0.32;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.16, 10), mat);
+  neck.position.y = 1.15 + s.torsoH * 0.52;
+  group.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), mat);
+  head.position.y = 1.15 + s.torsoH * 0.5 + 0.34;
   head.castShadow = true;
   group.add(head);
 
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a2233 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x15202f, roughness: 0.3 });
+  const shineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x9fd3ff, emissiveIntensity: 0.4 });
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat);
-    eye.position.set(side * 0.1, head.position.y + 0.02, 0.24);
-    group.add(eye);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), eyeMat);
+    eye.position.set(side * 0.11, head.position.y + 0.03, 0.25);
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), shineMat);
+    shine.position.set(side * 0.13, head.position.y + 0.07, 0.29);
+    group.add(eye, shine);
   }
 
-  const armGeo = new THREE.BoxGeometry(0.18 * s.limb, 0.7 * s.limb, 0.18 * s.limb);
-  const legGeo = new THREE.BoxGeometry(0.22 * s.limb, 0.75 * s.limb, 0.22 * s.limb);
+  const armGeo = new THREE.CapsuleGeometry(0.095 * s.limb, 0.5 * s.limb, 4, 10);
+  const legGeo = new THREE.CapsuleGeometry(0.115 * s.limb, 0.52 * s.limb, 4, 10);
 
   const armL = new THREE.Mesh(armGeo, mat);
   armL.name = 'armL';
@@ -94,6 +106,16 @@ function makeCharacter(type: BodyType): THREE.Group {
   legR.castShadow = true;
   group.add(legR);
 
+  const shoeGeo = new THREE.BoxGeometry(0.26, 0.12, 0.36);
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x18202e, roughness: 0.6 });
+  for (const side of [-1, 1]) {
+    const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+    shoe.name = side < 0 ? 'shoeL' : 'shoeR';
+    shoe.position.set(side * 0.2, 0.06, 0.05);
+    shoe.castShadow = true;
+    group.add(shoe);
+  }
+
   group.userData.bodyType = type;
   return group;
 }
@@ -103,7 +125,13 @@ function applyPose(group: THREE.Group, pose: PoseId, phase: number): void {
   const armR = group.getObjectByName('armR');
   const legL = group.getObjectByName('legL');
   const legR = group.getObjectByName('legR');
+  const shoeL = group.getObjectByName('shoeL');
+  const shoeR = group.getObjectByName('shoeR');
   const swing = Math.sin(phase * Math.PI * 2) * 0.55;
+
+  for (const shoe of [shoeL, shoeR]) {
+    if (shoe) shoe.visible = pose !== 'sit';
+  }
 
   for (const limb of [armL, armR, legL, legR]) {
     if (!limb) continue;
@@ -291,20 +319,51 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
   sun.shadow.mapSize.set(1024, 1024);
   scene.add(sun);
 
+  // The floor stops where the painted wall stands, so the wall's own horizon is never hidden.
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 10),
-    new THREE.MeshStandardMaterial({ color: 0x4caf6a, roughness: 0.9 }),
+    new THREE.PlaneGeometry(44, 23),
+    new THREE.MeshStandardMaterial({ color: 0x4caf6a, roughness: 0.95 }),
   );
   floor.rotation.x = -Math.PI / 2;
+  floor.position.z = -0.5;
   floor.receiveShadow = true;
   scene.add(floor);
 
+  // A painted wall far enough back that its edges never show, and out of the fog so the
+  // picture stays crisp while the fog hides where the floor meets it.
   const backdrop = new THREE.Mesh(
-    new THREE.PlaneGeometry(16, 9),
-    new THREE.MeshStandardMaterial({ color: 0x87c8ff, roughness: 1, metalness: 0 }),
+    new THREE.PlaneGeometry(44, 11),
+    new THREE.MeshBasicMaterial({ color: 0x87c8ff, fog: false }),
   );
-  backdrop.position.set(0, 3.2, -4.5);
+  backdrop.position.set(0, 5, -12);
   scene.add(backdrop);
+
+  // The same painters the 2D stage uses, so both modes look like one studio.
+  const painted = new Map<SceneId, { sky: THREE.CanvasTexture; ground: THREE.CanvasTexture }>();
+  const paintFor = (sceneId: SceneId) => {
+    const cached = painted.get(sceneId);
+    if (cached) return cached;
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 1280;
+    skyCanvas.height = 320;
+    const skyCtx = skyCanvas.getContext('2d');
+    const groundCanvas = document.createElement('canvas');
+    groundCanvas.width = 256;
+    groundCanvas.height = 256;
+    const groundCtx = groundCanvas.getContext('2d');
+    if (skyCtx) paintSkyWall(skyCtx, skyCanvas.width, skyCanvas.height, sceneId, 0.85);
+    if (groundCtx) paintGroundTile(groundCtx, groundCanvas.width, sceneId);
+    const sky = new THREE.CanvasTexture(skyCanvas);
+    sky.colorSpace = THREE.SRGBColorSpace;
+    const ground = new THREE.CanvasTexture(groundCanvas);
+    ground.colorSpace = THREE.SRGBColorSpace;
+    ground.wrapS = THREE.RepeatWrapping;
+    ground.wrapT = THREE.RepeatWrapping;
+    ground.repeat.set(15, 9);
+    const made = { sky, ground };
+    painted.set(sceneId, made);
+    return made;
+  };
 
   const actorsRoot = new THREE.Group();
   scene.add(actorsRoot);
@@ -324,11 +383,35 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
     },
+    setViewport(box) {
+      const w = Math.max(1, Math.floor(box.w));
+      const h = Math.max(1, Math.floor(box.h));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      canvas.style.inset = 'auto';
+      canvas.style.left = `${Math.round(box.x)}px`;
+      canvas.style.top = `${Math.round(box.y)}px`;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      canvas.style.borderRadius = '14px';
+    },
     setBackdrop(sceneId) {
       const colors = sceneColors(sceneId);
+      const art = paintFor(sceneId);
       scene.background = new THREE.Color(colors.sky);
-      (floor.material as THREE.MeshStandardMaterial).color.setHex(colors.ground);
-      (backdrop.material as THREE.MeshStandardMaterial).color.setHex(colors.sky);
+      scene.fog = new THREE.Fog(colors.sky, 13, 22);
+      const floorMat = floor.material as THREE.MeshStandardMaterial;
+      floorMat.color.setHex(0xffffff);
+      floorMat.map = art.ground;
+      floorMat.needsUpdate = true;
+      const wallMat = backdrop.material as THREE.MeshBasicMaterial;
+      wallMat.color.setHex(0xffffff);
+      wallMat.map = art.sky;
+      wallMat.needsUpdate = true;
+      sun.color.setHex(sceneId === 'castle' ? 0xaebfe8 : 0xffffff);
+      sun.intensity = sceneId === 'castle' ? 0.6 : 1.05;
+      hemi.intensity = sceneId === 'castle' ? 0.55 : 0.85;
     },
     syncActors(samples, selectedId) {
       const seen = new Set<string>();
@@ -409,6 +492,11 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
         scene.remove(child);
         disposeObject(child);
       }
+      for (const art of painted.values()) {
+        art.sky.dispose();
+        art.ground.dispose();
+      }
+      painted.clear();
       renderer.dispose();
       canvas.remove();
     },
