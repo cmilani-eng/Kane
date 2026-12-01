@@ -99,6 +99,20 @@ describe('plays', () => {
   });
 });
 
+describe('Blob Evolution win/loss records', () => {
+  it.each(['dark', 'playground', 'castle', 'chase'] as const)('count wins and losses for %s', async (board) => {
+    await assertSucceeds(at(`record/blob-evolution/${board}/wins`).set(1));
+    await assertSucceeds(at(`record/blob-evolution/${board}/losses`).set(1));
+    await assertSucceeds(at(`record/blob-evolution/${board}/losses`).set(2));
+  });
+
+  it('refuses unknown maps and outcomes', async () => {
+    await assertFails(at('record/blob-evolution/easy/wins').set(1));
+    await assertFails(at('record/blob-evolution/dark/draws').set(1));
+    await assertFails(at('record/kane/dark/wins').set(1));
+  });
+});
+
 describe('top scores', () => {
   const easy = 'best/skate-rush/easy';
 

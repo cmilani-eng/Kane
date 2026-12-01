@@ -19,7 +19,7 @@ Counted: only the live site (`kane-rts-game.web.app`, `kane-rts-game.firebaseapp
 | Game | A play is | Top score | Why |
 |------|-----------|-----------|-----|
 | KANE | A battle that starts, against the computer (any difficulty, Practice too) or two players. A two-player battle counts once: its host reports it. | None | A battle is won or lost. |
-| Blob Evolution 3D | A map game or a Speed Chase that starts, including "Play again". | None | Play ends as the Angel or eaten. Speed Chase gives a finishing place. |
+| Blob Evolution 3D | A map game or a Speed Chase that starts, including "Play again". | **Wins and losses per Easy / Medium / Hard map, and Speed Chase** | Classic ends as the Angel or eaten; Speed Chase as a finish. |
 | Skate Rush 2D | A run that starts. | **One for each level** (Easy, Medium, Hard, Extreme) | The score the game shows. It grows while the skater survives, so levels are not comparable. A run left with "← Games" is not finished and has no score. |
 | SATs Quest | A trial, chapter battle or Grand Exam that is begun. Opening a card and choosing "Not now" does not count. | **Not shown, on purpose** | It is practice for 10 and 11 year olds. A public mark invites comparison, stars stop at 3 (a top score would be full at once) and realms and timer settings are not comparable. |
 | Chess Masters | A game that starts, against the computer or two players on one device. | None | A game ends in a win, draw or loss. Upgrade points are money for the Workshop. |
@@ -37,6 +37,7 @@ Measures that could be added later, if the owner wants them (each needs new code
 | `visitors` | one total |
 | `plays/<game id>` | one total for each game in `GAME_REGISTRY` (including Movie Animator) |
 | `best/skate-rush/<level>` | one top score for each level |
+| `record/blob-evolution/<board>/{wins,losses}` | win/loss totals for Easy (`dark`), Medium (`playground`), Hard (`castle`) and `chase` |
 
 No names, free text, accounts, IDs, IP addresses, browser details or times.
 

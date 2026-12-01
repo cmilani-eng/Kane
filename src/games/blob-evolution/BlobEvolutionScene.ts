@@ -81,7 +81,7 @@ import {
   stepPlayer,
   wanderTarget,
 } from './blobRules';
-import { reportPlay } from '../../scoreboard/scoreboard';
+import { reportPlay, reportResult } from '../../scoreboard/scoreboard';
 
 /** The sound for each thing that happens in a chase. */
 const CHASE_SOUNDS: Partial<Record<ChaseCue, Parameters<typeof playSfx>[0]>> = {
@@ -717,6 +717,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
   }
 
   private openEndPanel(won: boolean, title: string, body: string): void {
+    reportResult('blob-evolution', this.mapId, won ? 'wins' : 'losses');
     this.openPanel({
       pill: blobEndPill(won),
       title,
@@ -1011,6 +1012,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.duelBot = null;
     this.duelBusy = false;
     playSfx('defeat');
+    reportResult('blob-evolution', this.mapId, 'losses');
     this.openPanel({
       pill: blobEndPill(false),
       title: blobRpsLoseTitle(),
@@ -1063,6 +1065,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
   private openChaseEnd(chase: SpeedChase): void {
     const { outcome, blobs } = chase.state;
     if (!outcome) return;
+    reportResult('blob-evolution', 'chase', outcome.won ? 'wins' : 'losses');
     const end = blobChaseEnd(outcome.won, outcome.place, blobs.length);
     this.openPanel({
       pill: end.pill,

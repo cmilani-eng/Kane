@@ -1343,7 +1343,13 @@ export const enGB = {
   'board.game': 'Game',
   'board.plays': 'Games played',
   'board.topScore': 'Top score',
+  'board.result': 'Result',
   'board.noScoreYet': 'No score yet',
+  'board.recordLine': '{wins}W · {losses}L ({pct}% lost)',
+  'board.blob.easy': 'Easy',
+  'board.blob.medium': 'Medium',
+  'board.blob.hard': 'Hard',
+  'board.blob.chase': 'Speed Chase',
   'board.why.kane': 'No score: a battle is won or lost',
   'board.why.blob': 'No score: you win or lose',
   'board.why.sats': 'Not shown: practice is not a contest',
@@ -1353,7 +1359,8 @@ export const enGB = {
     'Visitors: each browser counts once. Another device, a private window or cleared site data counts again, and people sharing a browser count once.',
   'board.about.plays':
     'Games played: every round, match or quest started. A two-player KANE match counts once.',
-  'board.about.scores': 'Top score: the best finished Skate Rush 2D run on each level.',
+  'board.about.scores':
+    'Result: Skate Rush 2D keeps the best finished run on each level. Blob Evolution keeps wins and losses for Easy, Medium, Hard and Speed Chase. The sheet updates itself while it is open.',
   'board.about.since':
     'Counting starts when the scoreboard is switched on. Earlier visits and games are not included.',
   'board.about.trust':
@@ -2706,7 +2713,13 @@ export const ptBR = {
   'board.game': 'Jogo',
   'board.plays': 'Partidas jogadas',
   'board.topScore': 'Recorde',
+  'board.result': 'Resultado',
   'board.noScoreYet': 'Sem pontuação ainda',
+  'board.recordLine': '{wins}V · {losses}D ({pct}% derrotas)',
+  'board.blob.easy': 'Fácil',
+  'board.blob.medium': 'Médio',
+  'board.blob.hard': 'Difícil',
+  'board.blob.chase': 'Speed Chase',
   'board.why.kane': 'Sem pontos: a batalha é ganha ou perdida',
   'board.why.blob': 'Sem pontos: você ganha ou perde',
   'board.why.sats': 'Não aparece: treino não é competição',
@@ -2716,7 +2729,8 @@ export const ptBR = {
     'Visitantes: cada navegador conta uma vez. Outro aparelho, uma janela anônima ou dados do site apagados contam de novo, e quem divide um navegador conta uma vez só.',
   'board.about.plays':
     'Partidas jogadas: cada rodada, partida ou missão iniciada. Uma partida de KANE a dois conta uma vez.',
-  'board.about.scores': 'Recorde: a melhor corrida terminada de Skate Rush 2D em cada nível.',
+  'board.about.scores':
+    'Resultado: Skate Rush 2D guarda a melhor corrida terminada em cada nível. Blob Evolution guarda vitórias e derrotas em Fácil, Médio, Difícil e Speed Chase. A folha atualiza-se sozinha enquanto está aberta.',
   'board.about.since':
     'A contagem começa quando o placar é ativado. Visitas e partidas anteriores não entram.',
   'board.about.trust':
@@ -4064,7 +4078,13 @@ export const es = {
   'board.game': 'Juego',
   'board.plays': 'Partidas jugadas',
   'board.topScore': 'Récord',
+  'board.result': 'Resultado',
   'board.noScoreYet': 'Aún sin puntuación',
+  'board.recordLine': '{wins}V · {losses}D ({pct}% derrotas)',
+  'board.blob.easy': 'Fácil',
+  'board.blob.medium': 'Medio',
+  'board.blob.hard': 'Difícil',
+  'board.blob.chase': 'Speed Chase',
   'board.why.kane': 'Sin puntos: la batalla se gana o se pierde',
   'board.why.blob': 'Sin puntos: se gana o se pierde',
   'board.why.sats': 'No se muestra: practicar no es competir',
@@ -4074,7 +4094,8 @@ export const es = {
     'Visitantes: cada navegador cuenta una vez. Otro dispositivo, una ventana privada o borrar los datos del sitio cuentan de nuevo, y quienes comparten un navegador cuentan una sola vez.',
   'board.about.plays':
     'Partidas jugadas: cada ronda, partida o misión iniciada. Una partida de KANE para dos cuenta una vez.',
-  'board.about.scores': 'Récord: la mejor carrera terminada de Skate Rush 2D en cada nivel.',
+  'board.about.scores':
+    'Resultado: Skate Rush 2D guarda la mejor carrera terminada en cada nivel. Blob Evolution guarda victorias y derrotas en Fácil, Medio, Difícil y Speed Chase. La hoja se actualiza sola mientras está abierta.',
   'board.about.since':
     'El conteo empieza cuando se activa el marcador. Las visitas y partidas anteriores no cuentan.',
   'board.about.trust':

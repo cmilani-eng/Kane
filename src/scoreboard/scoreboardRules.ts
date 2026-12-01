@@ -7,13 +7,15 @@
  * What the words mean:
  *  - a visitor is one browser that has opened the games site, counted once;
  *  - a play is one round, match or quest that was started;
- *  - a top score exists only where the game itself has a score (see SCORES).
+ *  - a top score exists only where the game itself has a score (see SCORES);
+ *  - a win/loss record is kept per Blob Evolution map (Easy / Medium / Hard) and Speed Chase.
  *
  * Only totals are kept: no names, no free text, no identifiers.
  *
  * Called by: ./scoreboard.ts, ../presentation/ui/scoreboardPanel.ts
  * Tested by: ./scoreboardRules.test.ts, rules-tests/scoreboard.rules.test.ts
  */
+import { MAP_IDS } from '../games/blob-evolution/blobRules';
 import { LEVEL_IDS, type LevelId } from '../games/skate-rush/skateLevels';
 import type { MessageKey } from '../i18n/messages';
 
@@ -24,7 +26,16 @@ export interface ScoreBoard {
 
 export type GameScore =
   | { readonly kind: 'none'; readonly why: MessageKey }
-  | { readonly kind: 'best'; readonly boards: readonly ScoreBoard[] };
+  | { readonly kind: 'best'; readonly boards: readonly ScoreBoard[] }
+  /** Site-wide wins and losses, one board per difficulty / mode. */
+  | { readonly kind: 'record'; readonly boards: readonly ScoreBoard[] };
+
+export type RecordOutcome = 'wins' | 'losses';
+export const RECORD_OUTCOMES: readonly RecordOutcome[] = ['wins', 'losses'];
+
+/** Blob map ids plus Speed Chase — Easy / Medium / Hard match Small / Medium / Large. */
+export const BLOB_RECORD_IDS = [...MAP_IDS, 'chase'] as const;
+export type BlobRecordId = (typeof BLOB_RECORD_IDS)[number];
 
 const SKATE_LABELS: Record<LevelId, MessageKey> = {
   easy: 'skate.level.easy',
@@ -33,15 +44,25 @@ const SKATE_LABELS: Record<LevelId, MessageKey> = {
   extreme: 'skate.level.extreme',
 };
 
+const BLOB_RECORD_LABELS: Record<BlobRecordId, MessageKey> = {
+  dark: 'board.blob.easy',
+  playground: 'board.blob.medium',
+  castle: 'board.blob.hard',
+  chase: 'board.blob.chase',
+};
+
 /**
- * What "top score" means for each game. Every game in the registry must be listed, so a new
- * game has to decide. A game without a score of its own shows the reason instead of a number.
+ * What "top score" / result means for each game. Every game in the registry must be listed, so a
+ * new game has to decide. A game without a score of its own shows the reason instead of a number.
  */
 export const SCORES = {
-  // A battle is won or lost.
+  // A battle is won or lost — no numeric score yet.
   kane: { kind: 'none', why: 'board.why.kane' },
-  // Classic play ends as the Angel or eaten; Speed Chase gives a finishing place.
-  'blob-evolution': { kind: 'none', why: 'board.why.blob' },
+  // Classic maps (Easy / Medium / Hard) and Speed Chase each keep their own W/L.
+  'blob-evolution': {
+    kind: 'record',
+    boards: BLOB_RECORD_IDS.map((id) => ({ id, label: BLOB_RECORD_LABELS[id] })),
+  },
   // The run score the game shows. The levels are not comparable, so each has its own.
   'skate-rush': {
     kind: 'best',
@@ -59,6 +80,7 @@ export const SCORES = {
 
 export type ScoreGameId = keyof typeof SCORES;
 export const SCORE_GAME_IDS = Object.keys(SCORES) as readonly ScoreGameId[];
+export const RECORD_GAME_IDS = SCORE_GAME_IDS.filter((id) => SCORES[id].kind === 'record');
 
 /**
  * The highest score that is accepted. A Skate Rush score grows by about 7 a second, so this is
@@ -69,6 +91,15 @@ export const MAX_SCORE = 100_000;
 export function hasBoard(game: ScoreGameId, board: string): boolean {
   const score: GameScore = SCORES[game];
   return score.kind === 'best' && score.boards.some((entry) => entry.id === board);
+}
+
+export function hasRecordBoard(game: ScoreGameId, board: string): boolean {
+  const score: GameScore = SCORES[game];
+  return score.kind === 'record' && score.boards.some((entry) => entry.id === board);
+}
+
+export function isRecordOutcome(value: string): value is RecordOutcome {
+  return (RECORD_OUTCOMES as readonly string[]).includes(value);
 }
 
 /** A finished run's score as it may be stored: a whole number from 1 to MAX_SCORE, or null. */
@@ -82,17 +113,26 @@ export function cleanScore(score: number): number | null {
 export const VISITORS_PATH = 'visitors';
 export const playsPath = (game: ScoreGameId): string => `plays/${game}`;
 export const bestPath = (game: ScoreGameId, board: string): string => `best/${game}/${board}`;
+export const recordPath = (game: ScoreGameId, board: string, outcome: RecordOutcome): string =>
+  `record/${game}/${board}/${outcome}`;
 
 // ---------------------------------------------------------------- reading them
+
+export interface GameRecord {
+  readonly wins: number;
+  readonly losses: number;
+}
 
 export interface ScoreboardTotals {
   readonly visitors: number;
   readonly plays: Readonly<Record<ScoreGameId, number>>;
   /** Top scores by game, then board. A board nobody has a score on is left out. */
   readonly best: Readonly<Partial<Record<ScoreGameId, Readonly<Record<string, number>>>>>;
+  /** Win/loss totals by game, then board (Blob maps / chase). */
+  readonly record: Readonly<Partial<Record<ScoreGameId, Readonly<Record<string, GameRecord>>>>>;
 }
 
-const record = (value: unknown): Record<string, unknown> =>
+const asObject = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 
 const total = (value: unknown): number =>
@@ -106,24 +146,38 @@ const storedScore = (value: unknown): number | null =>
  * survive, so nothing else in the database (text, say) can ever reach the page.
  */
 export function readTotals(raw: unknown): ScoreboardTotals {
-  const root = record(raw);
-  const plays = record(root.plays);
+  const root = asObject(raw);
+  const plays = asObject(root.plays);
   const best: Partial<Record<ScoreGameId, Record<string, number>>> = {};
+  const records: Partial<Record<ScoreGameId, Record<string, GameRecord>>> = {};
   for (const game of SCORE_GAME_IDS) {
     const score: GameScore = SCORES[game];
-    if (score.kind !== 'best') continue;
-    const stored = record(record(root.best)[game]);
-    const found: Record<string, number> = {};
-    for (const { id } of score.boards) {
-      const value = storedScore(stored[id]);
-      if (value !== null) found[id] = value;
+    if (score.kind === 'best') {
+      const stored = asObject(asObject(root.best)[game]);
+      const found: Record<string, number> = {};
+      for (const { id } of score.boards) {
+        const value = storedScore(stored[id]);
+        if (value !== null) found[id] = value;
+      }
+      if (Object.keys(found).length > 0) best[game] = found;
+    } else if (score.kind === 'record') {
+      const stored = asObject(asObject(root.record)[game]);
+      const found: Record<string, GameRecord> = {};
+      for (const { id } of score.boards) {
+        const board = asObject(stored[id]);
+        found[id] = { wins: total(board.wins), losses: total(board.losses) };
+      }
+      records[game] = found;
     }
-    if (Object.keys(found).length > 0) best[game] = found;
   }
   return {
     visitors: total(root.visitors),
-    plays: Object.fromEntries(SCORE_GAME_IDS.map((game) => [game, total(plays[game])])) as Record<ScoreGameId, number>,
+    plays: Object.fromEntries(SCORE_GAME_IDS.map((game) => [game, total(plays[game])])) as Record<
+      ScoreGameId,
+      number
+    >,
     best,
+    record: records,
   };
 }
 
@@ -133,9 +187,11 @@ export interface ScoreRow {
   readonly game: ScoreGameId;
   readonly title: string;
   readonly plays: number;
-  /** One line per board for a game with a score; null for a game without one. */
+  /** One line per board for a game with a numeric top score; null otherwise. */
   readonly boards: readonly { readonly label: MessageKey; readonly best: number | null }[] | null;
-  /** Why there is no score; null for a game with one. */
+  /** One line per difficulty / mode for a W/L record; null otherwise. */
+  readonly records: readonly { readonly label: MessageKey; readonly wins: number; readonly losses: number }[] | null;
+  /** Why there is no score; null for a game with a score or a record. */
   readonly why: MessageKey | null;
 }
 
@@ -156,7 +212,18 @@ export function scoreRows(
         plays: totals.plays[id],
         boards:
           score.kind === 'best'
-            ? score.boards.map((board) => ({ label: board.label, best: totals.best[id]?.[board.id] ?? null }))
+            ? score.boards.map((board) => ({
+                label: board.label,
+                best: totals.best[id]?.[board.id] ?? null,
+              }))
+            : null,
+        records:
+          score.kind === 'record'
+            ? score.boards.map((board) => ({
+                label: board.label,
+                wins: totals.record[id]?.[board.id]?.wins ?? 0,
+                losses: totals.record[id]?.[board.id]?.losses ?? 0,
+              }))
             : null,
         why: score.kind === 'none' ? score.why : null,
       },

@@ -28,6 +28,17 @@ describe('score definitions', () => {
     expect(skate.kind === 'best' && skate.boards.map((board) => board.id)).toEqual([...LEVEL_IDS]);
   });
 
+  it('keeps a win/loss record for Blob Evolution per Easy / Medium / Hard and Speed Chase', () => {
+    const blob = SCORES['blob-evolution'];
+    expect(blob.kind).toBe('record');
+    expect(blob.kind === 'record' && blob.boards.map((board) => board.id)).toEqual([
+      'dark',
+      'playground',
+      'castle',
+      'chase',
+    ]);
+  });
+
   it('never show a score for SATs Quest, which is for children', () => {
     expect(SCORES['sats-quest']).toEqual({ kind: 'none', why: 'board.why.sats' });
   });
@@ -60,6 +71,7 @@ describe('readTotals', () => {
     expect(totals.visitors).toBe(0);
     expect(totals.plays['skate-rush']).toBe(0);
     expect(totals.best).toEqual({});
+    expect(totals.record['blob-evolution']?.dark).toEqual({ wins: 0, losses: 0 });
   });
 
   it('reads stored totals', () => {
@@ -67,12 +79,19 @@ describe('readTotals', () => {
       visitors: 12,
       plays: { kane: 3, 'skate-rush': 40 },
       best: { 'skate-rush': { easy: 900, extreme: 55 } },
+      record: { 'blob-evolution': { dark: { wins: 0, losses: 2 }, chase: { wins: 1, losses: 0 } } },
     });
     expect(totals.visitors).toBe(12);
     expect(totals.plays.kane).toBe(3);
     expect(totals.plays['skate-rush']).toBe(40);
     expect(totals.plays['chess-masters']).toBe(0);
     expect(totals.best['skate-rush']).toEqual({ easy: 900, extreme: 55 });
+    expect(totals.record['blob-evolution']).toEqual({
+      dark: { wins: 0, losses: 2 },
+      playground: { wins: 0, losses: 0 },
+      castle: { wins: 0, losses: 0 },
+      chase: { wins: 1, losses: 0 },
+    });
   });
 
   it('ignores anything that is not a total, so text can never reach the page', () => {
@@ -182,9 +201,22 @@ describe('scoreRows', () => {
     ]);
   });
 
+  it('gives Blob Evolution a win/loss line per Easy / Medium / Hard and Speed Chase', () => {
+    const blob = rows.find((row) => row.game === 'blob-evolution');
+    expect(blob?.why).toBeNull();
+    expect(blob?.boards).toBeNull();
+    expect(blob?.records).toEqual([
+      { label: 'board.blob.easy', wins: 0, losses: 0 },
+      { label: 'board.blob.medium', wins: 0, losses: 0 },
+      { label: 'board.blob.hard', wins: 0, losses: 0 },
+      { label: 'board.blob.chase', wins: 0, losses: 0 },
+    ]);
+  });
+
   it('gives a game without a score the reason, never a number', () => {
-    for (const row of rows.filter((entry) => entry.game !== 'skate-rush')) {
+    for (const row of rows.filter((entry) => entry.game !== 'skate-rush' && entry.game !== 'blob-evolution')) {
       expect(row.boards).toBeNull();
+      expect(row.records).toBeNull();
       expect(row.why).toMatch(/^board\.why\./);
     }
   });
@@ -210,6 +242,16 @@ describe('database.rules.json', () => {
     expect(pattern?.split('|')).toEqual([...LEVEL_IDS]);
     expect(rule).toContain(`newData.val() <= ${MAX_SCORE}`);
     expect(Object.keys(board.best)).toEqual(['skate-rush', '$other']);
+  });
+
+  it('accepts Blob Evolution win/loss counters per Easy / Medium / Hard and Speed Chase', () => {
+    const rule = board.record.$game.$board.$outcome['.validate'];
+    const games = /\$game\.matches\(\/\^\(([^)]*)\)\$\/\)/.exec(rule)?.[1];
+    const boards = /\$board\.matches\(\/\^\(([^)]*)\)\$\/\)/.exec(rule)?.[1];
+    const outcomes = /\$outcome\.matches\(\/\^\(([^)]*)\)\$\/\)/.exec(rule)?.[1];
+    expect(games).toBe('blob-evolution');
+    expect(boards?.split('|')).toEqual(['dark', 'playground', 'castle', 'chase']);
+    expect(outcomes?.split('|').sort()).toEqual(['losses', 'wins']);
   });
 
   // `.validate` applies whichever rule granted the write, so these hold even if the live

@@ -18,11 +18,15 @@ import {
   bestPath,
   cleanScore,
   hasBoard,
+  hasRecordBoard,
   isLoopbackUrl,
+  isRecordOutcome,
   mayReport,
   playsPath,
   readTotals,
+  recordPath,
   VISITORS_PATH,
+  type RecordOutcome,
   type ScoreboardTotals,
   type ScoreGameId,
 } from './scoreboardRules';
@@ -49,6 +53,8 @@ export interface Scoreboard {
   reportVisit(): Promise<void>;
   reportPlay(game: ScoreGameId): Promise<void>;
   reportScore(game: ScoreGameId, board: string, score: number): Promise<void>;
+  /** Count one win or loss for a Blob map / Speed Chase board. */
+  reportResult(game: ScoreGameId, board: string, outcome: RecordOutcome): Promise<void>;
   load(): Promise<ScoreboardState>;
 }
 
@@ -103,6 +109,12 @@ export function createScoreboard({ remote, storage, mayReport: reports, testData
         await writer.set(path, value);
       }),
 
+    reportResult: (game, board, outcome) =>
+      quietly(async () => {
+        if (!writer || !hasRecordBoard(game, board) || !isRecordOutcome(outcome)) return;
+        await writer.addOne(recordPath(game, board, outcome));
+      }),
+
     async load() {
       if (!remote) return { kind: 'off' };
       try {
@@ -141,6 +153,8 @@ export const reportVisit = (): void => void quietly(() => page().reportVisit());
 export const reportPlay = (game: ScoreGameId): void => void quietly(() => page().reportPlay(game));
 export const reportScore = (game: ScoreGameId, board: string, score: number): void =>
   void quietly(() => page().reportScore(game, board, score));
+export const reportResult = (game: ScoreGameId, board: string, outcome: RecordOutcome): void =>
+  void quietly(() => page().reportResult(game, board, outcome));
 export const loadScoreboard = async (): Promise<ScoreboardState> => {
   try {
     return await page().load();
