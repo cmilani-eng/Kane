@@ -63,13 +63,19 @@ describe('map coach tip', () => {
     expect(tutorialTip(state, 'gap')).toContain('Gap');
     expect(tutorialTip(state, 'gap')).toContain('west');
     expect(tutorialTip(state, 'gap')).toContain('Rematch keeps this map');
+    expect(tutorialTip(state, 'fork')).toContain('Fork');
+    expect(tutorialTip(state, 'fork')).toContain('south');
+    expect(tutorialTip(state, 'fork')).toContain('east–west');
+    expect(tutorialTip(state, 'fork')).toContain('Rematch keeps this map');
 
     setLocale('pt-BR');
     expect(tutorialTip(state, 'ridge')).toContain('Cume');
     expect(tutorialTip(state, 'gap')).toContain('Vão');
+    expect(tutorialTip(state, 'fork')).toContain('Encruzilhada');
     setLocale('es');
     expect(tutorialTip(state, 'crossing')).toContain('Cruce');
     expect(tutorialTip(state, 'gap')).toContain('Brecha');
+    expect(tutorialTip(state, 'fork')).toContain('Encrucijada');
     setLocale('en-GB');
   });
 

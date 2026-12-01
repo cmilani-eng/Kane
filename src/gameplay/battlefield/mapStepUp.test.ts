@@ -5,7 +5,8 @@ describe('map step up', () => {
   it('walks the map order after a Hard win', () => {
     expect(nextMapAfterHardWin(true, 'hard', 'crossing')).toBe('ridge');
     expect(nextMapAfterHardWin(true, 'hard', 'ridge')).toBe('gap');
-    expect(nextMapAfterHardWin(true, 'hard', 'gap')).toBe('crossing');
+    expect(nextMapAfterHardWin(true, 'hard', 'gap')).toBe('fork');
+    expect(nextMapAfterHardWin(true, 'hard', 'fork')).toBe('crossing');
   });
 
   it('stays put on a loss or below Hard', () => {
