@@ -149,10 +149,10 @@ describe('top scores', () => {
     expect(calls).toEqual(['read best/skate-rush/hard']);
   });
 
-  it('writes nothing when it cannot read the top score', async () => {
+  it('still writes when it cannot read the top score', async () => {
     const { scoreboard, calls } = board({}, { read: refused });
     await scoreboard.reportScore('skate-rush', 'hard', 812);
-    expect(calls).toEqual(['read best/skate-rush/hard']);
+    expect(calls).toEqual(['read best/skate-rush/hard', 'set best/skate-rush/hard 812']);
   });
 
   it.each([
