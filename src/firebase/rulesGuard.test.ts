@@ -74,6 +74,7 @@ describe('database.rules.json', () => {
     '/scoreboard/visitors .write': 'newData.exists()',
     '/scoreboard/plays/$game .write': 'newData.exists()',
     '/scoreboard/best/skate-rush/$level .write': 'newData.exists()',
+    '/scoreboard/record/$game/$board/$outcome .write': 'newData.exists()',
   };
   const label = (g: { path: string; key: string }) => `${g.path} ${g.key}`;
   const guarded = all.filter((g) => !(label(g) in PUBLIC_GRANTS));

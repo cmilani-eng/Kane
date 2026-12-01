@@ -34,6 +34,19 @@
           ".validate": false
         }
       },
+      "record": {
+        "$game": {
+          "$board": {
+            "$outcome": {
+              ".write": "newData.exists()",
+              ".validate": "$game.matches(/^(blob-evolution)$/) && $board.matches(/^(dark|playground|castle|chase)$/) && $outcome.matches(/^(wins|losses)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
+              "$child": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
       "$other": {
         ".validate": false
       }

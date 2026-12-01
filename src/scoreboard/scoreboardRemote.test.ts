@@ -38,14 +38,14 @@ describe('reading', () => {
   it('returns what the database holds', async () => {
     const { fetchFn, sent } = fakeFetch(json({ visitors: 3 }));
     expect(await createScoreboardRemote(LIVE, fetchFn).read()).toEqual({ ok: true, value: { visitors: 3 } });
-    expect(sent[0]!.url).toBe(`${LIVE}/scoreboard.json`);
+    expect(sent[0]!.url.startsWith(`${LIVE}/scoreboard.json?_=`)).toBe(true);
     expect(sent[0]!.init.method).toBe('GET');
   });
 
   it('reads one total', async () => {
     const { fetchFn, sent } = fakeFetch(json(null));
     expect(await createScoreboardRemote(LIVE, fetchFn).read('best/skate-rush/easy')).toEqual({ ok: true, value: null });
-    expect(sent[0]!.url).toBe(`${LIVE}/scoreboard/best/skate-rush/easy.json`);
+    expect(sent[0]!.url.startsWith(`${LIVE}/scoreboard/best/skate-rush/easy.json?_=`)).toBe(true);
   });
 
   // 401 is what the live database answers while its rules do not allow the scoreboard.

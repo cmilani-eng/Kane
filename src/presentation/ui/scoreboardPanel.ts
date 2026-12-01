@@ -42,6 +42,9 @@ const NOTES: readonly MessageKey[] = [
   'board.about.saved',
 ];
 
+/** How often an open sheet reloads totals so a finished run shows without closing it. */
+export const SCOREBOARD_POLL_MS = 4000;
+
 /** The events Phaser also listens for on the whole window. */
 const PHASER_WINDOW_EVENTS = ['mousedown', 'mouseup', 'touchstart', 'touchend', 'touchcancel', 'wheel'] as const;
 
@@ -78,6 +81,28 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 function scoreCell(row: ScoreRow, number: Intl.NumberFormat): HTMLTableCellElement {
   const cell = el('td', CELL);
+  if (row.records) {
+    const list = el('dl', 'm-0 grid grid-cols-[auto_auto] justify-start gap-x-2 text-[12px]/relaxed');
+    for (const board of row.records) {
+      const played = board.wins + board.losses;
+      const value = el('dd', 'm-0 text-right font-extrabold tabular-nums text-[#ffe28a]');
+      if (played === 0) {
+        const dash = el('span', 'text-[#8fa7c2]', '—');
+        dash.setAttribute('aria-hidden', 'true');
+        value.append(dash, el('span', 'sr-only', t('board.noScoreYet')));
+      } else {
+        const lostPct = Math.round((board.losses / played) * 100);
+        value.textContent = t('board.recordLine', {
+          wins: number.format(board.wins),
+          losses: number.format(board.losses),
+          pct: number.format(lostPct),
+        });
+      }
+      list.append(el('dt', 'text-[11px]/relaxed text-[#bdcce0]', t(board.label)), value);
+    }
+    cell.append(list);
+    return cell;
+  }
   if (!row.boards) {
     cell.append(el('span', 'text-[12px]/snug text-[#8fa7c2]', row.why ? t(row.why) : ''));
     return cell;
@@ -129,7 +154,7 @@ function totalsView(state: Extract<ScoreboardState, { kind: 'ready' }>): Node[] 
   for (const [key, extra] of [
     ['board.game', ''],
     ['board.plays', 'text-right'],
-    ['board.topScore', ''],
+    ['board.result', ''],
   ] as const) {
     const cell = el('th', `${HEAD_CELL} ${extra} align-bottom`, t(key));
     cell.scope = 'col';
@@ -188,6 +213,7 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
   let state: ScoreboardState | { kind: 'loading' } = { kind: 'loading' };
   let closed = false;
   let request = 0;
+  let pollTimer = 0;
 
   function render(): void {
     title.textContent = t('board.title');
@@ -205,21 +231,35 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
       retry.type = 'button';
       retry.addEventListener('click', () => {
         card.focus(); // the button is about to go
-        void refresh();
+        void refresh('full');
       });
       box.append(retry);
     }
     content.replaceChildren(box);
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(mode: 'full' | 'silent' = 'full'): Promise<void> {
     const asked = ++request;
-    state = { kind: 'loading' };
-    render();
+    if (mode === 'full') {
+      state = { kind: 'loading' };
+      render();
+    }
     const answer = await loadScoreboard();
     if (closed || asked !== request) return;
+    if (
+      mode === 'silent' &&
+      state.kind === 'ready' &&
+      answer.kind === 'ready' &&
+      JSON.stringify(state.totals) === JSON.stringify(answer.totals)
+    ) {
+      return;
+    }
     state = answer;
     render();
+  }
+
+  function onVisibility(): void {
+    if (document.visibilityState === 'visible') void refresh('silent');
   }
 
   // Keys stop here, so the picker underneath does not act on them. Tab stays inside the dialog.
@@ -244,8 +284,10 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
   function close(): void {
     if (closed) return;
     closed = true;
+    window.clearInterval(pollTimer);
     unsubscribe();
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVisibility);
     root.remove();
     onClose();
   }
@@ -261,10 +303,12 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
     if (pressedOutside && (event.target === root || event.target === centre)) close();
   });
   document.addEventListener('keydown', onKey);
+  document.addEventListener('visibilitychange', onVisibility);
+  pollTimer = window.setInterval(() => void refresh('silent'), SCOREBOARD_POLL_MS);
 
   document.body.append(root);
   card.focus();
-  void refresh();
+  void refresh('full');
 
   return { close };
 }

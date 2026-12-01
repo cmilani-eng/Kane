@@ -108,6 +108,28 @@ describe('plays', () => {
   });
 });
 
+describe('win/loss records', () => {
+  it('adds one win or loss for a Blob map', async () => {
+    const { scoreboard, calls } = board();
+    await scoreboard.reportResult('blob-evolution', 'dark', 'losses');
+    await scoreboard.reportResult('blob-evolution', 'chase', 'wins');
+    expect(calls).toEqual([
+      'add record/blob-evolution/dark/losses',
+      'add record/blob-evolution/chase/wins',
+    ]);
+  });
+
+  it.each([
+    ['blob-evolution', 'unknown', 'wins'],
+    ['kane', 'dark', 'wins'],
+    ['blob-evolution', 'dark', 'draw'],
+  ] as const)('sends nothing for %s / %s / %s', async (game, map, outcome) => {
+    const { scoreboard, calls } = board();
+    await scoreboard.reportResult(game, map, outcome as 'wins');
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('top scores', () => {
   it('stores a score that beats the one there', async () => {
     const { scoreboard, calls } = board({}, { read: { ok: true, value: 500 } });
@@ -127,10 +149,10 @@ describe('top scores', () => {
     expect(calls).toEqual(['read best/skate-rush/hard']);
   });
 
-  it('writes nothing when it cannot read the top score', async () => {
+  it('still writes when it cannot read the top score', async () => {
     const { scoreboard, calls } = board({}, { read: refused });
     await scoreboard.reportScore('skate-rush', 'hard', 812);
-    expect(calls).toEqual(['read best/skate-rush/hard']);
+    expect(calls).toEqual(['read best/skate-rush/hard', 'set best/skate-rush/hard 812']);
   });
 
   it.each([
@@ -147,11 +169,12 @@ describe('top scores', () => {
 });
 
 describe('a browser that may not report', () => {
-  it('sends no visit, play or score, but can still read', async () => {
+  it('sends no visit, play, score or result, but can still read', async () => {
     const { scoreboard, calls, storage } = board({ mayReport: false });
     await scoreboard.reportVisit();
     await scoreboard.reportPlay('kane');
     await scoreboard.reportScore('skate-rush', 'easy', 10);
+    await scoreboard.reportResult('blob-evolution', 'dark', 'losses');
     expect(calls).toEqual([]);
     expect(storage.data.size).toBe(0);
     expect((await scoreboard.load()).kind).toBe('ready');

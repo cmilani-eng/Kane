@@ -18,11 +18,15 @@ import {
   bestPath,
   cleanScore,
   hasBoard,
+  hasRecordBoard,
   isLoopbackUrl,
+  isRecordOutcome,
   mayReport,
   playsPath,
   readTotals,
+  recordPath,
   VISITORS_PATH,
+  type RecordOutcome,
   type ScoreboardTotals,
   type ScoreGameId,
 } from './scoreboardRules';
@@ -49,6 +53,8 @@ export interface Scoreboard {
   reportVisit(): Promise<void>;
   reportPlay(game: ScoreGameId): Promise<void>;
   reportScore(game: ScoreGameId, board: string, score: number): Promise<void>;
+  /** Count one win or loss for a Blob map / Speed Chase board. */
+  reportResult(game: ScoreGameId, board: string, outcome: RecordOutcome): Promise<void>;
   load(): Promise<ScoreboardState>;
 }
 
@@ -97,10 +103,18 @@ export function createScoreboard({ remote, storage, mayReport: reports, testData
         const value = cleanScore(score);
         if (!writer || value === null || !hasBoard(game, board)) return;
         const path = bestPath(game, board);
-        // Read first, so an ordinary run sends no write. The rules refuse a lower score anyway.
+        // Skip the write only when we already know a better score is stored. If the read fails,
+        // still try the write — the rules refuse a lower score, and a failed read must not
+        // block the first Medium/Hard/Extreme top.
         const top = await writer.read(path);
-        if (!top.ok || (typeof top.value === 'number' && top.value >= value)) return;
+        if (top.ok && typeof top.value === 'number' && top.value >= value) return;
         await writer.set(path, value);
+      }),
+
+    reportResult: (game, board, outcome) =>
+      quietly(async () => {
+        if (!writer || !hasRecordBoard(game, board) || !isRecordOutcome(outcome)) return;
+        await writer.addOne(recordPath(game, board, outcome));
       }),
 
     async load() {
@@ -141,6 +155,8 @@ export const reportVisit = (): void => void quietly(() => page().reportVisit());
 export const reportPlay = (game: ScoreGameId): void => void quietly(() => page().reportPlay(game));
 export const reportScore = (game: ScoreGameId, board: string, score: number): void =>
   void quietly(() => page().reportScore(game, board, score));
+export const reportResult = (game: ScoreGameId, board: string, outcome: RecordOutcome): void =>
+  void quietly(() => page().reportResult(game, board, outcome));
 export const loadScoreboard = async (): Promise<ScoreboardState> => {
   try {
     return await page().load();

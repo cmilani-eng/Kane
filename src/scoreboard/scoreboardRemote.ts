@@ -28,12 +28,19 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 8000;
 const REFUSED = new Set([401, 403, 404, 423]);
 
-export function scoreboardUrl(databaseUrl: string, path = '', silent = false): string {
+export function scoreboardUrl(
+  databaseUrl: string,
+  path = '',
+  silent = false,
+  /** Bust intermediary caches so a freshly reported total shows on the next open/poll. */
+  bustCache = false,
+): string {
   const url = new URL(databaseUrl);
   const base = url.pathname.replace(/\/+$/, '');
   url.pathname = `${base}/scoreboard${path ? `/${path}` : ''}.json`;
   // `print=silent` answers a write with an empty 204, which saves download allowance.
   if (silent) url.searchParams.set('print', 'silent');
+  if (bustCache) url.searchParams.set('_', String(Date.now()));
   return url.toString();
 }
 
@@ -73,7 +80,11 @@ export function createScoreboardRemote(
 
   return {
     read: (path) =>
-      send(scoreboardUrl(databaseUrl, path), { method: 'GET' }, (response) => response.json() as Promise<unknown>),
+      send(
+        scoreboardUrl(databaseUrl, path, false, true),
+        { method: 'GET' },
+        (response) => response.json() as Promise<unknown>,
+      ),
     addOne: (path) => put(path, { '.sv': { increment: 1 } }),
     set: (path, value) => put(path, value),
   };

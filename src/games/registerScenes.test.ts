@@ -1,7 +1,7 @@
 /**
  * Lazy-load registration: scenes are added once, and skipped on a second call.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { GAME_REGISTRY } from './registry';
@@ -53,6 +53,40 @@ describe('lazy game modules', () => {
       const source = readFileSync(indexPath, 'utf8');
       expect(source, game.id).toMatch(/export function registerScenes\(/);
     }
+  });
+});
+
+/** Scoreboard hooks live in scene/controller sources — keep them wired for every registry game. */
+describe('scoreboard reporting', () => {
+  function gameSources(gameId: string): string {
+    const root = resolve(import.meta.dirname, gameId);
+    const parts: string[] = [];
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const path = resolve(dir, name);
+        if (statSync(path).isDirectory()) {
+          if (name === 'node_modules' || name === 'dist') continue;
+          walk(path);
+          continue;
+        }
+        if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue;
+        parts.push(readFileSync(path, 'utf8'));
+      }
+    };
+    walk(root);
+    return parts.join('\n');
+  }
+
+  it('every game calls reportPlay with its registry id', () => {
+    for (const game of GAME_REGISTRY) {
+      const source = gameSources(game.id);
+      expect(source, game.id).toContain(`reportPlay('${game.id}')`);
+    }
+  });
+
+  it('Skate Rush posts a finished run score, and Blob Evolution posts wins/losses', () => {
+    expect(gameSources('skate-rush')).toContain("reportScore('skate-rush'");
+    expect(gameSources('blob-evolution')).toContain("reportResult('blob-evolution'");
   });
 });
 
