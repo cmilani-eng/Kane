@@ -77,7 +77,9 @@ The "counted" note is information kept on the device. UK PECR covers `localStora
 
 ## Soft-launch publish checklist
 
-The repository rules already encode the public scoreboard (read totals; increment-only visitors/plays; Skate Rush tops capped). Publishing them is still an **owner-only** step: Hosting deploys never push database rules. Before trusting the sheet on the live site:
+The repository rules already encode the public scoreboard (read totals; increment-only visitors/plays; Skate Rush tops; Blob win/loss records). Publishing them is still an **owner-only** step: Hosting deploys never push database rules. **Republish the `scoreboard` block whenever that block changes in git** (new game id under `plays`, new `record/` paths, etc.): Hosting can ship the client first, but live writes stay refused until the rules catch up.
+
+Before trusting the sheet on the live site:
 
 1. Privacy stub (`games/privacy.html`) must mention anonymous RTDB scoreboard traffic (it does).
 2. Compare live RTDB rules with `database.rules.json` — especially that top-level `.read` / `.write` stay false.
