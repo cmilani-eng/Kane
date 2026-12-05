@@ -5,8 +5,9 @@
  * Markers: a gold wash for the last move and the chosen piece, a dot for a move, a ring for a
  * capture, a dashed ring for a power-up target, a red glow under a king in check, a gold
  * hexagon (with turns left) on a shielded piece, ice on a frozen one and a star on an upgraded
- * one. Two upgrades show in the piece's shape instead: a Spearhead pawn has a gold spear blade
- * for a head, and an Amazon queen is a war horse with a gold mane and crown.
+ * one. Three upgrades show in the piece's shape instead: a Spearhead pawn has a gold spear
+ * blade for a head, a Trot knight is a horse mid-stride in gold tack, and an Amazon queen is
+ * a war horse with a gold mane and crown.
  *
  * Called by: src/games/chess-masters/ChessMastersScene.ts, chessHud.ts
  * Tested by: src/games/chess-masters/chessArt.test.ts

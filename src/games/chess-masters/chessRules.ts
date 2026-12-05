@@ -90,7 +90,19 @@ function rayTable(deltas: readonly Delta[]): number[][][] {
   );
 }
 
+const CAMEL_DELTAS: readonly Delta[] = [
+  [1, 3],
+  [3, 1],
+  [3, -1],
+  [1, -3],
+  [-1, -3],
+  [-3, -1],
+  [-3, 1],
+  [-1, 3],
+];
+
 const KNIGHT_TO = stepTable(KNIGHT_DELTAS);
+const CAMEL_TO = stepTable(CAMEL_DELTAS);
 const KING_TO = stepTable([...ORTHO, ...DIAG]);
 const ORTHO_TO = stepTable(ORTHO);
 const DIAG_TO = stepTable(DIAG);
@@ -98,6 +110,25 @@ const LEAP_ORTHO_TO = stepTable(twice(ORTHO));
 const LEAP_DIAG_TO = stepTable(twice(DIAG));
 const ORTHO_RAYS = rayTable(ORTHO);
 const DIAG_RAYS = rayTable(DIAG);
+
+/**
+ * Squares three diagonal steps away when something stands in between. A clear path is already
+ * an ordinary bishop slide, so those squares are left out and the move is not listed twice.
+ */
+function boltTargets(board: readonly number[], from: number): number[] {
+  const file = fileOf(from);
+  const rank = rankOf(from);
+  const found: number[] = [];
+  for (const [df, dr] of DIAG) {
+    const f = file + df * 3;
+    const r = rank + dr * 3;
+    if (!inside(f, r)) continue;
+    if (board[squareAt(file + df, rank + dr)] || board[squareAt(file + df * 2, rank + dr * 2)]) {
+      found.push(squareAt(f, r));
+    }
+  }
+  return found;
+}
 
 /** Castling rights that survive a piece leaving or landing on each square. */
 const KEEP_CASTLING: readonly number[] = Array.from({ length: 64 }, (_, square) => {
@@ -138,14 +169,30 @@ export function isAttacked(pos: Position, square: number, by: Color): boolean {
     if (file < 7 && (board[base + file + 1]! & ACTIVE) === pawn) return true;
     if (mask & ABILITY.spearhead && (board[base + file]! & ACTIVE) === pawn) return true;
   }
+  if (mask & ABILITY.hook) {
+    const hookRank = rankOf(square) + (by === WHITE ? 1 : -1);
+    if (hookRank >= 0 && hookRank < 8) {
+      const base = hookRank * 8;
+      if (file > 0 && (board[base + file - 1]! & ACTIVE) === pawn) return true;
+      if (file < 7 && (board[base + file + 1]! & ACTIVE) === pawn) return true;
+    }
+  }
 
   if (anyOn(board, KNIGHT_TO[square]!, knight)) return true;
   if (mask & ABILITY.amazon && anyOn(board, KNIGHT_TO[square]!, queen)) return true;
+  if (mask & ABILITY.camel && anyOn(board, CAMEL_TO[square]!, knight)) return true;
   if (mask & ABILITY.longLeap && anyOn(board, LEAP_ORTHO_TO[square]!, knight)) return true;
   if (anyOn(board, KING_TO[square]!, makePiece(by, KING))) return true;
   if (mask & ABILITY.sideSlip && anyOn(board, ORTHO_TO[square]!, bishop)) return true;
   if (mask & ABILITY.vault && anyOn(board, LEAP_DIAG_TO[square]!, bishop)) return true;
+  if (mask & ABILITY.bolt && anyOn(board, boltTargets(board, square), bishop)) return true;
   if (mask & ABILITY.cornerStep && anyOn(board, DIAG_TO[square]!, rook)) return true;
+  if (mask & ABILITY.hurdle) {
+    for (const origin of LEAP_ORTHO_TO[square]!) {
+      if (!board[(square + origin) >> 1]) continue;
+      if ((board[origin]! & ACTIVE) === rook) return true;
+    }
+  }
 
   for (const ray of DIAG_RAYS[square]!) {
     for (const target of ray) {
@@ -237,31 +284,44 @@ export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
     switch (typeOf(piece)) {
       case PAWN: {
         const ahead = from + forward;
-        if (ahead < 0 || ahead > 63) break;
-        if (!board[ahead]) {
-          if (!tacticalOnly || rankOf(ahead) === lastRank) pawnMove(from, ahead);
-          if (!tacticalOnly && rankOf(from) === startRank && !board[ahead + forward]) {
-            moves.push({ type: 'move', from, to: ahead + forward, flag: 'push2' });
+        if (ahead >= 0 && ahead <= 63) {
+          if (!board[ahead]) {
+            if (!tacticalOnly || rankOf(ahead) === lastRank) pawnMove(from, ahead);
+            if (!tacticalOnly && rankOf(from) === startRank && !board[ahead + forward]) {
+              moves.push({ type: 'move', from, to: ahead + forward, flag: 'push2' });
+            }
+          } else if (mask & ABILITY.spearhead && canTake(board[ahead]!, side)) {
+            pawnMove(from, ahead);
           }
-        } else if (mask & ABILITY.spearhead && canTake(board[ahead]!, side)) {
-          pawnMove(from, ahead);
+          for (const df of [-1, 1]) {
+            const file = fileOf(from) + df;
+            if (file < 0 || file > 7) continue;
+            const to = ahead + df;
+            if (canTake(board[to]!, side)) pawnMove(from, to);
+            else if (to === pos.ep && !board[to] && canTake(board[to - forward]!, side)) {
+              moves.push({ type: 'move', from, to, flag: 'ep' });
+            }
+            const beside = from + df;
+            if (mask & ABILITY.sidestep && !board[beside]) quiet(from, beside);
+          }
         }
-        for (const df of [-1, 1]) {
-          const file = fileOf(from) + df;
-          if (file < 0 || file > 7) continue;
-          const to = ahead + df;
-          if (canTake(board[to]!, side)) pawnMove(from, to);
-          else if (to === pos.ep && !board[to] && canTake(board[to - forward]!, side)) {
-            moves.push({ type: 'move', from, to, flag: 'ep' });
+        if (mask & ABILITY.hook) {
+          const backRank = rankOf(from) + (side === WHITE ? -1 : 1);
+          if (backRank >= 0 && backRank < 8) {
+            for (const df of [-1, 1]) {
+              const file = fileOf(from) + df;
+              if (file < 0 || file > 7) continue;
+              const to = squareAt(file, backRank);
+              if (canTake(board[to]!, side)) moves.push({ type: 'move', from, to });
+            }
           }
-          const beside = from + df;
-          if (mask & ABILITY.sidestep && !board[beside]) quiet(from, beside);
         }
         break;
       }
       case KNIGHT:
         steps(from, KNIGHT_TO[from]!);
         if (mask & ABILITY.longLeap) steps(from, LEAP_ORTHO_TO[from]!);
+        if (mask & ABILITY.camel) steps(from, CAMEL_TO[from]!);
         if (mask & ABILITY.trot) {
           for (const to of KING_TO[from]!) if (!board[to]) quiet(from, to);
         }
@@ -273,15 +333,30 @@ export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
           // With nothing in between, the ordinary slide already reaches the square.
           for (const to of LEAP_DIAG_TO[from]!) if (board[(from + to) >> 1]) step(from, to);
         }
+        if (mask & ABILITY.bolt) steps(from, boltTargets(board, from));
         break;
       case ROOK:
         slides(from, ORTHO_RAYS[from]!, (mask & ABILITY.tunnel) !== 0);
         if (mask & ABILITY.cornerStep) steps(from, DIAG_TO[from]!);
+        if (mask & ABILITY.hurdle) {
+          const throughOwn = (mask & ABILITY.tunnel) !== 0;
+          for (const to of LEAP_ORTHO_TO[from]!) {
+            const blocker = board[(from + to) >> 1]!;
+            // Tunnel already reaches the square beyond one piece of this side.
+            if (!blocker || (throughOwn && colorOf(blocker) === side)) continue;
+            step(from, to);
+          }
+        }
         break;
       case QUEEN:
         slides(from, DIAG_RAYS[from]!, false);
         slides(from, ORTHO_RAYS[from]!, false);
         if (mask & ABILITY.amazon) steps(from, KNIGHT_TO[from]!);
+        if (mask & ABILITY.glide) {
+          for (const to of LEAP_ORTHO_TO[from]!.concat(LEAP_DIAG_TO[from]!)) {
+            if (!board[to] && board[(from + to) >> 1]) quiet(from, to);
+          }
+        }
         break;
       case KING:
         steps(from, KING_TO[from]!);
@@ -548,8 +623,8 @@ export function positionKey(pos: Position): string {
 }
 
 const ATTACK_UPGRADES: Partial<Record<PieceType, number>> = {
-  [KNIGHT]: ABILITY.longLeap,
-  [BISHOP]: ABILITY.sideSlip | ABILITY.vault,
+  [KNIGHT]: ABILITY.longLeap | ABILITY.camel,
+  [BISHOP]: ABILITY.sideSlip | ABILITY.vault | ABILITY.bolt,
 };
 
 /**

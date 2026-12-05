@@ -212,7 +212,8 @@ export function canStillMate(pos: Position, side: Color): boolean {
   }
   if (mine.length === 0) return false;
   const loneMinor = mine.length === 1 && (mine[0] === KNIGHT || mine[0] === BISHOP);
-  const attackUpgrade = (pos.upgrades[side] & (ABILITY.longLeap | ABILITY.sideSlip | ABILITY.vault)) !== 0;
+  const attackUpgrade =
+    (pos.upgrades[side] & (ABILITY.longLeap | ABILITY.camel | ABILITY.sideSlip | ABILITY.vault | ABILITY.bolt)) !== 0;
   // Against a bare king, one knight or bishop is not enough.
   return !(loneMinor && theirs === 0 && !attackUpgrade);
 }

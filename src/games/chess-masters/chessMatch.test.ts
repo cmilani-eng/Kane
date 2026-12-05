@@ -85,6 +85,9 @@ describe('endings off the board', () => {
 
   it('knows what is enough to give mate', () => {
     expect(canStillMate(position('4k3/8/8/8/8/8/8/4KN2 w - - 0 1'), 0)).toBe(false);
+    expect(canStillMate(position('4k3/8/8/8/8/8/8/4KN2 w - - 0 1', { upgrades: [['trot'], []] }), 0)).toBe(false);
+    expect(canStillMate(position('4k3/8/8/8/8/8/8/4KN2 w - - 0 1', { upgrades: [['camel'], []] }), 0)).toBe(true);
+    expect(canStillMate(position('4k3/8/8/8/8/8/8/4KB2 w - - 0 1', { upgrades: [['bolt'], []] }), 0)).toBe(true);
     expect(canStillMate(position('4k3/4p3/8/8/8/8/8/4KN2 w - - 0 1'), 0)).toBe(true);
     expect(canStillMate(position('4k3/8/8/8/8/8/8/3NKN2 w - - 0 1'), 0)).toBe(true);
     expect(canStillMate(position(withRooks), 0)).toBe(true);

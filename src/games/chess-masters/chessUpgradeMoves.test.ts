@@ -49,6 +49,24 @@ describe('pawn upgrades', () => {
     const pos = position('4r2k/4P3/8/8/8/8/8/K7 w - - 0 1', white('spearhead'));
     expect(findLegalAction(pos, move('e7', 'e8', { promo: QUEEN }))).not.toBeNull();
   });
+
+  it('Hook captures one square diagonally backward and gives check that way', () => {
+    const quiet = position(PAWN_FEN, white('hook'));
+    expect(destinations(quiet, 'e4')).not.toContain('d3');
+    expect(destinations(quiet, 'e4')).not.toContain('f3');
+    const crowded = position('4k3/8/8/4p3/4P3/3r4/8/4K3 w - - 0 1', white('hook'));
+    expect(destinations(crowded, 'e4')).toContain('d3');
+    expect(destinations(crowded, 'e4')).not.toContain('e3');
+    const fen = '8/8/8/8/4P3/3k4/8/4K3 b - - 0 1';
+    expect(checks(fen)).toBe(false);
+    expect(checks(fen, 'hook')).toBe(true);
+  });
+
+  it('Hook does not promote when it captures backward', () => {
+    const pos = position('4k3/4P3/3r4/8/8/8/8/K7 w - - 0 1', white('hook'));
+    expect(findLegalAction(pos, move('e7', 'd6'))).not.toBeNull();
+    expect(findLegalAction(pos, move('e7', 'd6', { promo: QUEEN }))).toBeNull();
+  });
 });
 
 describe('knight upgrades', () => {
@@ -59,6 +77,17 @@ describe('knight upgrades', () => {
     expect(extra).toEqual(expect.arrayContaining(['c3', 'c4', 'c5', 'd3', 'd5', 'e3', 'e5']));
     expect(extra).not.toContain('e4');
     expect(checks('8/8/8/8/3Nk3/8/8/4K3 b - - 0 1', 'trot')).toBe(false);
+  });
+
+  it('Camel jumps three by one, captures and gives check', () => {
+    const jumps = destinations(position('4k3/8/8/8/3N4/8/8/K7 w - - 0 1', white('camel')), 'd4');
+    expect(jumps).toEqual(expect.arrayContaining(['e7', 'g5', 'g3', 'e1', 'c1', 'a3', 'a5', 'c7']));
+    expect(jumps).not.toContain('e4');
+    const fen = '8/4k3/8/8/3N4/8/8/4K3 b - - 0 1';
+    expect(checks(fen)).toBe(false);
+    expect(checks(fen, 'camel')).toBe(true);
+    const clear = position('4k3/8/8/8/3N4/8/8/4K3 w - - 0 1', white('camel'));
+    expect(pseudoMoves(clear).filter((m) => m.from === sq('d4') && m.to === sq('e6'))).toHaveLength(1);
   });
 
   it('Long Leap jumps two squares straight, captures and gives check', () => {
@@ -87,6 +116,16 @@ describe('bishop upgrades', () => {
     expect(destinations(pos, 'd4')).toContain('f6');
   });
 
+  it('Bolt jumps three squares diagonally over whatever is in the way, and gives check', () => {
+    const fen = '8/6k1/8/4p3/3B4/8/8/4K3 b - - 0 1';
+    expect(checks(fen)).toBe(false);
+    expect(checks(fen, 'bolt')).toBe(true);
+    const pos = position('4k3/8/8/4p3/3B4/8/8/4K3 w - - 0 1', white('bolt'));
+    expect(destinations(pos, 'd4')).toContain('g7');
+    const clear = position('4k3/8/8/8/3B4/8/8/4K3 w - - 0 1', white('bolt'));
+    expect(pseudoMoves(clear).filter((m) => m.from === sq('d4') && m.to === sq('g7'))).toHaveLength(1);
+  });
+
   it('Vault adds no second copy of a square the bishop can already slide to', () => {
     const pos = position('4k3/8/8/8/3B4/8/8/4K3 w - - 0 1', white('vault'));
     expect(pseudoMoves(pos).filter((m) => m.from === sq('d4') && m.to === sq('f6'))).toHaveLength(1);
@@ -113,6 +152,21 @@ describe('rook upgrades', () => {
     expect(moves).not.toContain('e8');
   });
 
+  it('Hurdle jumps two squares straight over a piece and gives check', () => {
+    const fen = '8/8/3k4/3p4/3R4/8/8/4K3 b - - 0 1';
+    expect(checks(fen)).toBe(false);
+    expect(checks(fen, 'hurdle')).toBe(true);
+    const pos = position('4k3/8/8/3p4/3R4/8/8/4K3 w - - 0 1', white('hurdle'));
+    expect(destinations(pos, 'd4')).toContain('d6');
+    const clear = position('4k3/8/8/8/3R4/8/8/4K3 w - - 0 1', white('hurdle'));
+    expect(pseudoMoves(clear).filter((m) => m.from === sq('d4') && m.to === sq('d6'))).toHaveLength(1);
+  });
+
+  it('Hurdle does not repeat a square Tunnel already reaches', () => {
+    const pos = position('4k3/8/8/8/8/8/4P3/K3R3 w - - 0 1', white('hurdle', 'tunnel'));
+    expect(pseudoMoves(pos).filter((m) => m.from === sq('e1') && m.to === sq('e3'))).toHaveLength(1);
+  });
+
   it('Tunnel does not pass two pieces, or an enemy', () => {
     expect(checks('4k3/8/8/4P3/8/4P3/8/K3R3 b - - 0 1', 'tunnel')).toBe(false);
     expect(checks('4k3/8/8/8/8/4p3/8/K3R3 b - - 0 1', 'tunnel')).toBe(false);
@@ -120,6 +174,17 @@ describe('rook upgrades', () => {
 });
 
 describe('queen upgrade', () => {
+  it('Glide jumps two squares any way onto an empty square and does not capture or check', () => {
+    const pos = position('4k3/8/8/3p4/3Q4/8/8/4K3 w - - 0 1', white('glide'));
+    expect(destinations(pos, 'd4')).toContain('d6');
+    const blocked = position('4k3/8/5p2/4p3/3Q4/8/8/4K3 w - - 0 1', white('glide'));
+    expect(destinations(blocked, 'd4')).not.toContain('f6');
+    const fen = '8/8/3k4/3p4/3Q4/8/8/4K3 b - - 0 1';
+    expect(checks(fen, 'glide')).toBe(false);
+    const clear = position('4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1', white('glide'));
+    expect(pseudoMoves(clear).filter((m) => m.from === sq('d4') && m.to === sq('d6'))).toHaveLength(1);
+  });
+
   it('Amazon jumps and gives check like a knight', () => {
     const fen = '8/8/8/4k3/8/3Q4/8/7K b - - 0 1';
     expect(checks(fen)).toBe(false);
@@ -170,7 +235,9 @@ describe('upgrades and the end of the game', () => {
     expect(isDeadMaterial(position(knight))).toBe(true);
     expect(isDeadMaterial(position(knight, white('trot')))).toBe(true);
     expect(isDeadMaterial(position(knight, white('longLeap')))).toBe(false);
+    expect(isDeadMaterial(position(knight, white('camel')))).toBe(false);
     expect(isDeadMaterial(position('4k3/8/8/8/8/8/8/4KB2 w - - 0 1', white('vault')))).toBe(false);
+    expect(isDeadMaterial(position('4k3/8/8/8/8/8/8/4KB2 w - - 0 1', white('bolt')))).toBe(false);
   });
 });
 

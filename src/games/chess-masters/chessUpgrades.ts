@@ -20,6 +20,11 @@ export const ABILITY = {
   cornerStep: 64,
   tunnel: 128,
   amazon: 256,
+  hook: 512,
+  camel: 1024,
+  bolt: 2048,
+  hurdle: 4096,
+  glide: 8192,
 } as const;
 
 export type UpgradeId = keyof typeof ABILITY;
@@ -43,6 +48,11 @@ export const UPGRADES: readonly UpgradeDef[] = [
   { id: 'cornerStep', piece: ROOK, cost: 4, worth: 60 },
   { id: 'tunnel', piece: ROOK, cost: 5, worth: 70 },
   { id: 'amazon', piece: QUEEN, cost: 8, worth: 220 },
+  { id: 'hook', piece: PAWN, cost: 4, worth: 30 },
+  { id: 'camel', piece: KNIGHT, cost: 5, worth: 80 },
+  { id: 'bolt', piece: BISHOP, cost: 5, worth: 60 },
+  { id: 'hurdle', piece: ROOK, cost: 4, worth: 45 },
+  { id: 'glide', piece: QUEEN, cost: 4, worth: 40 },
 ];
 
 export const UPGRADE_IDS: readonly UpgradeId[] = UPGRADES.map((u) => u.id);

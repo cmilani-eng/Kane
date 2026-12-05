@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AMAZON_QUEEN, PIECE_SHAPES, SPEAR_PAWN, shapeFor, starredUpgrades, type PieceShape } from './chessPieceShapes';
+import { AMAZON_QUEEN, PIECE_SHAPES, SPEAR_PAWN, TROT_KNIGHT, shapeFor, starredUpgrades, type PieceShape } from './chessPieceShapes';
 import { KNIGHT, PAWN, POWER_KINDS, QUEEN } from './chessCore';
 import { maskOf } from './chessUpgrades';
 import { POWER_COLORS } from './chessArt';
@@ -54,10 +54,23 @@ describe('chess art', () => {
     expect(starredUpgrades(QUEEN, maskOf(['amazon']))).toEqual([]);
   });
 
+  it('dresses a Trot knight as a horse mid-stride, and leaves the other knight moves starred', () => {
+    expect(shapeFor(KNIGHT, maskOf(['trot']))).toBe(TROT_KNIGHT);
+    expect(shapeFor(KNIGHT, maskOf(['trot', 'longLeap']))).toBe(TROT_KNIGHT);
+    expect(shapeFor(KNIGHT, maskOf(['longLeap']))).toBe(PIECE_SHAPES[KNIGHT]);
+    expect(shapeFor(PAWN, maskOf(['trot']))).toBe(PIECE_SHAPES[PAWN]);
+    expect(TROT_KNIGHT.gold?.behind?.length).toBeGreaterThan(0);
+    expect(TROT_KNIGHT.gold?.front?.length).toBeGreaterThan(0);
+    for (const d of allPaths(TROT_KNIGHT)) expect(d).toMatch(/^M-?\d/);
+    expect(TROT_KNIGHT.parts.join()).not.toBe(PIECE_SHAPES[KNIGHT].parts.join());
+    expect(starredUpgrades(KNIGHT, maskOf(['trot']))).toEqual([]);
+  });
+
   it('keeps the star for upgrades the drawing does not already show', () => {
     expect(starredUpgrades(PAWN, maskOf(['spearhead']))).toEqual([]);
     expect(starredUpgrades(PAWN, maskOf(['spearhead', 'sidestep']))).toEqual(['sidestep']);
-    expect(starredUpgrades(KNIGHT, maskOf(['trot', 'longLeap', 'spearhead']))).toEqual(['trot', 'longLeap']);
+    expect(starredUpgrades(KNIGHT, maskOf(['trot', 'longLeap', 'spearhead']))).toEqual(['longLeap']);
+    expect(starredUpgrades(KNIGHT, maskOf(['trot', 'longLeap', 'camel']))).toEqual(['longLeap', 'camel']);
   });
 
   it('colours every power-up differently', () => {

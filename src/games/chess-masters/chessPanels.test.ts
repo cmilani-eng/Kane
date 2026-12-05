@@ -67,7 +67,7 @@ describe('menus', () => {
     expect(buy).not.toHaveBeenCalled();
   });
 
-  it('sells all nine upgrades, one piece at a time, and marks what is owned', () => {
+  it('sells every upgrade, one piece at a time, and marks what is owned', () => {
     const offered: string[] = [];
     for (const piece of SHOP_PIECES) {
       const spec = shopPanel(

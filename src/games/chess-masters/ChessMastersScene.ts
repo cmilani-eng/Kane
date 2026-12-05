@@ -37,6 +37,8 @@ import {
   statusLines,
   upgradeSides,
 } from './chessText';
+import { botReply, talkTone, type TalkTone } from './chessTalk';
+import { ChessTalkDock } from './chessTalkDock';
 import { maskOf } from './chessUpgrades';
 import { reportPlay } from '../../scoreboard/scoreboard';
 
@@ -73,6 +75,10 @@ export class ChessMastersScene extends Phaser.Scene {
   private gameNumber = 0;
   private earned: { earned: number; total: number } | undefined;
   private recorded = false;
+  /** The box for typing to the computer, and how many lines of each kind it has already said. */
+  private talkOpen = false;
+  private talkDock: ChessTalkDock | null = null;
+  private talkNth: Partial<Record<TalkTone, number>> = {};
 
   private menus: ChessMenus | null = null;
   private panel: GamePanel | null = null;
@@ -145,6 +151,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.slide = null;
     this.earned = undefined;
     this.recorded = false;
+    this.closeTalk();
   }
 
   private remember(change: Partial<Progress>): void {
@@ -404,6 +411,11 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private readonly onEscape = (): void => {
+    if (this.talkDock?.isVisible()) {
+      this.talkOpen = false;
+      this.syncTalk();
+      return;
+    }
     if (this.screen === 'pause' || this.screen === 'help') this.resume();
     else if (this.screen === 'promote') this.cancelPromotion();
     else if (this.screen === 'playing' && (this.choice.power || this.choice.selected >= 0)) this.choose(noChoice());
@@ -544,6 +556,7 @@ export class ChessMastersScene extends Phaser.Scene {
       tray: this.trayView(match),
       buttons: [
         { label: t('chess.btn.help'), onClick: () => this.openHelp() },
+        ...(this.setup.vsComputer ? [{ label: t('chess.btn.talk'), onClick: () => this.toggleTalk() }] : []),
         { label: t('chess.btn.flip'), onClick: flip },
         { label: t('chess.btn.menu'), onClick: () => this.pause() },
       ],
@@ -597,6 +610,7 @@ export class ChessMastersScene extends Phaser.Scene {
     if (!this.match || !this.canvas) {
       this.board = null;
       this.hud?.clear();
+      this.syncTalk();
       return;
     }
     this.board = chessLayout(width, height, this.match.mode === 'powerup');
@@ -609,21 +623,88 @@ export class ChessMastersScene extends Phaser.Scene {
     }
     this.boardImage?.setPosition(x + w / 2, y + w / 2).setDisplaySize(w, w);
     this.render();
+    this.syncTalk();
   };
 
   // ---------------------------------------------------------------- boxes and teardown
 
   private openPanel(spec: GamePanelSpec): void {
-    this.closePanel();
+    this.closePanel(false);
     this.panel = new GamePanel(this, spec);
+    this.syncTalk();
   }
 
-  private closePanel(): void {
+  private closePanel(sync = true): void {
     this.panel?.destroy();
     this.panel = null;
+    if (sync) this.syncTalk();
+  }
+
+  private toggleTalk(): void {
+    if (!this.setup.vsComputer || !this.match) return;
+    this.talkOpen = !this.talkOpen;
+    this.syncTalk();
+  }
+
+  private syncTalk(): void {
+    const show = this.talkOpen && this.setup.vsComputer && !!this.match && this.screen !== 'menu' && !this.panel;
+    if (!this.talkOpen || !this.setup.vsComputer || !this.match) {
+      this.talkDock?.setVisible(false);
+      return;
+    }
+    if (!this.talkDock) {
+      const levelName = t(`chess.levelName.${this.setup.level}`);
+      this.talkDock = new ChessTalkDock(document.body, {
+        title: t('chess.computer', { level: levelName }),
+        hint: t('chess.talk.hint'),
+        onSend: (text) => this.onTalk(text),
+        onClose: () => {
+          this.talkOpen = false;
+          this.syncTalk();
+        },
+      });
+    }
+    this.talkDock.setTitle(t('chess.computer', { level: t(`chess.levelName.${this.setup.level}`) }));
+    this.talkDock.place(this.talkAnchor());
+    this.talkDock.setVisible(show);
+  }
+
+  /** The note beside the board, in page pixels, when it can hold the typing box. */
+  private talkAnchor(): { left: number; top: number; width: number; height: number } | null {
+    const info = this.board?.info;
+    const canvas = this.game.canvas as HTMLCanvasElement | undefined;
+    if (!info || !canvas || info.w < 220 || info.h < 180) return null;
+    const box = canvas.getBoundingClientRect();
+    const scaleX = this.scale.displayScale.x || 1;
+    const scaleY = this.scale.displayScale.y || 1;
+    return {
+      left: box.left + info.x * scaleX,
+      top: box.top + info.y * scaleY,
+      width: info.w * scaleX,
+      height: info.h * scaleY,
+    };
+  }
+
+  private onTalk(text: string): void {
+    const tone = talkTone(text);
+    const nth = this.talkNth[tone] ?? 0;
+    this.talkNth[tone] = nth + 1;
+    const reply = botReply(this.setup.level, text, nth);
+    this.talkDock?.add(text, reply);
+    this.event = reply;
+    playSfx('ui');
+    if (this.match && (this.screen === 'playing' || this.screen === 'review')) this.render();
+  }
+
+  private closeTalk(): void {
+    this.talkOpen = false;
+    this.talkDock?.destroy();
+    this.talkDock = null;
+    this.talkNth = {};
   }
 
   private onShutdown = (): void => {
+    this.closeTalk();
     this.stopComputer();
     this.ai?.destroy();
     this.ai = null;

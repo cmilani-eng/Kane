@@ -3,6 +3,7 @@
  * draws them with Path2D (never Unicode chess characters, which can turn into emoji or differ
  * between devices), and public/covers/chess-masters.svg uses the same shapes. An upgrade that
  * changes a piece's drawing lives here too; every other upgrade is marked with a star.
+ * Spearhead, Trot and Amazon each have their own drawing. A piece type has at most one.
  *
  * Called by: src/games/chess-masters/chessArt.ts
  * Tested by: src/games/chess-masters/chessArt.test.ts
@@ -97,6 +98,30 @@ export const SPEAR_PAWN: PieceShape = {
 };
 
 /**
+ * A knight with Trot: a whole horse caught mid-stride, not the usual head. One foreleg is
+ * lifted, and the gold tack (tail, saddle, bridle and raised hoof) is the costume.
+ */
+export const TROT_KNIGHT: PieceShape = {
+  parts: [
+    'M22 40 C20 34 26 26 34 24 C32 16 36 10 42 16 L48 22 C54 20 60 26 64 34 C70 38 76 40 80 46 C88 50 86 60 80 66 L82 79 L70 79 L68 62 C58 66 48 68 42 64 L40 79 L30 79 L32 58 C26 54 22 48 22 40 Z',
+    PLINTH,
+  ],
+  lines: ['M44 22 C52 26 58 30 66 38'],
+  dots: [
+    [34, 30, 2.4],
+    [24, 38, 1.3],
+  ],
+  gold: {
+    behind: ['M78 48 C92 34 98 48 90 60 C86 68 78 62 74 56 Z'],
+    front: [
+      'M38 64 C28 56 12 62 14 54 C16 48 26 48 28 54 C32 60 36 60 42 62 Z',
+      'M58 40 L72 42 L70 52 L56 50 Z',
+    ],
+    lines: ['M24 36 Q30 40 36 34', 'M12 54 C12 60 26 60 26 52'],
+  },
+};
+
+/**
  * A queen with Amazon, who also jumps like a knight: a war horse's head on the queen's skirt,
  * with a flame of a gold mane flying behind it and a gold crown set between its ears.
  */
@@ -121,7 +146,11 @@ export const AMAZON_QUEEN: PieceShape = {
 };
 
 /** Upgrades you can see in the drawing itself. A piece type has at most one of these. */
-const OWN_DRAWINGS: Partial<Record<UpgradeId, PieceShape>> = { spearhead: SPEAR_PAWN, amazon: AMAZON_QUEEN };
+const OWN_DRAWINGS: Partial<Record<UpgradeId, PieceShape>> = {
+  spearhead: SPEAR_PAWN,
+  trot: TROT_KNIGHT,
+  amazon: AMAZON_QUEEN,
+};
 
 /** The drawing for a piece, given its side's upgrades. */
 export const shapeFor = (type: PieceType, upgrades: number): PieceShape =>
