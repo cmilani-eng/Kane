@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { AMAZON_QUEEN, PIECE_SHAPES, SPEAR_PAWN, shapeFor, starredUpgrades, type PieceShape } from './chessPieceShapes';
 import { KNIGHT, PAWN, POWER_KINDS, QUEEN } from './chessCore';
 import { maskOf } from './chessUpgrades';
-import { POWER_COLORS } from './chessArt';
+import { POWER_COLORS, drawBotAvatar } from './chessArt';
 import { CATALOGS } from '../../i18n';
+import { LEVELS } from './chessUpgrades';
 
 const CHESS_OR_EMOJI = /[♔-♟]|\p{Extended_Pictographic}/u;
 
@@ -62,6 +63,11 @@ describe('chess art', () => {
 
   it('colours every power-up differently', () => {
     expect(new Set(POWER_KINDS.map((k) => POWER_COLORS[k])).size).toBe(4);
+  });
+
+  it('has a bot portrait drawer for Easy, Medium and Hard', () => {
+    expect(LEVELS).toEqual(['easy', 'medium', 'hard']);
+    expect(typeof drawBotAvatar).toBe('function');
   });
 
   it('never leans on Unicode chess characters or emoji', () => {
