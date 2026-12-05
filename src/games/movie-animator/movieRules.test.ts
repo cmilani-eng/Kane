@@ -1,6 +1,9 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
   POSES,
+  SPEECH_HOLD,
+  SPEECH_IDS,
+  SPEECH_MUTE,
   addActor,
   canFinish,
   characterVariantFor,
@@ -14,6 +17,7 @@ import {
   sampleMovie,
   setActorAt,
   setActorPose,
+  setActorSpeech,
   setDuration,
   setScene,
   setTitle,
@@ -100,6 +104,8 @@ describe('movieRules', () => {
   it('supports longer durations and lists keyframe markers', () => {
     expect(POSES).toContain('dance');
     expect(POSES).toContain('run');
+    expect(POSES).toContain('cheer');
+    expect(POSES).toContain('sneak');
     let movie = emptyMovie('2d');
     movie = setDuration(movie, 24);
     movie = addActor(movie, 'character', 'ink', 0.2, 0.7, 'a')!;
@@ -110,5 +116,25 @@ describe('movieRules', () => {
     expect(movie.duration).toBe(8);
     expect(movie.actors[0]!.keys.every((k) => k.t <= 8)).toBe(true);
     expect(movieKeyframeTimes(movie)).toEqual([0, 8]);
+  });
+
+  it('lets a character speak for a short window, then goes quiet', () => {
+    expect(SPEECH_IDS).toContain('hi');
+    let movie = emptyMovie('2d');
+    movie = addActor(movie, 'character', 'blue', 0.4, 0.7, 'talker')!;
+    movie = setActorSpeech(movie, 'talker', 1, 'hi');
+    expect(sampleActor(movie.actors[0]!, 1.2).say).toBe('hi');
+    expect(sampleActor(movie.actors[0]!, 1 + SPEECH_HOLD + 0.05).say).toBeUndefined();
+    movie = setActorSpeech(movie, 'talker', 1.2, SPEECH_MUTE);
+    expect(sampleActor(movie.actors[0]!, 1.2).say).toBeUndefined();
+  });
+
+  it('keeps speech when the actor is dragged', () => {
+    let movie = emptyMovie('3d');
+    movie = addActor(movie, 'character', 'normal', 0.3, 0.6, 'hero')!;
+    movie = setActorSpeech(movie, 'hero', 0, 'wow');
+    movie = setActorAt(movie, 'hero', 0, 0.7, 0.6);
+    expect(movie.actors[0]!.keys[0]!.say).toBe('wow');
+    expect(sampleActor(movie.actors[0]!, 0.5).say).toBe('wow');
   });
 });

@@ -104,6 +104,77 @@ export function poseRig(pose: PoseId, phase: number): PoseRig {
       };
     case 'look':
       return { ...REST, armL: -0.22, armR: 0.56, armRY: -0.12, legL: -0.2, legR: 0.2 };
+    case 'cheer':
+      return {
+        ...REST,
+        armL: -0.34,
+        armR: 0.34,
+        armLY: -0.52 - cycle * 0.06,
+        armRY: -0.52 - cycle * 0.06,
+        legL: -0.18,
+        legR: 0.18,
+        lift: -(0.03 + Math.abs(cycle) * 0.05),
+      };
+    case 'clap': {
+      // Hands meet in front of the chest and part again, a hand's width each way.
+      const open = 0.08 + Math.abs(cycle) * 0.14;
+      return { ...REST, armL: -open, armR: open, armLY: -0.08, armRY: -0.08 };
+    }
+    case 'point':
+      return { ...REST, armL: -0.18, armLY: 0.18, armR: 0.6, armRY: -0.02 };
+    case 'kick': {
+      const swing = (cycle + 1) / 2;
+      return {
+        ...REST,
+        armL: -0.34,
+        armR: 0.3,
+        armLY: -0.04,
+        armRY: 0.1,
+        legL: -0.24,
+        legR: 0.18 + swing * 0.34,
+        lean: -0.1,
+      };
+    }
+    case 'punch': {
+      const jab = (cycle + 1) / 2;
+      return {
+        ...REST,
+        armL: -0.12 - (1 - jab) * 0.2,
+        armR: 0.2 + jab * 0.42,
+        armLY: -0.06,
+        armRY: -0.1,
+        legL: -0.24,
+        legR: 0.16,
+        lean: 0.06,
+      };
+    }
+    case 'think':
+      // One hand up at the chin, the other tucked across the body.
+      return { ...REST, armL: -0.16, armLY: 0.06, armR: 0.12, armRY: -0.32, lean: 0.05 };
+    case 'sneak':
+      return {
+        ...REST,
+        armL: -0.3 + cycle * 0.1,
+        armR: 0.3 - cycle * 0.1,
+        armLY: 0.06,
+        armRY: 0.06,
+        legL: -0.3 + cycle * 0.12,
+        legR: 0.26 - cycle * 0.12,
+        lift: 0.08,
+        lean: 0.22,
+      };
+    case 'bow':
+      return {
+        ...REST,
+        armL: -0.3,
+        armR: 0.3,
+        armLY: 0.3,
+        armRY: 0.3,
+        legL: -0.18,
+        legR: 0.18,
+        lift: 0.06,
+        lean: 0.5,
+      };
     case 'idle':
     default:
       return REST;

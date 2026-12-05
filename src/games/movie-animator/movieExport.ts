@@ -6,14 +6,17 @@
  * Tested by: movieExport.test.ts
  */
 import { sceneColors } from './movieArt';
+import { poseRig } from './moviePose';
 import {
   defaultTitle,
+  isSpeechId,
   sampleMovie,
   type ActorSample,
   type Movie,
   type ObjectKind,
   type PoseId,
 } from './movieRules';
+import { paintSpeechBubble, speechAnchor } from './movieSpeech';
 
 export function movieFileName(movie: Movie, ext: string): string {
   const base = defaultTitle(movie)
@@ -102,70 +105,45 @@ function paintStick(
   phase: number,
 ): void {
   const s = scale;
-  let armL = -0.55;
-  let armR = 0.55;
-  let legL = -0.35;
-  let legR = 0.35;
-  let armLY = 0.15;
-  let armRY = 0.15;
-  let lift = 0;
-  if (pose === 'walk') {
-    const swing = Math.sin(phase * Math.PI * 2) * 0.45;
-    armL = -0.4 + swing;
-    armR = 0.4 - swing;
-    legL = -0.25 + swing;
-    legR = 0.25 - swing;
-  } else if (pose === 'run') {
-    const swing = Math.sin(phase * Math.PI * 2) * 0.7;
-    armL = -0.55 + swing;
-    armR = 0.55 - swing;
-    legL = -0.4 + swing;
-    legR = 0.4 - swing;
-    lift = -s * 0.04;
-  } else if (pose === 'wave') {
-    armR = 0.75;
-    armRY = -0.55 - Math.sin(phase * Math.PI * 2) * 0.15;
-  } else if (pose === 'jump') {
-    lift = -s * (0.12 + Math.sin(phase * Math.PI) * 0.08);
-    armL = -0.7;
-    armR = 0.7;
-    armLY = -0.2;
-    armRY = -0.2;
-  } else if (pose === 'sit') {
-    lift = s * 0.12;
-    legL = -0.55;
-    legR = 0.55;
-  } else if (pose === 'dance') {
-    const swing = Math.sin(phase * Math.PI * 2);
-    armL = -0.7;
-    armR = 0.7;
-    armLY = -0.35 + swing * 0.25;
-    armRY = -0.35 - swing * 0.25;
-    lift = -s * 0.05;
-  } else if (pose === 'look') {
-    armR = 0.85;
-    armRY = -0.15;
-  }
-  const ox = cx;
-  const oy = cy + lift;
-  const bodyTop = oy - s * 0.35;
-  const hipY = oy + s * 0.05;
-  const headR = s * 0.12;
+  const rig = poseRig(pose, phase);
+  const oy = cy + rig.lift * s;
+  const hip = oy + s * 0.08;
+  const shoulder = oy - s * 0.24;
+  const headR = s * 0.13;
+  const tip = (px: number, py: number): [number, number] => {
+    if (!rig.lean) return [px, py];
+    const dx = px - cx;
+    const dy = py - hip;
+    const c = Math.cos(rig.lean);
+    const n = Math.sin(rig.lean);
+    return [cx + dx * c - dy * n, hip + dx * n + dy * c];
+  };
+  const [neckX, neckY] = tip(cx, shoulder - headR * 0.6);
+  const [shoulderX, shoulderY] = tip(cx, shoulder);
+  const [headX, headY] = tip(cx, shoulder - headR * 1.55);
+  const arms: [number, number][] = [
+    tip(cx + rig.armL * s, oy + rig.armLY * s),
+    tip(cx + rig.armR * s, oy + rig.armRY * s),
+  ];
+  const feet: [number, number][] = [
+    [cx + rig.legL * s, oy + s * 0.4],
+    [cx + rig.legR * s, oy + s * 0.4],
+  ];
   ctx.strokeStyle = color;
   ctx.lineWidth = Math.max(2, s * 0.045);
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(ox, bodyTop - headR, headR, 0, Math.PI * 2);
-  ctx.moveTo(ox, bodyTop);
-  ctx.lineTo(ox, hipY);
-  ctx.moveTo(ox, bodyTop + s * 0.08);
-  ctx.lineTo(ox + armL * s, oy + armLY * s);
-  ctx.moveTo(ox, bodyTop + s * 0.08);
-  ctx.lineTo(ox + armR * s, oy + armRY * s);
-  ctx.moveTo(ox, hipY);
-  ctx.lineTo(ox + legL * s, oy + s * 0.4);
-  ctx.moveTo(ox, hipY);
-  ctx.lineTo(ox + legR * s, oy + s * 0.4);
+  ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+  ctx.moveTo(neckX, neckY);
+  ctx.lineTo(cx, hip);
+  for (const [jx, jy] of arms) {
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(jx, jy);
+  }
+  for (const [jx, jy] of feet) {
+    ctx.moveTo(cx, hip);
+    ctx.lineTo(jx, jy);
+  }
   ctx.stroke();
 }
 
@@ -179,10 +157,15 @@ function paintBlocky(
   phase: number,
 ): void {
   const s = scale * 0.55;
+  const cycle = Math.sin(phase * Math.PI * 2);
   let lift = 0;
   if (pose === 'jump') lift = -s * (0.2 + Math.sin(phase * Math.PI) * 0.1);
   if (pose === 'sit') lift = s * 0.2;
-  if (pose === 'dance') lift = -s * (0.08 + Math.abs(Math.sin(phase * Math.PI * 2)) * 0.08);
+  if (pose === 'dance' || pose === 'cheer') {
+    lift = -s * (0.08 + Math.abs(cycle) * 0.08);
+  }
+  if (pose === 'sneak') lift = s * 0.12;
+  if (pose === 'bow') lift = s * 0.08;
   const y = cy + lift;
   ctx.fillStyle = color;
   ctx.fillRect(cx - s * 0.35, y - s * 0.9, s * 0.7, s * 0.7);
@@ -281,6 +264,7 @@ export function paintMovieFrame(
   t: number,
   w: number,
   h: number,
+  speechText: (id: string) => string | null = defaultSpeechText,
 ): void {
   const colors = sceneColors(movie.scene);
   const sky = `#${colors.sky.toString(16).padStart(6, '0')}`;
@@ -289,7 +273,34 @@ export function paintMovieFrame(
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = ground;
   ctx.fillRect(0, h * 0.72, w, h * 0.28);
-  for (const sample of sampleMovie(movie, t)) paintSample(ctx, sample, movie.mode, w, h);
+  const scale = Math.min(w, h) * 0.28;
+  for (const sample of sampleMovie(movie, t)) {
+    paintSample(ctx, sample, movie.mode, w, h);
+    if (sample.kind !== 'character' || !sample.say) continue;
+    const line = speechText(sample.say);
+    if (!line) continue;
+    const cx = sample.x * w;
+    const cy = sample.y * h;
+    paintSpeechBubble(ctx, cx, speechAnchor(cy, scale), line, Math.max(0.9, scale / 80));
+  }
+}
+
+/** Fallback labels when the recorder runs without the live i18n table. */
+function defaultSpeechText(id: string): string | null {
+  if (!isSpeechId(id)) return null;
+  const en: Record<string, string> = {
+    hi: 'Hi!',
+    bye: 'Bye!',
+    wow: 'Wow!',
+    help: 'Help!',
+    yes: 'Yes!',
+    no: 'No!',
+    oops: 'Oops!',
+    hey: 'Hey!',
+    love: 'Love!',
+    go: 'Go!',
+  };
+  return en[id] ?? null;
 }
 
 function pickRecorderMime(): string {

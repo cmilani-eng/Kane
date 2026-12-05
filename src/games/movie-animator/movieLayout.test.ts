@@ -44,6 +44,15 @@ describe('movieLayout', () => {
     expect(desk.cellW).toBeGreaterThan(phone.cellW);
   });
 
+  it('wraps a long pose or speech row without overflowing', () => {
+    const phone = movieLayout(360, 720, 16);
+    expect(phone.cells).toHaveLength(16);
+    for (const box of phone.cells) {
+      expect(box.x + box.w).toBeLessThanOrEqual(360);
+      expect(box.y + box.h).toBeLessThanOrEqual(phone.dock.y + phone.dock.h);
+    }
+  });
+
   it('holds Finish apart from the playback keys', () => {
     const layout = movieLayout(1280, 860, 6);
     const { erase, finish } = layout.transport;

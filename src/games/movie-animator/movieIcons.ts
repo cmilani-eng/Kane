@@ -7,7 +7,9 @@
  * Tested by: movieIcons.test.ts
  */
 import { poseRig } from './moviePose';
-import type { BodyType, ObjectKind, PoseId, SceneId, StickColor } from './movieRules';
+import type { BodyType, ObjectKind, PoseId, SceneId, SpeechId, StickColor } from './movieRules';
+import { SPEECH_MUTE } from './movieRules';
+import { paintSpeechBubble } from './movieSpeech';
 
 export type Painter = (ctx: CanvasRenderingContext2D) => void;
 
@@ -213,6 +215,47 @@ export function poseCellIcon(pose: PoseId): Painter {
   };
 }
 
+/** A mini speech bubble for the Say dock cells. Pass the already-translated phrase. */
+export function speechCellIcon(phrase: string): Painter {
+  return (ctx) => {
+    disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.18)');
+    paintSpeechBubble(ctx, 0, 4, phrase, 0.72);
+  };
+}
+
+export function muteCellIcon(): Painter {
+  return (ctx) => {
+    disc(ctx, 0, 0, 14, '#1b2e4a');
+    path(ctx, (c) => c.arc(0, 0, 14, 0, Math.PI * 2), undefined, '#7be0ff', 2);
+    // A crossed-out bubble: mute means clear the line.
+    path(
+      ctx,
+      (c) => {
+        c.moveTo(-7, -4);
+        c.quadraticCurveTo(-7, -10, 0, -10);
+        c.quadraticCurveTo(7, -10, 7, -4);
+        c.quadraticCurveTo(7, 2, 0, 2);
+        c.quadraticCurveTo(-4, 2, -5, 5);
+        c.lineTo(-3, 2);
+        c.quadraticCurveTo(-7, 2, -7, -4);
+        c.closePath();
+      },
+      '#f4f8ff',
+      '#8aa4c2',
+      1.5,
+    );
+    ctx.strokeStyle = '#ff6b76';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-11, 11);
+    ctx.lineTo(11, -11);
+    ctx.stroke();
+  };
+}
+
+export type SpeechCellId = SpeechId | typeof SPEECH_MUTE;
+
 export const OBJECT_ICONS: Record<ObjectKind, Painter> = {
   ball: (ctx) => {
     disc(ctx, 0, 15, 11, 'rgba(0,0,0,0.22)');
@@ -385,5 +428,6 @@ export const TAB_ICONS = {
   cast: (ctx: CanvasRenderingContext2D) => stickIcon(ctx, '#eaf2ff', 'idle'),
   prop: OBJECT_ICONS.star,
   pose: (ctx: CanvasRenderingContext2D) => stickIcon(ctx, '#eaf2ff', 'wave', 0.25),
+  say: (ctx: CanvasRenderingContext2D) => paintSpeechBubble(ctx, 0, 2, 'Hi', 0.7),
   length: lengthCellIcon(8),
 } satisfies Record<string, Painter>;

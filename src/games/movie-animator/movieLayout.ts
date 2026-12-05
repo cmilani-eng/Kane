@@ -15,7 +15,7 @@ export interface Box {
   readonly h: number;
 }
 
-export const DOCK_TABS = ['scene', 'cast', 'prop', 'pose', 'length'] as const;
+export const DOCK_TABS = ['scene', 'cast', 'prop', 'pose', 'say', 'length'] as const;
 export type DockTab = (typeof DOCK_TABS)[number];
 
 export const TRANSPORT_KEYS = ['play', 'rewind', 'key', 'erase', 'finish'] as const;

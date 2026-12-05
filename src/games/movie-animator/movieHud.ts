@@ -15,7 +15,9 @@ import {
   TOOL_ICONS,
   bodyCellIcon,
   lengthCellIcon,
+  muteCellIcon,
   poseCellIcon,
+  speechCellIcon,
   stickCellIcon,
   type Painter,
 } from './movieIcons';
@@ -35,6 +37,8 @@ import {
   OBJECT_KINDS,
   POSES,
   SCENE_IDS,
+  SPEECH_IDS,
+  SPEECH_MUTE,
   STICK_COLORS,
   movieKeyframeTimes,
   type Movie,
@@ -120,6 +124,19 @@ export class MovieHud {
         return OBJECT_KINDS.map((id) => ({ id, icon: OBJECT_ICONS[id], label: t(`movie.object.${id}`) }));
       case 'pose':
         return POSES.map((id) => ({ id, icon: poseCellIcon(id), label: t(`movie.pose.${id}`) }));
+      case 'say':
+        return [
+          ...SPEECH_IDS.map((id) => ({
+            id,
+            icon: speechCellIcon(t(`movie.say.${id}`)),
+            label: t(`movie.say.${id}`),
+          })),
+          {
+            id: SPEECH_MUTE,
+            icon: muteCellIcon(),
+            label: t('movie.say.mute'),
+          },
+        ];
       case 'length':
         return MOVIE_DURATIONS.map((secs) => ({
           id: String(secs),
