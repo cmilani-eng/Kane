@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addActor, emptyMovie, setTitle } from './movieRules';
+import { addActor, emptyMovie, setActorSpeech, setTitle } from './movieRules';
 import {
   STORAGE_KEY,
   emptyLibrary,
@@ -57,6 +57,16 @@ describe('movieStore', () => {
     expect(library.postedMovies[0]!.visibility).toBe('posted');
     expect(library.postedMovies[0]!.actors[0]!.variant).toBe('strong');
     expect(privateOnly(library)).toHaveLength(0);
+  });
+
+  it('keeps spoken lines when a movie is saved and loaded', () => {
+    const storage = memory();
+    let movie = emptyMovie('2d', 'beach');
+    movie = addActor(movie, 'character', 'red', 0.3, 0.7, 'talk')!;
+    movie = setActorSpeech(movie, 'talk', 0, 'hey');
+    saveLibrary(keepPrivate(emptyLibrary(), movie), storage);
+    const loaded = loadLibrary(storage).privateMovies[0]!;
+    expect(loaded.actors[0]!.keys[0]!.say).toBe('hey');
   });
 
   it('reports whether the library write stuck', () => {

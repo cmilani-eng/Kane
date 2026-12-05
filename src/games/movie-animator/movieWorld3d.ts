@@ -189,8 +189,60 @@ function applyPose(group: THREE.Group, pose: PoseId, phase: number): void {
       armR.rotation.x = -0.5;
     }
     group.rotation.y = 0.35;
+  } else if (pose === 'cheer') {
+    const bounce = Math.abs(Math.sin(phase * Math.PI * 2));
+    group.position.y = 0.06 + bounce * 0.14;
+    if (armL) armL.rotation.z = 2.5;
+    if (armR) armR.rotation.z = -2.5;
+  } else if (pose === 'clap') {
+    const open = 0.35 + Math.abs(Math.sin(phase * Math.PI * 2)) * 0.5;
+    if (armL) {
+      armL.rotation.z = -open;
+      armL.rotation.x = -1.1;
+    }
+    if (armR) {
+      armR.rotation.z = open;
+      armR.rotation.x = -1.1;
+    }
+  } else if (pose === 'point') {
+    if (armR) armR.rotation.z = -1.5;
+  } else if (pose === 'kick') {
+    const swing = (Math.sin(phase * Math.PI * 2) + 1) / 2;
+    if (legR) legR.rotation.x = -0.3 - swing * 1.1;
+    if (legL) legL.rotation.x = 0.15;
+    if (armL) armL.rotation.x = -0.6;
+    if (armR) armR.rotation.x = 0.5;
+  } else if (pose === 'punch') {
+    const jab = (Math.sin(phase * Math.PI * 2) + 1) / 2;
+    if (armR) {
+      armR.rotation.x = -1.3 - jab * 0.3;
+      armR.rotation.z = -0.25;
+    }
+    if (armL) {
+      armL.rotation.x = -0.5 - (1 - jab) * 0.6;
+      armL.rotation.z = 0.3;
+    }
+  } else if (pose === 'think') {
+    if (armR) {
+      armR.rotation.x = -2.1;
+      armR.rotation.z = -0.5;
+    }
+    if (armL) armL.rotation.x = -0.4;
+  } else if (pose === 'sneak') {
+    // Crouched and tipped forward, creeping one slow step at a time.
+    group.position.y = -0.18;
+    group.rotation.x = 0.22;
+    if (legL) legL.rotation.x = -swing * 0.45;
+    if (legR) legR.rotation.x = swing * 0.45;
+    if (armL) armL.rotation.x = -0.35;
+    if (armR) armR.rotation.x = -0.35;
+  } else if (pose === 'bow') {
+    group.rotation.x = 0.55;
+    if (armL) armL.rotation.x = 0.4;
+    if (armR) armR.rotation.x = 0.4;
   }
   if (pose !== 'look') group.rotation.y = 0;
+  if (pose !== 'sneak' && pose !== 'bow') group.rotation.x = 0;
 }
 
 function makeObject(kind: ObjectKind): THREE.Group {
