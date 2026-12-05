@@ -6,8 +6,9 @@
  * Called by: src/games/chess-masters/ChessMastersScene.ts
  * Tested by: src/games/chess-masters/chessPanels.test.ts
  */
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import type { GamePanelButton, GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { QUICK_CHAT, formatChatHistory, type ChatLine } from './chessChat';
 import { BISHOP, KNIGHT, PAWN, POWER_KINDS, PROMOTION_TYPES, QUEEN, ROOK, type Color, type PieceType } from './chessCore';
 import type { TimeControlId } from './chessClock';
 import { MODES, type Mode } from './chessMatch';
@@ -288,6 +289,55 @@ export function helpPanel(pages: readonly string[], page: number, onNext: () => 
     buttons: [
       ...(pages.length > 1 ? [{ label: t('chess.help.next'), onClick: onNext }] : []),
       { label: t('chess.close'), primary: true, onClick: onClose },
+    ],
+  };
+}
+
+export interface ChatPanelState {
+  history: readonly ChatLine[];
+  botName: string;
+  /** What the player is typing right now. */
+  draft: string;
+  /** The computer is composing a reply. */
+  waiting: boolean;
+}
+
+export interface ChatPanelActions {
+  onQuick: (key: MessageKey) => void;
+  onSend: () => void;
+  onClose: () => void;
+}
+
+/** Chat with the computer: history, a typed draft, quick lines, Send and Close. */
+export function chatPanel(state: ChatPanelState, actions: ChatPanelActions): GamePanelSpec {
+  const draft = state.draft.trim();
+  const canSend = draft.length > 0 && !state.waiting;
+  return {
+    pill: t('chess.chat.pill'),
+    title: t('chess.chat.title'),
+    copy: formatChatHistory(state.history, state.botName),
+    result: state.waiting
+      ? t('chess.chat.thinking')
+      : state.draft
+        ? t('chess.chat.draft', { text: state.draft })
+        : t('chess.chat.hint'),
+    note: t('chess.chat.note'),
+    buttons: [
+      ...QUICK_CHAT.map((quick, i) => ({
+        label: t(quick.key),
+        choice: true,
+        newRow: i === 0,
+        onClick: () => actions.onQuick(quick.key),
+      })),
+      {
+        label: t('chess.chat.send'),
+        primary: canSend,
+        newRow: true,
+        onClick: () => {
+          if (canSend) actions.onSend();
+        },
+      },
+      { label: t('chess.close'), primary: !canSend, onClick: actions.onClose },
     ],
   };
 }

@@ -5,6 +5,7 @@ import type { GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { MODES } from './chessMatch';
 import {
   SHOP_PIECES,
+  chatPanel,
   helpPages,
   lineupPanel,
   modesPanel,
@@ -138,6 +139,32 @@ describe('choosing upgrades for a side', () => {
   it('says why a hand-picked game paid nothing', () => {
     const over = { onAgain: nothing, onBoard: nothing, onWorkshop: nothing, onModes: nothing };
     expect(overPanel({ title: 'W', reason: 'x', workshop: true, handPicked: true }, over).result).toContain('No points');
+  });
+});
+
+describe('chat', () => {
+  const actions = { onQuick: nothing, onSend: nothing, onClose: nothing };
+
+  it('offers quick lines, Send and Close', () => {
+    const empty = chatPanel({ history: [], botName: 'Computer · Easy', draft: '', waiting: false }, actions);
+    expect(labels(empty)).toEqual(['Nice play!', "You're trash", 'Your move', 'Hmm…', 'SEND', 'CLOSE']);
+    expect(enterKey(empty)).toBe('CLOSE');
+    expect(empty.copy).toContain('Say something');
+  });
+
+  it('sends on Enter once there is a draft', () => {
+    const draft = chatPanel(
+      { history: [{ speaker: 'you', text: 'hi' }], botName: 'Computer · Hard', draft: 'nice', waiting: false },
+      actions,
+    );
+    expect(enterKey(draft)).toBe('SEND');
+    expect(draft.result).toContain('nice');
+  });
+
+  it('shows the computer typing while it waits', () => {
+    const waiting = chatPanel({ history: [], botName: 'Bot', draft: '', waiting: true }, actions);
+    expect(waiting.result).toContain('typing');
+    expect(enterKey(waiting)).toBe('CLOSE');
   });
 });
 

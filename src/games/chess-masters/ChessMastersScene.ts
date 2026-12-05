@@ -14,6 +14,13 @@ import { playSfx } from '../../presentation/audio/sfx';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
+import {
+  appendChat,
+  botReply,
+  detectTone,
+  quickMessage,
+  type ChatLine,
+} from './chessChat';
 import { drawBoard } from './chessArt';
 import { createClock, flaggedColor, formatClock, pressClock, stopClock, tickClock, type Clock } from './chessClock';
 import { BLACK, PAWN, POWER_KINDS, WHITE, otherColor, type Action, type Color, type PowerKind } from './chessCore';
@@ -21,7 +28,7 @@ import { ChessHud, ensureIconTextures, type CardView, type ClockView, type HudVi
 import { chessLayout, squareFromPoint, type ChessLayout } from './chessLayout';
 import { createMatch, flagFall, playAction, resign, type Match, type TurnReport } from './chessMatch';
 import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
-import { helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
+import { chatPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
 import { emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
@@ -49,10 +56,13 @@ const REPLY_DELAY_MS = 550;
 const BLITZ_REPLY_DELAY_MS = 220;
 
 /** `menu` covers every box shown before a game; the rest belong to a game on the board. */
-type Screen = 'menu' | 'playing' | 'promote' | 'pause' | 'help' | 'over' | 'review';
+type Screen = 'menu' | 'playing' | 'promote' | 'pause' | 'help' | 'chat' | 'over' | 'review';
 
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 const dprOf = (): number => Math.min(window.devicePixelRatio || 1, 2);
+/** How long the computer "thinks" before a chat reply lands. */
+const CHAT_REPLY_MS = 420;
+const CHAT_DRAFT_MAX = 80;
 
 export class ChessMastersScene extends Phaser.Scene {
   private screen: Screen = 'menu';
@@ -73,6 +83,12 @@ export class ChessMastersScene extends Phaser.Scene {
   private gameNumber = 0;
   private earned: { earned: number; total: number } | undefined;
   private recorded = false;
+
+  /** Chat with the computer (vs AI only). */
+  private chatLog: ChatLine[] = [];
+  private chatDraft = '';
+  private chatWaiting = false;
+  private chatTimer: number | null = null;
 
   private menus: ChessMenus | null = null;
   private panel: GamePanel | null = null;
@@ -129,6 +145,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointerup', this.onPointerUp, this);
     this.input.keyboard?.on('keydown-ESC', this.onEscape, this);
+    this.input.keyboard?.on('keydown', this.onChatKey, this);
     this.scale.on('resize', this.layout, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
@@ -145,6 +162,15 @@ export class ChessMastersScene extends Phaser.Scene {
     this.slide = null;
     this.earned = undefined;
     this.recorded = false;
+    this.clearChat();
+  }
+
+  private clearChat(): void {
+    if (this.chatTimer !== null) window.clearTimeout(this.chatTimer);
+    this.chatTimer = null;
+    this.chatLog = [];
+    this.chatDraft = '';
+    this.chatWaiting = false;
   }
 
   private remember(change: Partial<Progress>): void {
@@ -334,7 +360,7 @@ export class ChessMastersScene extends Phaser.Scene {
   // ---------------------------------------------------------------- pause, help, promotion
 
   /** Stop the clock and the computer to open a box over the game; false if there is no game to cover. */
-  private interrupt(screen: 'pause' | 'help'): boolean {
+  private interrupt(screen: 'pause' | 'help' | 'chat'): boolean {
     if (this.screen !== 'playing' && this.screen !== 'review') return false;
     this.runClock();
     // The clock may have just run out, which ends the game and opens its own box.
@@ -351,6 +377,65 @@ export class ChessMastersScene extends Phaser.Scene {
     this.render();
     this.continueTurn();
   }
+
+  private openChat(): void {
+    if (!this.setup.vsComputer || !this.interrupt('chat')) return;
+    this.chatDraft = '';
+    this.showChatPanel();
+  }
+
+  private showChatPanel(): void {
+    const botName = playerName(this.setup, otherColor(this.setup.human));
+    const spec = chatPanel(
+      { history: this.chatLog, botName, draft: this.chatDraft, waiting: this.chatWaiting },
+      {
+        onQuick: (key) => this.sendChat(quickMessage(key)),
+        onSend: () => this.sendChat(this.chatDraft),
+        onClose: () => this.resume(),
+      },
+    );
+    if (this.panel && this.screen === 'chat') this.panel.update(spec);
+    else this.openPanel(spec);
+  }
+
+  private sendChat(raw: string): void {
+    const text = raw.trim().slice(0, CHAT_DRAFT_MAX);
+    if (!text || this.chatWaiting || !this.setup.vsComputer) return;
+    this.chatDraft = '';
+    this.chatLog = appendChat(this.chatLog, { speaker: 'you', text });
+    this.chatWaiting = true;
+    playSfx('ui');
+    this.showChatPanel();
+    const game = this.gameNumber;
+    const tone = detectTone(text);
+    const level = this.setup.level;
+    if (this.chatTimer !== null) window.clearTimeout(this.chatTimer);
+    this.chatTimer = window.setTimeout(() => {
+      this.chatTimer = null;
+      if (game !== this.gameNumber) return;
+      const reply = botReply(level, tone, randomSeed());
+      this.chatLog = appendChat(this.chatLog, { speaker: 'bot', text: reply });
+      this.chatWaiting = false;
+      playSfx('select');
+      if (this.screen === 'chat') this.showChatPanel();
+    }, CHAT_REPLY_MS);
+  }
+
+  private readonly onChatKey = (event: KeyboardEvent): void => {
+    if (this.screen !== 'chat' || this.chatWaiting) return;
+    if (event.key === 'Backspace') {
+      event.preventDefault();
+      if (!this.chatDraft) return;
+      this.chatDraft = this.chatDraft.slice(0, -1);
+      this.showChatPanel();
+      return;
+    }
+    if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.chatDraft.length >= CHAT_DRAFT_MAX) return;
+    event.preventDefault();
+    this.chatDraft += event.key;
+    this.showChatPanel();
+  };
 
   private pause(): void {
     if (!this.interrupt('pause')) return;
@@ -404,7 +489,7 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private readonly onEscape = (): void => {
-    if (this.screen === 'pause' || this.screen === 'help') this.resume();
+    if (this.screen === 'pause' || this.screen === 'help' || this.screen === 'chat') this.resume();
     else if (this.screen === 'promote') this.cancelPromotion();
     else if (this.screen === 'playing' && (this.choice.power || this.choice.selected >= 0)) this.choose(noChoice());
     else this.pause();
@@ -536,17 +621,21 @@ export class ChessMastersScene extends Phaser.Scene {
       this.flipped = !this.flipped;
       this.render();
     };
+    const buttons = [
+      { label: t('chess.btn.help'), onClick: () => this.openHelp() },
+      { label: t('chess.btn.flip'), onClick: flip },
+      { label: t('chess.btn.menu'), onClick: () => this.pause() },
+    ];
+    if (this.setup.vsComputer) {
+      buttons.splice(1, 0, { label: t('chess.btn.chat'), onClick: () => this.openChat() });
+    }
     return {
       title: modeName(match.mode),
       far: this.cardView(match, far),
       near: this.cardView(match, otherColor(far)),
       ...statusLines(match, this.setup, this.choice, this.humanTurn(), this.event),
       tray: this.trayView(match),
-      buttons: [
-        { label: t('chess.btn.help'), onClick: () => this.openHelp() },
-        { label: t('chess.btn.flip'), onClick: flip },
-        { label: t('chess.btn.menu'), onClick: () => this.pause() },
-      ],
+      buttons,
       info: infoText(match, this.choice.about, this.setup.vsComputer ? this.setup.human : null),
     };
   }
@@ -625,6 +714,7 @@ export class ChessMastersScene extends Phaser.Scene {
 
   private onShutdown = (): void => {
     this.stopComputer();
+    this.clearChat();
     this.ai?.destroy();
     this.ai = null;
     this.menus = null;
@@ -633,6 +723,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.input.off('pointerdown', this.onPointerDown, this);
     this.input.off('pointerup', this.onPointerUp, this);
     this.input.keyboard?.off('keydown-ESC', this.onEscape, this);
+    this.input.keyboard?.off('keydown', this.onChatKey, this);
     this.closePanel();
     this.hud?.clear();
     this.hud = null;
