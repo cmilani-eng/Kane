@@ -25,4 +25,11 @@ describe('poseRig', () => {
     expect(early.legL).not.toBeCloseTo(late.legL, 5);
     expect(poseRig('run', 0.1).lean).toBeGreaterThan(0);
   });
+
+  it('tips a bow and crouches a sneak', () => {
+    expect(poseRig('bow', 0).lean).toBeGreaterThan(0.3);
+    expect(poseRig('sneak', 0).lift).toBeGreaterThan(0);
+    expect(poseRig('cheer', 0.25).armLY).toBeLessThan(0);
+    expect(poseRig('point', 0).armR).toBeGreaterThan(0.4);
+  });
 });

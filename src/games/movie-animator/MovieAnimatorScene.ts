@@ -9,22 +9,32 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { reportPlay } from '../../scoreboard/scoreboard';
-import { drawActors2d, hitTestActors, stageToNorm, type StageRect } from './movieArt';
+import {
+  drawActors2d,
+  drawSpeechMarks,
+  hitTestActors,
+  stageToNorm,
+  type SpeechMark,
+  type StageRect,
+} from './movieArt';
 import { downloadMovieJson, downloadMovieVideo, shareMovie } from './movieExport';
 import { MovieHud, type HudState } from './movieHud';
 import { type DockTab, type TransportKey } from './movieLayout';
 import {
+  SPEECH_MUTE,
   actorKeyframeCount,
   addActor,
   canFinish,
   defaultTitle,
   emptyMovie,
   isPoseId,
+  isSpeechId,
   removeActor,
   sampleActor,
   sampleMovie,
   setActorAt,
   setActorPose,
+  setActorSpeech,
   setDuration,
   setScene,
   setTitle,
@@ -33,6 +43,7 @@ import {
   type MovieMode,
   type PoseId,
   type SceneId,
+  type SpeechId,
 } from './movieRules';
 import { paintBackdrop } from './movieStageArt';
 import {
@@ -43,6 +54,7 @@ import {
   saveLibrary,
   type MovieLibrary,
 } from './movieStore';
+import { HUB_FONT } from '../../presentation/ui/hubCardArt';
 import { dropTextures, panelTexture } from './movieTextures';
 import { createMovieWorld3d, type MovieWorld3d } from './movieWorld3d';
 
@@ -55,6 +67,8 @@ type Phase = 'start' | 'studio' | 'finish' | 'done' | 'gallery';
 /** What a tap on the stage does: place this, or nothing while only poses are being set. */
 type Brush = { kind: 'character' | 'object'; variant: string } | null;
 
+type SpeechBrush = SpeechId | typeof SPEECH_MUTE;
+
 export class MovieAnimatorScene extends Phaser.Scene {
   private phase: Phase = 'start';
   private movie: Movie = emptyMovie('2d');
@@ -62,6 +76,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private tab: DockTab = 'cast';
   private brush: Brush = null;
   private pose: PoseId = 'walk';
+  private speech: SpeechBrush = 'hi';
   private erasing = false;
   private selectedId: string | null = null;
   private playhead = 0;
@@ -75,6 +90,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private backdrop: Phaser.GameObjects.Image | null = null;
   private frameGfx: Phaser.GameObjects.Graphics | null = null;
   private actorGfx: Phaser.GameObjects.Graphics | null = null;
+  private speechLabels = new Map<string, Phaser.GameObjects.Text>();
   private hud: MovieHud | null = null;
   private stage: StageRect = { x: 40, y: 56, w: 720, h: 360 };
   private world3d: MovieWorld3d | null = null;
@@ -91,6 +107,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.tab = 'cast';
     this.brush = null;
     this.pose = 'walk';
+    this.speech = 'hi';
     this.erasing = false;
     this.selectedId = null;
     this.playhead = 0;
@@ -102,6 +119,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.backdrop = this.add.image(0, 0, '__WHITE').setOrigin(0).setDepth(1).setVisible(false);
     this.frameGfx = this.add.graphics().setDepth(2);
     this.actorGfx = this.add.graphics().setDepth(3);
+    this.clearSpeechLabels();
     this.hud = new MovieHud(this, {
       onTab: (tab) => this.pickTab(tab),
       onCell: (tab, id) => this.pickCell(tab, id),
@@ -149,6 +167,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private onShutdown(): void {
     this.teardown3d();
+    this.clearSpeechLabels();
     this.hud?.destroy();
     this.hud = null;
     this.panel?.destroy();
@@ -203,6 +222,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.tab = 'cast';
     this.brush = { kind: 'character', variant: mode === '2d' ? 'ink' : 'normal' };
     this.pose = 'walk';
+    this.speech = 'hi';
     this.erasing = false;
     this.selectedId = null;
     this.playhead = 0;
@@ -390,6 +410,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.backdrop?.setVisible(false);
     this.frameGfx?.clear().setVisible(false);
     this.actorGfx?.clear().setVisible(false);
+    this.clearSpeechLabels();
   }
 
   private hudState(): HudState {
@@ -417,6 +438,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
         return this.brush?.kind === 'object' ? this.brush.variant : null;
       case 'pose':
         return this.pose;
+      case 'say':
+        return this.speech;
       case 'length':
         return String(this.movie.duration);
     }
@@ -451,6 +474,26 @@ export class MovieAnimatorScene extends Phaser.Scene {
         if (this.selectedId) {
           this.pausePlayback();
           this.movie = setActorPose(this.movie, this.selectedId, this.playhead, id);
+        }
+        break;
+      }
+      case 'say': {
+        if (id !== SPEECH_MUTE && !isSpeechId(id)) break;
+        this.speech = id;
+        this.erasing = false;
+        if (this.selectedId) {
+          const actor = this.movie.actors.find((a) => a.id === this.selectedId);
+          if (actor?.kind === 'character') {
+            this.pausePlayback();
+            this.movie = setActorSpeech(this.movie, this.selectedId, this.playhead, id);
+            this.flash(
+              id === SPEECH_MUTE
+                ? t('movie.tip.speechMuted')
+                : t('movie.tip.speechSet', { line: t(`movie.say.${id}`) }),
+            );
+          } else {
+            this.flash(t('movie.tip.needCharacter'));
+          }
         }
         break;
       }
@@ -519,6 +562,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (this.erasing) return t('movie.tip.erase');
     if (!canFinish(this.movie)) return t('movie.tip.needCast');
     if (this.tab === 'pose') return t('movie.tip.pose');
+    if (this.tab === 'say') return t('movie.tip.say');
     if (this.selectedId) return t('movie.tip.drag');
     if (this.brush?.kind === 'character') return t('movie.tip.placeChar');
     if (this.brush?.kind === 'object') return t('movie.tip.placeObj');
@@ -563,6 +607,44 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.scene3d = null;
   }
 
+  private speechLabelFor = (id: string): string | null => {
+    if (!isSpeechId(id)) return null;
+    return t(`movie.say.${id}`);
+  };
+
+  private syncSpeechLabels(marks: readonly SpeechMark[]): void {
+    const seen = new Set<string>();
+    for (const mark of marks) {
+      seen.add(mark.id);
+      let label = this.speechLabels.get(mark.id);
+      if (!label) {
+        label = this.add
+          .text(mark.x, mark.y, mark.text, {
+            fontFamily: HUB_FONT,
+            fontSize: `${Math.max(10, Math.round(13 * mark.scale))}px`,
+            fontStyle: '800',
+            color: '#132033',
+          })
+          .setOrigin(0.5)
+          .setDepth(4);
+        this.speechLabels.set(mark.id, label);
+      }
+      label
+        .setText(mark.text)
+        .setFontSize(Math.max(10, Math.round(13 * mark.scale)))
+        .setPosition(mark.x, mark.y)
+        .setVisible(true);
+    }
+    for (const [id, label] of this.speechLabels) {
+      if (!seen.has(id)) label.setVisible(false);
+    }
+  }
+
+  private clearSpeechLabels(): void {
+    for (const label of this.speechLabels.values()) label.destroy();
+    this.speechLabels.clear();
+  }
+
   private redrawStage(): void {
     if (this.phase !== 'studio' || !this.actorGfx || !this.frameGfx) return;
     const samples = sampleMovie(this.movie, this.playhead);
@@ -580,6 +662,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }
       this.world3d.syncActors(samples, this.selectedId);
       this.world3d.render();
+      // Bubbles ride the Phaser layer so they sit above the Three.js cast.
+      this.syncSpeechLabels(drawSpeechMarks(this.actorGfx, this.stage, samples, this.speechLabelFor));
       return;
     }
 
@@ -588,7 +672,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
     );
     this.backdrop?.setTexture(key).setPosition(x, y).setDisplaySize(w, h).setVisible(true);
     this.actorGfx.clear();
-    drawActors2d(this.actorGfx, this.stage, samples, this.selectedId, this.movie.scene);
+    this.syncSpeechLabels(
+      drawActors2d(this.actorGfx, this.stage, samples, this.selectedId, this.movie.scene, this.speechLabelFor),
+    );
   }
 
   // ---------------------------------------------------------------- pointer
@@ -616,8 +702,14 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
     if (hit) {
       this.beginDrag(hit);
-      // Working in the pose tab, a tap also strikes the chosen pose.
+      // Working in the pose or say tab, a tap also strikes the chosen action.
       if (this.tab === 'pose') this.movie = setActorPose(this.movie, hit, this.playhead, this.pose);
+      if (this.tab === 'say') {
+        const actor = this.movie.actors.find((a) => a.id === hit);
+        if (actor?.kind === 'character') {
+          this.movie = setActorSpeech(this.movie, hit, this.playhead, this.speech);
+        }
+      }
       this.hud?.setTip(this.tipCopy());
       this.redrawStage();
       return;

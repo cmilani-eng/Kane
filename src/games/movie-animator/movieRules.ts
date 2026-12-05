@@ -21,7 +21,24 @@ export type ObjectKind = (typeof OBJECT_KINDS)[number];
 export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle'] as const;
 export type SceneId = (typeof SCENE_IDS)[number];
 
-export const POSES = ['idle', 'walk', 'run', 'wave', 'jump', 'sit', 'dance', 'look'] as const;
+export const POSES = [
+  'idle',
+  'walk',
+  'run',
+  'wave',
+  'jump',
+  'sit',
+  'dance',
+  'look',
+  'cheer',
+  'clap',
+  'point',
+  'kick',
+  'punch',
+  'think',
+  'sneak',
+  'bow',
+] as const;
 export type PoseId = (typeof POSES)[number];
 
 export const MOVIE_DURATIONS = [8, 16, 24] as const;
@@ -32,11 +49,33 @@ export const MAX_KEYFRAMES = 48;
 
 export type ActorKind = 'character' | 'object';
 
+/** How long a line stays in the air after the keyframe that says it. */
+export const SPEECH_HOLD = 2.5;
+
+/** Dock phrase ids. The spoken text is looked up through i18n at draw time. */
+export const SPEECH_IDS = [
+  'hi',
+  'bye',
+  'wow',
+  'help',
+  'yes',
+  'no',
+  'oops',
+  'hey',
+  'love',
+  'go',
+] as const;
+export type SpeechId = (typeof SPEECH_IDS)[number];
+/** Clears whatever the character is saying. */
+export const SPEECH_MUTE = 'mute';
+
 export interface Keyframe {
   readonly t: number;
   readonly x: number;
   readonly y: number;
   readonly pose: PoseId;
+  /** Phrase id spoken from this keyframe for SPEECH_HOLD seconds. */
+  readonly say?: SpeechId;
 }
 
 export interface Actor {
@@ -69,6 +108,8 @@ export interface ActorSample {
   readonly pose: PoseId;
   /** 0..1 cycle phase for walk/wave/jump motion (driven by time, not keyframe blend). */
   readonly phase: number;
+  /** Phrase id in the air right now, if this character is speaking. */
+  readonly say?: SpeechId;
 }
 
 let serial = 0;
@@ -124,18 +165,35 @@ export function isPoseId(value: string): value is PoseId {
   return (POSES as readonly string[]).includes(value);
 }
 
+export function isSpeechId(value: string): value is SpeechId {
+  return (SPEECH_IDS as readonly string[]).includes(value);
+}
+
 export function characterVariantFor(mode: MovieMode, variant: string): string {
   if (mode === '2d') return isStickColor(variant) ? variant : 'ink';
   return isBodyType(variant) ? variant : 'normal';
 }
 
-export function makeKeyframe(t: number, x: number, y: number, pose: PoseId = 'idle'): Keyframe {
-  return {
+export function cleanSpeech(say: string | undefined | null): SpeechId | undefined {
+  if (say == null || say === '' || say === SPEECH_MUTE) return undefined;
+  return isSpeechId(say) ? say : undefined;
+}
+
+export function makeKeyframe(
+  t: number,
+  x: number,
+  y: number,
+  pose: PoseId = 'idle',
+  say?: SpeechId | null,
+): Keyframe {
+  const line = cleanSpeech(say);
+  const key: Keyframe = {
     t: Math.max(0, t),
     x: clamp01(x),
     y: clamp01(y),
     pose,
   };
+  return line ? { ...key, say: line } : key;
 }
 
 /** Place a new actor at (x, y) with a single keyframe at t=0. */
@@ -173,7 +231,9 @@ export function setDuration(movie: Movie, duration: number): Movie {
     : MOVIE_DURATION;
   const actors = movie.actors.map((actor) => ({
     ...actor,
-    keys: sortKeys(actor.keys.map((k) => makeKeyframe(Math.min(k.t, next), k.x, k.y, k.pose))),
+    keys: sortKeys(
+      actor.keys.map((k) => makeKeyframe(Math.min(k.t, next), k.x, k.y, k.pose, k.say)),
+    ),
   }));
   return { ...movie, duration: next, actors };
 }
@@ -226,7 +286,7 @@ export function setActorAt(
           ...actor,
           keys: keys.map((k) =>
             k === near
-              ? makeKeyframe(near.t, x, y, pose ?? near.pose)
+              ? makeKeyframe(near.t, x, y, pose ?? near.pose, near.say)
               : k,
           ),
         };
@@ -243,7 +303,8 @@ export function setActorAt(
           }
         }
         const next = keys.slice();
-        next[best] = makeKeyframe(time, x, y, pose ?? keys[best]!.pose);
+        // A replaced keyframe keeps its old line; a brand-new beat starts silent.
+        next[best] = makeKeyframe(time, x, y, pose ?? keys[best]!.pose, keys[best]!.say);
         return { ...actor, keys: sortKeys(next) };
       }
       return {
@@ -261,6 +322,77 @@ export function setActorPose(movie: Movie, actorId: string, t: number, pose: Pos
   return setActorAt(movie, actorId, t, at.x, at.y, pose);
 }
 
+/**
+ * Put a line on the selected character at time t. Pass SPEECH_MUTE (or null) to clear the
+ * nearest speaking keyframe; otherwise stamps the phrase on a keyframe at the playhead.
+ */
+export function setActorSpeech(
+  movie: Movie,
+  actorId: string,
+  t: number,
+  say: SpeechId | typeof SPEECH_MUTE | null,
+): Movie {
+  const actor = movie.actors.find((a) => a.id === actorId);
+  if (!actor || actor.kind !== 'character') return movie;
+  const time = clampTime(t, movie.duration);
+  const keys = sortKeys(actor.keys);
+  const line = cleanSpeech(say);
+
+  if (!line) {
+    // Mute: strip speech from the keyframe that is currently holding the air, or the nearest one.
+    const speaking = keys
+      .filter((k) => k.say && k.t <= time && time < k.t + SPEECH_HOLD)
+      .sort((a, b) => b.t - a.t)[0];
+    const near = speaking ?? keys.find((k) => Math.abs(k.t - time) < 0.08);
+    if (!near?.say) return movie;
+    return patchActorKeys(movie, actorId, keys, near, null);
+  }
+
+  const near = keys.find((k) => Math.abs(k.t - time) < 0.08);
+  if (near) return patchActorKeys(movie, actorId, keys, near, line);
+
+  // No keyframe here yet: place one at the playhead, then stamp the line on it.
+  const at = sampleActor(actor, time);
+  const withKey = setActorAt(movie, actorId, time, at.x, at.y, at.pose);
+  const stamped = withKey.actors.find((a) => a.id === actorId);
+  if (!stamped) return withKey;
+  const nextKeys = sortKeys(stamped.keys);
+  const target = nextKeys.find((k) => Math.abs(k.t - time) < 0.08) ?? nextKeys[nextKeys.length - 1]!;
+  return patchActorKeys(withKey, actorId, nextKeys, target, line);
+}
+
+function patchActorKeys(
+  movie: Movie,
+  actorId: string,
+  keys: readonly Keyframe[],
+  target: Keyframe,
+  say: SpeechId | null,
+): Movie {
+  return {
+    ...movie,
+    actors: movie.actors.map((a) =>
+      a.id !== actorId
+        ? a
+        : {
+            ...a,
+            keys: keys.map((k) =>
+              k === target ? makeKeyframe(k.t, k.x, k.y, k.pose, say) : k,
+            ),
+          },
+    ),
+  };
+}
+
+/** The most recent phrase still holding the air at time t, if any. */
+export function speechAt(keys: readonly Keyframe[], t: number): SpeechId | undefined {
+  let best: Keyframe | undefined;
+  for (const k of keys) {
+    if (!k.say) continue;
+    if (k.t <= t && t < k.t + SPEECH_HOLD && (!best || k.t >= best.t)) best = k;
+  }
+  return best?.say;
+}
+
 function lerp(a: number, b: number, u: number): number {
   return a + (b - a) * u;
 }
@@ -275,16 +407,44 @@ function posePhase(t: number): number {
 export function sampleActor(actor: Actor, t: number): ActorSample {
   const keys = sortKeys(actor.keys);
   const phase = posePhase(t);
+  const say = speechAt(keys, t);
+  const withSay = <S extends Omit<ActorSample, 'say'>>(sample: S): ActorSample =>
+    say ? { ...sample, say } : sample;
+
   if (keys.length === 0) {
-    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: 0.5, y: 0.7, pose: 'idle', phase };
+    return withSay({
+      id: actor.id,
+      kind: actor.kind,
+      variant: actor.variant,
+      x: 0.5,
+      y: 0.7,
+      pose: 'idle',
+      phase,
+    });
   }
   if (t <= keys[0]!.t) {
     const k = keys[0]!;
-    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: k.x, y: k.y, pose: k.pose, phase };
+    return withSay({
+      id: actor.id,
+      kind: actor.kind,
+      variant: actor.variant,
+      x: k.x,
+      y: k.y,
+      pose: k.pose,
+      phase,
+    });
   }
   const last = keys[keys.length - 1]!;
   if (t >= last.t) {
-    return { id: actor.id, kind: actor.kind, variant: actor.variant, x: last.x, y: last.y, pose: last.pose, phase };
+    return withSay({
+      id: actor.id,
+      kind: actor.kind,
+      variant: actor.variant,
+      x: last.x,
+      y: last.y,
+      pose: last.pose,
+      phase,
+    });
   }
   let i = 0;
   while (i < keys.length - 1 && keys[i + 1]!.t < t) i += 1;
@@ -292,7 +452,7 @@ export function sampleActor(actor: Actor, t: number): ActorSample {
   const b = keys[i + 1]!;
   const span = Math.max(1e-6, b.t - a.t);
   const u = (t - a.t) / span;
-  return {
+  return withSay({
     id: actor.id,
     kind: actor.kind,
     variant: actor.variant,
@@ -300,7 +460,7 @@ export function sampleActor(actor: Actor, t: number): ActorSample {
     y: lerp(a.y, b.y, u),
     pose: u < 0.5 ? a.pose : b.pose,
     phase,
-  };
+  });
 }
 
 export function sampleMovie(movie: Movie, t: number): readonly ActorSample[] {
