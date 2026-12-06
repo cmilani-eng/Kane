@@ -19,19 +19,30 @@ const overlap = (a: Rect, b: Rect): boolean =>
 describe('chessLayout', () => {
   it.each(SCREENS)('fits a %s (%i x %i)', (_name, width, height) => {
     for (const hasTray of [false, true]) {
-      const layout = chessLayout(width, height, hasTray);
-      const parts = [layout.board, layout.far, layout.near, layout.status, layout.buttons, ...(layout.tray ? [layout.tray] : [])];
-      expect(layout.tray !== null).toBe(hasTray);
-      expect(layout.board.w).toBe(layout.board.h);
-      for (const rect of parts) {
-        expect(rect.x).toBeGreaterThanOrEqual(0);
-        expect(rect.y).toBeGreaterThanOrEqual(0);
-        expect(rect.x + rect.w).toBeLessThanOrEqual(width);
-        expect(rect.y + rect.h).toBeLessThanOrEqual(height);
-      }
-      for (let i = 0; i < parts.length; i++) {
-        for (let j = i + 1; j < parts.length; j++) {
-          expect(overlap(parts[i]!, parts[j]!), `parts ${i} and ${j}`).toBe(false);
+      for (const hasChat of [false, true]) {
+        const layout = chessLayout(width, height, hasTray, hasChat);
+        const parts = [
+          layout.board,
+          layout.far,
+          layout.near,
+          layout.status,
+          layout.buttons,
+          ...(layout.tray ? [layout.tray] : []),
+          ...(layout.chat ? [layout.chat] : []),
+        ];
+        expect(layout.tray !== null).toBe(hasTray);
+        expect(layout.chat !== null).toBe(hasChat);
+        expect(layout.board.w).toBe(layout.board.h);
+        for (const rect of parts) {
+          expect(rect.x).toBeGreaterThanOrEqual(0);
+          expect(rect.y).toBeGreaterThanOrEqual(0);
+          expect(rect.x + rect.w).toBeLessThanOrEqual(width);
+          expect(rect.y + rect.h).toBeLessThanOrEqual(height);
+        }
+        for (let i = 0; i < parts.length; i++) {
+          for (let j = i + 1; j < parts.length; j++) {
+            expect(overlap(parts[i]!, parts[j]!), `parts ${i} and ${j}`).toBe(false);
+          }
         }
       }
     }

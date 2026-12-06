@@ -1,16 +1,16 @@
 /**
  * Chess Masters — everything around the board: the two player cards (captures, power-ups held,
- * clock), the status lines, the power-up buttons, Help / Flip / Menu and the note about the
- * tapped piece. It is rebuilt from a plain description whenever something changes; only the
- * clocks are updated in place.
+ * clock), the status lines, the power-up buttons, Help / Flip / Menu, the note about the
+ * tapped piece, and (against the computer) a message bar plus the opponent's speech bubble.
  *
  * Called by: src/games/chess-masters/ChessMastersScene.ts
  */
 import Phaser from 'phaser';
 import { HUB_FONT, HUB_GOLD, HUB_INK, HUB_MUTED, HUB_PILL } from '../../presentation/ui/hubCardArt';
 import { POWER_KINDS, type Color, type PieceType, type PowerKind } from './chessCore';
-import { drawPiece, drawPowerOrb } from './chessArt';
+import { drawBotAvatar, drawPiece, drawPowerOrb } from './chessArt';
 import type { ChessLayout, Rect } from './chessLayout';
+import { LEVELS, type Level } from './chessUpgrades';
 
 export interface CardView {
   name: string;
@@ -22,6 +22,8 @@ export interface CardView {
   clock: ClockView | null;
   /** It is this player's turn. */
   active: boolean;
+  /** Against the computer: which bot face to show, and what it just said. */
+  bot?: { level: Level; bubble: string | null };
 }
 
 export interface ClockView {
@@ -40,6 +42,14 @@ export interface TrayView {
   onClick: () => void;
 }
 
+export interface ChatView {
+  draft: string;
+  placeholder: string;
+  waiting: boolean;
+  sendLabel: string;
+  onSend: () => void;
+}
+
 export interface HudView {
   title: string;
   far: CardView;
@@ -50,35 +60,43 @@ export interface HudView {
   tray: readonly TrayView[] | null;
   buttons: readonly { label: string; onClick: () => void }[];
   info: string;
+  chat: ChatView | null;
 }
 
 const CARD_FILL = 0x12253c;
 const ACTIVE_EDGE = 0xffd23f;
+const BUBBLE_FILL = 0xf4f7ff;
+const BUBBLE_INK = '#1a2740';
 const ICON_PX = 96;
+const BOT_PX = 128;
 
 const dprOf = (): number => Math.min(window.devicePixelRatio || 1, 2);
 const orbKey = (kind: PowerKind): string => `chess-orb-${kind}`;
 const miniKey = (color: Color, type: PieceType): string => `chess-mini-${color}-${type}`;
+const botKey = (level: Level): string => `chess-bot-${level}`;
 
 /** Draw the small pictures the cards and buttons use, once per page load. */
 export function ensureIconTextures(scene: Phaser.Scene): void {
-  const make = (key: string, paint: (ctx: CanvasRenderingContext2D) => void): void => {
+  const make = (key: string, px: number, paint: (ctx: CanvasRenderingContext2D) => void): void => {
     if (scene.textures.exists(key)) return;
     const canvas = document.createElement('canvas');
-    canvas.width = ICON_PX;
-    canvas.height = ICON_PX;
+    canvas.width = px;
+    canvas.height = px;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas is not available');
     paint(ctx);
     scene.textures.addCanvas(key, canvas);
   };
   for (const kind of POWER_KINDS) {
-    make(orbKey(kind), (ctx) => drawPowerOrb(ctx, kind, ICON_PX / 2, ICON_PX / 2, ICON_PX * 0.37));
+    make(orbKey(kind), ICON_PX, (ctx) => drawPowerOrb(ctx, kind, ICON_PX / 2, ICON_PX / 2, ICON_PX * 0.37));
   }
   for (const color of [0, 1] as Color[]) {
     for (const type of [1, 2, 3, 4, 5] as PieceType[]) {
-      make(miniKey(color, type), (ctx) => drawPiece(ctx, type, color, 0, 0, ICON_PX));
+      make(miniKey(color, type), ICON_PX, (ctx) => drawPiece(ctx, type, color, 0, 0, ICON_PX));
     }
+  }
+  for (const level of LEVELS) {
+    make(botKey(level), BOT_PX, (ctx) => drawBotAvatar(ctx, level, BOT_PX));
   }
 }
 
@@ -106,12 +124,13 @@ export class ChessHud {
       const centre = layout.wide ? layout.board.x + layout.board.w / 2 : this.scene.scale.width / 2;
       root.add(this.text(centre, 25, view.title, 14, HUB_PILL, '900').setOrigin(0.5));
     }
-    this.card(root, layout.far, view.far, 0);
-    this.card(root, layout.near, view.near, 1);
+    this.card(root, layout.far, view.far, 0, layout.wide);
+    this.card(root, layout.near, view.near, 1, layout.wide);
     this.status(root, layout.status, view);
     if (layout.tray && view.tray) this.tray(root, layout.tray, view.tray);
     this.buttonRow(root, layout.buttons, view.buttons);
     this.info(root, layout.info, view.info, layout.wide);
+    if (layout.chat && view.chat) this.composer(root, layout.chat, view.chat);
   }
 
   /** The far and near clocks, without rebuilding anything. */
@@ -158,15 +177,22 @@ export class ChessHud {
     return zone;
   }
 
-  private card(root: Phaser.GameObjects.Container, rect: Rect, view: CardView, index: number): void {
+  private card(root: Phaser.GameObjects.Container, rect: Rect, view: CardView, index: number, wide: boolean): void {
     const big = rect.h >= 52;
     root.add(
       this.panel(rect, CARD_FILL, view.active ? 0.98 : 0.78, view.active ? ACTIVE_EDGE : 0xffffff, view.active ? 1 : 0.14, view.active ? 2 : 1),
     );
     const radius = big ? 11 : 8;
-    const disc = this.scene.add.circle(rect.x + 12 + radius, rect.y + rect.h / 2, radius, view.color === 0 ? 0xf6efdc : 0x1b1730);
-    disc.setStrokeStyle(2, view.color === 0 ? 0x8d7d5c : 0xb9b1e8);
-    root.add(disc);
+    const avatar = view.bot ? (big ? 36 : 28) : radius * 2;
+    const ax = rect.x + 12 + avatar / 2;
+    const ay = rect.y + rect.h / 2;
+    if (view.bot) {
+      root.add(this.scene.add.image(ax, ay, botKey(view.bot.level)).setDisplaySize(avatar, avatar));
+    } else {
+      const disc = this.scene.add.circle(ax, ay, radius, view.color === 0 ? 0xf6efdc : 0x1b1730);
+      disc.setStrokeStyle(2, view.color === 0 ? 0x8d7d5c : 0xb9b1e8);
+      root.add(disc);
+    }
 
     let right = rect.x + rect.w - 8;
     if (view.clock) {
@@ -184,7 +210,7 @@ export class ChessHud {
       right -= orb - 1;
     }
 
-    const left = rect.x + 20 + radius * 2;
+    const left = rect.x + 16 + avatar + 8;
     const room = Math.max(40, right - left - 6);
     const name = this.text(left, rect.y + (big ? 9 : 4), view.name, big ? 15 : 13, HUB_INK, '800');
     if (name.width > room) name.setScale(room / name.width);
@@ -197,6 +223,49 @@ export class ChessHud {
       const image = this.scene.add.image(left + mini / 2 + i * step, rect.y + rect.h - mini / 2 - (big ? 7 : 2), miniKey(view.color === 0 ? 1 : 0, type));
       root.add(image.setDisplaySize(mini, mini));
     });
+
+    if (view.bot?.bubble) this.bubble(root, rect, view.bot.bubble, wide);
+  }
+
+  /** Speech bubble for the computer, anchored to its card. */
+  private bubble(root: Phaser.GameObjects.Container, card: Rect, message: string, wide: boolean): void {
+    const maxW = wide ? Math.min(220, card.w + 40) : Math.min(card.w - 8, 280);
+    const label = this.text(0, 0, message, 13, BUBBLE_INK, '700', {
+      wordWrap: { width: maxW - 20 },
+      align: 'left',
+    });
+    const padX = 12;
+    const padY = 8;
+    const bw = Math.min(maxW, label.width + padX * 2);
+    const bh = label.height + padY * 2;
+    const tip = 8;
+    let x: number;
+    let y: number;
+    if (wide) {
+      // Hang off the left of the side card, over the board edge.
+      x = card.x - bw - 10;
+      y = card.y + Math.max(0, (card.h - bh) / 2);
+    } else {
+      // Sit just under the top card.
+      x = card.x + Math.max(0, (card.w - bw) / 2);
+      y = card.y + card.h + 4;
+    }
+    const g = this.scene.add.graphics().setDepth(6);
+    g.fillStyle(BUBBLE_FILL, 0.96);
+    g.fillRoundedRect(x, y, bw, bh, 12);
+    g.lineStyle(1.5, 0x7be0ff, 0.55);
+    g.strokeRoundedRect(x + 0.75, y + 0.75, bw - 1.5, bh - 1.5, 12);
+    // Tip toward the avatar
+    g.fillStyle(BUBBLE_FILL, 0.96);
+    if (wide) {
+      const ty = y + bh / 2;
+      g.fillTriangle(x + bw, ty - tip, x + bw, ty + tip, x + bw + tip + 2, ty);
+    } else {
+      const tx = x + Math.min(28, bw / 3);
+      g.fillTriangle(tx - tip, y, tx + tip, y, tx, y - tip - 2);
+    }
+    label.setPosition(x + padX, y + padY).setDepth(7);
+    root.add([g, label]);
   }
 
   private status(root: Phaser.GameObjects.Container, rect: Rect, view: HudView): void {
@@ -275,5 +344,25 @@ export class ChessHud {
     // Long help shrinks to fit rather than running into the buttons below.
     if (text.height > rect.h - 2) text.setScale(Math.max(0.72, (rect.h - 2) / text.height));
     root.add(text);
+  }
+
+  private composer(root: Phaser.GameObjects.Container, rect: Rect, chat: ChatView): void {
+    const gap = 6;
+    const sendW = Math.min(84, Math.max(64, rect.w * 0.22));
+    const field = { x: rect.x, y: rect.y, w: rect.w - sendW - gap, h: rect.h };
+    const send = { x: rect.x + field.w + gap, y: rect.y, w: sendW, h: rect.h };
+    root.add(this.panel(field, 0x0b1830, 0.95, 0xffffff, 0.18));
+    const shown = chat.waiting ? '…' : chat.draft || chat.placeholder;
+    const color = chat.draft && !chat.waiting ? HUB_INK : HUB_MUTED;
+    const draft = this.text(field.x + 10, field.y + field.h / 2, shown, 13, color, chat.draft ? '700' : '500').setOrigin(0, 0.5);
+    if (draft.width > field.w - 18) draft.setScale((field.w - 18) / draft.width);
+    root.add(draft);
+
+    const ready = !!chat.draft.trim() && !chat.waiting;
+    root.add(this.panel(send, ready ? 0x2a6a90 : 0x21406a, 1, 0x7be0ff, ready ? 0.85 : 0.35));
+    const label = this.text(send.x + send.w / 2, send.y + send.h / 2, chat.sendLabel, 12, HUB_INK, '900').setOrigin(0.5);
+    if (label.width > send.w - 8) label.setScale((send.w - 8) / label.width);
+    root.add(label);
+    if (ready) root.add(this.hit(send, chat.onSend));
   }
 }

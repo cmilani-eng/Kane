@@ -14,13 +14,7 @@ import { playSfx } from '../../presentation/audio/sfx';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
-import {
-  appendChat,
-  botReply,
-  detectTone,
-  quickMessage,
-  type ChatLine,
-} from './chessChat';
+import { appendChat, botReply, detectTone, type ChatLine } from './chessChat';
 import { drawBoard } from './chessArt';
 import { createClock, flaggedColor, formatClock, pressClock, stopClock, tickClock, type Clock } from './chessClock';
 import { BLACK, PAWN, POWER_KINDS, WHITE, otherColor, type Action, type Color, type PowerKind } from './chessCore';
@@ -28,7 +22,7 @@ import { ChessHud, ensureIconTextures, type CardView, type ClockView, type HudVi
 import { chessLayout, squareFromPoint, type ChessLayout } from './chessLayout';
 import { createMatch, flagFall, playAction, resign, type Match, type TurnReport } from './chessMatch';
 import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
-import { chatPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
+import { helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
 import { emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
@@ -56,7 +50,7 @@ const REPLY_DELAY_MS = 550;
 const BLITZ_REPLY_DELAY_MS = 220;
 
 /** `menu` covers every box shown before a game; the rest belong to a game on the board. */
-type Screen = 'menu' | 'playing' | 'promote' | 'pause' | 'help' | 'chat' | 'over' | 'review';
+type Screen = 'menu' | 'playing' | 'promote' | 'pause' | 'help' | 'over' | 'review';
 
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 const dprOf = (): number => Math.min(window.devicePixelRatio || 1, 2);
@@ -360,7 +354,7 @@ export class ChessMastersScene extends Phaser.Scene {
   // ---------------------------------------------------------------- pause, help, promotion
 
   /** Stop the clock and the computer to open a box over the game; false if there is no game to cover. */
-  private interrupt(screen: 'pause' | 'help' | 'chat'): boolean {
+  private interrupt(screen: 'pause' | 'help'): boolean {
     if (this.screen !== 'playing' && this.screen !== 'review') return false;
     this.runClock();
     // The clock may have just run out, which ends the game and opens its own box.
@@ -378,34 +372,23 @@ export class ChessMastersScene extends Phaser.Scene {
     this.continueTurn();
   }
 
-  private openChat(): void {
-    if (!this.setup.vsComputer || !this.interrupt('chat')) return;
-    this.chatDraft = '';
-    this.showChatPanel();
-  }
-
-  private showChatPanel(): void {
-    const botName = playerName(this.setup, otherColor(this.setup.human));
-    const spec = chatPanel(
-      { history: this.chatLog, botName, draft: this.chatDraft, waiting: this.chatWaiting },
-      {
-        onQuick: (key) => this.sendChat(quickMessage(key)),
-        onSend: () => this.sendChat(this.chatDraft),
-        onClose: () => this.resume(),
-      },
-    );
-    if (this.panel && this.screen === 'chat') this.panel.update(spec);
-    else this.openPanel(spec);
+  private lastBotLine(): string | null {
+    if (this.chatWaiting) return t('chess.chat.thinking');
+    for (let i = this.chatLog.length - 1; i >= 0; i--) {
+      if (this.chatLog[i]?.speaker === 'bot') return this.chatLog[i]!.text;
+    }
+    return null;
   }
 
   private sendChat(raw: string): void {
     const text = raw.trim().slice(0, CHAT_DRAFT_MAX);
     if (!text || this.chatWaiting || !this.setup.vsComputer) return;
+    if (this.screen !== 'playing' && this.screen !== 'review') return;
     this.chatDraft = '';
     this.chatLog = appendChat(this.chatLog, { speaker: 'you', text });
     this.chatWaiting = true;
     playSfx('ui');
-    this.showChatPanel();
+    this.render();
     const game = this.gameNumber;
     const tone = detectTone(text);
     const level = this.setup.level;
@@ -417,24 +400,30 @@ export class ChessMastersScene extends Phaser.Scene {
       this.chatLog = appendChat(this.chatLog, { speaker: 'bot', text: reply });
       this.chatWaiting = false;
       playSfx('select');
-      if (this.screen === 'chat') this.showChatPanel();
+      if (this.match) this.render();
     }, CHAT_REPLY_MS);
   }
 
   private readonly onChatKey = (event: KeyboardEvent): void => {
-    if (this.screen !== 'chat' || this.chatWaiting) return;
+    if (!this.setup.vsComputer || this.panel || this.chatWaiting) return;
+    if (this.screen !== 'playing' && this.screen !== 'review') return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.sendChat(this.chatDraft);
+      return;
+    }
     if (event.key === 'Backspace') {
       event.preventDefault();
       if (!this.chatDraft) return;
       this.chatDraft = this.chatDraft.slice(0, -1);
-      this.showChatPanel();
+      this.render();
       return;
     }
     if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
     if (this.chatDraft.length >= CHAT_DRAFT_MAX) return;
     event.preventDefault();
     this.chatDraft += event.key;
-    this.showChatPanel();
+    this.render();
   };
 
   private pause(): void {
@@ -489,7 +478,7 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private readonly onEscape = (): void => {
-    if (this.screen === 'pause' || this.screen === 'help' || this.screen === 'chat') this.resume();
+    if (this.screen === 'pause' || this.screen === 'help') this.resume();
     else if (this.screen === 'promote') this.cancelPromotion();
     else if (this.screen === 'playing' && (this.choice.power || this.choice.selected >= 0)) this.choose(noChoice());
     else this.pause();
@@ -592,6 +581,10 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private cardView(match: Match, color: Color): CardView {
+    const bot =
+      this.setup.vsComputer && color !== this.setup.human
+        ? { level: this.setup.level, bubble: this.lastBotLine() }
+        : undefined;
     return {
       name: playerName(this.setup, color),
       color,
@@ -599,6 +592,7 @@ export class ChessMastersScene extends Phaser.Scene {
       held: POWER_KINDS.flatMap((kind) => Array<PowerKind>(match.pos.held[color][kind]).fill(kind)),
       clock: this.clockView(color),
       active: !match.outcome && match.pos.turn === color,
+      bot,
     };
   }
 
@@ -621,22 +615,27 @@ export class ChessMastersScene extends Phaser.Scene {
       this.flipped = !this.flipped;
       this.render();
     };
-    const buttons = [
-      { label: t('chess.btn.help'), onClick: () => this.openHelp() },
-      { label: t('chess.btn.flip'), onClick: flip },
-      { label: t('chess.btn.menu'), onClick: () => this.pause() },
-    ];
-    if (this.setup.vsComputer) {
-      buttons.splice(1, 0, { label: t('chess.btn.chat'), onClick: () => this.openChat() });
-    }
     return {
       title: modeName(match.mode),
       far: this.cardView(match, far),
       near: this.cardView(match, otherColor(far)),
       ...statusLines(match, this.setup, this.choice, this.humanTurn(), this.event),
       tray: this.trayView(match),
-      buttons,
+      buttons: [
+        { label: t('chess.btn.help'), onClick: () => this.openHelp() },
+        { label: t('chess.btn.flip'), onClick: flip },
+        { label: t('chess.btn.menu'), onClick: () => this.pause() },
+      ],
       info: infoText(match, this.choice.about, this.setup.vsComputer ? this.setup.human : null),
+      chat: this.setup.vsComputer
+        ? {
+            draft: this.chatDraft,
+            placeholder: t('chess.chat.hint'),
+            waiting: this.chatWaiting,
+            sendLabel: t('chess.chat.send'),
+            onSend: () => this.sendChat(this.chatDraft),
+          }
+        : null,
     };
   }
 
@@ -688,7 +687,7 @@ export class ChessMastersScene extends Phaser.Scene {
       this.hud?.clear();
       return;
     }
-    this.board = chessLayout(width, height, this.match.mode === 'powerup');
+    this.board = chessLayout(width, height, this.match.mode === 'powerup', this.setup.vsComputer);
     const { x, y, w } = this.board.board;
     const pixels = Math.round(w * dprOf());
     if (this.canvas.width !== pixels) {

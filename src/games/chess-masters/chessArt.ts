@@ -12,6 +12,11 @@
  * Tested by: src/games/chess-masters/chessArt.test.ts
  */
 import {
+  BLACK,
+  PAWN,
+  QUEEN,
+  ROOK,
+  WHITE,
   colorOf,
   fileOf,
   isFrozen,
@@ -26,6 +31,7 @@ import {
 import { shapeFor, starredUpgrades } from './chessPieceShapes';
 import { squareOrigin } from './chessLayout';
 import type { TargetKind } from './chessSelection';
+import type { Level } from './chessUpgrades';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -112,6 +118,100 @@ export function drawPiece(
   ctx.lineWidth = 2.6;
   for (const d of shape.gold?.lines ?? []) ctx.stroke(new Path2D(d));
   ctx.restore();
+}
+
+type PiecePaint = { readonly top: string; readonly bottom: string; readonly edge: string; readonly detail: string };
+
+/** Draw a piece using an explicit paint, so bot portraits can use colours outside White/Black. */
+function drawPaintedPiece(ctx: Ctx, type: PieceType, paint: PiecePaint, x: number, y: number, size: number): void {
+  const shape = shapeFor(type, 0);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 100, size / 100);
+  ctx.fillStyle = 'rgba(8, 14, 30, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(50, 91, 31, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const body = ctx.createLinearGradient(0, 8, 0, 92);
+  body.addColorStop(0, paint.top);
+  body.addColorStop(1, paint.bottom);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const d of shape.parts) {
+    const path = new Path2D(d);
+    ctx.fillStyle = body;
+    ctx.fill(path);
+    ctx.strokeStyle = paint.edge;
+    ctx.lineWidth = 3.4;
+    ctx.stroke(path);
+  }
+  ctx.strokeStyle = paint.detail;
+  ctx.lineWidth = 2.6;
+  for (const d of shape.lines ?? []) ctx.stroke(new Path2D(d));
+  ctx.fillStyle = paint.detail;
+  for (const [cx, cy, r] of shape.dots ?? []) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+const BLUE_ROOK_PAINT = { top: '#7ec8ff', bottom: '#1f6fbf', edge: '#0b2f55', detail: '#d9efff' } as const;
+
+/** Easy = pawn with sunglasses and a red cap; Medium = blue rook; Hard = queen. */
+export function drawBotAvatar(ctx: Ctx, level: Level, size: number): void {
+  ctx.clearRect(0, 0, size, size);
+  if (level === 'easy') {
+    const pad = size * 0.02;
+    const piece = size * 0.96;
+    drawPiece(ctx, PAWN, WHITE, pad, pad + size * 0.06, piece * 0.9);
+    // Cap + sunglasses share the canvas so they stay chunky at card size.
+    ctx.save();
+    ctx.scale(size / 100, size / 100);
+    // Red cap (big crown + brim)
+    ctx.fillStyle = '#e11d2e';
+    ctx.strokeStyle = '#6a0a14';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(50, 18, 32, 14, 0, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ff3b4a';
+    ctx.beginPath();
+    ctx.ellipse(58, 28, 34, 8, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#6a0a14';
+    ctx.stroke();
+    // Chunky sunglasses
+    ctx.fillStyle = '#0d0d14';
+    ctx.strokeStyle = '#f2f2f8';
+    ctx.lineWidth = 2.5;
+    for (const x of [22, 52]) {
+      ctx.beginPath();
+      ctx.ellipse(x + 13, 42, 14, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#0d0d14';
+    ctx.fillRect(36, 38, 14, 8);
+    ctx.strokeStyle = '#0d0d14';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(22, 42);
+    ctx.lineTo(12, 38);
+    ctx.moveTo(78, 42);
+    ctx.lineTo(88, 38);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (level === 'medium') {
+    drawPaintedPiece(ctx, ROOK, BLUE_ROOK_PAINT, size * 0.04, size * 0.04, size * 0.92);
+    return;
+  }
+  drawPiece(ctx, QUEEN, BLACK, size * 0.04, size * 0.04, size * 0.92);
 }
 
 /** The sign for a power-up, centred at (cx, cy) and about 2r across. */
