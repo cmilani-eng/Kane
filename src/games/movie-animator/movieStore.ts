@@ -12,6 +12,7 @@ import {
   OBJECT_KINDS,
   POSES,
   SCENE_IDS,
+  SPEECH_IDS,
   STICK_COLORS,
   type Actor,
   type Keyframe,
@@ -20,6 +21,7 @@ import {
   type MovieVisibility,
   type PoseId,
   type SceneId,
+  type SpeechId,
 } from './movieRules';
 
 export const STORAGE_KEY = 'kane.movieAnimator.v1';
@@ -45,6 +47,12 @@ function cleanPose(value: unknown): PoseId {
     : 'idle';
 }
 
+function cleanSpeech(value: unknown): SpeechId | undefined {
+  return typeof value === 'string' && (SPEECH_IDS as readonly string[]).includes(value)
+    ? (value as SpeechId)
+    : undefined;
+}
+
 function cleanKeyframe(raw: unknown): Keyframe | null {
   if (!raw || typeof raw !== 'object') return null;
   const k = raw as Record<string, unknown>;
@@ -52,7 +60,9 @@ function cleanKeyframe(raw: unknown): Keyframe | null {
   const x = whole(k.x, 0.5);
   const y = whole(k.y, 0.7);
   if (t < 0 || x < 0 || x > 1 || y < 0 || y > 1) return null;
-  return { t, x, y, pose: cleanPose(k.pose) };
+  const say = cleanSpeech(k.say);
+  const key: Keyframe = { t, x, y, pose: cleanPose(k.pose) };
+  return say ? { ...key, say } : key;
 }
 
 function cleanActor(raw: unknown, mode: MovieMode): Actor | null {

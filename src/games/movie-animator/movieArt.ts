@@ -9,6 +9,7 @@
 import type Phaser from 'phaser';
 import { poseRig } from './moviePose';
 import type { ActorSample, ObjectKind, PoseId, SceneId, StickColor } from './movieRules';
+import { drawSpeechBubble, speechAnchor } from './movieSpeech';
 import { HORIZON } from './movieStageArt';
 
 export interface StageRect {
@@ -100,12 +101,27 @@ export function drawStickman(
     g.strokeCircle(cx, oy - s * 0.12, s * 0.48);
   }
 
-  const joints: [number, number][] = [
-    [cx + rig.armL * s, oy + rig.armLY * s],
-    [cx + rig.armR * s, oy + rig.armRY * s],
+  // The upper body tips about the hip, so a bow or a sneak bends instead of sliding sideways.
+  const tip = (px: number, py: number): [number, number] => {
+    if (!rig.lean) return [px, py];
+    const dx = px - cx;
+    const dy = py - hip;
+    const c = Math.cos(rig.lean);
+    const n = Math.sin(rig.lean);
+    return [cx + dx * c - dy * n, hip + dx * n + dy * c];
+  };
+
+  const arms: [number, number][] = [
+    tip(cx + rig.armL * s, oy + rig.armLY * s),
+    tip(cx + rig.armR * s, oy + rig.armRY * s),
+  ];
+  const feet: [number, number][] = [
     [cx + rig.legL * s, oy + s * 0.4],
     [cx + rig.legR * s, oy + s * 0.4],
   ];
+  const [neckX, neckY] = tip(cx, shoulder - headR * 0.6);
+  const [shoulderX, shoulderY] = tip(cx, shoulder);
+  const [headX, headY] = tip(cx, shoulder - headR * 1.55);
 
   // A halo first, then the figure: dark against a bright sky, pale against a night set.
   for (const [width, tint, alpha] of [
@@ -114,20 +130,22 @@ export function drawStickman(
   ] as const) {
     g.lineStyle(width, tint, alpha);
     g.beginPath();
-    g.moveTo(cx, shoulder - headR * 0.6);
+    g.moveTo(neckX, neckY);
     g.lineTo(cx, hip);
-    for (const [jx, jy] of joints.slice(0, 2)) {
-      g.moveTo(cx, shoulder);
+    for (const [jx, jy] of arms) {
+      g.moveTo(shoulderX, shoulderY);
       g.lineTo(jx, jy);
     }
-    for (const [jx, jy] of joints.slice(2)) {
+    for (const [jx, jy] of feet) {
       g.moveTo(cx, hip);
       g.lineTo(jx, jy);
     }
     g.strokePath();
     g.lineStyle(width, tint, alpha);
-    g.strokeCircle(cx, shoulder - headR * 1.55, headR);
+    g.strokeCircle(headX, headY, headR);
   }
+
+  const joints = [...arms, ...feet];
 
   g.fillStyle(color, 1);
   for (const [jx, jy] of joints) g.fillCircle(jx, jy, limb * 0.55);
@@ -211,27 +229,75 @@ export function drawObject2d(
   }
 }
 
+/** Where a spoken line should sit above a figure, ready for a Text label. */
+export interface SpeechMark {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly text: string;
+  readonly scale: number;
+}
+
 export function drawActors2d(
   g: Phaser.GameObjects.Graphics,
   stage: StageRect,
   samples: readonly ActorSample[],
   selectedId: string | null,
   scene: SceneId = 'park',
-): void {
+  speechText: (id: string) => string | null = () => null,
+): SpeechMark[] {
   const scale = actorScale(stage);
   // Night sets swallow a dark outline, so the halo turns pale there.
   const halo = scene === 'studio' || scene === 'castle' || scene === 'city' ? 0xcfe6ff : 0x05101d;
   // Back to front, so an actor standing nearer the camera overlaps one behind.
   const order = [...samples].sort((a, b) => a.y - b.y);
+  const marks: SpeechMark[] = [];
   for (const sample of order) {
     const px = stage.x + sample.x * stage.w;
     const py = stage.y + sample.y * stage.h;
     if (sample.kind === 'character') {
       drawStickman(g, px, py, scale, sample.variant, sample.pose, sample.phase, sample.id === selectedId, halo);
+      const line = sample.say ? speechText(sample.say) : null;
+      if (line) {
+        const bubbleScale = Math.max(0.85, scale / 70);
+        const ay = speechAnchor(py, scale);
+        drawSpeechBubble(g, px, ay, line, bubbleScale);
+        marks.push({ id: sample.id, x: px, y: ay - (13 * bubbleScale + 6 * bubbleScale) / 2, text: line, scale: bubbleScale });
+      }
     } else {
       drawObject2d(g, px, py, scale, sample.variant as ObjectKind, sample.id === selectedId);
     }
   }
+  return marks;
+}
+
+/** Bubble cards alone — used over the 3D stage, where figures are drawn by Three.js. */
+export function drawSpeechMarks(
+  g: Phaser.GameObjects.Graphics,
+  stage: StageRect,
+  samples: readonly ActorSample[],
+  speechText: (id: string) => string | null,
+): SpeechMark[] {
+  const scale = actorScale(stage);
+  const marks: SpeechMark[] = [];
+  for (const sample of samples) {
+    if (sample.kind !== 'character' || !sample.say) continue;
+    const line = speechText(sample.say);
+    if (!line) continue;
+    const px = stage.x + sample.x * stage.w;
+    const py = stage.y + sample.y * stage.h;
+    const bubbleScale = Math.max(0.85, scale / 70);
+    const ay = speechAnchor(py, scale * 1.15);
+    drawSpeechBubble(g, px, ay, line, bubbleScale);
+    marks.push({
+      id: sample.id,
+      x: px,
+      y: ay - (13 * bubbleScale + 6 * bubbleScale) / 2,
+      text: line,
+      scale: bubbleScale,
+    });
+  }
+  return marks;
 }
 
 /** Hit-test actors in stage space; returns the topmost actor id under (sx, sy) or null. */
