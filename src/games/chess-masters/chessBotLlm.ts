@@ -21,8 +21,11 @@ import { getLocale } from '../../i18n';
 import type { BanterEvent, BanterPiece } from './chessBanter';
 import type { Level } from './chessUpgrades';
 
-/** Off until chessBot is deployed with its OLLAMA_API_KEY secret (see functions/src/index.ts). */
-export const CHESS_LLM_BOT_ENABLED = false;
+/**
+ * ON in this test build only. `dev` keeps it false until the chessBot function is deployed with its
+ * OLLAMA_API_KEY secret and the privacy notice has been reviewed (see docs/chess-bot-llm.md).
+ */
+export const CHESS_LLM_BOT_ENABLED = true;
 
 const REGION = 'europe-west2';
 const FUNCTIONS_EMULATOR_PORT = 5001;
