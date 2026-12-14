@@ -21,10 +21,11 @@ import { drawBoard } from './chessArt';
 import { createClock, flaggedColor, formatClock, pressClock, stopClock, tickClock, type Clock } from './chessClock';
 import { BLACK, PAWN, POWER_KINDS, WHITE, otherColor, type Action, type Color, type PowerKind } from './chessCore';
 import { ChessHud, ensureIconTextures, type CardView, type ClockView, type HudView, type TrayView } from './chessHud';
+import { boardFacts, type BoardNote } from './chessInsight';
 import { chessLayout, squareFromPoint, type ChessLayout } from './chessLayout';
 import { createMatch, flagFall, playAction, resign, type Match, type TurnReport } from './chessMatch';
 import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
-import { helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
+import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
 import { emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
@@ -88,6 +89,8 @@ export class ChessMastersScene extends Phaser.Scene {
   /** The turn count when the talking bot last spoke up on its own, and whether it is mid-request. */
   private lastBanterTurn = NO_BANTER_YET;
   private banterBusy = false;
+  /** Odd things on the board the bot has already joked about this game, so it does not repeat them. */
+  private toldNotes = new Set<BoardNote>();
 
   private menus: ChessMenus | null = null;
   private panel: GamePanel | null = null;
@@ -172,6 +175,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.chatWaiting = false;
     this.lastBanterTurn = NO_BANTER_YET;
     this.banterBusy = false;
+    this.toldNotes = new Set();
   }
 
   private remember(change: Partial<Progress>): void {
@@ -286,13 +290,15 @@ export class ChessMastersScene extends Phaser.Scene {
     this.choice = noChoice();
     this.event = eventText(action, result.report, this.setup, mover);
     // The end of a game gets its own remark in finish(), so only mid-game moments are handled here.
-    if (!result.match.outcome) {
+    if (!result.match.outcome && this.setup.vsComputer && llmBotAvailable()) {
       const moment = turnMoment({
         report: result.report,
         mover,
         human: this.setup.human,
         turns: result.match.turns,
         lastBanterTurn: this.lastBanterTurn,
+        board: boardFacts(result.match, this.setup.human),
+        told: this.toldNotes,
       });
       this.banter(moment, result.match.turns);
     }
@@ -417,7 +423,7 @@ export class ChessMastersScene extends Phaser.Scene {
     // The persona answers when it can; otherwise (switched off, not signed in, offline, over the
     // daily cap, or a reply that failed its checks) the canned line for this level and tone is used.
     const answer: Promise<BotAnswer | null> = llmBotAvailable()
-      ? askChessBot(level, { event: 'chat', text }, this.recentBotLines())
+      ? askChessBot(level, { event: 'chat', text, board: this.currentBoard() }, this.recentBotLines())
       : Promise.resolve(null);
     void answer.then((result) => {
       if (game !== this.gameNumber) return;
@@ -439,6 +445,11 @@ export class ChessMastersScene extends Phaser.Scene {
     });
   }
 
+  /** What is on the board right now, for the bot to joke about (undefined before a game starts). */
+  private currentBoard(): ReturnType<typeof boardFacts> | undefined {
+    return this.match ? boardFacts(this.match, this.setup.human) : undefined;
+  }
+
   /** The bot's latest lines, so the persona can avoid repeating itself. */
   private recentBotLines(): string[] {
     return this.chatLog
@@ -456,6 +467,8 @@ export class ChessMastersScene extends Phaser.Scene {
     if (!force && (this.banterBusy || this.chatWaiting)) return;
     this.banterBusy = true;
     this.lastBanterTurn = turn;
+    // A joke about something odd on the board is only made once per game.
+    if (moment.event === 'player-moved') for (const note of moment.board?.notes ?? []) this.toldNotes.add(note);
     const game = this.gameNumber;
     void askChessBot(this.setup.level, moment, this.recentBotLines()).then((answer) => {
       if (game !== this.gameNumber) return;
@@ -517,6 +530,13 @@ export class ChessMastersScene extends Phaser.Scene {
       this.openPanel(helpPanel(pages, page, () => show((page + 1) % pages.length), () => this.resume()));
     };
     show(0);
+  }
+
+  /** The last five interactions with the computer, in a box that pauses the game while it is open. */
+  private openChatHistory(): void {
+    if (!this.setup.vsComputer || !this.interrupt('help')) return;
+    const botName = playerName(this.setup, otherColor(this.setup.human));
+    this.openPanel(chatHistoryPanel(this.chatLog, botName, () => this.resume()));
   }
 
   private showPromotion(from: number, to: number, double: boolean): void {
@@ -685,6 +705,7 @@ export class ChessMastersScene extends Phaser.Scene {
       tray: this.trayView(match),
       buttons: [
         { label: t('chess.btn.help'), onClick: () => this.openHelp() },
+        ...(this.setup.vsComputer ? [{ label: t('chess.btn.chat'), onClick: () => this.openChatHistory() }] : []),
         { label: t('chess.btn.flip'), onClick: flip },
         { label: t('chess.btn.menu'), onClick: () => this.pause() },
       ],

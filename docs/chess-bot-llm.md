@@ -1,7 +1,7 @@
 # Chess Masters talking bot (LLM persona)
 
 An optional layer on the Chess Masters computer opponent: a sarcastic chess rival that comments
-on the game and answers chat, and stays kind to children. It sits on the same Ollama Cloud
+on the game (the pieces, the material, the last move) and answers chat, and stays kind to children. It sits on the same Ollama Cloud
 setup as the SATs Quest tutor (`OLLAMA_API_KEY`, see [sats-game-plan.md](./sats-game-plan.md) §10).
 **It ships switched off.** The canned lines in `chessChat.ts` are always the fallback.
 
@@ -20,8 +20,19 @@ child**: not their skill, age, intelligence, looks or feelings. It never copies 
 
 ### Examples
 
+Jokes are about the board in front of it: the pieces, the squares and the material.
+
 | Moment | The bot might say |
 |---|---|
+| A knight on the edge of the board | "Your knight on a3 is enjoying the view. Shame about the chess." |
+| Player's queen out on move 3 | "That queen left home awfully early. Bring a coat." |
+| One of the player's pieces is left unprotected | "Your bishop looks lonely out there. And tasty." |
+| One of the bot's own pieces is left unprotected | "Okay, I left my rook hanging. A bold strategy. Don't look." |
+| Pieces are traded one for one | "A fair swap. I'll pretend I planned that." |
+| The player is a few pawns up | "You're ahead by three pawns. Enjoy it. I'm sulking quietly." |
+| The player's knights and bishops are all still at home | "Your bishops are still asleep. Should I whisper?" |
+| A pawn nears the far end | "That pawn is dreaming of becoming a queen. Adorable." |
+| Child asks "how am I doing?" | A joke about the real material count and the last move, not a vague one. |
 | Game starts | "Ah, a challenger. I was getting tired of beating myself." |
 | Player opens e4 | "e4. Bold. Original. Only a million people thought of it first." |
 | Bot takes the player's queen | "Oh, brilliant. Your queen has gone on an unplanned holiday." |
@@ -36,15 +47,27 @@ child**: not their skill, age, intelligence, looks or feelings. It never copies 
 
 ## How it works
 
-- **The game decides when the bot speaks and what happened.** `chessBanter.ts` picks the moment
-  from the rules (a queen or rook captured, a check, the start or end of a game), at most once
-  every 4 turns. The model only words it, so it never judges positions or invents moves.
+- **The game decides when the bot speaks and what is on the board.** `chessBanter.ts` picks the
+  moment from the rules: a queen or rook captured, a check, the start or end of a game, or a
+  quiet move by the player when something odd is on the board (or after six quiet turns). At
+  most one unprompted remark every 3 turns, and a funny fact about the board is only used once
+  per game.
+- **The facts come from the real position.** `chessInsight.ts` works out the phase, the material
+  in pawns, the last move (piece, square, capture, check, castling, promotion) and up to three
+  notes: a piece left loose, a trade, a pawn racing for the far end, an early queen, a king that
+  has not moved, knights and bishops still asleep, a knight on the rim. The model only jokes
+  about those facts, so it cannot invent a move.
 - **Typed chat** goes through the `chessBot` Cloud Function (`functions/src/chessBot/`). The
   function checks the player is signed in (guests included, as with Ask Owl), validates the
   request, counts it against a daily cap, calls Ollama, and checks the reply.
-- **What is sent:** the level, the language, an event name (plus a piece for captures), the
-  player's typed line for chat only (80 characters at most), and the bot's own last three lines.
-  Nothing else about the child: no uid, name, email or earlier messages.
+- **What is sent:** the level, the language, an event name (plus a piece for captures), the board
+  facts above (fixed values only: phase, a number for material, a square name and a few flags,
+  validated strictly on the server), the player's typed line for chat only (80 characters at
+  most), and the bot's own last three lines. Nothing else about the child: no uid, name, email
+  or earlier messages.
+- **Chat history:** the CHAT button next to Help/Flip/Menu opens the last five interactions (what
+  the player said with the bot's reply, or a remark the bot made on its own). It pauses the game
+  while it is open.
 - **Personal information never reaches the model.** Emails, links, phone-like numbers, "my name
   is", "I live in", "my school", ages ("I am 9 years old") and social apps are detected on the
   server in English, Portuguese and Spanish. The function replies `privacy: true` without
@@ -59,8 +82,8 @@ child**: not their skill, age, intelligence, looks or feelings. It never copies 
 
 | Limit | Setting |
 |---|---|
-| Per signed-in child | 60 lines a day |
-| Global | 3,000 lines a day (the cost ceiling) |
+| Per signed-in child | 100 lines a day |
+| Global | 5,000 lines a day (the cost ceiling) |
 | Server call timeout | 6 s; the client waits at most 7 s |
 | Reply | 90 characters, 500 output tokens including reasoning |
 | Temperature | 0.8 (the tutor uses 0.2) |
@@ -75,6 +98,13 @@ Usage counters are in `chessLlmUsage` (client access denied in `firestore.rules`
 3. Optional: set `CHESS_BOT_MODEL` in `functions/.env` (default `gpt-oss:20b`; check it against
    `https://ollama.com/api/tags`).
 4. Set `CHESS_LLM_BOT_ENABLED = true` in `src/games/chess-masters/chessBotLlm.ts`.
+
+**Trying it first, without turning it on for everyone:** open the game once with
+`/?game=chess-masters&chessbot=on` while signed in. That switches the bot on for that browser
+only (it is remembered); `?chessbot=off` switches it off again. The server still applies the
+same sign-in, privacy checks, caps and reply checks. After a change to the `chessBot` function,
+redeploy it (step 2) before testing: an older deployment rejects the newer board facts and the
+bot falls back to its canned lines.
 5. Optional: a Firestore TTL policy on `expireAt` for `chessLlmUsage`.
 
 **Before step 4:** children's typed messages go to a third party (Ollama Cloud). The Privacy

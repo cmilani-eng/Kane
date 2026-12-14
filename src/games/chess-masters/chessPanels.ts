@@ -8,6 +8,7 @@
  */
 import { t } from '../../i18n';
 import type { GamePanelButton, GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { HISTORY_INTERACTIONS, formatChatHistory, lastInteractions, type ChatLine } from './chessChat';
 import { BISHOP, KNIGHT, PAWN, POWER_KINDS, PROMOTION_TYPES, QUEEN, ROOK, type Color, type PieceType } from './chessCore';
 import type { TimeControlId } from './chessClock';
 import { MODES, type Mode } from './chessMatch';
@@ -289,6 +290,17 @@ export function helpPanel(pages: readonly string[], page: number, onNext: () => 
       ...(pages.length > 1 ? [{ label: t('chess.help.next'), onClick: onNext }] : []),
       { label: t('chess.close'), primary: true, onClick: onClose },
     ],
+  };
+}
+
+/** The last few things said between the player and the computer. */
+export function chatHistoryPanel(history: readonly ChatLine[], botName: string, onClose: () => void): GamePanelSpec {
+  return {
+    pill: t('chess.chat.pill'),
+    title: t('chess.chat.title'),
+    copy: formatChatHistory(lastInteractions(history, HISTORY_INTERACTIONS), botName),
+    note: t('chess.chat.note'),
+    buttons: [{ label: t('chess.close'), primary: true, onClick: onClose }],
   };
 }
 

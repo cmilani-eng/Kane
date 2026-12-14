@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CATALOGS, LOCALES, resetLocaleForTests, setLocale, t } from '../../i18n';
 import {
+  CHAT_HISTORY_LIMIT,
+  HISTORY_INTERACTIONS,
   QUICK_CHAT,
   allPrivacyKeys,
   allReplyKeys,
@@ -9,6 +11,7 @@ import {
   botReply,
   detectTone,
   formatChatHistory,
+  lastInteractions,
   privacyReply,
   quickMessage,
 } from './chessChat';
@@ -77,9 +80,9 @@ describe('quick chat and history', () => {
 
   it('keeps the last lines only', () => {
     let history = appendChat([], { speaker: 'you', text: 'hi' });
-    for (let i = 0; i < 12; i++) history = appendChat(history, { speaker: 'bot', text: `r${i}` });
-    expect(history).toHaveLength(8);
-    expect(history[0]?.text).toBe('r4');
+    for (let i = 0; i < 20; i++) history = appendChat(history, { speaker: 'bot', text: `r${i}` });
+    expect(history).toHaveLength(CHAT_HISTORY_LIMIT);
+    expect(history[0]?.text).toBe(`r${20 - CHAT_HISTORY_LIMIT}`);
   });
 
   it('formats an empty box and a short exchange', () => {
@@ -123,5 +126,39 @@ describe('privacyReply', () => {
   it('wraps any seed onto a reminder', () => {
     expect(privacyReply(-7)).toBeTruthy();
     expect(privacyReply(2 ** 31 - 1)).toBeTruthy();
+  });
+});
+
+describe('lastInteractions', () => {
+  const you = (text: string) => ({ speaker: 'you' as const, text });
+  const bot = (text: string) => ({ speaker: 'bot' as const, text });
+
+  it('keeps room for five whole interactions', () => {
+    expect(HISTORY_INTERACTIONS).toBe(5);
+    expect(CHAT_HISTORY_LIMIT).toBeGreaterThanOrEqual(HISTORY_INTERACTIONS * 2);
+  });
+
+  it('returns everything while there are fewer than five interactions', () => {
+    const history = [you('hi'), bot('hello'), bot('nice knight')];
+    expect(lastInteractions(history)).toEqual(history);
+    expect(lastInteractions([])).toEqual([]);
+  });
+
+  it('pairs a player line with the bot reply, and counts a remark the bot made on its own as one', () => {
+    const history = [you('a'), bot('A'), bot('unprompted'), you('b'), bot('B')];
+    expect(lastInteractions(history, 2)).toEqual([bot('unprompted'), you('b'), bot('B')]);
+    expect(lastInteractions(history, 1)).toEqual([you('b'), bot('B')]);
+  });
+
+  it('drops the oldest interactions beyond five, never cutting one in half', () => {
+    const history = Array.from({ length: 7 }, (_, i) => [you(`q${i}`), bot(`a${i}`)]).flat();
+    const shown = lastInteractions(history);
+    expect(shown).toHaveLength(10);
+    expect(shown[0]).toEqual(you('q2'));
+    expect(shown.at(-1)).toEqual(bot('a6'));
+  });
+
+  it('shows a player line still waiting for its reply', () => {
+    expect(lastInteractions([you('a'), bot('A'), you('b')])).toEqual([you('a'), bot('A'), you('b')]);
   });
 });

@@ -4,7 +4,8 @@
  * server-side in functions/src/chessBot/chessBotCore.ts. The canned lines in chessChat.ts are
  * always the fallback: this module resolves null on any failure and the game carries on.
  *
- * Only the level, the language, an event name (and a piece for captures), the player's typed
+ * Only the level, the language, an event name (and a piece for captures), a few facts about the
+ * board (phase, material, the last move, odd things like a knight on the rim), the player's typed
  * line (chat only, 80 characters at most) and the bot's own last lines are sent — nothing about
  * the child. The API key never reaches the browser.
  *
@@ -19,13 +20,17 @@ import { envWantsEmulators } from '../../firebase/publicConfig';
 import type { KaneAuthUser } from '../../firebase/types';
 import { getLocale } from '../../i18n';
 import type { BanterEvent, BanterPiece } from './chessBanter';
+import type { BoardFacts } from './chessInsight';
 import type { Level } from './chessUpgrades';
 
 /**
- * ON in this test build only. `dev` keeps it false until the chessBot function is deployed with its
- * OLLAMA_API_KEY secret and the privacy notice has been reviewed (see docs/chess-bot-llm.md).
+ * Off for everyone until the chessBot function is deployed with its OLLAMA_API_KEY secret and the
+ * privacy notice has been reviewed (see docs/chess-bot-llm.md). Testers can switch it on for one
+ * browser with `?chessbot=on` (see testerSwitch).
  */
-export const CHESS_LLM_BOT_ENABLED = true;
+export const CHESS_LLM_BOT_ENABLED = false;
+
+const TESTER_KEY = 'kane.chessBot.v1';
 
 const REGION = 'europe-west2';
 const FUNCTIONS_EMULATOR_PORT = 5001;
@@ -36,7 +41,9 @@ const MAX_LINE_CHARS = 90;
 export const RECENT_LINES = 3;
 
 /** What the bot is being asked to say something about. */
-export type BotAsk = { event: 'chat'; text: string } | { event: BanterEvent; piece?: BanterPiece };
+export type BotAsk =
+  | { event: 'chat'; text: string; board?: BoardFacts }
+  | { event: BanterEvent; piece?: BanterPiece; board?: BoardFacts };
 
 export type BotAnswer =
   /** A line from the persona. */
@@ -49,7 +56,39 @@ export function botAvailable(enabled: boolean, user: KaneAuthUser | null): boole
   return enabled && isCloudAccount(user);
 }
 
-export const llmBotAvailable = (): boolean => botAvailable(CHESS_LLM_BOT_ENABLED, getCurrentAuthUser());
+type TesterStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/**
+ * A tester switch for trying the bot on the live site without turning it on for every player:
+ * open the game with `?chessbot=on` (the choice is remembered in this browser) and `?chessbot=off`
+ * to switch it off again. The server still needs a signed-in player and applies the same
+ * privacy checks, caps and reply checks.
+ */
+export function testerSwitch(search: string, storage: TesterStorage | null): boolean {
+  if (!storage) return false;
+  try {
+    const asked = new URLSearchParams(search).get('chessbot');
+    if (asked === 'on') storage.setItem(TESTER_KEY, '1');
+    else if (asked === 'off') storage.removeItem(TESTER_KEY);
+    return storage.getItem(TESTER_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const browserStorage = (): TesterStorage | null => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+
+export const llmBotAvailable = (): boolean =>
+  botAvailable(
+    CHESS_LLM_BOT_ENABLED || testerSwitch(typeof location === 'undefined' ? '' : location.search, browserStorage()),
+    getCurrentAuthUser(),
+  );
 
 let functions: Functions | null = null;
 
@@ -85,6 +124,7 @@ export async function askChessBot(level: Level, ask: BotAsk, recent: readonly st
       event: ask.event,
       ...('piece' in ask && ask.piece ? { piece: ask.piece } : {}),
       ...(ask.event === 'chat' ? { text: ask.text } : {}),
+      ...(ask.board ? { board: ask.board } : {}),
       recent: recent.slice(-RECENT_LINES),
     });
     return readBotAnswer(result.data);
