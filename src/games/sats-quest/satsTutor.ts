@@ -14,8 +14,11 @@ import { EMULATOR_ENDPOINTS } from '../../firebase/emulatorConfig';
 import { envWantsEmulators } from '../../firebase/publicConfig';
 import type { Item, NumberItem } from './satsTypes';
 
-/** Off until satsTutor is deployed with its OLLAMA_API_KEY secret (see functions/src/index.ts). */
-export const SATS_LLM_TUTOR_ENABLED = false;
+/**
+ * On. Requires satsTutor to be deployed with its OLLAMA_API_KEY secret (see functions/src/index.ts).
+ * If the function is missing or failing, askOwl resolves null and the worked steps stay as the fallback.
+ */
+export const SATS_LLM_TUTOR_ENABLED = true;
 
 const REGION = 'europe-west2';
 const FUNCTIONS_EMULATOR_PORT = 5001;
