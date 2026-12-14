@@ -147,16 +147,23 @@ export interface OllamaCall {
   readonly messages: readonly ChatMessage[];
   readonly timeoutMs?: number;
   readonly maxTokens?: number;
+  /** Sampling temperature; the tutor wants it low and steady, the chess bot wants more variety. */
+  readonly temperature?: number;
 }
 
-export function ollamaBody(model: string, messages: readonly ChatMessage[], maxTokens: number): Record<string, unknown> {
+export function ollamaBody(
+  model: string,
+  messages: readonly ChatMessage[],
+  maxTokens: number,
+  temperature = 0.2,
+): Record<string, unknown> {
   return {
     model,
     messages,
     stream: false,
     // gpt-oss models take a reasoning level; other models are left on their default.
     ...(model.startsWith('gpt-oss') ? { think: 'low' } : {}),
-    options: { temperature: 0.2, num_predict: maxTokens },
+    options: { temperature, num_predict: maxTokens },
   };
 }
 
@@ -169,7 +176,9 @@ export async function callOllama(call: OllamaCall): Promise<string> {
     const res = await call.fetchImpl(OLLAMA_CHAT_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${call.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(ollamaBody(call.model, call.messages, call.maxTokens ?? TUTOR_LIMITS.maxOutputTokens)),
+      body: JSON.stringify(
+        ollamaBody(call.model, call.messages, call.maxTokens ?? TUTOR_LIMITS.maxOutputTokens, call.temperature),
+      ),
       signal: controller.signal,
     });
     if (!res.ok) throw new TutorUpstreamError(`Ollama returned ${res.status}`, res.status);

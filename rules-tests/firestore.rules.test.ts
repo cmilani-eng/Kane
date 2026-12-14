@@ -256,8 +256,8 @@ describe('SATs Quest sessions', () => {
     await assertFails(as('alice').doc('users/alice/satsSessions/s1').set(change(satsSession())));
   });
 
-  it('keeps the tutor cache and usage counters server-only', async () => {
-    for (const path of ['satsLlmCache/abc', 'satsLlmUsage/alice_2026-11-24']) {
+  it('keeps the tutor and chess bot caches and usage counters server-only', async () => {
+    for (const path of ['satsLlmCache/abc', 'satsLlmUsage/alice_2026-11-24', 'chessLlmUsage/alice_2026-11-24']) {
       await assertFails(as('alice').doc(path).get());
       await assertFails(as('alice').doc(path).set({ count: 0 }));
     }

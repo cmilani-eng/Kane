@@ -6,16 +6,28 @@
  * signed in, is checked by tutorCore, counted against a per-child and a global daily cap in a
  * transaction, cached by question + wrong answer, and validated before it is returned.
  *
+ * chessBot — the Chess Masters talking bot: a sarcastic-but-kind rival persona that comments on
+ * the game and answers chat. Same Ollama key and the same sign-in, daily-cap and validation
+ * approach as satsTutor, with its own counters (chessLlmUsage). See chessBot/chessBotCore.ts.
+ *
  * Deploy (needs the Blaze plan):
  *   firebase functions:secrets:set OLLAMA_API_KEY
- *   firebase deploy --only functions:satsTutor
- * Then set SATS_LLM_TUTOR_ENABLED in src/games/sats-quest/satsTutor.ts to true.
- * Optional: a Firestore TTL policy on `expireAt` for satsLlmUsage and satsLlmCache.
+ *   firebase deploy --only functions:satsTutor,functions:chessBot
+ * Then set SATS_LLM_TUTOR_ENABLED in src/games/sats-quest/satsTutor.ts and
+ * CHESS_LLM_BOT_ENABLED in src/games/chess-masters/chessBotLlm.ts to true.
+ * Optional: a Firestore TTL policy on `expireAt` for satsLlmUsage, satsLlmCache and chessLlmUsage.
  */
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import {
+  BOT_LIMITS,
+  buildBotMessages,
+  looksPersonal,
+  parseBotReply,
+  validateBotRequest,
+} from './chessBot/chessBotCore.js';
 import {
   buildMessages,
   cacheKey,
@@ -33,6 +45,7 @@ initializeApp();
 
 const OLLAMA_API_KEY = defineSecret('OLLAMA_API_KEY');
 const SATS_TUTOR_MODEL = defineString('SATS_TUTOR_MODEL', { default: DEFAULT_MODEL });
+const CHESS_BOT_MODEL = defineString('CHESS_BOT_MODEL', { default: DEFAULT_MODEL });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CACHE_DAYS = 30;
@@ -100,5 +113,66 @@ export const satsTutor = onCall(
 
     await cacheRef.set({ ...reply.value, createdAtMs: now, expireAt: Timestamp.fromMillis(now + CACHE_DAYS * DAY_MS) });
     return { ...reply.value, cached: false };
+  },
+);
+
+export const chessBot = onCall(
+  {
+    region: 'europe-west2',
+    secrets: [OLLAMA_API_KEY],
+    timeoutSeconds: 15,
+    memory: '256MiB',
+    maxInstances: 3,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Sign in to chat with the bot.');
+
+    const checked = validateBotRequest(request.data);
+    if (!checked.ok) throw new HttpsError('invalid-argument', checked.reason);
+    const req = checked.value;
+
+    // Anything that looks personal never reaches the model, and does not use up the daily cap.
+    if (req.event === 'chat' && looksPersonal(req.text)) return { privacy: true };
+
+    const db = getFirestore();
+    const now = Date.now();
+    const day = dayKey(now);
+    const expireAt = Timestamp.fromMillis(now + 2 * DAY_MS);
+    const userRef = db.collection('chessLlmUsage').doc(`${uid}_${day}`);
+    const globalRef = db.collection('chessLlmUsage').doc(`global_${day}`);
+    const decision = await db.runTransaction(async (tx) => {
+      const [userSnap, globalSnap] = await Promise.all([tx.get(userRef), tx.get(globalRef)]);
+      const verdict = usageDecision(Number(userSnap.get('count') ?? 0), Number(globalSnap.get('count') ?? 0), BOT_LIMITS);
+      if (verdict === 'ok') {
+        tx.set(userRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
+        tx.set(globalRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
+      }
+      return verdict;
+    });
+    if (decision !== 'ok') throw new HttpsError('resource-exhausted', 'The bot has talked enough for today.');
+
+    let content: string;
+    try {
+      content = await callOllama({
+        fetchImpl: fetch,
+        apiKey: OLLAMA_API_KEY.value(),
+        model: CHESS_BOT_MODEL.value(),
+        messages: buildBotMessages(req),
+        timeoutMs: BOT_LIMITS.timeoutMs,
+        maxTokens: BOT_LIMITS.maxOutputTokens,
+        temperature: BOT_LIMITS.temperature,
+      });
+    } catch (err) {
+      console.warn('chessBot upstream failed', err instanceof Error ? err.message : err);
+      throw new HttpsError('unavailable', 'The bot is thinking about chess.');
+    }
+
+    const reply = parseBotReply(content);
+    if (!reply.ok) {
+      console.warn('chessBot rejected a reply', reply.reason);
+      throw new HttpsError('unavailable', 'The bot lost its words.');
+    }
+    return { line: reply.value };
   },
 );

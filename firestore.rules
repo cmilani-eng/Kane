@@ -204,6 +204,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Chess Masters talking-bot usage counters: written only by the chessBot Cloud Function.
+    match /chessLlmUsage/{id} {
+      allow read, write: if false;
+    }
+
     // ---- Legacy draft paths ----
     match /profiles/{uid} {
       allow read: if isSelf(uid);
