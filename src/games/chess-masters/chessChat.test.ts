@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CATALOGS, LOCALES, resetLocaleForTests, setLocale, t } from '../../i18n';
 import {
   QUICK_CHAT,
+  allPrivacyKeys,
   allReplyKeys,
   appendChat,
   botReply,
   detectTone,
   formatChatHistory,
+  privacyReply,
   quickMessage,
 } from './chessChat';
 import { LEVELS } from './chessUpgrades';
@@ -103,5 +105,23 @@ describe('catalogs', () => {
       expect(catalog[key]!.length).toBeLessThanOrEqual(48);
     }
     for (const quick of QUICK_CHAT) expect(catalog[quick.key]).toBeTruthy();
+  });
+});
+
+describe('privacyReply', () => {
+  it.each(LOCALES)('has three different reminders in %s, each short enough for the bubble', (locale) => {
+    setLocale(locale);
+    const catalog = CATALOGS[locale];
+    const lines = new Set([0, 1, 2].map((seed) => privacyReply(seed)));
+    expect(lines.size).toBe(3);
+    for (const key of allPrivacyKeys()) {
+      expect(catalog[key], `${locale} ${key}`).toBeTruthy();
+      expect(catalog[key]!.length).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it('wraps any seed onto a reminder', () => {
+    expect(privacyReply(-7)).toBeTruthy();
+    expect(privacyReply(2 ** 31 - 1)).toBeTruthy();
   });
 });

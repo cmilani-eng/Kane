@@ -55,11 +55,26 @@ export function botReply(level: Level, tone: ChatTone, seed: number): string {
   return t(replyKey(level, tone, pick));
 }
 
+/** Variants of the privacy reminder the bot shows when a message looked personal. */
+const PRIVACY_COUNT = 3;
+
+const privacyKey = (index: number): MessageKey => `chess.chat.privacy.${index}` as MessageKey;
+
+/** The reminder shown instead of an answer when the talking bot says a message looked personal. */
+export function privacyReply(seed: number): string {
+  return t(privacyKey(Math.abs(seed | 0) % PRIVACY_COUNT));
+}
+
 /** Every reply key the catalogs must hold (used by tests). */
 export function allReplyKeys(): MessageKey[] {
   const levels: Level[] = ['easy', 'medium', 'hard'];
   const tones: ChatTone[] = ['mean', 'compliment', 'neutral'];
   return tones.flatMap((tone) => levels.flatMap((level) => Array.from({ length: REPLY_COUNT }, (_, i) => replyKey(level, tone, i))));
+}
+
+/** The privacy reminder keys the catalogs must hold (used by tests). */
+export function allPrivacyKeys(): MessageKey[] {
+  return Array.from({ length: PRIVACY_COUNT }, (_, i) => privacyKey(i));
 }
 
 export function appendChat(history: readonly ChatLine[], line: ChatLine): ChatLine[] {

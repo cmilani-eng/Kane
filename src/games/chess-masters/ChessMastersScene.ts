@@ -14,7 +14,9 @@ import { playSfx } from '../../presentation/audio/sfx';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
-import { appendChat, botReply, detectTone, type ChatLine } from './chessChat';
+import { NO_BANTER_YET, endMoment, startMoment, turnMoment, type BanterMoment } from './chessBanter';
+import { RECENT_LINES, askChessBot, llmBotAvailable, type BotAnswer } from './chessBotLlm';
+import { appendChat, botReply, detectTone, privacyReply, type ChatLine } from './chessChat';
 import { drawBoard } from './chessArt';
 import { createClock, flaggedColor, formatClock, pressClock, stopClock, tickClock, type Clock } from './chessClock';
 import { BLACK, PAWN, POWER_KINDS, WHITE, otherColor, type Action, type Color, type PowerKind } from './chessCore';
@@ -83,6 +85,9 @@ export class ChessMastersScene extends Phaser.Scene {
   private chatDraft = '';
   private chatWaiting = false;
   private chatTimer: number | null = null;
+  /** The turn count when the talking bot last spoke up on its own, and whether it is mid-request. */
+  private lastBanterTurn = NO_BANTER_YET;
+  private banterBusy = false;
 
   private menus: ChessMenus | null = null;
   private panel: GamePanel | null = null;
@@ -165,6 +170,8 @@ export class ChessMastersScene extends Phaser.Scene {
     this.chatLog = [];
     this.chatDraft = '';
     this.chatWaiting = false;
+    this.lastBanterTurn = NO_BANTER_YET;
+    this.banterBusy = false;
   }
 
   private remember(change: Partial<Progress>): void {
@@ -194,6 +201,7 @@ export class ChessMastersScene extends Phaser.Scene {
     reportPlay('chess-masters');
     this.layout();
     this.continueTurn();
+    this.banter(startMoment(), 0);
   }
 
   private leaveGame(): void {
@@ -277,6 +285,17 @@ export class ChessMastersScene extends Phaser.Scene {
 
     this.choice = noChoice();
     this.event = eventText(action, result.report, this.setup, mover);
+    // The end of a game gets its own remark in finish(), so only mid-game moments are handled here.
+    if (!result.match.outcome) {
+      const moment = turnMoment({
+        report: result.report,
+        mover,
+        human: this.setup.human,
+        turns: result.match.turns,
+        lastBanterTurn: this.lastBanterTurn,
+      });
+      this.banter(moment, result.match.turns);
+    }
     this.playSounds(action, result.report);
     if ((action.type === 'move' || action.type === 'teleport') && !isReduceMotion()) {
       this.slide = { from: action.from, to: action.to, started: performance.now() };
@@ -313,6 +332,7 @@ export class ChessMastersScene extends Phaser.Scene {
         handPicked: this.setup.handPicked,
       });
       this.remember(done.progress);
+      this.banter(endMoment(match.outcome, human), match.turns, true);
       if (match.mode === 'upgrades') this.earned = { earned: done.earned, total: done.progress.points };
     }
     this.recorded = true;
@@ -393,15 +413,57 @@ export class ChessMastersScene extends Phaser.Scene {
     const tone = detectTone(text);
     const level = this.setup.level;
     if (this.chatTimer !== null) window.clearTimeout(this.chatTimer);
-    this.chatTimer = window.setTimeout(() => {
-      this.chatTimer = null;
+    const startedAt = performance.now();
+    // The persona answers when it can; otherwise (switched off, not signed in, offline, over the
+    // daily cap, or a reply that failed its checks) the canned line for this level and tone is used.
+    const answer: Promise<BotAnswer | null> = llmBotAvailable()
+      ? askChessBot(level, { event: 'chat', text }, this.recentBotLines())
+      : Promise.resolve(null);
+    void answer.then((result) => {
       if (game !== this.gameNumber) return;
-      const reply = botReply(level, tone, randomSeed());
-      this.chatLog = appendChat(this.chatLog, { speaker: 'bot', text: reply });
-      this.chatWaiting = false;
-      playSfx('select');
+      const wait = Math.max(0, CHAT_REPLY_MS - (performance.now() - startedAt));
+      this.chatTimer = window.setTimeout(() => {
+        this.chatTimer = null;
+        if (game !== this.gameNumber) return;
+        const reply =
+          result?.kind === 'line'
+            ? result.line
+            : result?.kind === 'privacy'
+              ? privacyReply(randomSeed())
+              : botReply(level, tone, randomSeed());
+        this.chatLog = appendChat(this.chatLog, { speaker: 'bot', text: reply });
+        this.chatWaiting = false;
+        playSfx('select');
+        if (this.match) this.render();
+      }, wait);
+    });
+  }
+
+  /** The bot's latest lines, so the persona can avoid repeating itself. */
+  private recentBotLines(): string[] {
+    return this.chatLog
+      .filter((line) => line.speaker === 'bot')
+      .slice(-RECENT_LINES)
+      .map((line) => line.text);
+  }
+
+  /**
+   * Let the talking bot comment on a moment the rules found. Quiet when the bot is off, when it
+   * is already talking (unless `force`, used at the end of a game), or if the request fails.
+   */
+  private banter(moment: BanterMoment | null, turn: number, force = false): void {
+    if (!moment || !this.setup.vsComputer || !llmBotAvailable()) return;
+    if (!force && (this.banterBusy || this.chatWaiting)) return;
+    this.banterBusy = true;
+    this.lastBanterTurn = turn;
+    const game = this.gameNumber;
+    void askChessBot(this.setup.level, moment, this.recentBotLines()).then((answer) => {
+      if (game !== this.gameNumber) return;
+      this.banterBusy = false;
+      if (answer?.kind !== 'line') return;
+      this.chatLog = appendChat(this.chatLog, { speaker: 'bot', text: answer.line });
       if (this.match) this.render();
-    }, CHAT_REPLY_MS);
+    });
   }
 
   private readonly onChatKey = (event: KeyboardEvent): void => {
