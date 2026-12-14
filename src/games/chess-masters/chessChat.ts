@@ -17,8 +17,11 @@ export interface ChatLine {
   text: string;
 }
 
-/** How many lines the chat box keeps on screen. */
-export const CHAT_HISTORY_LIMIT = 8;
+/** How many lines the chat keeps: enough for the last five interactions, each up to two lines. */
+export const CHAT_HISTORY_LIMIT = 12;
+
+/** How many interactions the history box shows. */
+export const HISTORY_INTERACTIONS = 5;
 
 /** Variants per tone and level — the first of each set is the line the product asked for. */
 const REPLY_COUNT = 3;
@@ -79,6 +82,22 @@ export function allPrivacyKeys(): MessageKey[] {
 
 export function appendChat(history: readonly ChatLine[], line: ChatLine): ChatLine[] {
   return [...history, line].slice(-CHAT_HISTORY_LIMIT);
+}
+
+/**
+ * The last few interactions. An interaction is something the player said with the bot's reply,
+ * or a remark the bot made on its own, so the history shows whole exchanges and never starts
+ * halfway through one.
+ */
+export function lastInteractions(history: readonly ChatLine[], count: number = HISTORY_INTERACTIONS): ChatLine[] {
+  const groups: ChatLine[][] = [];
+  for (const line of history) {
+    const open = groups[groups.length - 1];
+    // A bot line answers the player's line just before it; anything else starts a new interaction.
+    if (line.speaker === 'bot' && open && open.length === 1 && open[0]!.speaker === 'you') open.push(line);
+    else groups.push([line]);
+  }
+  return groups.slice(-count).flat();
 }
 
 export function formatChatHistory(history: readonly ChatLine[], botName: string): string {

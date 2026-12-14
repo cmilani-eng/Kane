@@ -1,13 +1,15 @@
 /**
  * Chess Masters — when the talking bot speaks up on its own. The game works out the moment (a
- * big capture, a check, the start or end of a game) from the rules, in code; the bot's persona
- * on the server only finds the words for it. So the bot never has to judge a position, and it
- * cannot comment on something that did not happen.
+ * big capture, a check, a quiet move, the start or end of a game) and the facts about the board
+ * (chessInsight.ts) from the rules, in code; the bot's persona on the server only finds the
+ * words and the joke. So the bot jokes about what is really on the board and cannot comment on
+ * something that did not happen.
  *
  * Called by: ChessMastersScene.ts
  * Tested by: src/games/chess-masters/chessBanter.test.ts
  */
 import { BISHOP, KNIGHT, PAWN, QUEEN, ROOK, type Color, type PieceType } from './chessCore';
+import type { BoardFacts, BoardNote } from './chessInsight';
 import type { Outcome, TurnReport } from './chessMatch';
 
 export type BanterPiece = 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn';
@@ -18,6 +20,8 @@ export type BanterEvent =
   | 'player-took'
   | 'bot-check'
   | 'player-check'
+  /** A quiet move by the player: the bot jokes about the move, the material or something odd on the board. */
+  | 'player-moved'
   | 'player-won'
   | 'bot-won'
   | 'draw';
@@ -26,10 +30,15 @@ export interface BanterMoment {
   event: BanterEvent;
   /** For `bot-took` and `player-took`. */
   piece?: BanterPiece;
+  /** What is really on the board, so the joke is about this game. */
+  board?: BoardFacts;
 }
 
 /** At most one unprompted remark every this many turns, so the bot does not chatter. */
-export const BANTER_COOLDOWN_TURNS = 4;
+export const BANTER_COOLDOWN_TURNS = 3;
+
+/** After this many quiet turns the bot comments on the player's move anyway. */
+export const QUIET_GAP_TURNS = 6;
 
 /** `lastBanterTurn` before the bot has said anything in a game. */
 export const NO_BANTER_YET = -BANTER_COOLDOWN_TURNS;
@@ -54,18 +63,27 @@ export interface TurnFacts {
   /** Completed turns after this one. */
   turns: number;
   lastBanterTurn: number;
+  /** The board after this move. */
+  board: BoardFacts;
+  /** Odd things on the board the bot has already joked about, so it does not repeat a joke. */
+  told: ReadonlySet<BoardNote>;
 }
 
 /** A remark for the move just played, or null (a quiet move, or the bot spoke too recently). */
-export function turnMoment({ report, mover, human, turns, lastBanterTurn }: TurnFacts): BanterMoment | null {
-  if (turns - lastBanterTurn < BANTER_COOLDOWN_TURNS) return null;
+export function turnMoment({ report, mover, human, turns, lastBanterTurn, board, told }: TurnFacts): BanterMoment | null {
+  const gap = turns - lastBanterTurn;
+  if (gap < BANTER_COOLDOWN_TURNS) return null;
   const byPlayer = mover === human;
   const taken = report.captured;
   if (taken !== null && WORTH_A_REMARK.includes(taken)) {
     const piece = PIECE_WORDS[taken];
-    if (piece) return { event: byPlayer ? 'player-took' : 'bot-took', piece };
+    if (piece) return { event: byPlayer ? 'player-took' : 'bot-took', piece, board };
   }
-  if (report.check) return { event: byPlayer ? 'player-check' : 'bot-check' };
+  if (report.check) return { event: byPlayer ? 'player-check' : 'bot-check', board };
+  if (!byPlayer) return null;
+  // A quiet move: only worth a remark if something new is odd on the board, or it has been a while.
+  const fresh = board.notes.filter((note) => !told.has(note));
+  if (fresh.length > 0 || gap >= QUIET_GAP_TURNS) return { event: 'player-moved', board: { ...board, notes: fresh } };
   return null;
 }
 

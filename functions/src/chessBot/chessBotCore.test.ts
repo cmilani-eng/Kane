@@ -1,9 +1,11 @@
 /** chessBot core: request checks, privacy and upset detection, the persona prompt, reply checks. */
 import { describe, expect, it } from 'vitest';
 import {
+  BOARD_NOTES,
   BOT_EVENTS,
   BOT_LIMITS,
   BOT_PIECES,
+  boardSentences,
   buildBotMessages,
   eventFacts,
   looksPersonal,
@@ -35,7 +37,7 @@ describe('validateBotRequest', () => {
     const checked = validateBotRequest(chat('  hello \n  there  '));
     expect(checked).toEqual({
       ok: true,
-      value: { level: 'hard', locale: 'en-GB', event: 'chat', piece: null, text: 'hello there', recent: [] },
+      value: { level: 'hard', locale: 'en-GB', event: 'chat', piece: null, text: 'hello there', recent: [], board: null },
     });
   });
 
@@ -82,6 +84,122 @@ describe('validateBotRequest', () => {
 
   it('knows every piece it may be told about', () => {
     expect(BOT_PIECES).not.toContain('king');
+  });
+});
+
+const board = (over: Record<string, unknown> = {}) => ({
+  phase: 'middlegame',
+  balance: 0,
+  turns: 12,
+  last: { by: 'player', piece: 'knight', to: 'f3' },
+  notes: [],
+  ...over,
+});
+
+describe('validateBotRequest: board facts', () => {
+  it('accepts the facts the game works out, with or without a last move', () => {
+    const checked = validateBotRequest(chat('hi', { board: board({ notes: ['player-knight-on-rim'], balance: -3 }) }));
+    expect(checked).toMatchObject({
+      ok: true,
+      value: {
+        board: {
+          phase: 'middlegame',
+          balance: -3,
+          turns: 12,
+          last: { by: 'player', piece: 'knight', to: 'f3', captured: null, check: false },
+          notes: ['player-knight-on-rim'],
+        },
+      },
+    });
+    expect(validateBotRequest(chat('hi', { board: board({ last: undefined }) }))).toMatchObject({
+      ok: true,
+      value: { board: { last: null } },
+    });
+  });
+
+  it('accepts a move that captured, castled, promoted or gave check', () => {
+    const last = { by: 'bot', piece: 'king', to: 'g8', captured: 'rook', castled: true, promoted: true, check: true };
+    expect(validateBotRequest(chat('hi', { board: board({ last }) }))).toMatchObject({
+      ok: true,
+      value: { board: { last: { piece: 'king', captured: 'rook', castled: true, promoted: true, check: true } } },
+    });
+  });
+
+  it('accepts the facts on a quiet-move remark, and knows that event', () => {
+    expect(BOT_EVENTS).toContain('player-moved');
+    expect(validateBotRequest({ level: 'easy', locale: 'es', event: 'player-moved', board: board() }).ok).toBe(true);
+  });
+
+  it.each([
+    ['an unknown phase', board({ phase: 'late' })],
+    ['a fractional balance', board({ balance: 1.5 })],
+    ['a balance out of range', board({ balance: 12 })],
+    ['text as the balance', board({ balance: '3' })],
+    ['negative turns', board({ turns: -1 })],
+    ['too many turns', board({ turns: 1000 })],
+    ['an extra field', board({ name: 'Sam' })],
+    ['free text as a note', board({ notes: ['your queen is dumb'] })],
+    ['a repeated note', board({ notes: ['trade', 'trade'] })],
+    ['too many notes', board({ notes: BOARD_NOTES.slice(0, BOT_LIMITS.maxNotes + 1) })],
+    ['notes that are not a list', board({ notes: 'trade' })],
+    ['a made-up square', board({ last: { by: 'player', piece: 'pawn', to: 'z9' } })],
+    ['a square with extra text', board({ last: { by: 'player', piece: 'pawn', to: 'e4 hello' } })],
+    ['an unknown mover', board({ last: { by: 'child', piece: 'pawn', to: 'e4' } })],
+    ['an unknown piece', board({ last: { by: 'bot', piece: 'dragon', to: 'e4' } })],
+    ['a non-boolean flag', board({ last: { by: 'bot', piece: 'pawn', to: 'e4', check: 'yes' } })],
+    ['an extra field on the last move', board({ last: { by: 'bot', piece: 'pawn', to: 'e4', comment: 'hi' } })],
+    ['a board that is not an object', 'a lot of pieces'],
+  ])('rejects %s', (_label, bad) => {
+    expect(validateBotRequest(chat('hi', { board: bad })).ok).toBe(false);
+  });
+});
+
+describe('boardSentences', () => {
+  const sentences = (data: Record<string, unknown>) => {
+    const checked = validateBotRequest(chat('hi', { board: board(data) }));
+    if (!checked.ok || !checked.value.board) throw new Error('bad board');
+    return boardSentences(checked.value.board);
+  };
+
+  it('describes the phase, the move number and the material in plain words', () => {
+    expect(sentences({ phase: 'opening', turns: 5 })[0]).toBe('It is the opening, around move 3.');
+    expect(sentences({ phase: 'endgame', turns: 60 })[0]).toBe('It is the endgame, around move 30.');
+    expect(sentences({ turns: 0 })[0]).toContain('around move 1');
+    expect(sentences({ balance: 0 })).toContain('Material is about even.');
+    expect(sentences({ balance: 1 })).toContain('The player is ahead by about 1 pawn of material.');
+    expect(sentences({ balance: 4 })).toContain('The player is ahead by about 4 pawns of material.');
+    expect(sentences({ balance: -3 })).toContain('You are ahead by about 3 pawns of material.');
+  });
+
+  it('describes the last move from either side, with what it took', () => {
+    expect(sentences({ last: { by: 'player', piece: 'knight', to: 'f3' } })).toContain("The player's last move: knight to f3.");
+    expect(sentences({ last: { by: 'bot', piece: 'bishop', to: 'b5', captured: 'pawn', check: true } })).toContain(
+      "Your last move: bishop to b5, capturing the player's pawn, giving check.",
+    );
+    expect(sentences({ last: { by: 'player', piece: 'queen', to: 'd5', captured: 'rook' } })).toContain(
+      "The player's last move: queen to d5, capturing your rook.",
+    );
+    expect(sentences({ last: { by: 'player', piece: 'king', to: 'g1', castled: true } })).toContain(
+      "The player's last move: castled (king to g1).",
+    );
+    expect(sentences({ last: { by: 'player', piece: 'pawn', to: 'a8', promoted: true } })).toContain(
+      "The player's last move: pawn to a8, promoting a pawn.",
+    );
+  });
+
+  it('turns every note into a sentence the model can joke about', () => {
+    for (const note of BOARD_NOTES) {
+      const lines = sentences({ notes: [note] });
+      expect(lines.length, note).toBeGreaterThanOrEqual(3);
+    }
+    expect(sentences({ notes: ['player-knight-on-rim'] })).toContain("One of the player's knights is stuck on the edge of the board.");
+    expect(sentences({ notes: ['player-piece-loose'] })).toContain("One of the player's pieces is under attack and has no protection.");
+    expect(sentences({ notes: ['player-queen-early'] })).toContain('The player brought their queen out very early.');
+  });
+
+  it('puts no free text in: only fixed words and a square name', () => {
+    const all = sentences({ notes: [...BOARD_NOTES].slice(0, 3), last: { by: 'bot', piece: 'rook', to: 'h8', captured: 'queen' } }).join(' ');
+    expect(all).not.toMatch(/[<>{}@]/);
   });
 });
 
@@ -207,6 +325,25 @@ describe('buildBotMessages', () => {
     expect(won.howToSoundNow).toContain('gracious');
   });
 
+  it('sends the board as sentences and tells the persona to joke about one concrete thing', () => {
+    const [system, user] = buildBotMessages(
+      asRequest(chat('how am i doing', { board: board({ balance: -4, notes: ['player-knight-on-rim'] }) })),
+    );
+    expect(system?.content).toContain('ONE concrete thing');
+    expect(system?.content).toContain('name the piece or the square');
+    expect(system?.content).toContain('Never invent anything about the position');
+    expect(system?.content).toContain('never about the child');
+    const parsed = JSON.parse(user?.content ?? '{}') as { theBoard: string[]; playerMessage: string };
+    expect(parsed.playerMessage).toBe('how am i doing');
+    expect(parsed.theBoard).toContain('You are ahead by about 4 pawns of material.');
+    expect(parsed.theBoard).toContain("One of the player's knights is stuck on the edge of the board.");
+  });
+
+  it('sends no board when the game gave none, such as at the start of a game', () => {
+    const user = buildBotMessages(asRequest({ level: 'hard', locale: 'en-GB', event: 'game-start' }))[1]?.content ?? '';
+    expect(JSON.parse(user)).not.toHaveProperty('theBoard');
+  });
+
   it('passes the recent lines so the bot does not repeat itself', () => {
     const user = buildBotMessages(asRequest(chat('hi', { recent: ['Cute.', 'Bold.'] })))[1]?.content ?? '';
     expect(JSON.parse(user)).toMatchObject({ doNotRepeat: ['Cute.', 'Bold.'] });
@@ -272,6 +409,7 @@ describe('parseBotReply', () => {
 
 describe('usage caps for the bot', () => {
   it('uses the bot limits, not the tutor ones', () => {
+    expect(BOT_LIMITS.perUserPerDay).toBe(100);
     expect(usageDecision(0, 0, BOT_LIMITS)).toBe('ok');
     expect(usageDecision(BOT_LIMITS.perUserPerDay, 0, BOT_LIMITS)).toBe('user-limit');
     expect(usageDecision(0, BOT_LIMITS.globalPerDay, BOT_LIMITS)).toBe('global-limit');

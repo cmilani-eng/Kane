@@ -5,6 +5,7 @@ import type { GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { MODES } from './chessMatch';
 import {
   SHOP_PIECES,
+  chatHistoryPanel,
   helpPages,
   lineupPanel,
   modesPanel,
@@ -177,5 +178,33 @@ describe('results', () => {
     expect(endTitle({ winner: null, reason: 'stalemate' }, 0)).toBe('DRAW');
     expect(endReason({ winner: 1, reason: 'resign' }, 0)).toBe('You resigned.');
     expect(endReason({ winner: null, reason: 'timeout-draw' }, null)).toContain('Time ran out');
+  });
+});
+
+describe('chat history', () => {
+  const line = (speaker: 'you' | 'bot', text: string) => ({ speaker, text });
+
+  it.each(LOCALES)('shows the last five interactions and one safe Close key in %s', (locale) => {
+    setLocale(locale);
+    const history = Array.from({ length: 7 }, (_, i) => [line('you', `q${i}`), line('bot', `a${i}`)]).flat();
+    const spec = chatHistoryPanel(history, 'Computer · Easy', nothing);
+    expect(spec.copy).not.toContain('q1');
+    expect(spec.copy).toContain('q2');
+    expect(spec.copy).toContain('a6');
+    expect(spec.copy?.split('\n')).toHaveLength(10);
+    expect(spec.buttons).toHaveLength(1);
+    expect(enterKey(spec)).toBe(spec.buttons[0]?.label);
+  });
+
+  it('says how to start when nothing has been said yet', () => {
+    const spec = chatHistoryPanel([], 'Computer · Easy', nothing);
+    expect(spec.copy).toBeTruthy();
+    expect(spec.copy).not.toContain('You:');
+  });
+
+  it('closes through the callback', () => {
+    const onClose = vi.fn();
+    chatHistoryPanel([], 'Computer · Easy', onClose).buttons[0]?.onClick();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });
