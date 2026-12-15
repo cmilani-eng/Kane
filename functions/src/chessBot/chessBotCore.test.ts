@@ -325,14 +325,28 @@ describe('buildBotMessages', () => {
     expect(won.howToSoundNow).toContain('gracious');
   });
 
-  it('sends the board as sentences and tells the persona to joke about one concrete thing', () => {
-    const [system, user] = buildBotMessages(
-      asRequest(chat('how am i doing', { board: board({ balance: -4, notes: ['player-knight-on-rim'] }) })),
+  it('tells the persona to joke about one concrete thing when the game found a moment', () => {
+    const [system] = buildBotMessages(
+      asRequest({ level: 'hard', locale: 'en-GB', event: 'player-moved', board: board({ notes: ['player-knight-on-rim'] }) }),
     );
     expect(system?.content).toContain('ONE concrete thing');
     expect(system?.content).toContain('name the piece or the square');
     expect(system?.content).toContain('Never invent anything about the position');
     expect(system?.content).toContain('never about the child');
+    expect(system?.content).not.toContain('Answer what they actually said');
+  });
+
+  it('tells the persona to answer what the child typed first, and to say something new', () => {
+    const [system, user] = buildBotMessages(
+      asRequest(chat('how am i doing', { board: board({ balance: -4, notes: ['player-knight-on-rim'] }) })),
+    );
+    expect(system?.content).toContain('Answer what they actually said');
+    expect(system?.content).toContain('how a piece moves');
+    expect(system?.content).toContain('jumps in an L shape');
+    expect(system?.content).toContain('play along with a quick joke');
+    expect(system?.content).not.toContain('ONE concrete thing');
+    expect(system?.content).toContain('Never invent anything about the position');
+    expect(system?.content).toContain('never reuse the wording');
     const parsed = JSON.parse(user?.content ?? '{}') as { theBoard: string[]; playerMessage: string };
     expect(parsed.playerMessage).toBe('how am i doing');
     expect(parsed.theBoard).toContain('You are ahead by about 4 pawns of material.');
@@ -379,6 +393,25 @@ describe('parseBotReply', () => {
   it('copes with fences and chatter around the JSON, and tidies the line', () => {
     expect(parseBotReply('Sure!\n```json\n{"line": "  Nice   knight.  "}\n```')).toEqual({ ok: true, value: 'Nice knight.' });
     expect(parseBotReply(line('"Cute."'))).toEqual({ ok: true, value: 'Cute.' });
+  });
+
+  it('cuts a reply that runs a little long back to its last whole sentence', () => {
+    const long = 'The horsey jumps in an L, not a diagonal. That is the bishop, my slippery little friend, who never leaves his colour.';
+    expect(long.length).toBeGreaterThan(BOT_LIMITS.maxLineChars);
+    expect(parseBotReply(line(long))).toEqual({ ok: true, value: 'The horsey jumps in an L, not a diagonal.' });
+  });
+
+  it('still rejects a long reply with no whole sentence that fits, or a very short first sentence', () => {
+    expect(parseBotReply(line(`Hmm. ${'a'.repeat(BOT_LIMITS.maxLineChars)}`)).ok).toBe(false);
+    expect(parseBotReply(line(`${'a'.repeat(BOT_LIMITS.maxLineChars)}. More.`)).ok).toBe(false);
+  });
+
+  it('checks the part that is kept: a rude tail that is cut off is never shown, a rude kept part is rejected', () => {
+    const rudeTail = `Nice try, champ. ${'x'.repeat(80)} you are stupid`;
+    expect(parseBotReply(line(rudeTail))).toEqual({ ok: true, value: 'Nice try, champ.' });
+    expect(parseBotReply(line(`You are stupid. ${'x'.repeat(80)}. Fine.`)).ok).toBe(false);
+    const kept = `Nice try, champ. Next time, mind that knight. ${'x'.repeat(60)}. Stupid.`;
+    expect(parseBotReply(line(kept))).toEqual({ ok: true, value: 'Nice try, champ. Next time, mind that knight.' });
   });
 
   it.each([

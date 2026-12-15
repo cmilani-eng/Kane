@@ -74,9 +74,19 @@ Jokes are about the board in front of it: the pieces, the squares and the materi
   calling Ollama or using the cap, and the game shows a canned reminder.
 - **Upset children get no sarcasm.** Words like "sad", "unfair", "I give up" switch the bot to a
   gentle mode. After the bot wins it is gracious. The server decides this, not the client.
-- **Every reply is checked:** one short line (90 characters), no links, markup or emoji, no
-  insults or violence (en, pt-BR, es), no questions asking for personal details, no "as an AI"
-  slips. Anything else falls back to a canned line (chat) or silence (unprompted remarks).
+- **Chat answers the child first.** For typed chat the prompt tells the persona to answer what
+  was actually said (a rules question such as "the horsey goes diagonally, right?" gets the correct
+  one-line answer with a joke; chit-chat such as "say cheese" is played along with) and to bring in
+  the board only if it fits. For the game's own moments it jokes about one concrete board fact. In
+  both cases it is told never to reuse the wording of its last three lines.
+- **Every reply is checked:** one short line (90 characters; a reply a little over is cut back to
+  its last whole sentence rather than thrown away), no links, markup or emoji, no insults or
+  violence (en, pt-BR, es), no questions asking for personal details, no "as an AI" slips.
+  Anything else falls back to a canned line (chat) or silence (unprompted remarks).
+- **Why a canned line was used (testers only):** with `?chessbot=on`, a canned chat reply carries
+  a short tag such as `[canned: signed out]`, `[canned: unavailable]` or `[canned: no answer]`.
+  No tag on a canned line means the switch is not on in that browser. Players who are not testers
+  never see the tag.
 
 ## Limits
 

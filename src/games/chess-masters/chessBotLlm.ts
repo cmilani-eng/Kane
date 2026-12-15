@@ -84,11 +84,32 @@ const browserStorage = (): TesterStorage | null => {
   }
 };
 
-export const llmBotAvailable = (): boolean =>
-  botAvailable(
-    CHESS_LLM_BOT_ENABLED || testerSwitch(typeof location === 'undefined' ? '' : location.search, browserStorage()),
-    getCurrentAuthUser(),
-  );
+const testerOn = (): boolean => testerSwitch(typeof location === 'undefined' ? '' : location.search, browserStorage());
+
+export const llmBotAvailable = (): boolean => botAvailable(CHESS_LLM_BOT_ENABLED || testerOn(), getCurrentAuthUser());
+
+/** Why the last request to the bot got no line, for the tester note (null once one has worked). */
+let lastFailure: string | null = null;
+
+/**
+ * For testers only (the `?chessbot=on` switch, not the public flag): a few words on why a canned
+ * line was shown instead of the persona, so a tester need not read logs or a console. Null when
+ * the bot is off for this player, so nobody else ever sees it.
+ */
+export function testerNote(tester: boolean, signedIn: boolean, failure: string | null): string | null {
+  if (!tester) return null;
+  if (!signedIn) return 'signed out';
+  return failure ?? 'no answer';
+}
+
+export const currentTesterNote = (): string | null =>
+  testerNote(!CHESS_LLM_BOT_ENABLED && testerOn(), isCloudAccount(getCurrentAuthUser()), lastFailure);
+
+/** `functions/unavailable` becomes `unavailable`; anything without a code becomes `error`. */
+export function failureWord(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && code ? code.replace(/^functions\//, '') : 'error';
+}
 
 let functions: Functions | null = null;
 
@@ -115,7 +136,10 @@ export function readBotAnswer(data: unknown): BotAnswer | null {
 /** Resolves null on any failure, so the caller just uses a canned line (or stays quiet). */
 export async function askChessBot(level: Level, ask: BotAsk, recent: readonly string[]): Promise<BotAnswer | null> {
   const fns = botFunctions();
-  if (!fns) return null;
+  if (!fns) {
+    lastFailure = 'no connection';
+    return null;
+  }
   const call = httpsCallable(fns, 'chessBot', { timeout: CLIENT_TIMEOUT_MS });
   try {
     const result = await call({
@@ -127,9 +151,12 @@ export async function askChessBot(level: Level, ask: BotAsk, recent: readonly st
       ...(ask.board ? { board: ask.board } : {}),
       recent: recent.slice(-RECENT_LINES),
     });
-    return readBotAnswer(result.data);
+    const answer = readBotAnswer(result.data);
+    lastFailure = answer ? null : 'bad answer';
+    return answer;
   } catch (err) {
     console.info('[Chess Masters] The talking bot is unavailable', err);
+    lastFailure = failureWord(err);
     return null;
   }
 }
