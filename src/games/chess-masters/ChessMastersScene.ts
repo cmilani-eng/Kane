@@ -15,7 +15,7 @@ import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentatio
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
 import { NO_BANTER_YET, endMoment, startMoment, turnMoment, type BanterMoment } from './chessBanter';
-import { RECENT_LINES, askChessBot, llmBotAvailable, type BotAnswer } from './chessBotLlm';
+import { RECENT_LINES, askChessBot, currentTesterNote, llmBotAvailable, type BotAnswer } from './chessBotLlm';
 import { appendChat, botReply, detectTone, privacyReply, type ChatLine } from './chessChat';
 import { drawBoard } from './chessArt';
 import { createClock, flaggedColor, formatClock, pressClock, stopClock, tickClock, type Clock } from './chessClock';
@@ -431,12 +431,14 @@ export class ChessMastersScene extends Phaser.Scene {
       this.chatTimer = window.setTimeout(() => {
         this.chatTimer = null;
         if (game !== this.gameNumber) return;
+        // Testers (`?chessbot=on`) see a short tag on a canned line saying why the persona did not answer.
+        const why = result ? null : currentTesterNote();
         const reply =
           result?.kind === 'line'
             ? result.line
             : result?.kind === 'privacy'
               ? privacyReply(randomSeed())
-              : botReply(level, tone, randomSeed());
+              : `${botReply(level, tone, randomSeed())}${why ? ` [canned: ${why}]` : ''}`;
         this.chatLog = appendChat(this.chatLog, { speaker: 'bot', text: reply });
         this.chatWaiting = false;
         playSfx('select');

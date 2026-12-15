@@ -1,6 +1,6 @@
 /** Chess Masters — the talking bot client: when it is available and how replies are read. */
 import { describe, expect, it } from 'vitest';
-import { CHESS_LLM_BOT_ENABLED, botAvailable, readBotAnswer, testerSwitch } from './chessBotLlm';
+import { CHESS_LLM_BOT_ENABLED, botAvailable, failureWord, readBotAnswer, testerNote, testerSwitch } from './chessBotLlm';
 import type { KaneAuthUser } from '../../firebase/types';
 
 const user = (over: Partial<KaneAuthUser> = {}): KaneAuthUser =>
@@ -88,5 +88,28 @@ describe('testerSwitch', () => {
       removeItem: () => undefined,
     };
     expect(testerSwitch('?chessbot=on', broken)).toBe(false);
+  });
+});
+
+describe('testerNote', () => {
+  it('is silent for everyone who is not a tester', () => {
+    expect(testerNote(false, true, 'unavailable')).toBeNull();
+    expect(testerNote(false, false, null)).toBeNull();
+  });
+
+  it('tells a tester why a canned line was used', () => {
+    expect(testerNote(true, false, null)).toBe('signed out');
+    expect(testerNote(true, true, 'unavailable')).toBe('unavailable');
+    expect(testerNote(true, true, null)).toBe('no answer');
+  });
+});
+
+describe('failureWord', () => {
+  it('shortens a Firebase function error code and copes with anything else', () => {
+    expect(failureWord({ code: 'functions/unavailable' })).toBe('unavailable');
+    expect(failureWord({ code: 'functions/resource-exhausted' })).toBe('resource-exhausted');
+    expect(failureWord(new Error('boom'))).toBe('error');
+    expect(failureWord(null)).toBe('error');
+    expect(failureWord({ code: '' })).toBe('error');
   });
 });
