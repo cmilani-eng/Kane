@@ -16,7 +16,7 @@ import {
   validateBotRequest,
   type BotRequest,
 } from './chessBotCore.js';
-import { OLLAMA_CHAT_URL, callOllama, ollamaBody, usageDecision } from '../satsTutor/tutorCore.js';
+import { CHAT_URL, callChatModel, chatBody, usageDecision } from '../satsTutor/tutorCore.js';
 
 const chat = (text: string, extra: Record<string, unknown> = {}) => ({
   level: 'hard',
@@ -449,21 +449,19 @@ describe('usage caps for the bot', () => {
   });
 });
 
-describe('the shared Ollama call with a chat temperature', () => {
+describe('the shared model call with a chat temperature', () => {
   it('keeps the tutor default and lets the bot ask for more variety', () => {
-    expect(ollamaBody('gemma4:31b', [], 100)).toMatchObject({ options: { temperature: 0.2 } });
-    expect(ollamaBody('gemma4:31b', [], 100, BOT_LIMITS.temperature)).toMatchObject({
-      options: { temperature: 0.8, num_predict: 100 },
-    });
+    expect(chatBody('m', [], 100)).toMatchObject({ temperature: 0.2 });
+    expect(chatBody('m', [], 100, BOT_LIMITS.temperature)).toMatchObject({ temperature: 0.8, max_tokens: 100 });
   });
 
   it('sends the temperature on the wire', async () => {
-    const calls: { url: string; body: { options: { temperature: number } } }[] = [];
+    const calls: { url: string; body: { temperature: number } }[] = [];
     const fetchImpl = (async (url: string, init: { body: string }) => {
       calls.push({ url, body: JSON.parse(init.body) });
-      return { ok: true, json: async () => ({ message: { content: '{"line":"Hm."}' } }) };
+      return { ok: true, json: async () => ({ choices: [{ message: { content: '{"line":"Hm."}' } }] }) };
     }) as unknown as typeof fetch;
-    const text = await callOllama({
+    const text = await callChatModel({
       fetchImpl,
       apiKey: 'k',
       model: 'm',
@@ -471,8 +469,8 @@ describe('the shared Ollama call with a chat temperature', () => {
       temperature: 0.8,
     });
     expect(text).toBe('{"line":"Hm."}');
-    expect(calls[0]?.url).toBe(OLLAMA_CHAT_URL);
-    expect(calls[0]?.body.options.temperature).toBe(0.8);
+    expect(calls[0]?.url).toBe(CHAT_URL);
+    expect(calls[0]?.body.temperature).toBe(0.8);
   });
 });
 

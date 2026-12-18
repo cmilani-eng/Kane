@@ -1,7 +1,7 @@
 /**
  * chessBot core: everything the Chess Masters "talking bot" proxy does except Firebase I/O, so it
- * can be unit-tested without the emulator. The Ollama call itself is `callOllama` in
- * ../satsTutor/tutorCore.ts (same endpoint, same OLLAMA_API_KEY secret).
+ * can be unit-tested without the emulator. The model call itself is `callChatModel` in
+ * ../satsTutor/tutorCore.ts (same OpenRouter endpoint, same OPENROUTER_API_KEY secret).
  *
  * The persona: a sarcastic chess rival, in one of three voices (Easy pawn, Medium rook, Hard
  * queen). Players are mostly children, so the sarcasm is aimed at the chess, the pieces and the
@@ -514,6 +514,8 @@ const OUT_OF_CHARACTER = phrases([
   'language model',
   'openai',
   'ollama',
+  'openrouter',
+  'gemma',
   'system prompt',
   'my instructions',
   'i cannot',

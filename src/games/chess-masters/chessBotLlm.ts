@@ -1,5 +1,5 @@
 /**
- * Chess Masters — the talking bot's voice from the chessBot Cloud Function (Ollama Cloud behind
+ * Chess Masters — the talking bot's voice from the chessBot Cloud Function (OpenRouter behind
  * it). The persona is a sarcastic chess rival that stays kind to children; the rules for it live
  * server-side in functions/src/chessBot/chessBotCore.ts. The canned lines in chessChat.ts are
  * always the fallback: this module resolves null on any failure and the game carries on.
@@ -24,7 +24,7 @@ import type { BoardFacts } from './chessInsight';
 import type { Level } from './chessUpgrades';
 
 /**
- * Off for everyone until the chessBot function is deployed with its OLLAMA_API_KEY secret and the
+ * Off for everyone until the chessBot function is deployed with its OPENROUTER_API_KEY secret and the
  * privacy notice has been reviewed (see docs/chess-bot-llm.md). Testers can switch it on for one
  * browser with `?chessbot=on` (see testerSwitch).
  */

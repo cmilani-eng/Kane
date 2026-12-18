@@ -17,7 +17,7 @@ against the sources linked at the bottom.
 | Visibility | The game appears in the public picker as experimental. |
 | Data handling kept anyway | Data minimisation, an in-game "About your data" note and "Delete my SATs data". These add no gate. |
 | Translation | The game content and UI stay in British English. Only the picker card is translated. |
-| LLM | The Ollama proxy is built and tested, with the client flag off until it's deployed. |
+| LLM | The OpenRouter proxy is built and tested, with the client flag off until it's deployed. |
 
 **Open compliance risk, recorded at the owner's request:**
 - Under-13s sign up themselves, with no parental authorisation.
@@ -217,27 +217,30 @@ The owner can create and delete it, but can't update it.
 **`llmCache/{hash}` and `llmUsage/{uid_day}`** are written only by the Cloud Function. The
 client is denied everything on them.
 
-## 10. LLM tutor (Ollama Cloud)
+## 10. LLM tutor (OpenRouter)
 
-**Endpoint and auth.** The function calls `POST https://ollama.com/api/chat` with an
-`Authorization: Bearer <OLLAMA_API_KEY>` header. Ollama documents keys as created at
-ollama.com/settings/keys.
+Moved from Ollama Cloud in December 2026, when Ollama's free usage ended (its API answered 402).
 
-**Structured output.** The Ollama docs say cloud models currently do **not** support
-structured outputs. The proxy asks for JSON in the prompt and validates the reply itself.
+**Endpoint and auth.** The function calls `POST https://openrouter.ai/api/v1/chat/completions`
+with an `Authorization: Bearer <OPENROUTER_API_KEY>` header. Keys are created at
+openrouter.ai/keys.
 
-**Model.** `gpt-oss:20b`, which costs $0.07 per million input tokens and $0.30 per million
-output tokens. The model name is a config value to check against `/api/tags` at deploy
-time.
+**Structured output.** The proxy asks for JSON in the prompt and validates the reply itself.
 
-**Proxy.** A Firebase callable function, `satsTutor`, sits between the game and Ollama:
+**Model.** `google/gemma-4-26b-a4b-it:free`, at no cost. Free models allow 20 requests a minute
+and 50 a day per account (1,000 a day once $10 of credit has been bought), shared by Ask Owl and
+the chess bot; over that, OpenRouter answers 429 and the games fall back to their built-in text.
+The model name is a config value (`SATS_TUTOR_MODEL`, `CHESS_BOT_MODEL`); check it at
+openrouter.ai/models?max_price=0 at deploy time.
+
+**Proxy.** A Firebase callable function, `satsTutor`, sits between the game and OpenRouter:
 
 | Control | Setting |
 |---|---|
 | Caller | Must be authenticated |
-| Secret | `OLLAMA_API_KEY` from Secret Manager, never in the bundle or a `VITE_` var |
+| Secret | `OPENROUTER_API_KEY` from Secret Manager, never in the bundle or a `VITE_` var |
 | Timeout | 8 seconds |
-| Output limit | `num_predict` 220 tokens |
+| Output limit | `max_tokens` 700 |
 | Per-user limit | 20 calls a day |
 | Global limit | A daily cap on calls |
 | Cache | Keyed by `(templateId, params, wrongAnswer)` |
@@ -280,8 +283,8 @@ The game follows the Blob and Skate Rush pattern:
 
 **To switch on Ask Owl:**
 1. The project needs the Blaze plan.
-2. Run `firebase functions:secrets:set OLLAMA_API_KEY`.
-3. Check the model name against `https://ollama.com/api/tags` (the default is `gpt-oss:20b`).
+2. Run `firebase functions:secrets:set OPENROUTER_API_KEY`.
+3. Check the model name at `https://openrouter.ai/models?max_price=0` (the default is `google/gemma-4-26b-a4b-it:free`).
 4. Run `firebase deploy --only functions:satsTutor`.
 5. Set `SATS_LLM_TUTOR_ENABLED = true` in `src/games/sats-quest/satsTutor.ts`.
 6. Optionally, add a Firestore TTL policy on `expireAt` for `satsLlmUsage` and `satsLlmCache`.
@@ -304,6 +307,6 @@ The Firestore rules for `users/{uid}/sats` must also be deployed before cloud sa
 - 2025 scaled score tables: https://www.gov.uk/government/publications/key-stage-2-tests-2025-scaled-scores/2025-key-stage-2-scaled-score-conversion-tables
 - 2026 scaled score tables: https://www.gov.uk/government/publications/key-stage-2-tests-2026-scaled-scores
 - Results for parents: https://www.gov.uk/government/publications/key-stage-2-national-curriculum-tests-and-results-information-for-parents
-- Ollama Cloud: https://docs.ollama.com/cloud , API auth: https://docs.ollama.com/api/authentication , chat: https://docs.ollama.com/api/chat , pricing: https://ollama.com/pricing
+- OpenRouter: https://openrouter.ai/docs/api-reference/chat-completion , limits: https://openrouter.ai/docs/api/reference/limits , privacy: https://openrouter.ai/docs/features/privacy-and-logging , free models: https://openrouter.ai/models?max_price=0
 - ICO Children's Code: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/
 - Child online safety, data protection: https://www.gov.uk/guidance/child-online-safety-data-protection-and-privacy

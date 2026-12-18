@@ -1,17 +1,17 @@
 /**
  * Kane Cloud Functions entry point.
  *
- * satsTutor — the SATs Quest "Ask Owl" proxy to Ollama Cloud. The Ollama API key lives only
- * in Secret Manager (OLLAMA_API_KEY) and is never sent to the browser. Every call must be
+ * satsTutor — the SATs Quest "Ask Owl" proxy to OpenRouter. The OpenRouter API key lives only
+ * in Secret Manager (OPENROUTER_API_KEY) and is never sent to the browser. Every call must be
  * signed in, is checked by tutorCore, counted against a per-child and a global daily cap in a
  * transaction, cached by question + wrong answer, and validated before it is returned.
  *
  * chessBot — the Chess Masters talking bot: a sarcastic-but-kind rival persona that comments on
- * the game and answers chat. Same Ollama key and the same sign-in, daily-cap and validation
+ * the game and answers chat. Same OpenRouter key and the same sign-in, daily-cap and validation
  * approach as satsTutor, with its own counters (chessLlmUsage). See chessBot/chessBotCore.ts.
  *
  * Deploy (needs the Blaze plan):
- *   firebase functions:secrets:set OLLAMA_API_KEY
+ *   firebase functions:secrets:set OPENROUTER_API_KEY
  *   firebase deploy --only functions:satsTutor,functions:chessBot
  * Then set SATS_LLM_TUTOR_ENABLED in src/games/sats-quest/satsTutor.ts and
  * CHESS_LLM_BOT_ENABLED in src/games/chess-masters/chessBotLlm.ts to true.
@@ -31,7 +31,7 @@ import {
 import {
   buildMessages,
   cacheKey,
-  callOllama,
+  callChatModel,
   dayKey,
   DEFAULT_MODEL,
   parseTutorReply,
@@ -43,7 +43,7 @@ import {
 
 initializeApp();
 
-const OLLAMA_API_KEY = defineSecret('OLLAMA_API_KEY');
+const OPENROUTER_API_KEY = defineSecret('OPENROUTER_API_KEY');
 const SATS_TUTOR_MODEL = defineString('SATS_TUTOR_MODEL', { default: DEFAULT_MODEL });
 const CHESS_BOT_MODEL = defineString('CHESS_BOT_MODEL', { default: DEFAULT_MODEL });
 
@@ -53,7 +53,7 @@ const CACHE_DAYS = 30;
 export const satsTutor = onCall(
   {
     region: 'europe-west2',
-    secrets: [OLLAMA_API_KEY],
+    secrets: [OPENROUTER_API_KEY],
     timeoutSeconds: 20,
     memory: '256MiB',
     maxInstances: 3,
@@ -92,9 +92,9 @@ export const satsTutor = onCall(
 
     let content: string;
     try {
-      content = await callOllama({
+      content = await callChatModel({
         fetchImpl: fetch,
-        apiKey: OLLAMA_API_KEY.value(),
+        apiKey: OPENROUTER_API_KEY.value(),
         model: SATS_TUTOR_MODEL.value(),
         messages: buildMessages(req),
         timeoutMs: TUTOR_LIMITS.timeoutMs,
@@ -119,7 +119,7 @@ export const satsTutor = onCall(
 export const chessBot = onCall(
   {
     region: 'europe-west2',
-    secrets: [OLLAMA_API_KEY],
+    secrets: [OPENROUTER_API_KEY],
     timeoutSeconds: 15,
     memory: '256MiB',
     maxInstances: 3,
@@ -154,9 +154,9 @@ export const chessBot = onCall(
 
     let content: string;
     try {
-      content = await callOllama({
+      content = await callChatModel({
         fetchImpl: fetch,
-        apiKey: OLLAMA_API_KEY.value(),
+        apiKey: OPENROUTER_API_KEY.value(),
         model: CHESS_BOT_MODEL.value(),
         messages: buildBotMessages(req),
         timeoutMs: BOT_LIMITS.timeoutMs,
