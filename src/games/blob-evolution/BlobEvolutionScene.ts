@@ -182,7 +182,21 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.scale.on('resize', this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
+    if (!this.threeRenderer) {
+      this.showNoWebglPanel();
+      return;
+    }
     this.showStartPanel();
+  }
+
+  /** The 3D view could not start: say so, with the way back to the hub. */
+  private showNoWebglPanel(): void {
+    this.openPanel({
+      pill: t('blob.pill'),
+      title: 'Blob Evolution 3D',
+      copy: t('hub.loadError'),
+      buttons: [{ label: `← ${t('hub.title')}`, primary: true, onClick: () => this.scene.start('GamePicker') }],
+    });
   }
 
   private createThreeCanvas(): void {
@@ -204,6 +218,18 @@ export class BlobEvolutionScene extends Phaser.Scene {
     if (!this.threeCanvas) return;
     const { width, height } = this.scale;
 
+    // The Three.js canvas sits behind the (transparent) Phaser canvas, so it needs no alpha of its own.
+    try {
+      this.threeRenderer = new THREE.WebGLRenderer({ canvas: this.threeCanvas, antialias: true });
+    } catch (error) {
+      // No WebGL (blocked or unsupported). Left to throw, it would end Phaser's frame loop and
+      // freeze the whole hub, not just this game. create() shows a way back instead.
+      console.error('Blob Evolution could not start WebGL:', error);
+      this.threeCanvas.remove();
+      this.threeCanvas = null;
+      return;
+    }
+
     this.threeScene = new THREE.Scene();
     this.arena = buildArena(this.threeScene, MAPS[this.mapId]);
     this.sceneryId = this.mapId;
@@ -212,8 +238,6 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.threeCamera = new THREE.PerspectiveCamera(52, width / height, 0.1, 180);
     this.threeCamera.position.set(0, 17, 20);
 
-    // The Three.js canvas sits behind the (transparent) Phaser canvas, so it needs no alpha of its own.
-    this.threeRenderer = new THREE.WebGLRenderer({ canvas: this.threeCanvas, antialias: true });
     this.threeRenderer.setSize(width, height);
     this.threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.threeRenderer.shadowMap.enabled = true;

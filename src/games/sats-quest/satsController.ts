@@ -176,7 +176,9 @@ export class SatsQuestController {
     if (signedIn && signedIn.uid !== this.user?.uid) {
       void this.useAccount(signedIn);
     } else if (!signedIn && this.user) {
-      // Signed out elsewhere: stop and go back to the sign-in card.
+      // Signed out elsewhere: stop and go back to the sign-in card. A load still in flight
+      // belongs to the account that just left, so it must not open the home screen.
+      this.loadToken += 1;
       this.user = null;
       this.store = null;
       this.run = null;

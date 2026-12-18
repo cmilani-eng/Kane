@@ -44,6 +44,12 @@ const FRAME_KEY = 'skate-rush-frame';
 const TOP_BAR = 52;
 /** After a long stall (a background tab), catch up at most this many steps instead of spiralling. */
 const MAX_STEPS_PER_FRAME = 6;
+/**
+ * After a wipeout, how long the game-over box ignores its keys. A press is a tap: it counts when the
+ * finger comes up, over whichever key is there, so a jump tap that was still going when the skater
+ * crashed (or one more panicked tap just after) would otherwise pick "Skate again" or "Main menu".
+ */
+const OVER_LOCK_MS = 600;
 const PAGE_COLOR = 0x0b1225;
 
 const CHAR_KEYS: Record<SkaterId, MessageKey> = {
@@ -100,6 +106,8 @@ export class SkateRushScene extends Phaser.Scene {
   private panel: GamePanel | null = null;
   private stage = { x: 0, y: 0, w: VIEW_W, h: VIEW_H };
   private lastHud = '';
+  /** When the game-over box opened (`performance.now()`): see `OVER_LOCK_MS`. */
+  private overAt = 0;
 
   constructor() {
     super('SkateRush');
@@ -313,6 +321,7 @@ export class SkateRushScene extends Phaser.Scene {
     this.progress = finishRun(this.progress, { score: run.score, coins: run.runCoins, skater: this.skater });
     saveProgress(this.progress);
     this.phase = 'over';
+    this.overAt = performance.now();
     this.jumpKey?.setVisible(false);
     reportScore('skate-rush', run.level, run.score);
     this.openPanel({
@@ -321,10 +330,16 @@ export class SkateRushScene extends Phaser.Scene {
       copy: t('skate.over.stats', { score: Math.floor(run.score), coins: run.runCoins, wallet: this.progress.coins }),
       chain: this.leaderText(),
       buttons: [
-        { label: t('skate.again'), primary: true, onClick: () => this.startRun() },
-        { label: t('skate.menu'), onClick: () => this.showMenu() },
+        { label: t('skate.again'), primary: true, onClick: () => this.whenOverSettled(() => this.startRun()) },
+        { label: t('skate.menu'), onClick: () => this.whenOverSettled(() => this.showMenu()) },
       ],
     });
+  }
+
+  /** Run what a game-over key does, unless the box opened a moment ago (a tap meant for the game). */
+  private whenOverSettled(action: () => void): void {
+    if (performance.now() - this.overAt < OVER_LOCK_MS) return;
+    action();
   }
 
   private leaderText(): string {

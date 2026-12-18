@@ -317,7 +317,13 @@ function pickRecorderMime(): string {
  */
 export async function recordMovieWebm(
   movie: Movie,
-  opts: { width?: number; height?: number; fps?: number } = {},
+  opts: {
+    width?: number;
+    height?: number;
+    fps?: number;
+    /** Turns a phrase id into the words in the player's language (English when left out). */
+    speechText?: (id: string) => string | null;
+  } = {},
 ): Promise<Blob | null> {
   if (typeof document === 'undefined' || typeof MediaRecorder === 'undefined') return null;
   const width = opts.width ?? 640;
@@ -352,25 +358,34 @@ export async function recordMovieWebm(
     recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || mime }));
   });
 
-  recorder.start(100);
-  const frames = Math.max(1, Math.ceil(movie.duration * fps));
-  for (let i = 0; i <= frames; i++) {
-    const t = (i / frames) * movie.duration;
-    paintMovieFrame(ctx, movie, t, width, height);
-    // Let the capture stream pick up the frame.
-    await new Promise((r) => setTimeout(r, Math.max(8, 1000 / fps)));
-  }
-  recorder.stop();
-  for (const track of stream.getTracks()) track.stop();
+  // Settled while frames are still painting; the result is read (and any failure caught) below.
+  done.catch(() => undefined);
+
   try {
+    recorder.start(100);
+    const frames = Math.max(1, Math.ceil(movie.duration * fps));
+    for (let i = 0; i <= frames; i++) {
+      // The recorder can stop itself on an error; painting on would only waste the child's time.
+      if (recorder.state === 'inactive') break;
+      const t = (i / frames) * movie.duration;
+      paintMovieFrame(ctx, movie, t, width, height, opts.speechText);
+      // Let the capture stream pick up the frame.
+      await new Promise((r) => setTimeout(r, Math.max(8, 1000 / fps)));
+    }
+    if (recorder.state !== 'inactive') recorder.stop();
     return await done;
   } catch {
     return null;
+  } finally {
+    for (const track of stream.getTracks()) track.stop();
   }
 }
 
-export async function downloadMovieVideo(movie: Movie): Promise<boolean> {
-  const blob = await recordMovieWebm(movie);
+export async function downloadMovieVideo(
+  movie: Movie,
+  speechText?: (id: string) => string | null,
+): Promise<boolean> {
+  const blob = await recordMovieWebm(movie, { speechText });
   if (!blob) return false;
   downloadBlob(movieFileName(movie, 'webm'), blob);
   return true;

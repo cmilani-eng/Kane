@@ -17,6 +17,7 @@ import {
   HUB_SUBTLE,
   PILL_FILL,
 } from './hubCardArt';
+import { pressedClick } from './pressedClick';
 
 export interface GamePanelButton {
   label: string;
@@ -143,7 +144,9 @@ export class GamePanel {
     this.clear();
   }
 
-  private readonly onEnter = (): void => {
+  private readonly onEnter = (event?: KeyboardEvent): void => {
+    // Phaser's keydown-ENTER repeats while the key is held: one press must trigger one button press.
+    if (event?.repeat) return;
     const primary = this.spec.buttons.find((b) => b.primary) ?? this.spec.buttons.find((b) => !b.choice);
     primary?.onClick();
   };
@@ -298,12 +301,19 @@ export class GamePanel {
     const hit = scene.add
       .rectangle(0, KEY_DEPTH / 2, width, height + KEY_DEPTH, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true });
+    const click = pressedClick(button.onClick);
     hit.on('pointerover', () => draw('hover'));
-    hit.on('pointerout', () => draw('rest'));
-    hit.on('pointerdown', () => draw('down'));
+    hit.on('pointerout', () => {
+      click.out();
+      draw('rest');
+    });
+    hit.on('pointerdown', () => {
+      click.down();
+      draw('down');
+    });
     hit.on('pointerup', () => {
       draw('hover');
-      button.onClick();
+      click.up();
     });
 
     const container = scene.add.container(0, 0, [art, label, hit]);
@@ -336,9 +346,15 @@ export function createBackPill(scene: Phaser.Scene, label: string, onClick: () =
   bg.strokeRoundedRect(-w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1, h / 2);
 
   const hit = scene.add.rectangle(0, 0, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+  // Only a press that began on the pill counts: a drag in the game that ends over it must not leave.
+  const click = pressedClick(onClick);
   hit.on('pointerover', () => text.setAlpha(1));
-  hit.on('pointerout', () => text.setAlpha(0.9));
-  hit.on('pointerup', onClick);
+  hit.on('pointerout', () => {
+    click.out();
+    text.setAlpha(0.9);
+  });
+  hit.on('pointerdown', click.down);
+  hit.on('pointerup', click.up);
 
   return scene.add.container(12 + w / 2, 12 + h / 2, [bg, text, hit]).setDepth(DEPTH + 10).setScrollFactor(0);
 }

@@ -151,6 +151,8 @@ export class RagdollWorld implements Room {
     this.buildWalls();
     this.balance.toppleAll();
     for (const entity of [...this.figures.values(), ...this.things.values(), ...this.balloons.values()]) {
+      // A balloon tied to a dummy has already come along with it (see `translate`): moving it again would yank its string.
+      if (entity.kind === 'balloon' && this.owners.get(entity.rope.b.body?.id ?? -1)?.kind === 'figure') continue;
       const bounds = this.boundsOf(entity);
       const left = bounds.min.x + dx;
       const right = bounds.max.x + dx;
@@ -161,8 +163,15 @@ export class RagdollWorld implements Room {
       this.translate(entity, { x: shiftX, y: dy + Math.max(0, 2 - top) });
     }
     for (const rope of this.ropes.values()) {
-      for (const end of [rope.a, rope.b]) {
-        if (!end.body) end.at = { x: clamp(end.at.x + dx, 2, width - 2), y: clamp(end.at.y + dy, 2, height - 2) };
+      for (const [end, pinned] of [
+        [rope.a, rope.pin.pointA],
+        [rope.b, rope.pin.pointB],
+      ] as const) {
+        if (end.body) continue;
+        end.at = { x: clamp(end.at.x + dx, 2, width - 2), y: clamp(end.at.y + dy, 2, height - 2) };
+        // A hook in the room is also where the pin pulls: keep them together, or the rope tugs at the old place.
+        pinned.x = end.at.x;
+        pinned.y = end.at.y;
       }
     }
   }

@@ -243,6 +243,32 @@ describe('the room', () => {
     expect(Math.abs(lowest(figure) - 700)).toBeLessThan(3);
   });
 
+  it('moves a dummy\'s balloons by the same amount as the dummy when the screen changes shape', () => {
+    const world = makeWorld();
+    const figure = world.addFigure(300, 300)!;
+    const chest = figure.rig.parts.chest;
+    const balloon = world.addBalloon({ body: chest, at: { x: 0, y: 0 } })!;
+    const before = balloon.body.position.y - chest.position.y;
+    world.resize(world.width, world.height + 300);
+    expect(balloon.body.position.y - chest.position.y).toBeCloseTo(before, 3);
+  });
+
+  it('keeps the real end of a rope tied to the room where its drawn end is when the screen changes shape', () => {
+    const world = makeWorld();
+    const figure = world.addFigure(300, 300)!;
+    const rope = world.addRope({ body: figure.rig.parts.chest, at: { x: 0, y: 0 } }, { body: null, at: { x: 300, y: 120 } })!;
+    world.addThing('wrecker', 500, 400);
+    world.resize(world.width + 100, world.height + 300);
+    for (const tied of world.ropes.values()) {
+      const hook = tied.a.body ? tied.b : tied.a;
+      const pinned = tied.a.body ? tied.pin.pointB : tied.pin.pointA;
+      expect(pinned.x).toBeCloseTo(hook.at.x, 3);
+      expect(pinned.y).toBeCloseTo(hook.at.y, 3);
+    }
+    expect(world.ropes.size).toBe(2);
+    expect(rope.b.at.y).toBeGreaterThan(120);
+  });
+
   it('lifts out a dummy pushed into the floor and removes one that has left the room', () => {
     const world = makeWorld();
     const sunk = world.addFigure(300, 400)!;

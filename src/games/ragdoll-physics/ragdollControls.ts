@@ -15,6 +15,28 @@ export const TAP_MS = 320;
 
 export const isTap = (pixelsMoved: number, ms: number): boolean => pixelsMoved <= TAP_PIXELS && ms <= TAP_MS;
 
+/**
+ * A button works when a press goes down on it and comes up on it. A finger that goes down in the
+ * room (holding a dummy) and lifts over a button must not press it: Phaser reports every release
+ * to whatever is underneath, wherever the press began.
+ */
+export function pressedTap(onTap: () => void): { down: () => void; up: () => void; cancel: () => void } {
+  let armed = false;
+  return {
+    down: () => {
+      armed = true;
+    },
+    up: () => {
+      if (!armed) return;
+      armed = false;
+      onTap();
+    },
+    cancel: () => {
+      armed = false;
+    },
+  };
+}
+
 /** What starts the moment the pointer goes down. */
 export type PressPlan = 'grab' | 'move-gadget' | 'turn-gadget' | 'none';
 

@@ -8,6 +8,7 @@
 import type Phaser from 'phaser';
 import { t } from '../../i18n';
 import { HUB_FONT } from '../../presentation/ui/hubCardArt';
+import { pressedTap } from './ragdollControls';
 import { HUD_ICONS, TOOL_ICONS, type HudIcon } from './ragdollIcons';
 import { HUD_BUTTONS, type Box, type ButtonLook, type HudButton, type RagdollLayout } from './ragdollLayout';
 import { PRICES, TOOLS, isItem, type GravityId, type ItemId, type Tool } from './ragdollRules';
@@ -102,7 +103,10 @@ export class RagdollHud {
     const root = this.scene.add.container(box.x + box.w / 2, box.y + box.h / 2, [face, image, label]).setDepth(DEPTH);
     if (onTap) {
       const hit = this.scene.add.rectangle(0, 0, box.w, box.h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
-      hit.on('pointerup', onTap);
+      const press = pressedTap(onTap);
+      hit.on('pointerdown', press.down);
+      hit.on('pointerup', press.up);
+      hit.on('pointerout', press.cancel);
       root.add(hit);
     }
     this.objects.push(root);

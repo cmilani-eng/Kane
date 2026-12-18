@@ -101,6 +101,8 @@ export interface BattlefieldUnit {
   path: Vec2[];
   /** When true, auto-acquire enemies while marching (attack-move). */
   attackMove: boolean;
+  /** Where the attack-move was clicked, so the march resumes after a fight on the way. */
+  attackMoveGoal: Vec2 | null;
   color: number;
   canGather: boolean;
   carryCapacity: number;
@@ -272,6 +274,7 @@ export function spawnUnit(
     moveTarget: null,
     path: [],
     attackMove: false,
+    attackMoveGoal: null,
     color: opts.color,
     canGather: def.canGather,
     carryCapacity: def.carryCapacity,
@@ -437,28 +440,36 @@ export function createBattlefieldWorld(
   mapId?: string | null,
   seed = 1,
   enemySpeciesOverride?: SpeciesId,
+  /**
+   * A two-player match. The skirmish AI's difficulty handicaps (start stock, income
+   * rate) belong to the AI, so neither seat gets them: both start and earn alike.
+   */
+  pvp = false,
 ): BattlefieldWorld {
   const enemySpecies = enemySpeciesOverride ?? oppositePlayable(playerSpecies);
   const ai = getAiDifficulty(difficulty);
+  const playerStart = {
+    gold: Math.max(80, 220 + (pvp ? 0 : ai.playerStartGoldBonus)),
+    magic_crystals: Math.max(0, 40 + (pvp ? 0 : ai.playerStartCrystalBonus)),
+  };
   const layout = getSkirmishMap(mapId);
   const world: BattlefieldWorld = {
     nextId: 1,
     rng: createRng(seed),
     fogAccMs: 0,
-    pvp: false,
+    pvp,
     controlTeam: 'player',
     units: [],
     buildings: [],
     nodes: [],
     stockpiles: [],
-    wallet: emptyWallet({
-      gold: Math.max(80, 220 + ai.playerStartGoldBonus),
-      magic_crystals: Math.max(0, 40 + ai.playerStartCrystalBonus),
-    }),
-    enemyWallet: emptyWallet({
-      gold: Math.max(40, 200 + ai.startGoldBonus),
-      magic_crystals: Math.max(0, 30 + ai.startCrystalBonus),
-    }),
+    wallet: emptyWallet(playerStart),
+    enemyWallet: pvp
+      ? emptyWallet(playerStart)
+      : emptyWallet({
+          gold: Math.max(40, 200 + ai.startGoldBonus),
+          magic_crystals: Math.max(0, 30 + ai.startCrystalBonus),
+        }),
     speciesId: playerSpecies,
     enemySpeciesId: enemySpecies,
     heroRuntime: null,
@@ -586,7 +597,8 @@ export function findUnitAtForTeam(
 }
 
 /**
- * Double-click / double-tap — select every fog-visible player unit of `typeId`.
+ * Double-click / double-tap — select every fog-visible unit of `typeId` on the
+ * viewer's own seat (`controlTeam`).
  */
 export function selectAllVisibleSameType(
   world: BattlefieldWorld,
@@ -595,7 +607,7 @@ export function selectAllVisibleSameType(
   clearSelection(world);
   let n = 0;
   for (const u of world.units) {
-    if (!isLivingPlayerUnit(u)) continue;
+    if (u.team !== world.controlTeam || u.hp <= 0) continue;
     if (u.typeId !== typeId) continue;
     if (!isVisible(world.fog, u.x, u.y)) continue;
     u.selected = true;

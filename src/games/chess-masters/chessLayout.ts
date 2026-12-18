@@ -61,7 +61,15 @@ function wideLayout(width: number, height: number, hasTray: boolean, hasChat: bo
   const buttonsH = side < 380 ? 34 : 42;
   const chatH = hasChat ? (side < 380 ? 36 : 42) : 0;
 
-  let y = boardY;
+  // The strips normally span the board's height. On a narrow or short screen the board is smaller
+  // than they need, so they take the whole height instead of running into each other.
+  const strips = [card, statusH, ...(hasTray ? [trayH] : []), buttonsH, ...(hasChat ? [chatH] : []), card];
+  const needed = strips.reduce((sum, h) => sum + h, 0) + GAP * (strips.length - 1);
+  const stretch = needed > side;
+  const colY = stretch ? top : boardY;
+  const colH = stretch ? Math.max(side, height - top - margin) : side;
+
+  let y = colY;
   const take = (h: number): Rect => {
     const rect = { x, y, w: sideW, h };
     y += h + GAP;
@@ -71,8 +79,8 @@ function wideLayout(width: number, height: number, hasTray: boolean, hasChat: bo
   const status = take(statusH);
   const tray = hasTray ? take(trayH) : null;
   const chatReserve = hasChat ? chatH + GAP : 0;
-  const buttons = { x, y: boardY + side - card - GAP - buttonsH - chatReserve, w: sideW, h: buttonsH };
-  const near = { x, y: boardY + side - card, w: sideW, h: card };
+  const buttons = { x, y: colY + colH - card - GAP - buttonsH - chatReserve, w: sideW, h: buttonsH };
+  const near = { x, y: colY + colH - card, w: sideW, h: card };
   const chat = hasChat ? { x, y: buttons.y + buttonsH + GAP, w: sideW, h: chatH } : null;
   const info = { x, y, w: sideW, h: Math.max(0, buttons.y - GAP - y) };
   return { wide: true, board, far, near, status, tray, buttons, info, chat };

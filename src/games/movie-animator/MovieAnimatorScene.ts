@@ -55,7 +55,7 @@ import {
   type MovieLibrary,
 } from './movieStore';
 import { HUB_FONT } from '../../presentation/ui/hubCardArt';
-import { dropTextures, panelTexture } from './movieTextures';
+import { dropSizedTextures, dropTextures, panelTexture } from './movieTextures';
 import { createMovieWorld3d, type MovieWorld3d } from './movieWorld3d';
 
 const PAGE = 0x0a1628;
@@ -82,9 +82,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private playhead = 0;
   private playing = false;
   private dragging = false;
+  /** The finger or mouse that owns the drag or scrub in progress; every other pointer is ignored. */
+  private gesture: Phaser.Input.Pointer | null = null;
   private reported = false;
   private exporting = false;
   private flashLeft = 0;
+  /** Bumped on every start and shutdown, so an export that finishes late can tell it is stale. */
+  private run = 0;
+  /** The window size the dock was last built for; a new size means the old textures are dead weight. */
+  private builtFor = '';
 
   private panel: GamePanel | null = null;
   private backdrop: Phaser.GameObjects.Image | null = null;
@@ -113,7 +119,12 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.playhead = 0;
     this.playing = false;
     this.dragging = false;
+    this.gesture = null;
     this.reported = false;
+    this.flashLeft = 0;
+    this.builtFor = '';
+    this.exporting = false;
+    this.run += 1;
 
     this.cameras.main.setBackgroundColor(PAGE);
     this.backdrop = this.add.image(0, 0, '__WHITE').setOrigin(0).setDepth(1).setVisible(false);
@@ -127,7 +138,12 @@ export class MovieAnimatorScene extends Phaser.Scene {
       onScrub: (fraction, done) => this.scrub(fraction, done),
     });
 
-    createBackPill(this, `← ${t('hub.title')}`, () => this.leave());
+    // Phaser hands the pointer to the click. A drag or scrub that happens to end over the pill must
+    // not throw the movie away.
+    createBackPill(this, `← ${t('hub.title')}`, (pointer?: Phaser.Input.Pointer) => {
+      if (pointer && pointer === this.gesture) return;
+      this.leave();
+    });
 
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointermove', this.onMove, this);
@@ -166,6 +182,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private onShutdown(): void {
+    this.run += 1;
+    this.gesture = null;
     this.teardown3d();
     this.clearSpeechLabels();
     this.hud?.destroy();
@@ -216,8 +234,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
     });
   }
 
-  private beginStudio(mode: MovieMode): void {
+  private beginStudio(wanted: MovieMode): void {
     this.closePanel();
+    // No WebGL (blocked or unsupported): a 2D movie beats a blank screen.
+    const mode: MovieMode = wanted === '3d' && !this.ensure3d('park') ? '2d' : wanted;
     this.movie = emptyMovie(mode, 'park');
     this.tab = 'cast';
     this.brush = { kind: 'character', variant: mode === '2d' ? 'ink' : 'normal' };
@@ -232,8 +252,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       reportPlay('movie-animator');
       this.reported = true;
     }
-    if (mode === '3d') this.ensure3d();
-    else this.teardown3d();
+    if (mode === '2d') this.teardown3d();
     // A transparent camera in 3D so the Three.js canvas behind shows through.
     this.cameras.main.setBackgroundColor(mode === '3d' ? 'rgba(0,0,0,0)' : PAGE);
     this.buildStudio();
@@ -319,11 +338,19 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.showDone(this.movie.visibility === 'posted', t('movie.export.jsonDone'));
   }
 
+  /** False once the player has left the finished-movie screen, or the scene itself. */
+  private stillOnDone(run: number): boolean {
+    return run === this.run && this.phase === 'done';
+  }
+
   private async exportShare(): Promise<void> {
     if (this.exporting) return;
     this.exporting = true;
+    const run = this.run;
     try {
       const result = await shareMovie(this.movie);
+      // The share sheet can stay open while the player moves on; do not draw over their new screen.
+      if (!this.stillOnDone(run)) return;
       const note =
         result === 'shared'
           ? t('movie.export.shareDone')
@@ -332,13 +359,14 @@ export class MovieAnimatorScene extends Phaser.Scene {
             : t('movie.export.jsonDone');
       this.showDone(this.movie.visibility === 'posted', note);
     } finally {
-      this.exporting = false;
+      if (run === this.run) this.exporting = false;
     }
   }
 
   private async exportVideo(): Promise<void> {
     if (this.exporting) return;
     this.exporting = true;
+    const run = this.run;
     this.openPanel({
       pill: t('movie.export.pill'),
       title: t('movie.export.recording'),
@@ -347,13 +375,20 @@ export class MovieAnimatorScene extends Phaser.Scene {
       buttons: [],
     });
     try {
-      const ok = await downloadMovieVideo(this.movie);
+      let ok = false;
+      try {
+        ok = await downloadMovieVideo(this.movie, this.speechLabelFor);
+      } catch {
+        // A refused recorder or download must not leave the recording panel (it has no keys) up forever.
+        ok = false;
+      }
+      if (!this.stillOnDone(run)) return;
       this.showDone(
         this.movie.visibility === 'posted',
         ok ? t('movie.export.videoDone') : t('movie.export.videoFail'),
       );
     } finally {
-      this.exporting = false;
+      if (run === this.run) this.exporting = false;
     }
   }
 
@@ -393,6 +428,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private buildStudio(): void {
     const hud = this.hud;
     if (!hud || this.phase !== 'studio') return;
+    const size = `${this.scale.width}x${this.scale.height}`;
+    if (size !== this.builtFor) {
+      // A new window size paints a whole new set of dock and backdrop textures; free the old set
+      // first (the HUD below destroys its pictures and builds afresh, and the stage re-sets its own).
+      dropSizedTextures(this);
+      this.builtFor = size;
+    }
     const layout = hud.layoutFor(this.scale.width, this.scale.height, this.tab, this.movie.mode);
     this.stage = layout.stage;
     this.frame3d();
@@ -579,13 +621,20 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- drawing / 3d
 
-  private ensure3d(): void {
-    if (this.world3d) return;
+  /** Opens the Three.js view; false when the browser cannot give a WebGL context. */
+  private ensure3d(sceneId: SceneId = this.movie.scene): boolean {
+    if (this.world3d) return true;
     const parent = this.game.canvas.parentElement ?? document.body;
-    this.world3d = createMovieWorld3d(parent);
+    try {
+      this.world3d = createMovieWorld3d(parent);
+    } catch {
+      this.world3d = null;
+      return false;
+    }
     this.frame3d();
-    this.world3d.setBackdrop(this.movie.scene);
-    this.scene3d = this.movie.scene;
+    this.world3d.setBackdrop(sceneId);
+    this.scene3d = sceneId;
+    return true;
   }
 
   /** Keeps the 3D canvas sitting exactly inside the film frame the HUD left for it. */
@@ -635,8 +684,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
         .setPosition(mark.x, mark.y)
         .setVisible(true);
     }
+    const cast = new Set(this.movie.actors.map((a) => a.id));
     for (const [id, label] of this.speechLabels) {
-      if (!seen.has(id)) label.setVisible(false);
+      if (seen.has(id)) continue;
+      if (cast.has(id)) {
+        label.setVisible(false);
+      } else {
+        // An erased actor never speaks again; its label (and the canvas under it) can go.
+        label.destroy();
+        this.speechLabels.delete(id);
+      }
     }
   }
 
@@ -681,8 +738,17 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private onDown(pointer: Phaser.Input.Pointer): void {
     if (this.phase !== 'studio' || this.panel) return;
+    // A second finger must not hijack a drag or scrub that is already going; a gesture whose
+    // release was lost (the pointer is no longer down) is stale and gives way.
+    if (this.gesture) {
+      if (this.gesture !== pointer && this.gesture.isDown) return;
+      this.onUp();
+    }
     const { x, y } = pointer;
-    if (this.hud?.pressTrack(x, y)) return;
+    if (this.hud?.pressTrack(x, y)) {
+      this.gesture = pointer;
+      return;
+    }
     // The dock takes its own taps through its buttons.
     if (this.hud?.coversPoint(x, y)) return;
     if (x < this.stage.x || y < this.stage.y || x > this.stage.x + this.stage.w || y > this.stage.y + this.stage.h) {
@@ -701,7 +767,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
 
     if (hit) {
-      this.beginDrag(hit);
+      this.beginDrag(hit, pointer);
       // Working in the pose or say tab, a tap also strikes the chosen action.
       if (this.tab === 'pose') this.movie = setActorPose(this.movie, hit, this.playhead, this.pose);
       if (this.tab === 'say') {
@@ -738,14 +804,17 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.playing = false;
   }
 
-  private beginDrag(actorId: string): void {
+  private beginDrag(actorId: string, pointer: Phaser.Input.Pointer): void {
     this.pausePlayback();
     this.selectedId = actorId;
     this.dragging = true;
+    this.gesture = pointer;
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
     if (this.phase !== 'studio') return;
+    if (this.gesture && !this.gesture.isDown) this.onUp(); // its release was lost: let go
+    if (this.gesture && pointer !== this.gesture) return;
     if (this.hud?.dragTrack(pointer.x)) return;
     if (!this.dragging || !this.selectedId) return;
     const norm = stageToNorm(this.stage, pointer.x, pointer.y);
@@ -753,7 +822,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.redrawStage();
   }
 
-  private onUp(): void {
+  private onUp(pointer?: Phaser.Input.Pointer): void {
+    // Only the finger that started the drag or scrub can end it.
+    if (this.gesture && pointer && pointer !== this.gesture) return;
+    this.gesture = null;
     this.dragging = false;
     this.hud?.releaseTrack();
   }

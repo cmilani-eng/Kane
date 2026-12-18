@@ -173,3 +173,40 @@ describe('bosses in the picture', () => {
     expect(run.items.filter((o) => o.type === 'bomb' && !o.rear)).toHaveLength(2);
   });
 });
+
+/** The x of every star in the picture: the only 2 by 2 white squares. */
+function starXs(run: Run): number[] {
+  const xs: number[] = [];
+  let fill = '';
+  const record: Record<string, unknown> = {
+    fillRect: (x: number, _y: number, w: number, h: number) => {
+      if (fill === '#fff' && w === 2 && h === 2) xs.push(x);
+    },
+    createLinearGradient: () => ({ addColorStop: () => undefined }),
+  };
+  const canvas = new Proxy(record, {
+    get: (target, key: string) => target[key] ?? (() => undefined),
+    set: (_target, key: string, value) => {
+      if (key === 'fillStyle') fill = String(value);
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  drawFrame(canvas, run, 'cyan');
+  return xs;
+}
+
+describe('the stars of the space world', () => {
+  it('stay on the screen, all of them, however long the run has been going', () => {
+    const run = createRun('basic', 'easy');
+    run.worldIndex = 3;
+    for (const frame of [0, 4500, 10_500, 18_000, 40_000]) {
+      run.frame = frame;
+      const xs = starXs(run);
+      expect(xs, `frame ${frame}`).toHaveLength(55);
+      for (const x of xs) {
+        expect(x, `frame ${frame}`).toBeGreaterThanOrEqual(0);
+        expect(x, `frame ${frame}`).toBeLessThan(960);
+      }
+    }
+  });
+});

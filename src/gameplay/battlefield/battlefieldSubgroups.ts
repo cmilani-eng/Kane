@@ -5,10 +5,15 @@
  */
 import type { UnitTypeId } from '../../data/units';
 import {
-  isLivingPlayerUnit,
   selectedUnits,
+  type BattlefieldUnit,
   type BattlefieldWorld,
 } from './battlefieldWorld';
+
+/** A living unit on the viewer's own seat (the host's `player` team, or the guest's `enemy`). */
+function isLivingControlled(world: BattlefieldWorld, u: BattlefieldUnit): boolean {
+  return u.team === world.controlTeam && u.hp > 0;
+}
 
 export interface SubgroupCycle {
   /** Unit ids that were selected when the cycle started. */
@@ -28,7 +33,7 @@ export interface SubgroupStep {
 /** The units of the cycle's base that are still alive. */
 function livingBase(world: BattlefieldWorld, cycle: SubgroupCycle) {
   const base = new Set(cycle.base);
-  return world.units.filter((u) => isLivingPlayerUnit(u) && base.has(u.id));
+  return world.units.filter((u) => isLivingControlled(world, u) && base.has(u.id));
 }
 
 /** The living base units the cycle shows at its current step. */
@@ -54,7 +59,7 @@ export function stepSubgroup(
   prev: SubgroupCycle | null,
   dir: 1 | -1,
 ): SubgroupStep | null {
-  const current = selectedUnits(world).filter(isLivingPlayerUnit);
+  const current = selectedUnits(world).filter((u) => isLivingControlled(world, u));
   const currentIds = current.map((u) => u.id);
   const cycle: SubgroupCycle =
     prev && sameIds(currentIds, idsAtStep(world, prev))

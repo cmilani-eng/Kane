@@ -353,7 +353,14 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
   canvas.style.pointerEvents = 'none';
   parent.appendChild(canvas);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  } catch (err) {
+    // No WebGL: take the empty canvas back out of the page before telling the caller.
+    canvas.remove();
+    throw err;
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -550,6 +557,9 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
       }
       painted.clear();
       renderer.dispose();
+      // dispose() frees the GPU objects but keeps the context until the page collects it; browsers
+      // only allow about 16 live contexts, and every 3D movie opens a new one.
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };
