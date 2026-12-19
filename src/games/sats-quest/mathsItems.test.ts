@@ -174,6 +174,17 @@ describe('maths templates', () => {
     ]);
   });
 
+  it('keeps the answer out of the first worked step, which is what the Hint spell shows', () => {
+    const sale = MATHS_TEMPLATES.find((t) => t.id === 'rs.sale')!;
+    const duration = MATHS_TEMPLATES.find((t) => t.id === 'rs.duration')!;
+    for (const seed of SEEDS) {
+      const s = buildMathsItem(sale, createRng(seed));
+      expect(s.explain[0], `${s.prompt} → ${s.display}`).not.toMatch(new RegExp(`${s.display}(?!\\d)`));
+      const d = buildMathsItem(duration, createRng(seed));
+      expect(d.explain[0], `${d.prompt} → ${d.display}`).not.toMatch(new RegExp(`\\b${d.display} minutes`));
+    }
+  });
+
   it('shows money answers to two decimal places', () => {
     for (const seed of SEEDS.slice(0, 50)) {
       const item = buildMathsItem(MATHS_TEMPLATES.find((t) => t.id === 'rs.change')!, createRng(seed));

@@ -91,7 +91,8 @@ export function tickBattlefieldEconomy(world: BattlefieldWorld): void {
       if (!pile) continue;
       if (dist(u.x, u.y, pile.x, pile.y) <= GATHER.depositRange) {
         let amt = u.carrying;
-        if (u.team === 'enemy') {
+        // The AI's income handicap is not for a friend: in a two-player match both seats earn alike.
+        if (u.team === 'enemy' && !world.pvp) {
           const rate = getAiDifficulty(world.aiDifficulty).economyRate;
           amt = Math.max(1, Math.round(amt * rate));
         }

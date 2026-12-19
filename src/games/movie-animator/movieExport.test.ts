@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { movieFileName, movieToJson, paintMovieFrame, shareMovie } from './movieExport';
-import { addActor, emptyMovie, setActorAt, setDuration, setTitle } from './movieRules';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { movieFileName, movieToJson, paintMovieFrame, recordMovieWebm, shareMovie } from './movieExport';
+import { addActor, emptyMovie, setActorAt, setActorSpeech, setDuration, setTitle } from './movieRules';
 
 describe('movieExport', () => {
   it('names files from the movie title', () => {
@@ -74,5 +74,104 @@ describe('movieExport', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+/** A 2D context that accepts every call, remembers the words drawn, and measures text as 6px a letter. */
+function recordingContext(spoken: string[]): CanvasRenderingContext2D {
+  const handler: ProxyHandler<object> = {
+    get(target, prop) {
+      if (prop === 'fillText') return (text: string) => spoken.push(text);
+      if (prop === 'measureText') return (text: string) => ({ width: text.length * 6 });
+      if (prop in target) return (target as Record<string | symbol, unknown>)[prop];
+      return () => proxy;
+    },
+  };
+  const proxy: object = new Proxy({}, handler);
+  return proxy as CanvasRenderingContext2D;
+}
+
+class FakeRecorder {
+  static isTypeSupported(): boolean {
+    return true;
+  }
+  static failOnStart = false;
+  mimeType = 'video/webm';
+  state = 'inactive';
+  ondataavailable: ((ev: { data: { size: number } }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onstop: (() => void) | null = null;
+  start(): void {
+    if (FakeRecorder.failOnStart) throw new DOMException('cannot record', 'NotSupportedError');
+    this.state = 'recording';
+  }
+  stop(): void {
+    if (this.state !== 'recording') throw new DOMException('not recording', 'InvalidStateError');
+    this.state = 'inactive';
+    this.ondataavailable?.({ data: { size: 1 } });
+    this.onstop?.();
+  }
+}
+
+function stubRecordingBrowser(spoken: string[]): void {
+  const stream = { getTracks: () => [{ stop: () => undefined }] };
+  vi.stubGlobal('document', {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => recordingContext(spoken),
+      captureStream: () => stream,
+    }),
+  });
+  vi.stubGlobal('MediaRecorder', FakeRecorder);
+  vi.stubGlobal('Blob', class {
+    constructor(readonly parts: unknown[], readonly opts: unknown) {}
+  });
+}
+
+describe('recordMovieWebm', () => {
+  afterEach(() => {
+    FakeRecorder.failOnStart = false;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function record(
+    movie: ReturnType<typeof emptyMovie>,
+    opts: Parameters<typeof recordMovieWebm>[1],
+  ): Promise<Blob | null> {
+    vi.useFakeTimers();
+    const pending = recordMovieWebm(movie, { fps: 4, ...opts });
+    pending.catch(() => undefined); // judged below; keeps the rejection from being "unhandled" meanwhile
+    await vi.runAllTimersAsync();
+    return pending;
+  }
+
+  function talkingMovie() {
+    let movie = emptyMovie('2d', 'park');
+    movie = addActor(movie, 'character', 'blue', 0.4, 0.7, 'talker')!;
+    return setActorSpeech(movie, 'talker', 0, 'hi');
+  }
+
+  it('speaks in the language the player chose, not always English', async () => {
+    const spoken: string[] = [];
+    stubRecordingBrowser(spoken);
+    const blob = await record(talkingMovie(), { speechText: (id) => (id === 'hi' ? 'Oi!' : null) });
+    expect(blob).not.toBeNull();
+    expect(spoken).toContain('Oi!');
+    expect(spoken).not.toContain('Hi!');
+  });
+
+  it('still falls back to English lines when no translator is given', async () => {
+    const spoken: string[] = [];
+    stubRecordingBrowser(spoken);
+    await record(talkingMovie(), {});
+    expect(spoken).toContain('Hi!');
+  });
+
+  it('gives up with null, instead of throwing, when the recorder refuses to start', async () => {
+    stubRecordingBrowser([]);
+    FakeRecorder.failOnStart = true;
+    await expect(record(talkingMovie(), {})).resolves.toBeNull();
   });
 });

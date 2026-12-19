@@ -8,7 +8,6 @@ import { spawnWaypointMarker } from './battlefieldWaypointMarkers';
 import type { BattlefieldWorld } from './battlefieldWorld';
 import {
   clearSelection,
-  isLivingPlayerUnit,
   recordPlayerAction,
   selectedUnits,
 } from './battlefieldWorld';
@@ -51,7 +50,7 @@ export function addToControlGroup(
   return true;
 }
 
-/** N — select living members of group (additive with Shift). */
+/** N — select living members of group (additive with Shift). Works on the viewer's own seat. */
 export function recallControlGroup(
   world: BattlefieldWorld,
   groups: ControlGroups,
@@ -61,7 +60,9 @@ export function recallControlGroup(
   const ids = groups.get(slot);
   if (!ids || ids.length === 0) return 0;
   const living = new Set(
-    world.units.filter(isLivingPlayerUnit).map((u) => u.id),
+    world.units
+      .filter((u) => u.team === world.controlTeam && u.hp > 0)
+      .map((u) => u.id),
   );
   const valid = ids.filter((id) => living.has(id));
   groups.set(slot, valid);
@@ -69,7 +70,7 @@ export function recallControlGroup(
   if (!additive) clearSelection(world);
   let n = 0;
   for (const u of world.units) {
-    if (u.team !== 'player') continue;
+    if (u.team !== world.controlTeam) continue;
     if (valid.includes(u.id)) {
       u.selected = true;
       n++;
@@ -112,10 +113,12 @@ export function issueAttackMoveSelected(
     u.attackMove = true;
     const ox = (i % 5) * 28 - 56;
     const oy = Math.floor(i / 5) * 28;
-    setUnitPath(world, u, {
+    const goal = {
       x: clamp(gx + ox, 20, MAP.width - 20),
       y: clamp(gy + oy, 20, MAP.height - 20),
-    });
+    };
+    u.attackMoveGoal = goal;
+    setUnitPath(world, u, goal);
   });
   spawnWaypointMarker(
     world,

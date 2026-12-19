@@ -894,14 +894,17 @@ const REASONING: MathsTemplate[] = [
       const d = int(rng, 35, 95);
       const end = start + d;
       const nextHour = (Math.floor(start / 60) + 1) * 60;
-      const explain =
-        end > nextHour
+      // The first step is also the Hint spell's text, so it must not state the answer.
+      const explain = [
+        'Work out how many minutes pass between the two times.',
+        ...(end > nextHour
           ? [
               `Count on from ${clock(start)} to ${clock(nextHour)}: ${nextHour - start} minutes.`,
               `Then from ${clock(nextHour)} to ${clock(end)}: ${end - nextHour} minutes.`,
               `${nextHour - start} + ${end - nextHour} = ${d} minutes`,
             ]
-          : [`From ${clock(start)} to ${clock(end)} is ${d} minutes.`];
+          : [`From ${clock(start)} to ${clock(end)} is ${d} minutes.`]),
+      ];
       return {
         prompt: `The castle gates open at ${clock(start)} and close at ${clock(end)}. For how many minutes are the gates open?`,
         answer: rat(d),
@@ -1018,7 +1021,12 @@ const REASONING: MathsTemplate[] = [
         answer: rat(price - off),
         unitBefore: '£',
         display: `£${price - off}`,
-        explain: [`${d}% of £${price} = £${off}`, `£${price} ${MINUS} £${off} = £${price - off}`],
+        // First step is the Hint spell's text: at 50% off, "50% of £60 = £30" would be the answer itself.
+        explain: [
+          'The sale price is the old price take away the discount.',
+          `${d}% of £${price} = £${off}`,
+          `£${price} ${MINUS} £${off} = £${price - off}`,
+        ],
         params: [price, d],
       };
     },

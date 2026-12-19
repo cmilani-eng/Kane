@@ -106,6 +106,18 @@ export function panelTexture(
   return key;
 }
 
+/**
+ * Removes the textures that were painted for one window size (dock, backdrops, key faces) and
+ * keeps the size-free pictures (icons). The scale mode resizes with the window, and every new
+ * size paints a full set, so a resize that does not call this grows memory until the scene ends.
+ */
+export function dropSizedTextures(scene: Phaser.Scene): void {
+  const icons = `${PREFIX}icon-`;
+  for (const key of scene.textures.getTextureKeys()) {
+    if (key.startsWith(PREFIX) && !key.startsWith(icons)) scene.textures.remove(key);
+  }
+}
+
 /** Removes every texture this game made. */
 export function dropTextures(scene: Phaser.Scene): void {
   for (const key of scene.textures.getTextureKeys()) {

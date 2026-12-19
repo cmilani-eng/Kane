@@ -90,7 +90,8 @@ export function tickBattlefieldAi(
   if (
     needType &&
     keep &&
-    !prodBuildings.some((b) => b.typeId === needType) &&
+    // A scaffold still going up counts: otherwise every think starts another one and the gold is gone.
+    !world.buildings.some((b) => b.team === 'enemy' && b.typeId === needType) &&
     wallet.gold >= (getBuildingType(needType).cost.gold ?? 100)
   ) {
     const spots = [

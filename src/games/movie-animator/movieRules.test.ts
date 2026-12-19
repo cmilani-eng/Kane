@@ -22,6 +22,7 @@ import {
   setScene,
   setTitle,
   setVisibility,
+  MAX_KEYFRAMES,
 } from './movieRules';
 
 beforeEach(() => {
@@ -136,5 +137,41 @@ describe('movieRules', () => {
     movie = setActorAt(movie, 'hero', 0, 0.7, 0.6);
     expect(movie.actors[0]!.keys[0]!.say).toBe('wow');
     expect(sampleActor(movie.actors[0]!, 0.5).say).toBe('wow');
+  });
+
+  it('trims a long movie to where the action was at the new end, without stacking keyframes', () => {
+    let movie = setDuration(emptyMovie('2d'), 24);
+    movie = addActor(movie, 'character', 'ink', 0, 0.5, 'a')!;
+    movie = setActorAt(movie, 'a', 16, 1, 0.5, 'walk');
+    movie = setActorAt(movie, 'a', 24, 0.5, 0.5, 'idle');
+    // In the 24s cut the actor is halfway across at 8s.
+    expect(sampleActor(movie.actors[0]!, 8).x).toBeCloseTo(0.5, 5);
+
+    movie = setDuration(movie, 8);
+    const keys = movie.actors[0]!.keys;
+    expect(keys.map((k) => k.t)).toEqual([0, 8]);
+    expect(sampleActor(movie.actors[0]!, 8).x).toBeCloseTo(0.5, 5);
+  });
+
+  it('leaves a movie alone when it is made longer or already fits', () => {
+    let movie = emptyMovie('2d');
+    movie = addActor(movie, 'character', 'ink', 0.2, 0.5, 'a')!;
+    movie = setActorAt(movie, 'a', 4, 0.8, 0.5, 'run');
+    const longer = setDuration(movie, 24);
+    expect(longer.actors[0]!.keys).toEqual(movie.actors[0]!.keys);
+    const same = setDuration(longer, 24);
+    expect(same.actors[0]!.keys).toEqual(movie.actors[0]!.keys);
+  });
+
+  it('never lets an actor exceed the keyframe cap when trimming', () => {
+    let movie = setDuration(emptyMovie('2d'), 24);
+    movie = addActor(movie, 'character', 'ink', 0, 0.5, 'a')!;
+    for (let i = 1; i < MAX_KEYFRAMES; i++) {
+      movie = setActorAt(movie, 'a', i * 0.5, i / MAX_KEYFRAMES, 0.5);
+    }
+    expect(movie.actors[0]!.keys.length).toBeLessThanOrEqual(MAX_KEYFRAMES);
+    movie = setDuration(movie, 8);
+    expect(movie.actors[0]!.keys.length).toBeLessThanOrEqual(MAX_KEYFRAMES);
+    expect(movie.actors[0]!.keys.every((k) => k.t <= 8)).toBe(true);
   });
 });

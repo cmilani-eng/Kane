@@ -2,7 +2,7 @@
  * Double-tapping a control-group key centres the camera on that group.
  * Pure helpers (no Phaser) so the timing and maths are unit-tested.
  */
-import { isLivingPlayerUnit, type BattlefieldWorld } from './battlefieldWorld';
+import type { BattlefieldWorld } from './battlefieldWorld';
 
 export const GROUP_DOUBLE_TAP_MS = 350;
 
@@ -51,14 +51,14 @@ export class GroupTapTracker {
   }
 }
 
-/** The middle of the living player units in `ids`, or null if none are left. */
+/** The middle of the viewer's living units in `ids`, or null if none are left. */
 export function groupCenter(
   world: BattlefieldWorld,
   ids: readonly number[],
 ): { x: number; y: number } | null {
   const wanted = new Set(ids);
   const members = world.units.filter(
-    (u) => isLivingPlayerUnit(u) && wanted.has(u.id),
+    (u) => u.team === world.controlTeam && u.hp > 0 && wanted.has(u.id),
   );
   if (members.length === 0) return null;
   return {

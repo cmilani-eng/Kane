@@ -48,7 +48,8 @@ function drawBackground(ctx: Ctx, run: Run): void {
 
   if (run.worldIndex === 3) {
     for (let i = 0; i < 55; i++) {
-      const x = (i * 173 - run.frame * 0.08) % VIEW_W;
+      // Wrapped round, as the buildings are: a bare `%` goes negative, and the star is gone for good.
+      const x = (((i * 173 - run.frame * 0.08) % VIEW_W) + VIEW_W) % VIEW_W;
       const y = (i * 79) % 290;
       ctx.fillStyle = '#fff';
       ctx.fillRect(x, y, 2, 2);

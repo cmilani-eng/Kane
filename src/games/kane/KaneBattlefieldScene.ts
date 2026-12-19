@@ -283,6 +283,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private animTimeMs = 0;
   private enemyBuildingLastSeen = new Map<number, number>();
   private simAccMs = 0;
+  /** Bumped by every create(), so a callback from an earlier match can tell it is out of date. */
+  private runId = 0;
   /** The side this player controls: 'player' in single-player and for the host, 'enemy' for the guest. */
   private me: 'player' | 'enemy' = 'player';
   private pvp = false;
@@ -324,6 +326,33 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   }): void {
     this.input.mouse?.disableContextMenu();
 
+    // Phaser re-uses this scene object on every restart (Rematch, step-up), so field
+    // initialisers only run once. Everything a match leaves on the object is cleared here.
+    this.runId += 1;
+    this.simAccMs = 0;
+    this.simTick = 0;
+    this.schedule = createCommandSchedule();
+    this.lockstep = null;
+    this.stopTransport = null;
+    this.stopPeerWatch = null;
+    this.presence = null;
+    this.waitText = null;
+    this.outOfSync = false;
+    this.peerPresence = 'missing';
+    this.peerSeen = false;
+    this.peerLeft = false;
+    this.waitingNow = false;
+    this.matchMode = null;
+    this.matchRttMs = null;
+    this.matchDelayTicks = null;
+    this.stallCount = 0;
+    this.wasStalling = false;
+    this.enemyBuildingLastSeen.clear();
+    this.selectedBuilding = null;
+    this.selectedNode = null;
+    this.lastSelectTap = { t: 0, unitId: -1, sx: 0, sy: 0 };
+    this.mode = 'none';
+
     const playerSpecies: SpeciesId =
       data?.species === 'nobles' || data?.species === 'weirdos'
         ? data.species
@@ -338,7 +367,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.pvpMatch = data?.pvp ?? null;
     this.me = data?.pvp?.role === 'guest' ? 'enemy' : 'player';
     this.world = data?.pvp
-      ? createBattlefieldWorld(data.pvp.hostSpecies, difficulty, data.mapId, data.pvp.seed, data.pvp.guestSpecies)
+      ? createBattlefieldWorld(data.pvp.hostSpecies, difficulty, data.mapId, data.pvp.seed, data.pvp.guestSpecies, true)
       : createBattlefieldWorld(playerSpecies, difficulty, data?.mapId, matchSeed);
     this.world.controlTeam = this.me;
     if (data?.pvp) this.startLockstep(data.pvp);
@@ -377,7 +406,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     resetMatchStock();
     mountStockStrip();
     layoutStockStrip(this.scale.width, this.scale.height);
-    this.hud.menuBtn.on('pointerup', () => this.scene.start('GamePicker'));
+    this.hud.menuBtn.on('pointerup', () => this.quitToPicker());
     this.hud.onArmAttackMove = () => this.toggleAttackMoveMode();
     this.hud.onStopSelected = () => this.issueStopCommand();
     this.hud.onHeroAbility = (slot) => (slot === 'recruit' ? this.useRecruit() : this.useHeroAbility(slot));
@@ -401,7 +430,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       this.cameraCtl.centerOn(x, y);
     };
     this.controlsHelp = createControlsHelpPanel({
-      getSpeciesId: () => this.world.speciesId,
+      getSpeciesId: () => this.viewerSpecies(),
     });
     mountSelectionPanel({
       stop: () => {
@@ -466,29 +495,29 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       },
       toggleFormation: () => {
         if (this.paused || this.matchResult !== 'ongoing') return;
-        if (this.world.speciesId !== 'nobles') {
+        if (this.viewerSpecies() !== 'nobles') {
           playSfx('ui');
           return;
         }
-        toggleFormationSelected(this.world);
+        this.toggleStance('formation');
         playSfx('ui');
       },
       toggleRage: () => {
         if (this.paused || this.matchResult !== 'ongoing') return;
-        if (this.world.speciesId !== 'brutes') {
+        if (this.viewerSpecies() !== 'brutes') {
           playSfx('ui');
           return;
         }
-        toggleRageSelected(this.world);
+        this.toggleStance('rage');
         playSfx('ui');
       },
       toggleMutation: () => {
         if (this.paused || this.matchResult !== 'ongoing') return;
-        if (this.world.speciesId !== 'weirdos') {
+        if (this.viewerSpecies() !== 'weirdos') {
           playSfx('ui');
           return;
         }
-        toggleMutationSelected(this.world);
+        this.toggleStance('mutation');
         playSfx('ui');
       },
     });
@@ -557,6 +586,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.clearGameplayBlur();
+      // The canvas is shared with the picker and other games: do not leave the A-click crosshair on it.
+      setAttackMoveCursor(this.game.canvas, false);
       unmountStockStrip();
       resetMatchStock();
     });
@@ -773,7 +804,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       supplyCap: flags.unitCap,
       mapId: this.world.mapId,
       difficulty: this.world.aiDifficulty,
-      speciesId: this.world.speciesId,
+      speciesId: this.viewerSpecies(),
       objectiveId: resolveMissionObjective(this.world.aiDifficulty),
       camSector: minimapCameraSectorAt(
         cam.scrollX,
@@ -1474,6 +1505,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   /** Two-player: connects this match to the friend. Without a database there is no match. */
   private startLockstep(pvp: PvpMatch): void {
     this.world.pvp = true;
+    const run = this.runId;
     const db = getMatchDatabase();
     if (db) {
       this.presence = announcePresence(db, pvp.code, pvp.uid);
@@ -1487,7 +1519,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         peerUid: pvp.peerUid,
         sessionId: pvp.sessionId,
       }).then((handle) => {
-        if (!this.sys.isActive()) {
+        // The scene object is re-used: a transport opened for an earlier match must not join this one.
+        if (!this.sys.isActive() || run !== this.runId) {
           handle.stop();
           return;
         }
@@ -1715,13 +1748,14 @@ export class KaneBattlefieldScene extends Phaser.Scene {
 
     showEndCard({
       win: result === 'victory',
-      speciesId: this.world.speciesId,
+      speciesId: this.viewerSpecies(),
       mapId: this.world.mapId,
       durationMs: Math.max(0, Math.floor(this.matchElapsedMs)),
       playerUnitsLeft,
       playerBuildingsLeft,
-      playerUnitKills: this.world.playerUnitKills,
-      playerUnitLosses: this.world.playerUnitLosses,
+      // The simulation counts from the host's side; the guest's kills are the host's losses.
+      playerUnitKills: this.me === 'player' ? this.world.playerUnitKills : this.world.playerUnitLosses,
+      playerUnitLosses: this.me === 'player' ? this.world.playerUnitLosses : this.world.playerUnitKills,
       playerUnitsTrained: this.world.playerUnitsTrained,
       playerBuildingsLost: this.world.playerBuildingsLost,
       playerGoldGathered: this.world.playerGoldGathered,
@@ -1742,7 +1776,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
           result === 'victory',
           this.world.aiDifficulty,
           this.world.mapId,
-          this.world.speciesId,
+          this.viewerSpecies(),
         );
         if (speciesNext) return undefined;
         const next = nextMapAfterHardWin(
@@ -1757,7 +1791,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
           result === 'victory',
           this.world.aiDifficulty,
           this.world.mapId,
-          this.world.speciesId,
+          this.viewerSpecies(),
         );
         return next ? () => this.stepUpSpecies(next.species, next.mapId) : undefined;
       })(),

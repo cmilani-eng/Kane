@@ -10,6 +10,7 @@ import { HUB_FONT, HUB_GOLD, HUB_INK, HUB_MUTED, HUB_PILL } from '../../presenta
 import { POWER_KINDS, type Color, type PieceType, type PowerKind } from './chessCore';
 import { drawBotAvatar, drawPiece, drawPowerOrb } from './chessArt';
 import type { ChessLayout, Rect } from './chessLayout';
+import { createTapGuard } from './chessTap';
 import { LEVELS, type Level } from './chessUpgrades';
 
 export interface CardView {
@@ -104,6 +105,8 @@ export class ChessHud {
   private readonly scene: Phaser.Scene;
   private root: Phaser.GameObjects.Container | null = null;
   private clockTexts: (Phaser.GameObjects.Text | null)[] = [null, null];
+  /** Outlives each redraw, so a press still counts if the panel is rebuilt before the finger lifts. */
+  private readonly taps = createTapGuard();
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -168,12 +171,19 @@ export class ChessHud {
     return g;
   }
 
-  /** An invisible rectangle takes the taps, so the drawing above it can be anything. */
-  private hit(rect: Rect, onClick: () => void): Phaser.GameObjects.Rectangle {
+  /**
+   * An invisible rectangle takes the taps, so the drawing above it can be anything. Only a press
+   * that began on it counts: a piece dragged off the board and dropped here must not press it.
+   */
+  private hit(rect: Rect, key: string, onClick: () => void): Phaser.GameObjects.Rectangle {
     const zone = this.scene.add
       .rectangle(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w, rect.h, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true });
-    zone.on('pointerup', onClick);
+    zone.on('pointerdown', () => this.taps.down(key));
+    zone.on('pointerout', () => this.taps.out(key));
+    zone.on('pointerup', () => {
+      if (this.taps.up(key)) onClick();
+    });
     return zone;
   }
 
@@ -317,7 +327,7 @@ export class ChessHud {
       }
       const dim = item.ready || item.selected ? 1 : 0.4;
       for (const part of parts) part.setAlpha(dim);
-      root.add([face, ...parts, this.hit(box, item.onClick)]);
+      root.add([face, ...parts, this.hit(box, `tray:${item.kind}`, item.onClick)]);
     });
   }
 
@@ -329,7 +339,7 @@ export class ChessHud {
       const face = this.panel(box, 0x21406a, 1, 0x7be0ff, 0.5);
       const label = this.text(box.x + w / 2, box.y + box.h / 2, button.label, 13, HUB_INK, '900').setOrigin(0.5);
       if (label.width > w - 8) label.setScale((w - 8) / label.width);
-      root.add([face, label, this.hit(box, button.onClick)]);
+      root.add([face, label, this.hit(box, `button:${i}`, button.onClick)]);
     });
   }
 
@@ -363,6 +373,6 @@ export class ChessHud {
     const label = this.text(send.x + send.w / 2, send.y + send.h / 2, chat.sendLabel, 12, HUB_INK, '900').setOrigin(0.5);
     if (label.width > send.w - 8) label.setScale((send.w - 8) / label.width);
     root.add(label);
-    if (ready) root.add(this.hit(send, chat.onSend));
+    if (ready) root.add(this.hit(send, 'send', chat.onSend));
   }
 }
