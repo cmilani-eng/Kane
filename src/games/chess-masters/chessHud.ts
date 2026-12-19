@@ -49,6 +49,8 @@ export interface ChatView {
   waiting: boolean;
   sendLabel: string;
   onSend: () => void;
+  /** The text box was tapped (a physical keyboard needs no tap; a touch screen needs the typing bar). */
+  onOpen: () => void;
 }
 
 export interface HudView {
@@ -107,6 +109,7 @@ export class ChessHud {
   private clockTexts: (Phaser.GameObjects.Text | null)[] = [null, null];
   /** Outlives each redraw, so a press still counts if the panel is rebuilt before the finger lifts. */
   private readonly taps = createTapGuard();
+  private fieldBox: Rect | null = null;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -116,6 +119,12 @@ export class ChessHud {
     this.root?.destroy(true);
     this.root = null;
     this.clockTexts = [null, null];
+    this.fieldBox = null;
+  }
+
+  /** Where the chat text box is on screen right now (game coordinates), or null if there is none. */
+  get chatField(): Rect | null {
+    return this.fieldBox;
   }
 
   render(layout: ChessLayout, view: HudView): void {
@@ -362,11 +371,13 @@ export class ChessHud {
     const field = { x: rect.x, y: rect.y, w: rect.w - sendW - gap, h: rect.h };
     const send = { x: rect.x + field.w + gap, y: rect.y, w: sendW, h: rect.h };
     root.add(this.panel(field, 0x0b1830, 0.95, 0xffffff, 0.18));
+    this.fieldBox = chat.waiting ? null : field;
     const shown = chat.waiting ? '…' : chat.draft || chat.placeholder;
     const color = chat.draft && !chat.waiting ? HUB_INK : HUB_MUTED;
     const draft = this.text(field.x + 10, field.y + field.h / 2, shown, 13, color, chat.draft ? '700' : '500').setOrigin(0, 0.5);
     if (draft.width > field.w - 18) draft.setScale((field.w - 18) / draft.width);
     root.add(draft);
+    if (!chat.waiting) root.add(this.hit(field, 'field', chat.onOpen));
 
     const ready = !!chat.draft.trim() && !chat.waiting;
     root.add(this.panel(send, ready ? 0x2a6a90 : 0x21406a, 1, 0x7be0ff, ready ? 0.85 : 0.35));

@@ -15,6 +15,7 @@ import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentatio
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
 import { NO_BANTER_YET, endMoment, startMoment, turnMoment, type BanterMoment } from './chessBanter';
+import { ChatInputBar, pointInBox, toGamePoint } from './chessChatInput';
 import { RECENT_LINES, askChessBot, currentTesterNote, llmBotAvailable, type BotAnswer } from './chessBotLlm';
 import { appendChat, botReply, detectTone, privacyReply, type ChatLine } from './chessChat';
 import { drawBoard } from './chessArt';
@@ -84,6 +85,9 @@ export class ChessMastersScene extends Phaser.Scene {
   /** Chat with the computer (vs AI only). */
   private chatLog: ChatLine[] = [];
   private chatDraft = '';
+  /** The typing bar for touch screens, and whether the current finger went down on the chat box. */
+  private chatInput: ChatInputBar | null = null;
+  private touchStartedInChatField = false;
   private chatWaiting = false;
   private chatTimer: number | null = null;
   /** The turn count when the talking bot last spoke up on its own, and whether it is mid-request. */
@@ -143,6 +147,24 @@ export class ChessMastersScene extends Phaser.Scene {
       seed: randomSeed,
     });
     createBackPill(this, `← ${t('hub.title')}`, () => this.scene.start('GamePicker'));
+    this.chatInput = new ChatInputBar(
+      {
+        onType: (value) => {
+          this.chatDraft = value.slice(0, CHAT_DRAFT_MAX);
+          this.render();
+        },
+        onSend: (value) => {
+          this.chatDraft = value.slice(0, CHAT_DRAFT_MAX);
+          this.sendChat(this.chatDraft);
+          this.chatInput?.close();
+        },
+      },
+      CHAT_DRAFT_MAX,
+    );
+    // Phones only show their keyboard if the input is focused inside the tap itself, and Phaser
+    // delivers pointer events a frame later, so the chat box listens to the raw touches too.
+    this.game.canvas.addEventListener('touchstart', this.onCanvasTouchStart, { passive: true });
+    this.game.canvas.addEventListener('touchend', this.onCanvasTouchEnd, { passive: true });
 
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointerup', this.onPointerUp, this);
@@ -168,6 +190,7 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private clearChat(): void {
+    this.chatInput?.close();
     if (this.chatTimer !== null) window.clearTimeout(this.chatTimer);
     this.chatTimer = null;
     this.chatLog = [];
@@ -481,7 +504,35 @@ export class ChessMastersScene extends Phaser.Scene {
     });
   }
 
+  /** Tapping the chat box opens the typing bar (and with it the on-screen keyboard on a touch screen). */
+  private openChatInput(): void {
+    if (!this.setup.vsComputer || this.panel || this.chatWaiting) return;
+    if (this.screen !== 'playing' && this.screen !== 'review') return;
+    this.chatInput?.open(this.chatDraft, { placeholder: t('chess.chat.hint'), sendLabel: t('chess.chat.send') });
+  }
+
+  private chatFieldAt(touch: Touch | undefined): boolean {
+    const box = this.hud?.chatField;
+    if (!touch || !box) return false;
+    const point = toGamePoint(touch.clientX, touch.clientY, this.game.canvas.getBoundingClientRect(), {
+      width: this.scale.width,
+      height: this.scale.height,
+    });
+    return !!point && pointInBox(point.x, point.y, box);
+  }
+
+  private readonly onCanvasTouchStart = (event: TouchEvent): void => {
+    this.touchStartedInChatField = this.chatFieldAt(event.changedTouches[0]);
+  };
+
+  private readonly onCanvasTouchEnd = (event: TouchEvent): void => {
+    const started = this.touchStartedInChatField;
+    this.touchStartedInChatField = false;
+    if (started && this.chatFieldAt(event.changedTouches[0])) this.openChatInput();
+  };
+
   private readonly onChatKey = (event: KeyboardEvent): void => {
+    if (event.target instanceof HTMLInputElement) return;
     if (!this.setup.vsComputer || this.panel || this.chatWaiting) return;
     if (this.screen !== 'playing' && this.screen !== 'review') return;
     if (event.key === 'Enter') {
@@ -719,6 +770,7 @@ export class ChessMastersScene extends Phaser.Scene {
             waiting: this.chatWaiting,
             sendLabel: t('chess.chat.send'),
             onSend: () => this.sendChat(this.chatDraft),
+            onOpen: () => this.openChatInput(),
           }
         : null,
     };
@@ -787,6 +839,7 @@ export class ChessMastersScene extends Phaser.Scene {
   // ---------------------------------------------------------------- boxes and teardown
 
   private openPanel(spec: GamePanelSpec): void {
+    this.chatInput?.close();
     this.closePanel();
     this.panel = new GamePanel(this, spec);
   }
@@ -808,6 +861,10 @@ export class ChessMastersScene extends Phaser.Scene {
     this.input.off('pointerup', this.onPointerUp, this);
     this.input.keyboard?.off('keydown-ESC', this.onEscape, this);
     this.input.keyboard?.off('keydown', this.onChatKey, this);
+    this.game.canvas.removeEventListener('touchstart', this.onCanvasTouchStart);
+    this.game.canvas.removeEventListener('touchend', this.onCanvasTouchEnd);
+    this.chatInput?.destroy();
+    this.chatInput = null;
     this.closePanel();
     this.hud?.clear();
     this.hud = null;
