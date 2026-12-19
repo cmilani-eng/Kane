@@ -546,8 +546,10 @@ export type HeroHudState =
 
 export function heroHudState(world: BattlefieldWorld): HeroHudState {
   ensureHeroFields(world);
-  const rt = world.heroRuntime;
-  const def = heroForSpecies(world.speciesId);
+  // The bar shows the viewer's own hero: the guest of a two-player match plays the enemy seat.
+  const guest = world.controlTeam === 'enemy';
+  const rt = guest ? world.enemyHeroRuntime : world.heroRuntime;
+  const def = heroForSpecies(guest ? world.enemySpeciesId : world.speciesId);
   if (!def) return { kind: 'none' };
   if (!rt) {
     return {

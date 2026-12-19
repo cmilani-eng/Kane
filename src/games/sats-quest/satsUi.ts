@@ -201,6 +201,8 @@ export class SatsUi {
   private hintLine: HTMLParagraphElement | null = null;
   private feedbackHost: HTMLDivElement | null = null;
   private preferSpellChoices = false;
+  /** The pending "read the word aloud" call for the spelling question on screen. */
+  private sayTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly onExit: () => void,
@@ -225,13 +227,20 @@ export class SatsUi {
   }
 
   destroy(): void {
+    this.clearSayTimer();
     stopSpeaking();
     this.observer?.disconnect();
     this.root.remove();
   }
 
+  private clearSayTimer(): void {
+    if (this.sayTimer) clearTimeout(this.sayTimer);
+    this.sayTimer = null;
+  }
+
   /** Forget the previous screen's controls. Call before building a new screen. */
   private reset(): void {
+    this.clearSayTimer();
     stopSpeaking();
     this.hud = {};
     this.inputs = [];
@@ -590,7 +599,7 @@ export class SatsUi {
       this.inputs = [input, hear, check, cannot];
       host.append(el('div', { class: 'sq-answer' }, [input]), el('div', { class: 'sq-row' }, [hear, check, cannot]));
       // Read the word as soon as the question appears (this follows a button press).
-      setTimeout(say, 150);
+      this.sayTimer = setTimeout(say, 150);
     }
     return [el('div', { class: 'sq-prompt sq-words', text: item.prompt }), el('p', { class: 'sq-gap', text: item.gapped }), host];
   }

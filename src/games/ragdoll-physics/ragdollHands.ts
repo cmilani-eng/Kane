@@ -7,6 +7,7 @@
  * Called by: RagdollPhysicsScene.ts
  * Tested by: ragdollHands.test.ts
  */
+import { SKINS } from './ragdollArt';
 import { TAP_PIXELS, isTap, planPress, planTap, type PressPlan, type TapPlan } from './ragdollControls';
 import type { Anchor, Entity } from './ragdollEntities';
 import { add, sub, toLocal, type Vec } from './ragdollMatter';
@@ -124,6 +125,11 @@ export class Hands {
     this.tap(planTap(this.host.tool(), press.pick), press.pick, press.start, at);
   }
 
+  /** Whether any finger or the mouse is down in the room right now. */
+  busy(): boolean {
+    return this.presses.size > 0;
+  }
+
   /** The pointer was lost (the window lost focus, or a box opened): let go without doing anything. */
   cancel(): void {
     for (const pointer of this.presses.keys()) this.host.world().release(pointer, 0, false);
@@ -211,7 +217,8 @@ export class Hands {
       this.host.tell({ kind: 'full', figures: item === 'dummy' });
       return;
     }
-    if (item === 'dummy') this.nextSkin++;
+    // Round the colours, so the view makes one set of pictures per colour, not per dummy ever placed.
+    if (item === 'dummy') this.nextSkin = (this.nextSkin + 1) % SKINS.length;
     this.host.tell({ kind: 'placed', at });
   }
 

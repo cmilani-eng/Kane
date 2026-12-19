@@ -3,7 +3,8 @@
  * real room.
  */
 import { describe, expect, it } from 'vitest';
-import { TAP_MS, TAP_PIXELS, isTap, planPress, planTap } from './ragdollControls';
+import { SKINS } from './ragdollArt';
+import { TAP_MS, TAP_PIXELS, isTap, planPress, planTap, pressedTap } from './ragdollControls';
 import { Hands, type Told } from './ragdollHands';
 import type { Vec } from './ragdollMatter';
 import type { Tool } from './ragdollRules';
@@ -59,6 +60,15 @@ describe('taps', () => {
     const { world, tap } = lab();
     for (let i = 0; i < 3; i++) tap({ x: 150 + i * 250, y: 300 });
     expect([...world.figures.values()].map((figure) => figure.skin)).toEqual([0, 1, 2]);
+  });
+
+  it('hand out only the colours that exist, so the pictures made for them are reused', () => {
+    const { world, tap } = lab();
+    for (let i = 0; i < 8; i++) tap({ x: 60 + i * 100, y: 150 + (i % 2) * 200 });
+    expect(world.figures.size).toBe(8);
+    const skins = [...world.figures.values()].map((figure) => figure.skin);
+    expect(Math.max(...skins)).toBeLessThan(SKINS.length);
+    expect(skins.slice(0, SKINS.length)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it('place nothing with the hand or the bin', () => {
@@ -240,5 +250,44 @@ describe('the table', () => {
     expect(planPress('bin', pick)).toBe('none');
     expect(planTap('bin', pick)).toBe('remove');
     expect(planTap('bin', null)).toBe('none');
+  });
+});
+
+describe('a button press', () => {
+  it('counts only when the finger went down on the button as well as up', () => {
+    let taps = 0;
+    const button = pressedTap(() => taps++);
+    // Something was dragged in from the room and let go over the button: not a press of it.
+    button.up();
+    expect(taps).toBe(0);
+    button.down();
+    button.up();
+    expect(taps).toBe(1);
+    // A press needs its own down each time.
+    button.up();
+    expect(taps).toBe(1);
+  });
+
+  it('is dropped when the finger slides off the button before it lifts', () => {
+    let taps = 0;
+    const button = pressedTap(() => taps++);
+    button.down();
+    button.cancel();
+    button.up();
+    expect(taps).toBe(0);
+  });
+});
+
+describe('a finger down in the room', () => {
+  it('is known about until it lifts or is cancelled, so a button under its release is not pressed', () => {
+    const { hands } = lab();
+    expect(hands.busy()).toBe(false);
+    hands.down(1, { x: 300, y: 300 }, { x: 300, y: 300 }, 0, 6);
+    expect(hands.busy()).toBe(true);
+    hands.up(1, { x: 300, y: 300 }, 50, false);
+    expect(hands.busy()).toBe(false);
+    hands.down(2, { x: 300, y: 300 }, { x: 300, y: 300 }, 0, 6);
+    hands.cancel();
+    expect(hands.busy()).toBe(false);
   });
 });

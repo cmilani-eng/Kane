@@ -174,13 +174,25 @@ export class MovieHud {
       .setDepth(DEPTH + 2)
       .setInteractive({ useHandCursor: true });
     const entry: Key = { root, face, icon, label, box, drawn: '', hover: false };
-    hit.on('pointerup', onTap);
+    // Phaser fires pointerup on whatever is under the finger, wherever the press began. A key only
+    // counts when it was pressed too, so dragging a figure or the playhead across the dock and
+    // letting go there does not press a key by accident.
+    let pressed = false;
+    hit.on('pointerdown', () => {
+      pressed = true;
+    });
+    hit.on('pointerup', () => {
+      if (!pressed) return;
+      pressed = false;
+      onTap();
+    });
     hit.on('pointerover', () => {
       entry.hover = true;
       entry.drawn = '';
       if (this.state) this.update(this.state);
     });
     hit.on('pointerout', () => {
+      pressed = false;
       entry.hover = false;
       entry.drawn = '';
       if (this.state) this.update(this.state);

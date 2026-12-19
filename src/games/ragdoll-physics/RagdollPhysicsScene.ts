@@ -135,7 +135,10 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       paused: () => this.paused,
       tell: (told) => this.answer(told),
     });
-    createBackPill(this, `← ${t('hub.title')}`, () => this.scene.start('GamePicker'));
+    // Phaser tells the pill about any release over it, so a drag from the room let go there must not leave the game.
+    createBackPill(this, `← ${t('hub.title')}`, () => {
+      if (!this.hands?.busy()) this.scene.start('GamePicker');
+    });
 
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointermove', this.onMove, this);

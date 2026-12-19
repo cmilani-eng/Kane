@@ -229,12 +229,19 @@ export function setDuration(movie: Movie, duration: number): Movie {
   const next = (MOVIE_DURATIONS as readonly number[]).includes(duration)
     ? (duration as MovieDuration)
     : MOVIE_DURATION;
-  const actors = movie.actors.map((actor) => ({
-    ...actor,
-    keys: sortKeys(
-      actor.keys.map((k) => makeKeyframe(Math.min(k.t, next), k.x, k.y, k.pose, k.say)),
-    ),
-  }));
+  const actors = movie.actors.map((actor) => {
+    // Trim the film: keys past the new end go, and one key at the end holds where the actor was
+    // at that moment. Squashing them all onto the end stacked several keys on one beat.
+    const kept = actor.keys.filter((k) => k.t <= next);
+    if (kept.length < actor.keys.length && !kept.some((k) => next - k.t < 0.08)) {
+      const at = sampleActor(actor, next);
+      kept.push(makeKeyframe(next, at.x, at.y, at.pose));
+    }
+    return {
+      ...actor,
+      keys: sortKeys(kept.map((k) => makeKeyframe(k.t, k.x, k.y, k.pose, k.say))),
+    };
+  });
   return { ...movie, duration: next, actors };
 }
 

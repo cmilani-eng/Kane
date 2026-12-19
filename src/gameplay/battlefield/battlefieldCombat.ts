@@ -126,6 +126,26 @@ function acquireNearestEnemy(
   return best;
 }
 
+/** Close enough to an attack-move goal to call the order finished (px). */
+const ATTACK_MOVE_ARRIVE = 40;
+
+/**
+ * A fight on the way to an attack-move point re-routes the unit onto its target and
+ * drops the march. Once nothing is left to fight, pick the march up again; at the
+ * point the order is done.
+ */
+function resumeAttackMove(world: BattlefieldWorld, u: BattlefieldUnit): void {
+  const goal = u.attackMoveGoal;
+  if (!u.attackMove || !goal) return;
+  if (u.moveTarget != null || u.path.length > 0) return;
+  if (dist(u.x, u.y, goal.x, goal.y) <= ATTACK_MOVE_ARRIVE) {
+    u.attackMove = false;
+    u.attackMoveGoal = null;
+    return;
+  }
+  setUnitPath(world, u, goal);
+}
+
 function removeDead(world: BattlefieldWorld): void {
   for (let i = world.units.length - 1; i >= 0; i--) {
     const u = world.units[i]!;
@@ -176,7 +196,10 @@ export function tickBattlefieldCombat(
 
   for (const u of world.units) {
     u.attackCd = Math.max(0, u.attackCd - dtMs);
-    if (u.attackTargetId == null) continue;
+    if (u.attackTargetId == null) {
+      resumeAttackMove(world, u);
+      continue;
+    }
 
     const t = findTarget(world, u.attackTargetId);
     if (!t || t.hp <= 0 || t.team === u.team) {

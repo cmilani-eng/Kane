@@ -11,6 +11,8 @@ const SCREENS: [string, number, number][] = [
   ['small phone', 375, 667],
   ['phone sideways', 812, 375],
   ['narrow phone', 320, 568],
+  ['small phone sideways', 568, 320],
+  ['narrow window, short of height', 600, 450],
 ];
 
 const overlap = (a: Rect, b: Rect): boolean =>
