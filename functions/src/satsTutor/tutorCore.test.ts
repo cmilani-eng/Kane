@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildMessages,
   cacheKey,
-  callOllama,
+  callChatModel,
   dayKey,
   DEFAULT_MODEL,
-  ollamaBody,
-  OLLAMA_CHAT_URL,
+  chatBody,
+  CHAT_URL,
   parseTutorReply,
   readCached,
   TUTOR_LIMITS,
@@ -56,14 +56,15 @@ describe('prompt', () => {
     });
   });
 
-  it('asks gpt-oss for low reasoning effort and caps the output', () => {
-    expect(ollamaBody(DEFAULT_MODEL, [], 700)).toMatchObject({
-      model: 'gpt-oss:20b',
+  it('asks a free model for a capped, non-streamed reply without its reasoning text', () => {
+    expect(DEFAULT_MODEL).toMatch(/:free$/);
+    expect(chatBody(DEFAULT_MODEL, [], 700)).toMatchObject({
+      model: DEFAULT_MODEL,
       stream: false,
-      think: 'low',
-      options: { num_predict: 700 },
+      max_tokens: 700,
+      temperature: 0.2,
+      reasoning: { exclude: true },
     });
-    expect(ollamaBody('gemma4:31b', [], 300)).not.toHaveProperty('think');
   });
 
   it('keys the cache on the question and the wrong answer only', () => {
@@ -73,32 +74,32 @@ describe('prompt', () => {
   });
 });
 
-describe('callOllama', () => {
+describe('callChatModel', () => {
   const ok = (content: unknown) =>
-    vi.fn(async () => new Response(JSON.stringify({ message: { role: 'assistant', content } }), { status: 200 }));
+    vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }), { status: 200 }));
 
-  it('posts to the Ollama Cloud chat endpoint with a bearer key', async () => {
+  it('posts to the OpenRouter chat endpoint with a bearer key', async () => {
     const fetchImpl = ok('{"steps":["a"],"tip":"b"}');
-    const text = await callOllama({ fetchImpl, apiKey: 'test-key', model: DEFAULT_MODEL, messages: buildMessages(req) });
+    const text = await callChatModel({ fetchImpl, apiKey: 'test-key', model: DEFAULT_MODEL, messages: buildMessages(req) });
     expect(text).toContain('steps');
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(OLLAMA_CHAT_URL);
+    expect(url).toBe(CHAT_URL);
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-key');
     expect(JSON.parse(init.body as string)).toMatchObject({ model: DEFAULT_MODEL, stream: false });
   });
 
   it('fails cleanly on HTTP errors, empty replies, a missing key and timeouts', async () => {
     const http = vi.fn(async () => new Response('busy', { status: 429 }));
-    await expect(callOllama({ fetchImpl: http, apiKey: 'k', model: 'm', messages: [] })).rejects.toMatchObject({ status: 429 });
-    await expect(callOllama({ fetchImpl: ok(''), apiKey: 'k', model: 'm', messages: [] })).rejects.toBeInstanceOf(
+    await expect(callChatModel({ fetchImpl: http, apiKey: 'k', model: 'm', messages: [] })).rejects.toMatchObject({ status: 429 });
+    await expect(callChatModel({ fetchImpl: ok(''), apiKey: 'k', model: 'm', messages: [] })).rejects.toBeInstanceOf(
       TutorUpstreamError,
     );
-    await expect(callOllama({ fetchImpl: ok('x'), apiKey: '', model: 'm', messages: [] })).rejects.toThrow('missing API key');
+    await expect(callChatModel({ fetchImpl: ok('x'), apiKey: '', model: 'm', messages: [] })).rejects.toThrow('missing API key');
     const hang = vi.fn(
       (_url: string, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
     ) as unknown as typeof fetch;
-    await expect(callOllama({ fetchImpl: hang, apiKey: 'k', model: 'm', messages: [], timeoutMs: 20 })).rejects.toThrow(
+    await expect(callChatModel({ fetchImpl: hang, apiKey: 'k', model: 'm', messages: [], timeoutMs: 20 })).rejects.toThrow(
       'timed out',
     );
   });

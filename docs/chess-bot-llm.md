@@ -1,8 +1,8 @@
 # Chess Masters talking bot (LLM persona)
 
 An optional layer on the Chess Masters computer opponent: a sarcastic chess rival that comments
-on the game (the pieces, the material, the last move) and answers chat, and stays kind to children. It sits on the same Ollama Cloud
-setup as the SATs Quest tutor (`OLLAMA_API_KEY`, see [sats-game-plan.md](./sats-game-plan.md) §10).
+on the game (the pieces, the material, the last move) and answers chat, and stays kind to children. It sits on the same OpenRouter
+setup as the SATs Quest tutor (`OPENROUTER_API_KEY`, see [sats-game-plan.md](./sats-game-plan.md) §10).
 **It ships switched off.** The canned lines in `chessChat.ts` are always the fallback.
 
 ## The persona
@@ -59,7 +59,7 @@ Jokes are about the board in front of it: the pieces, the squares and the materi
   about those facts, so it cannot invent a move.
 - **Typed chat** goes through the `chessBot` Cloud Function (`functions/src/chessBot/`). The
   function checks the player is signed in (guests included, as with Ask Owl), validates the
-  request, counts it against a daily cap, calls Ollama, and checks the reply.
+  request, counts it against a daily cap, calls OpenRouter, and checks the reply.
 - **What is sent:** the level, the language, an event name (plus a piece for captures), the board
   facts above (fixed values only: phase, a number for material, a square name and a few flags,
   validated strictly on the server), the player's typed line for chat only (80 characters at
@@ -71,7 +71,7 @@ Jokes are about the board in front of it: the pieces, the squares and the materi
 - **Personal information never reaches the model.** Emails, links, phone-like numbers, "my name
   is", "I live in", "my school", ages ("I am 9 years old") and social apps are detected on the
   server in English, Portuguese and Spanish. The function replies `privacy: true` without
-  calling Ollama or using the cap, and the game shows a canned reminder.
+  calling OpenRouter or using the cap, and the game shows a canned reminder.
 - **Upset children get no sarcasm.** Words like "sad", "unfair", "I give up" switch the bot to a
   gentle mode. After the bot wins it is gracious. The server decides this, not the client.
 - **Chat answers the child first.** For typed chat the prompt tells the persona to answer what
@@ -102,11 +102,11 @@ Usage counters are in `chessLlmUsage` (client access denied in `firestore.rules`
 
 ## Switching it on
 
-1. The project needs the Blaze plan and the `OLLAMA_API_KEY` secret (already used by Ask Owl).
+1. The project needs the Blaze plan and the `OPENROUTER_API_KEY` secret (already used by Ask Owl).
 2. Deploy: `firebase deploy --only functions:chessBot,firestore:rules`. The rules deploy closes
    `chessLlmUsage` to clients (the hosting auto-deploy does not deploy rules).
-3. Optional: set `CHESS_BOT_MODEL` in `functions/.env` (default `gpt-oss:20b`; check it against
-   `https://ollama.com/api/tags`).
+3. Optional: set `CHESS_BOT_MODEL` in `functions/.env` (default `google/gemma-4-26b-a4b-it:free`; check it at
+   `https://openrouter.ai/models?max_price=0`).
 4. Set `CHESS_LLM_BOT_ENABLED = true` in `src/games/chess-masters/chessBotLlm.ts`.
 
 **Trying it first, without turning it on for everyone:** open the game once with
@@ -117,8 +117,8 @@ redeploy it (step 2) before testing: an older deployment rejects the newer board
 bot falls back to its canned lines.
 5. Optional: a Firestore TTL policy on `expireAt` for `chessLlmUsage`.
 
-**Before step 4:** children's typed messages go to a third party (Ollama Cloud). The Privacy
-page (`games/privacy.html`) does not mention Ollama yet, and the SATs plan already lists "a
+**Before step 4:** children's typed messages go to a third party (OpenRouter, and the model provider it routes to). Turn off "allow providers that may train on your data" for free models in the OpenRouter account's privacy settings. The Privacy
+page (`games/privacy.html`) does not mention OpenRouter yet, and the SATs plan already lists "a
 proper privacy notice and legal review" as open. Do that review before this is switched on for
 real players.
 

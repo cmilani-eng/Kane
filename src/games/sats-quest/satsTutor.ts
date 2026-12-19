@@ -1,6 +1,6 @@
 /**
  * "Ask Owl": an optional LLM explanation for a missed arithmetic question, fetched from the
- * satsTutor Cloud Function (Ollama Cloud behind it). The worked steps written in code are
+ * satsTutor Cloud Function (OpenRouter behind it). The worked steps written in code are
  * always shown first and stay the fallback whenever Owl is off, slow, capped or unsure.
  *
  * Only the question, the code-computed answer, the child's numeric answer and the content
@@ -15,7 +15,7 @@ import { envWantsEmulators } from '../../firebase/publicConfig';
 import type { Item, NumberItem } from './satsTypes';
 
 /**
- * On. Requires satsTutor to be deployed with its OLLAMA_API_KEY secret (see functions/src/index.ts).
+ * On. Requires satsTutor to be deployed with its OPENROUTER_API_KEY secret (see functions/src/index.ts).
  * If the function is missing or failing, askOwl resolves null and the worked steps stay as the fallback.
  */
 export const SATS_LLM_TUTOR_ENABLED = true;

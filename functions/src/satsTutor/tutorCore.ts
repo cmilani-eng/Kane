@@ -2,11 +2,13 @@
  * satsTutor core: everything the SATs Quest tutor proxy does except Firebase I/O, so it can
  * be unit-tested without the emulator.
  *
- * Ollama Cloud (docs.ollama.com/cloud, /api/authentication, /api/chat, checked 2026-11-23):
- * POST https://ollama.com/api/chat with `Authorization: Bearer <OLLAMA_API_KEY>`. Cloud models
- * do not support structured outputs, so the reply's JSON is requested in the prompt and
- * validated here. The model name is a deploy-time setting; confirm it against
- * https://ollama.com/api/tags before deploying.
+ * OpenRouter (openrouter.ai/docs, checked 2026-12-18): POST
+ * https://openrouter.ai/api/v1/chat/completions with `Authorization: Bearer <OPENROUTER_API_KEY>`,
+ * OpenAI-style body, reply text in `choices[0].message.content`. Not every model supports
+ * structured outputs, so the reply's JSON is requested in the prompt and validated here. The
+ * model name is a deploy-time setting; the default is a `:free` model (free tier: 20 requests a
+ * minute, 50 a day per account, 1,000 a day once $10 of credit has been bought). Ollama Cloud
+ * was used until 2026-12 and was dropped when its free usage ended.
  *
  * Safety model:
  * - Only arithmetic questions (digits and operators, plus the word "of") are accepted, so the
@@ -19,8 +21,8 @@
  */
 import { createHash } from 'node:crypto';
 
-export const OLLAMA_CHAT_URL = 'https://ollama.com/api/chat';
-export const DEFAULT_MODEL = 'gpt-oss:20b';
+export const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
+export const DEFAULT_MODEL = 'google/gemma-4-26b-a4b-it:free';
 
 export const TUTOR_LIMITS = {
   perUserPerDay: 20,
@@ -140,7 +142,7 @@ export class TutorUpstreamError extends Error {
   }
 }
 
-export interface OllamaCall {
+export interface ChatCall {
   readonly fetchImpl: typeof fetch;
   readonly apiKey: string;
   readonly model: string;
@@ -151,7 +153,7 @@ export interface OllamaCall {
   readonly temperature?: number;
 }
 
-export function ollamaBody(
+export function chatBody(
   model: string,
   messages: readonly ChatMessage[],
   maxTokens: number,
@@ -161,29 +163,35 @@ export function ollamaBody(
     model,
     messages,
     stream: false,
-    // gpt-oss models take a reasoning level; other models are left on their default.
-    ...(model.startsWith('gpt-oss') ? { think: 'low' } : {}),
-    options: { temperature, num_predict: maxTokens },
+    max_tokens: maxTokens,
+    temperature,
+    // Reasoning models still think, but the reasoning text is not sent back; models without
+    // reasoning ignore this.
+    reasoning: { exclude: true },
   };
 }
 
 /** One non-streaming chat call. Throws TutorUpstreamError on timeout, HTTP errors or an odd body. */
-export async function callOllama(call: OllamaCall): Promise<string> {
+export async function callChatModel(call: ChatCall): Promise<string> {
   if (!call.apiKey) throw new TutorUpstreamError('missing API key');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), call.timeoutMs ?? TUTOR_LIMITS.timeoutMs);
   try {
-    const res = await call.fetchImpl(OLLAMA_CHAT_URL, {
+    const res = await call.fetchImpl(CHAT_URL, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${call.apiKey}`, 'Content-Type': 'application/json' },
+      headers: {
+        Authorization: `Bearer ${call.apiKey}`,
+        'Content-Type': 'application/json',
+        'X-Title': 'Kane',
+      },
       body: JSON.stringify(
-        ollamaBody(call.model, call.messages, call.maxTokens ?? TUTOR_LIMITS.maxOutputTokens, call.temperature),
+        chatBody(call.model, call.messages, call.maxTokens ?? TUTOR_LIMITS.maxOutputTokens, call.temperature),
       ),
       signal: controller.signal,
     });
-    if (!res.ok) throw new TutorUpstreamError(`Ollama returned ${res.status}`, res.status);
-    const body = (await res.json()) as { message?: { content?: unknown } };
-    const content = body?.message?.content;
+    if (!res.ok) throw new TutorUpstreamError(`OpenRouter returned ${res.status}`, res.status);
+    const body = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
+    const content = body?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) throw new TutorUpstreamError('empty reply');
     return content;
   } catch (err) {

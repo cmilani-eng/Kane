@@ -1,7 +1,7 @@
 {
   "name": "kane-functions",
   "private": true,
-  "description": "Kane Cloud Functions. satsTutor: authenticated, rate-limited Ollama Cloud proxy for SATs Quest.",
+  "description": "Kane Cloud Functions. satsTutor: authenticated, rate-limited OpenRouter proxy for SATs Quest.",
   "type": "module",
   "main": "lib/index.js",
   "engines": {
