@@ -233,11 +233,16 @@ openrouter.ai/models?max_price=0 at deploy time.
 
 **Data rule.** Every request carries `provider: { data_collection: 'deny' }` (`chatBody` in
 `tutorCore.ts`), so OpenRouter only routes to providers that say they do not keep or train on
-prompts. Free endpoints are often run on terms that allow that (Google AI Studio's free tier and
-NVIDIA's API trial back the three free models), so if no listed model qualifies OpenRouter answers
-404 "No endpoints found matching your data policy" and the games use their built-in text. Fix that
-by choosing a model that qualifies (usually a paid one, a fraction of a cent per call), not by
-removing the rule. The privacy page's wording on this follows what is deployed.
+prompts. If no listed model qualifies, OpenRouter answers 404 "No endpoints found matching your
+data policy" and the games use their built-in text. Fix that by choosing a model that qualifies,
+not by removing the rule. The privacy page's wording on this follows what is deployed.
+
+Tested on 2026-12-20 under this rule (the list is `FREE_MODELS` in `tutorCore.ts`): the two free
+Gemma 4 models (Google AI Studio) and `z-ai/glm-5.3:free` qualify. Every free NVIDIA Nemotron
+model, `prime-intellect/intellect-4:free` and `liquid/lfm-3-1.7b:free` are refused ("Free model
+training"). The Gemma pool is often busy (429), so GLM-5.3 is the dependable one: 2.1 to 2.5 s with
+`reasoning: { effort: 'minimal' }`. It cannot switch reasoning off, so requests must not send
+`effort: 'none'` (that fails the whole request with a 400).
 
 **Proxy.** A Firebase callable function, `satsTutor`, sits between the game and OpenRouter:
 

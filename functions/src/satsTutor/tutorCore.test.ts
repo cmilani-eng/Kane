@@ -58,13 +58,13 @@ describe('prompt', () => {
     });
   });
 
-  it('asks a free model for a capped, non-streamed reply with reasoning off', () => {
+  it('asks a free model for a capped, non-streamed reply with minimal reasoning', () => {
     expect(DEFAULT_MODEL).toMatch(/:free$/);
     expect(chatBody(DEFAULT_MODEL, [], 700)).toMatchObject({
       stream: false,
       max_tokens: 700,
       temperature: 0.2,
-      reasoning: { effort: 'none' },
+      reasoning: { effort: 'minimal' },
     });
   });
 
