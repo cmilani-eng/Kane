@@ -228,6 +228,9 @@ export interface PvpMatch {
   rematchIndex?: number;
 }
 
+/** Shortest gap between HUD refreshes, in ms. */
+const HUD_STEP_MS = 33;
+
 export class KaneBattlefieldScene extends Phaser.Scene {
   private world!: BattlefieldWorld;
   private cameraCtl!: RtsCamera;
@@ -1709,7 +1712,13 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     }
     this.fogOverlay.refresh(this.world.fog, cam);
     if (this.matchResult === 'ongoing') {
-      this.refreshHud(delta);
+      // The HUD is DOM and text work: ~30 Hz is as smooth as it reads, and halves its cost on
+      // 60 Hz screens. The pulse timers inside it get the time that has built up.
+      this.hudDueMs += delta;
+      if (this.hudDueMs >= HUD_STEP_MS) {
+        this.refreshHud(this.hudDueMs);
+        this.hudDueMs = 0;
+      }
       this.coach.refresh();
       this.coreBanner.refresh(delta);
       this.minimap.refresh(delta, this.selectedBuilding, this.matchElapsedMs);
@@ -1944,6 +1953,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       enemyBuildingsLeft,
     });
   }
+
+  private hudDueMs = HUD_STEP_MS;
 
   private refreshHud(dtMs = 16): void {
     this.hud.setMatchTimer(this.matchElapsedMs);
