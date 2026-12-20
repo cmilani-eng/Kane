@@ -219,8 +219,6 @@ client is denied everything on them.
 
 ## 10. LLM tutor (OpenRouter)
 
-Moved from Ollama Cloud in December 2026, when Ollama's free usage ended (its API answered 402).
-
 **Endpoint and auth.** The function calls `POST https://openrouter.ai/api/v1/chat/completions`
 with an `Authorization: Bearer <OPENROUTER_API_KEY>` header. Keys are created at
 openrouter.ai/keys.
