@@ -85,11 +85,6 @@ export function faceTexture(scene: Phaser.Scene, w: number, h: number, look: Fac
   return key;
 }
 
-/** Pads a face texture leaves around its glow, so the image can be sized to match. */
-export function facePad(look: FaceLook): number {
-  return look.glow ? 7 : 0;
-}
-
 /** Paints any picture at an exact pixel size (backdrops, the dock panel). */
 export function panelTexture(
   scene: Phaser.Scene,

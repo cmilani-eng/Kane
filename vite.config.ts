@@ -65,7 +65,7 @@ export default defineConfig({
     outDir: resolve(repoRoot, 'dist'),
     emptyOutDir: true,
     target: 'es2022',
-    sourcemap: true,
+    sourcemap: false,
     rollupOptions: {
       input: {
         main: resolve(repoRoot, 'index.html'),

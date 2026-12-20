@@ -1,16 +1,11 @@
 /**
  * Mid-range phone budgets — throttle expensive mid-match work.
- * Measurable: fewer fog rebuilds, fewer minimap/separation passes,
- * viewport-culled draws.
+ * Measurable: a throttled minimap and viewport-culled draws.
  */
 
 export const MOBILE_PERF = {
-  /** Rebuild fog vision at most this often. */
-  fogMs: 100,
   /** Minimap redraw cadence. */
   minimapMs: 120,
-  /** Soft unit separation cadence. */
-  separateMs: 50,
   /** Extra world-space pad around camera for cull tests. */
   cullPad: 120,
 } as const;

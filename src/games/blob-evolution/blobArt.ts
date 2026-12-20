@@ -9,6 +9,9 @@
 import * as THREE from 'three';
 import { ANGEL_STAGE } from './blobRules';
 
+/** Scratch vector for the camera chase, so the per-frame follow allocates nothing. */
+const CAM_GOAL = new THREE.Vector3();
+
 // ---------------------------------------------------------------- skins
 
 function newCanvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -403,7 +406,7 @@ export function poseBlob(group: THREE.Group, pose: Pose, t: number, phase: numbe
  */
 export function followCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, lookAhead = 0, zoom = 1): void {
   const k = 1 - Math.pow(1 - 0.075, dt * 60);
-  camera.position.lerp(new THREE.Vector3(x + 1.5 * zoom, 15.5 * zoom, z + 19.5 * zoom), k);
+  camera.position.lerp(CAM_GOAL.set(x + 1.5 * zoom, 15.5 * zoom, z + 19.5 * zoom), k);
   camera.lookAt(x, 0, z - lookAhead);
 }
 
@@ -523,7 +526,7 @@ export function updateAscension(
     p.scale.setScalar(0.6 + (1 - u) * 0.8);
   }
 
-  camera.position.lerp(new THREE.Vector3(target.x + 1.2, 14.2 - e * 1.5, target.z + 16.5 - e * 2.5), 0.12);
+  camera.position.lerp(CAM_GOAL.set(target.x + 1.2, 14.2 - e * 1.5, target.z + 16.5 - e * 2.5), 0.12);
   camera.lookAt(target.x, lift, target.z);
 
   return u >= 1;

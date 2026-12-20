@@ -10,7 +10,6 @@ import type Phaser from 'phaser';
 import { poseRig } from './moviePose';
 import type { ActorSample, ObjectKind, PoseId, SceneId, StickColor } from './movieRules';
 import { drawSpeechBubble, speechAnchor } from './movieSpeech';
-import { HORIZON } from './movieStageArt';
 
 export interface StageRect {
   readonly x: number;
@@ -39,19 +38,6 @@ export function sceneColors(scene: SceneId): { sky: number; ground: number; acce
     case 'castle':
       return { sky: 0x5a4a78, ground: 0x6b5b4a, accent: 0xc9a7ff };
   }
-}
-
-/** The flat-colour fallback backdrop, used by the tests and before a texture is ready. */
-export function drawSceneBackdrop(g: Phaser.GameObjects.Graphics, stage: StageRect, scene: SceneId): void {
-  const { sky, ground } = sceneColors(scene);
-  g.clear();
-  g.fillStyle(sky, 1);
-  g.fillRoundedRect(stage.x, stage.y, stage.w, stage.h, 16);
-  const groundH = stage.h * (1 - HORIZON);
-  g.fillStyle(ground, 1);
-  g.fillRect(stage.x, stage.y + stage.h - groundH, stage.w, groundH);
-  g.lineStyle(2, 0xffffff, 0.2);
-  g.strokeRoundedRect(stage.x + 1, stage.y + 1, stage.w - 2, stage.h - 2, 15);
 }
 
 function stickColor(variant: string): number {

@@ -145,6 +145,7 @@ export class GamePickerScene extends Phaser.Scene {
   private scrollY = 0;
   private maxScrollY = 0;
   private builtFor = '';
+  private coverRebuildPending = false;
   private dpr = 1;
   private resizeTimer: Phaser.Time.TimerEvent | null = null;
   /** Polls for missed resize/DPR changes; must be cleared on shutdown. */
@@ -230,9 +231,15 @@ export class GamePickerScene extends Phaser.Scene {
     image.decoding = 'async';
     image.onload = () => {
       this.covers.set(url, image);
-      if (this.closed) return;
-      this.builtFor = '';
-      this.rebuild();
+      if (this.closed || this.coverRebuildPending) return;
+      // Several covers land together: rebuild the page once, not once per picture.
+      this.coverRebuildPending = true;
+      window.setTimeout(() => {
+        this.coverRebuildPending = false;
+        if (this.closed) return;
+        this.builtFor = '';
+        this.rebuild();
+      }, 80);
     };
     // A missing picture just leaves the placeholder: the card still works.
     image.onerror = () => {

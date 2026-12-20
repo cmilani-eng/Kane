@@ -24,7 +24,7 @@ import type { Match, Mode, Outcome, TurnReport } from './chessMatch';
 import type { GameSetup } from './chessMenus';
 import { hasLegalMove, isInCheck } from './chessRules';
 import type { Choice } from './chessSelection';
-import { abilitiesOfPiece, idsOf, type UpgradeId } from './chessUpgrades';
+import { abilitiesOfPiece, type UpgradeId } from './chessUpgrades';
 
 const PIECE_KEYS: Readonly<Record<PieceType, MessageKey>> = {
   1: 'chess.piece.pawn',
@@ -46,8 +46,6 @@ export const modeHelp = (mode: Mode): string => t(`chess.help.${mode}`);
 
 export const upgradeNames = (ids: readonly UpgradeId[]): string =>
   ids.length ? ids.map(upgradeName).join(', ') : t('chess.upgrades.none');
-
-export const maskNames = (mask: number): string => upgradeNames(idsOf(mask));
 
 /** Why the game ended, from the point of view of `human` (null with two players). */
 export function endReason(outcome: Outcome, human: Color | null): string {
