@@ -1,0 +1,216 @@
+/**
+ * Chess Masters — typing to the bot on a phone or tablet.
+ *
+ * The chat box in the HUD is drawn on the canvas, so it has no keyboard of its own: a physical
+ * keyboard types into it, but a touch screen never shows one. Tapping the box opens this small bar
+ * instead: a real text input with a Send button, docked just above the on-screen keyboard (it
+ * follows the visual viewport, which shrinks or pans when the keyboard opens). What is typed is
+ * copied into the same draft the canvas box shows, so closing the bar keeps the text.
+ *
+ * Focus has to happen inside the tap itself or phones will not show the keyboard, and Phaser hands
+ * out pointer events a frame later. So the scene listens for the raw `touchend` and uses the
+ * helpers below to tell whether the finger was on the box.
+ *
+ * Called by: src/games/chess-masters/ChessMastersScene.ts
+ * Tested by: src/games/chess-masters/chessChatInput.test.ts (the maths; the bar is checked in a browser)
+ */
+import { HUB_FONT } from '../../presentation/ui/hubCardArt';
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const pointInBox = (x: number, y: number, box: Box): boolean =>
+  x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+
+/** A point on the page (CSS pixels) in the game's own coordinates; null if the canvas has no size. */
+export function toGamePoint(
+  clientX: number,
+  clientY: number,
+  canvas: { left: number; top: number; width: number; height: number },
+  game: { width: number; height: number },
+): { x: number; y: number } | null {
+  if (canvas.width <= 0 || canvas.height <= 0) return null;
+  return {
+    x: ((clientX - canvas.left) * game.width) / canvas.width,
+    y: ((clientY - canvas.top) * game.height) / canvas.height,
+  };
+}
+
+/** The top edge for a bar of `barHeight`, so it sits on the bottom of the visible part of the page. */
+export function dockTop(viewport: { offsetTop: number; height: number }, barHeight: number): number {
+  return Math.max(0, viewport.offsetTop + viewport.height - barHeight);
+}
+
+export interface ChatBarCallbacks {
+  /** The text in the bar changed. */
+  onType(value: string): void;
+  /** Send was pressed (or Enter). The caller sends it and closes the bar. */
+  onSend(value: string): void;
+}
+
+export interface ChatBarText {
+  placeholder: string;
+  sendLabel: string;
+}
+
+const INK = '#f5f8ff';
+const EDGE = 'rgba(123,224,255,0.45)';
+
+export class ChatInputBar {
+  private bar: HTMLDivElement | null = null;
+  private input: HTMLInputElement | null = null;
+  private send: HTMLButtonElement | null = null;
+  private opened = false;
+
+  constructor(
+    private readonly callbacks: ChatBarCallbacks,
+    private readonly maxLength: number,
+  ) {}
+
+  get isOpen(): boolean {
+    return this.opened;
+  }
+
+  /** Show the bar with `value` in it and ask for the keyboard. Call this from inside the tap. */
+  open(value: string, text: ChatBarText): void {
+    if (typeof document === 'undefined') return;
+    const { bar, input, send } = this.ensure();
+    input.placeholder = text.placeholder;
+    input.setAttribute('aria-label', text.placeholder);
+    send.textContent = text.sendLabel;
+    if (!this.opened) input.value = value;
+    bar.style.display = 'flex';
+    this.opened = true;
+    this.place();
+    this.watch(true);
+    input.focus({ preventScroll: true });
+  }
+
+  close(): void {
+    if (!this.opened) return;
+    this.opened = false;
+    this.watch(false);
+    if (this.bar) this.bar.style.display = 'none';
+    this.input?.blur();
+  }
+
+  destroy(): void {
+    this.close();
+    this.bar?.remove();
+    this.bar = null;
+    this.input = null;
+    this.send = null;
+  }
+
+  private ensure(): { bar: HTMLDivElement; input: HTMLInputElement; send: HTMLButtonElement } {
+    if (this.bar && this.input && this.send) return { bar: this.bar, input: this.input, send: this.send };
+
+    const bar = document.createElement('div');
+    bar.setAttribute('data-chess-chat-bar', '');
+    Object.assign(bar.style, {
+      position: 'fixed',
+      left: '0',
+      top: '0',
+      width: '100%',
+      display: 'none',
+      alignItems: 'center',
+      gap: '8px',
+      boxSizing: 'border-box',
+      padding: '8px 10px calc(8px + env(safe-area-inset-bottom, 0px))',
+      background: '#0b1830',
+      borderTop: `1px solid ${EDGE}`,
+      zIndex: '2147483000',
+    } satisfies Partial<CSSStyleDeclaration>);
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = this.maxLength;
+    input.autocomplete = 'off';
+    input.autocapitalize = 'sentences';
+    input.spellcheck = false;
+    input.enterKeyHint = 'send';
+    // 16px or more: Safari zooms the page in when an input smaller than that takes focus.
+    Object.assign(input.style, {
+      flex: '1',
+      minWidth: '0',
+      font: `600 16px ${HUB_FONT}`,
+      color: INK,
+      background: '#10233f',
+      border: `1px solid ${EDGE}`,
+      borderRadius: '12px',
+      padding: '10px 12px',
+      outline: 'none',
+    } satisfies Partial<CSSStyleDeclaration>);
+
+    const send = document.createElement('button');
+    send.type = 'button';
+    Object.assign(send.style, {
+      font: `900 13px ${HUB_FONT}`,
+      color: INK,
+      background: '#2a6a90',
+      border: '1px solid #7be0ff',
+      borderRadius: '12px',
+      padding: '11px 16px',
+      cursor: 'pointer',
+      textTransform: 'uppercase',
+    } satisfies Partial<CSSStyleDeclaration>);
+
+    input.addEventListener('input', () => this.callbacks.onType(input.value));
+    // Keys typed here are for this box: the game's own key handling (Esc to pause, Phaser's key
+    // captures) must not see them.
+    for (const type of ['keydown', 'keyup', 'keypress'] as const) {
+      input.addEventListener(type, (event) => {
+        event.stopPropagation();
+        if (type !== 'keydown') return;
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          this.submit();
+        } else if (event.key === 'Escape') {
+          this.close();
+        }
+      });
+    }
+    // Tapping the bar's own text or edge is not a reason to close it; leaving the input is.
+    input.addEventListener('blur', () => this.close());
+    // Keep the focus in the input while Send is pressed, or the bar would close before the click.
+    send.addEventListener('mousedown', (event) => event.preventDefault());
+    send.addEventListener('click', () => this.submit());
+
+    bar.append(input, send);
+    document.body.append(bar);
+    this.bar = bar;
+    this.input = input;
+    this.send = send;
+    return { bar, input, send };
+  }
+
+  private submit(): void {
+    const value = this.input?.value ?? '';
+    if (!value.trim()) return;
+    this.callbacks.onSend(value);
+  }
+
+  /** Sit on the bottom of the part of the page that is still visible (above the keyboard). */
+  private readonly place = (): void => {
+    if (!this.bar) return;
+    const viewport = window.visualViewport;
+    const view = viewport
+      ? { offsetTop: viewport.offsetTop, offsetLeft: viewport.offsetLeft, width: viewport.width, height: viewport.height }
+      : { offsetTop: 0, offsetLeft: 0, width: window.innerWidth, height: window.innerHeight };
+    this.bar.style.left = `${view.offsetLeft}px`;
+    this.bar.style.width = `${view.width}px`;
+    this.bar.style.top = `${dockTop(view, this.bar.offsetHeight)}px`;
+  };
+
+  private watch(on: boolean): void {
+    const viewport = window.visualViewport;
+    const method = on ? 'addEventListener' : 'removeEventListener';
+    viewport?.[method]('resize', this.place);
+    viewport?.[method]('scroll', this.place);
+    window[method]('resize', this.place);
+  }
+}
