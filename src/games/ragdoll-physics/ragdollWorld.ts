@@ -581,14 +581,19 @@ export class RagdollWorld implements Room {
   }
 
   private limitSpeeds(): void {
-    for (const entity of [...this.figures.values(), ...this.things.values(), ...this.balloons.values()]) {
-      for (const body of bodiesOf(entity)) {
-        if (body.isStatic) continue;
-        const speed = this.M.Body.getVelocity(body);
-        if (speed.x * speed.x + speed.y * speed.y > TOP_SPEED * TOP_SPEED) this.M.Body.setVelocity(body, limit(speed, TOP_SPEED));
-        const spin = this.M.Body.getAngularVelocity(body);
-        if (Math.abs(spin) > TOP_SPIN) this.M.Body.setAngularVelocity(body, Math.sign(spin) * TOP_SPIN);
-      }
+    // Three passes over the maps themselves: no spread array per sub-step.
+    for (const entity of this.figures.values()) this.limitEntity(entity);
+    for (const entity of this.things.values()) this.limitEntity(entity);
+    for (const entity of this.balloons.values()) this.limitEntity(entity);
+  }
+
+  private limitEntity(entity: Parameters<typeof bodiesOf>[0]): void {
+    for (const body of bodiesOf(entity)) {
+      if (body.isStatic) continue;
+      const speed = this.M.Body.getVelocity(body);
+      if (speed.x * speed.x + speed.y * speed.y > TOP_SPEED * TOP_SPEED) this.M.Body.setVelocity(body, limit(speed, TOP_SPEED));
+      const spin = this.M.Body.getAngularVelocity(body);
+      if (Math.abs(spin) > TOP_SPIN) this.M.Body.setAngularVelocity(body, Math.sign(spin) * TOP_SPIN);
     }
   }
 

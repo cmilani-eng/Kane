@@ -2195,17 +2195,20 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         g.fillCircle(u.x + 8, u.y - 8, 5);
       }
 
-      const barW = 28;
-      const barH = 4;
-      const bx = u.x - barW / 2;
-      const by = u.y - u.radius - 12;
-      const pct = Math.max(0, u.hp / u.maxHp);
-      g.fillStyle(0x1a1a1a, 0.75);
-      g.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-      g.fillStyle(0x333333, 1);
-      g.fillRect(bx, by, barW, barH);
-      g.fillStyle(pct > 0.35 ? 0x5dce6a : 0xe85a5a, 1);
-      g.fillRect(bx, by, barW * pct, barH);
+      // A full-health, unselected unit needs no bar: it saves four fills per unit per frame.
+      if (u.hp < u.maxHp || u.selected) {
+        const barW = 28;
+        const barH = 4;
+        const bx = u.x - barW / 2;
+        const by = u.y - u.radius - 12;
+        const pct = Math.max(0, u.hp / u.maxHp);
+        g.fillStyle(0x1a1a1a, 0.75);
+        g.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+        g.fillStyle(0x333333, 1);
+        g.fillRect(bx, by, barW, barH);
+        g.fillStyle(pct > 0.35 ? 0x5dce6a : 0xe85a5a, 1);
+        g.fillRect(bx, by, barW * pct, barH);
+      }
 
       if (u.moveTarget && !u.attackTargetId) {
         g.lineStyle(1, 0xf0c75e, 0.45);
