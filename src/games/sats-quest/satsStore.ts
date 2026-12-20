@@ -11,7 +11,7 @@ import { getFirestoreDb } from '../../firebase/app';
 import { isCloudAccount } from '../../firebase/auth';
 import type { KaneAuthUser } from '../../firebase/types';
 import { loadJson, removeJson, saveJson } from '../../storage/deviceJsonStore';
-import { newProgress, sanitiseProgress, type SatsProgress, type SatsSessionDoc } from './satsSave';
+import { mergeProgress, newProgress, sanitiseProgress, type SatsProgress, type SatsSessionDoc } from './satsSave';
 
 export interface SatsStore {
   /** `cloud` saves to Firestore (with a device copy); `device` only saves in this browser. */
@@ -76,33 +76,60 @@ function cloudStore(uid: string): SatsStore {
   const db = getFirestoreDb()!;
   const progressRef = doc(db, 'users', uid, 'sats', 'progress');
   const sessions = collection(db, 'users', uid, 'satsSessions');
+
+  /**
+   * Saves never write over the account's copy blindly: they read it first and keep the best of
+   * both (see mergeProgress). If the account's copy cannot be read, nothing is written to the
+   * cloud at all, because a stale or brand-new local copy would otherwise replace real progress.
+   * One save at a time, so two quick saves cannot interleave their read and write.
+   */
+  async function saveMerged(progress: SatsProgress): Promise<boolean> {
+    try {
+      const snap = await withTimeout(getDoc(progressRef));
+      const merged = snap.exists() ? mergeProgress(sanitiseProgress(snap.data(), Date.now()), progress) : progress;
+      await withTimeout(setDoc(progressRef, merged));
+      // The device copy now holds the account's progress too, plus anything saved while this ran.
+      writeLocal(uid, latest ? mergeProgress(merged, latest) : merged);
+      return true;
+    } catch (err) {
+      console.warn('[SATs Quest] cloud save failed; kept on this device', err);
+      return false;
+    }
+  }
+  let saving: Promise<unknown> = Promise.resolve();
+  let latest: SatsProgress | null = null;
+
+  function save(progress: SatsProgress): Promise<boolean> {
+    // The device copy is written straight away, so closing the tab mid-save loses nothing.
+    latest = progress;
+    writeLocal(uid, progress);
+    const next = saving.then(() => saveMerged(progress));
+    saving = next;
+    return next;
+  }
+
   return {
     kind: 'cloud',
     load: async () => {
       const local = readLocal(uid);
+      const device = local ? sanitiseProgress(local, Date.now()) : null;
       try {
         const snap = await withTimeout(getDoc(progressRef));
         if (snap.exists()) {
           const cloud = sanitiseProgress(snap.data(), Date.now());
-          const device = local ? sanitiseProgress(local, Date.now()) : null;
-          // A device copy saved while offline is newer than the cloud one: keep it.
-          return device && device.updatedAtMs > cloud.updatedAtMs ? device : cloud;
+          if (!device) return cloud;
+          // Progress made offline or on another device is kept alongside the account's copy,
+          // and sent up now if the account does not have it yet.
+          const merged = mergeProgress(cloud, device);
+          if (JSON.stringify(merged) !== JSON.stringify(cloud)) void save(merged);
+          return merged;
         }
       } catch (err) {
         console.warn('[SATs Quest] cloud load failed; using this device', err);
       }
-      return local ? sanitiseProgress(local, Date.now()) : newProgress(Date.now());
+      return device ?? newProgress(Date.now());
     },
-    save: async (progress) => {
-      writeLocal(uid, progress);
-      try {
-        await withTimeout(setDoc(progressRef, progress));
-        return true;
-      } catch (err) {
-        console.warn('[SATs Quest] cloud save failed; kept on this device', err);
-        return false;
-      }
-    },
+    save,
     addSession: async (session) => {
       try {
         await withTimeout(setDoc(doc(sessions), session));
