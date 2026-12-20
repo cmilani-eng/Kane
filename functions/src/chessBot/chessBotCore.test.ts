@@ -434,7 +434,7 @@ describe('parseBotReply', () => {
     ['a personal question', line('What is your name?')],
     ['a Spanish personal question', line('¿Cómo te llamas?')],
     ['an out-of-character slip', line('As an AI I cannot say')],
-    ['a leaked tool name', line('I am powered by Ollama')],
+    ['a leaked tool name', line('I am powered by OpenRouter')],
   ])('rejects %s', (_label, content) => {
     expect(parseBotReply(content).ok).toBe(false);
   });

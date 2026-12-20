@@ -513,7 +513,6 @@ const OUT_OF_CHARACTER = phrases([
   'as an ai',
   'language model',
   'openai',
-  'ollama',
   'openrouter',
   'gemma',
   'system prompt',

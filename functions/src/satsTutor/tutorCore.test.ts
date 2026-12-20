@@ -7,6 +7,7 @@ import {
   DEFAULT_MODEL,
   chatBody,
   FREE_MODELS,
+  openRouterModel,
   CHAT_URL,
   parseTutorReply,
   readCached,
@@ -65,6 +66,13 @@ describe('prompt', () => {
       temperature: 0.2,
       reasoning: { effort: 'none' },
     });
+  });
+
+  it('ignores a model name that is not an OpenRouter id', () => {
+    expect(openRouterModel('gpt-oss:20b')).toBe(DEFAULT_MODEL);
+    expect(openRouterModel('')).toBe(DEFAULT_MODEL);
+    expect(openRouterModel(' nvidia/nemotron-3.5-lightning:free ')).toBe('nvidia/nemotron-3.5-lightning:free');
+    expect(openRouterModel(DEFAULT_MODEL)).toBe(DEFAULT_MODEL);
   });
 
   it('lists the configured model first, then the free fallbacks, three at most', () => {

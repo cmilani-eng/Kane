@@ -7,8 +7,7 @@
  * OpenAI-style body, reply text in `choices[0].message.content`. Not every model supports
  * structured outputs, so the reply's JSON is requested in the prompt and validated here. The
  * model name is a deploy-time setting; the default is a `:free` model (free tier: 20 requests a
- * minute, 50 a day per account, 1,000 a day once $10 of credit has been bought). Ollama Cloud
- * was used until 2026-12 and was dropped when its free usage ended.
+ * minute, 50 a day per account, 1,000 a day once $10 of credit has been bought).
  *
  * Safety model:
  * - Only arithmetic questions (digits and operators, plus the word "of") are accepted, so the
@@ -27,6 +26,16 @@ export const DEFAULT_MODEL = 'google/gemma-4-26b-a4b-it:free';
  * Free models tried after the configured one, in order. Checked by hand on 2026-12-20: all
  * three answered a chess-bot prompt with reasoning off in under 2.5 seconds (when not busy).
  */
+/**
+ * The model to ask for. OpenRouter ids are `vendor/model`; anything else (such as a model name
+ * left in a functions .env file from an older provider) is ignored in favour of DEFAULT_MODEL,
+ * because OpenRouter refuses it with a 400.
+ */
+export function openRouterModel(configured: string): string {
+  const model = configured.trim();
+  return /^[\w.-]+\/[\w.:-]+$/.test(model) ? model : DEFAULT_MODEL;
+}
+
 export const FREE_MODELS = [
   'google/gemma-4-26b-a4b-it:free',
   'nvidia/nemotron-3.5-lightning:free',
