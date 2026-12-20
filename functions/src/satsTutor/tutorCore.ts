@@ -23,6 +23,15 @@ import { createHash } from 'node:crypto';
 
 export const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const DEFAULT_MODEL = 'google/gemma-4-26b-a4b-it:free';
+/**
+ * Free models tried after the configured one, in order. Checked by hand on 2026-12-20: all
+ * three answered a chess-bot prompt with reasoning off in under 2.5 seconds (when not busy).
+ */
+export const FREE_MODELS = [
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3.5-lightning:free',
+  'google/gemma-4-31b-it:free',
+] as const;
 
 export const TUTOR_LIMITS = {
   perUserPerDay: 20,
@@ -159,16 +168,39 @@ export function chatBody(
   maxTokens: number,
   temperature = 0.2,
 ): Record<string, unknown> {
+  // OpenRouter tries these in order and moves on when one fails or is rate-limited. The free
+  // pools are shared by everyone and are often busy (429 "rate-limited upstream").
+  const models = [model, ...FREE_MODELS.filter((m) => m !== model)].slice(0, 3);
   return {
-    model,
+    models,
     messages,
     stream: false,
     max_tokens: maxTokens,
     temperature,
-    // Reasoning models still think, but the reasoning text is not sent back; models without
-    // reasoning ignore this.
-    reasoning: { exclude: true },
+    // Short replies need no thinking, and a reasoning model can otherwise spend the whole
+    // max_tokens budget thinking and return no text. Models whose reasoning cannot be switched
+    // off (e.g. z-ai/glm-5.3) refuse this with a 400, so keep them out of FREE_MODELS.
+    reasoning: { effort: 'none' },
   };
+}
+
+/** OpenRouter's short reason for a refused request, for the function log (never shown to players). */
+async function errorReason(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as {
+      error?: { message?: unknown; metadata?: { provider_name?: unknown; raw?: unknown } };
+    };
+    const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+    const meta = body?.error?.metadata;
+    const reason = [text(meta?.provider_name), text(body?.error?.message), text(meta?.raw)]
+      .filter(Boolean)
+      .join(': ')
+      .replace(/\s+/g, ' ')
+      .slice(0, 300);
+    return reason ? ` (${reason})` : '';
+  } catch {
+    return '';
+  }
 }
 
 /** One non-streaming chat call. Throws TutorUpstreamError on timeout, HTTP errors or an odd body. */
@@ -189,7 +221,9 @@ export async function callChatModel(call: ChatCall): Promise<string> {
       ),
       signal: controller.signal,
     });
-    if (!res.ok) throw new TutorUpstreamError(`OpenRouter returned ${res.status}`, res.status);
+    if (!res.ok) {
+      throw new TutorUpstreamError(`OpenRouter returned ${res.status}${await errorReason(res)}`, res.status);
+    }
     const body = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const content = body?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) throw new TutorUpstreamError('empty reply');
