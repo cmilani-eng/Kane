@@ -6,7 +6,7 @@ import {
   dayKey,
   DEFAULT_MODEL,
   chatBody,
-  foldSystemIntoUser,
+  FREE_MODELS,
   CHAT_URL,
   parseTutorReply,
   readCached,
@@ -57,26 +57,20 @@ describe('prompt', () => {
     });
   });
 
-  it('asks a free model for a capped, non-streamed reply without its reasoning text', () => {
+  it('asks a free model for a capped, non-streamed reply with reasoning off', () => {
     expect(DEFAULT_MODEL).toMatch(/:free$/);
     expect(chatBody(DEFAULT_MODEL, [], 700)).toMatchObject({
-      model: DEFAULT_MODEL,
       stream: false,
       max_tokens: 700,
       temperature: 0.2,
-      reasoning: { exclude: true },
+      reasoning: { effort: 'none' },
     });
   });
 
-  it('sends Gemma one user message with the system text on top, and other models both', () => {
-    const messages = buildMessages(req);
-    const system = messages.find((m) => m.role === 'system')!.content;
-    const user = messages.find((m) => m.role === 'user')!.content;
-    const gemma = chatBody('google/gemma-4-26b-a4b-it:free', messages, 700).messages;
-    expect(gemma).toEqual([{ role: 'user', content: `${system}\n\n${user}` }]);
-    expect(chatBody('z-ai/glm-5.3:free', messages, 700).messages).toEqual(messages);
-    expect(foldSystemIntoUser([{ role: 'system', content: 's' }])).toEqual([{ role: 'user', content: 's' }]);
-    expect(foldSystemIntoUser([{ role: 'user', content: 'u' }])).toEqual([{ role: 'user', content: 'u' }]);
+  it('lists the configured model first, then the free fallbacks, three at most', () => {
+    expect(chatBody(DEFAULT_MODEL, [], 700).models).toEqual([...FREE_MODELS]);
+    expect(chatBody('x/y:free', [], 700).models).toEqual(['x/y:free', FREE_MODELS[0], FREE_MODELS[1]]);
+    expect(FREE_MODELS.every((m) => m.endsWith(':free'))).toBe(true);
   });
 
   it('keys the cache on the question and the wrong answer only', () => {
@@ -97,19 +91,19 @@ describe('callChatModel', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(CHAT_URL);
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-key');
-    expect(JSON.parse(init.body as string)).toMatchObject({ model: DEFAULT_MODEL, stream: false });
+    expect(JSON.parse(init.body as string)).toMatchObject({ models: [...FREE_MODELS], stream: false });
   });
 
   it("puts OpenRouter's reason for a refused request in the error", async () => {
     const refused = vi.fn(
       async () =>
         new Response(
-          JSON.stringify({ error: { code: 400, message: 'Provider returned error', metadata: { provider_name: 'Google AI Studio' } } }),
-          { status: 400 },
+          JSON.stringify({ error: { code: 429, message: 'Provider returned error', metadata: { provider_name: 'Google AI Studio', raw: 'rate-limited upstream' } } }),
+          { status: 429 },
         ),
     );
     await expect(callChatModel({ fetchImpl: refused, apiKey: 'k', model: 'm', messages: [] })).rejects.toThrow(
-      'OpenRouter returned 400 (Google AI Studio: Provider returned error)',
+      'OpenRouter returned 429 (Google AI Studio: Provider returned error: rate-limited upstream)',
     );
   });
 

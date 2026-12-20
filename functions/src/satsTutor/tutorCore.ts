@@ -23,6 +23,15 @@ import { createHash } from 'node:crypto';
 
 export const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const DEFAULT_MODEL = 'google/gemma-4-26b-a4b-it:free';
+/**
+ * Free models tried after the configured one, in order. Checked by hand on 2026-12-20: all
+ * three answered a chess-bot prompt with reasoning off in under 2.5 seconds (when not busy).
+ */
+export const FREE_MODELS = [
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3.5-lightning:free',
+  'google/gemma-4-31b-it:free',
+] as const;
 
 export const TUTOR_LIMITS = {
   perUserPerDay: 20,
@@ -153,48 +162,41 @@ export interface ChatCall {
   readonly temperature?: number;
 }
 
-/**
- * Gemma has no system role, and Google AI Studio (the only free Gemma provider on OpenRouter)
- * answers 400 to a request that has one. Put the system text at the top of the first user
- * message instead, which is what Gemma's own chat template does.
- */
-export function foldSystemIntoUser(messages: readonly ChatMessage[]): ChatMessage[] {
-  const system = messages
-    .filter((m) => m.role === 'system')
-    .map((m) => m.content)
-    .join('\n\n');
-  const rest = messages.filter((m) => m.role !== 'system');
-  if (!system) return rest;
-  const first = rest.findIndex((m) => m.role === 'user');
-  if (first < 0) return [{ role: 'user', content: system }, ...rest];
-  return rest.map((m, i) => (i === first ? { ...m, content: `${system}\n\n${m.content}` } : m));
-}
-
 export function chatBody(
   model: string,
   messages: readonly ChatMessage[],
   maxTokens: number,
   temperature = 0.2,
 ): Record<string, unknown> {
+  // OpenRouter tries these in order and moves on when one fails or is rate-limited. The free
+  // pools are shared by everyone and are often busy (429 "rate-limited upstream").
+  const models = [model, ...FREE_MODELS.filter((m) => m !== model)].slice(0, 3);
   return {
-    model,
-    messages: model.includes('gemma') ? foldSystemIntoUser(messages) : messages,
+    models,
+    messages,
     stream: false,
     max_tokens: maxTokens,
     temperature,
-    // Reasoning models still think, but the reasoning text is not sent back; models without
-    // reasoning ignore this.
-    reasoning: { exclude: true },
+    // Short replies need no thinking, and a reasoning model can otherwise spend the whole
+    // max_tokens budget thinking and return no text. Models whose reasoning cannot be switched
+    // off (e.g. z-ai/glm-5.3) refuse this with a 400, so keep them out of FREE_MODELS.
+    reasoning: { effort: 'none' },
   };
 }
 
 /** OpenRouter's short reason for a refused request, for the function log (never shown to players). */
 async function errorReason(res: Response): Promise<string> {
   try {
-    const body = (await res.json()) as { error?: { message?: unknown; metadata?: { provider_name?: unknown } } };
-    const message = typeof body?.error?.message === 'string' ? body.error.message : '';
-    const provider = typeof body?.error?.metadata?.provider_name === 'string' ? body.error.metadata.provider_name : '';
-    const reason = [provider, message].filter(Boolean).join(': ').replace(/\s+/g, ' ').slice(0, 200);
+    const body = (await res.json()) as {
+      error?: { message?: unknown; metadata?: { provider_name?: unknown; raw?: unknown } };
+    };
+    const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+    const meta = body?.error?.metadata;
+    const reason = [text(meta?.provider_name), text(body?.error?.message), text(meta?.raw)]
+      .filter(Boolean)
+      .join(': ')
+      .replace(/\s+/g, ' ')
+      .slice(0, 300);
     return reason ? ` (${reason})` : '';
   } catch {
     return '';
