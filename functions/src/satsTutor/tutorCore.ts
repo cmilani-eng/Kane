@@ -19,6 +19,7 @@
  * Called by: functions/src/index.ts. Tested by: tutorCore.test.ts (root `npm test`).
  */
 import { createHash } from 'node:crypto';
+import { checkWorking } from './stepCheck.js';
 
 export const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const DEFAULT_MODEL = 'google/gemma-4-26b-a4b-it:free';
@@ -136,6 +137,9 @@ export function buildMessages(req: TutorRequest): ChatMessage[] {
     'Do not ask the child questions, do not mention people, places, brands or websites, and do not include links.',
     'Reply with JSON only, exactly in this shape: {"steps": ["..."], "tip": "..."}.',
     'Give 2 to 4 short steps (each under 140 characters); the last step must state the correct answer.',
+    'Write each step as a few words and one calculation with digits, an equals sign and its result,',
+    'for example "Find 10%: 360 ÷ 10 = 36". Only use numbers from the question or from earlier steps,',
+    'and make every calculation correct.',
     'Give one short tip about the mistake the child probably made.',
   ].join(' ');
   const user = JSON.stringify({
@@ -278,6 +282,8 @@ export function parseTutorReply(content: string, req: TutorRequest): Checked<Tut
   if (LINKISH.test(all) || /[<>]/.test(all)) return { ok: false, reason: 'links or markup' };
   if (UNSAFE.test(all)) return { ok: false, reason: 'unsafe wording' };
   if (!normaliseAnswer(all).includes(normaliseAnswer(req.correct))) return { ok: false, reason: 'correct answer missing' };
+  const muddled = checkWorking(steps, tip, req);
+  if (muddled) return { ok: false, reason: muddled };
   return { ok: true, value: { steps, tip } };
 }
 
