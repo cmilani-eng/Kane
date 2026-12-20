@@ -223,6 +223,10 @@ export const enGB = {
     'Email / anonymous Auth and a cloud profile are available when Firebase is configured; guest play stays on this device.',
   'legal.privacySats':
     'SATs Quest progress may stay on this device or sync when signed in — question answers are not stored for advertising. SATs Quest UI stays British English by design.',
+  'legal.privacyOwl':
+    'Ask Owl (SATs Quest, signed-in players only): when a child asks for help with a wrong arithmetic answer, the sum, the right answer and the child\'s answer are sent through our server to OpenRouter (openrouter.ai), which passes them to an AI model that writes a short explanation. Nothing else goes with it: no name, email, account ID, age, school or IP address. We keep a daily count per account to limit use. OpenRouter and the company that runs the AI model have their own privacy policies and may keep these requests. If the AI is unavailable, the game shows built-in worked steps instead.',
+  'legal.privacyBot':
+    'Chess Masters talking bot (only when switched on, and only for signed-in players): what a child types to the bot (up to 80 characters), its last few lines, the chosen level and language, and simple facts about the game such as who is ahead are sent through our server to OpenRouter and an AI model, which writes one short reply. Messages that look like they share personal details (an email address, link or phone number, "my name is…", a school, an age or a social-media name) are never sent. We do not save the chat on our servers. Everyone else gets the built-in lines only.',
   'legal.privacyContact': 'Contact: project owner (Cassio) via the repo.',
   'legal.termsTitle': 'Terms of use (stub)',
   'legal.termsMeta':
@@ -1663,6 +1667,10 @@ export const ptBR = {
     'Auth por e-mail ou anónimo e um perfil na nuvem estão disponíveis quando o Firebase está configurado; o jogo como visitante fica neste aparelho.',
   'legal.privacySats':
     'O progresso do SATs Quest pode ficar neste aparelho ou sincronizar com sessão iniciada — as respostas não são guardadas para publicidade. A UI do SATs Quest permanece em inglês britânico de propósito.',
+  'legal.privacyOwl':
+    'Ask Owl (SATs Quest, só para jogadores com login): quando uma criança pede ajuda com uma resposta errada de aritmética, a conta, a resposta certa e a resposta da criança são enviadas, através do nosso servidor, ao OpenRouter (openrouter.ai), que as repassa a um modelo de IA que escreve uma explicação curta. Nada mais vai junto: nem nome, e-mail, ID da conta, idade, escola ou endereço IP. Guardamos uma contagem diária por conta para limitar o uso. O OpenRouter e a empresa que opera o modelo de IA têm suas próprias políticas de privacidade e podem guardar esses pedidos. Se a IA não estiver disponível, o jogo mostra passos resolvidos já prontos.',
+  'legal.privacyBot':
+    'Robô falante do Chess Masters (só quando estiver ligado e só para jogadores com login): o que a criança digita para o robô (até 80 caracteres), as últimas falas dele, o nível e o idioma escolhidos e fatos simples da partida, como quem está na frente, são enviados, através do nosso servidor, ao OpenRouter e a um modelo de IA, que escreve uma resposta curta. Mensagens que parecem compartilhar dados pessoais (e-mail, link ou telefone, "meu nome é…", escola, idade ou nome em rede social) nunca são enviadas. Não guardamos a conversa em nossos servidores. Os demais jogadores recebem só as falas prontas do jogo.',
   'legal.privacyContact': 'Contato: dono do projeto (Cassio), pelo repositório.',
   'legal.termsTitle': 'Termos de uso (rascunho)',
   'legal.termsMeta':
@@ -3098,6 +3106,10 @@ export const es = {
     'Auth por correo o anónimo y un perfil en la nube están disponibles cuando Firebase está configurado; jugar como invitado se queda en este aparato.',
   'legal.privacySats':
     'El progreso de SATs Quest puede quedarse en este aparato o sincronizarse al iniciar sesión — las respuestas no se guardan para publicidad. La UI de SATs Quest sigue en inglés británico a propósito.',
+  'legal.privacyOwl':
+    'Ask Owl (SATs Quest, solo para jugadores con sesión iniciada): cuando un niño pide ayuda con una respuesta incorrecta de aritmética, la cuenta, la respuesta correcta y la respuesta del niño se envían, a través de nuestro servidor, a OpenRouter (openrouter.ai), que las pasa a un modelo de IA que escribe una explicación corta. No va nada más: ni nombre, correo, ID de cuenta, edad, colegio ni dirección IP. Guardamos un recuento diario por cuenta para limitar el uso. OpenRouter y la empresa que opera el modelo de IA tienen sus propias políticas de privacidad y pueden conservar esas solicitudes. Si la IA no está disponible, el juego muestra pasos resueltos ya preparados.',
+  'legal.privacyBot':
+    'Bot parlante de Chess Masters (solo cuando está activado y solo para jugadores con sesión iniciada): lo que el niño escribe al bot (hasta 80 caracteres), sus últimas frases, el nivel y el idioma elegidos y datos sencillos de la partida, como quién va ganando, se envían, a través de nuestro servidor, a OpenRouter y a un modelo de IA, que escribe una respuesta corta. Los mensajes que parecen compartir datos personales (correo, enlace o teléfono, "me llamo…", colegio, edad o nombre en redes sociales) nunca se envían. No guardamos la conversación en nuestros servidores. El resto de jugadores solo recibe las frases ya preparadas del juego.',
   'legal.privacyContact': 'Contacto: dueño del proyecto (Cassio), por el repositorio.',
   'legal.termsTitle': 'Términos de uso (borrador)',
   'legal.termsMeta':

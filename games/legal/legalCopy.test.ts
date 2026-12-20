@@ -43,11 +43,26 @@ describe('legal page copy', () => {
     expect(privacy.body).not.toContain('this device');
     expect(privacy.points.join(' ')).toContain('Cassio');
     expect(privacy.points.join(' ')).not.toContain('No sale of personal data');
+    expect(privacy.points.join(' ')).toContain('OpenRouter');
+    expect(privacy.points.join(' ')).toContain('Ask Owl');
 
     const terms = termsCopy();
     expect(terms.title).toContain('Términos');
     expect(terms.note).toContain('13+');
     expect(terms.points.join(' ')).toContain('aspecto');
     expect(terms.points.join(' ')).not.toContain('pay-to-win');
+  });
+
+  it('tells parents about the AI helpers in every language, naming only the provider actually used', () => {
+    for (const locale of ['en-GB', 'pt-BR', 'es'] as const) {
+      setLocale(locale);
+      const points = privacyCopy().points;
+      expect(points).toHaveLength(6);
+      const ai = points.slice(3, 5).join(' ');
+      expect(ai).toContain('OpenRouter');
+      expect(ai).toContain('Ask Owl');
+      expect(ai).not.toMatch(/ollama/i);
+      for (const point of points) expect(point.trim().length).toBeGreaterThan(20);
+    }
   });
 });
