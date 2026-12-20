@@ -6,6 +6,7 @@ import {
   dayKey,
   DEFAULT_MODEL,
   chatBody,
+  foldSystemIntoUser,
   CHAT_URL,
   parseTutorReply,
   readCached,
@@ -67,6 +68,17 @@ describe('prompt', () => {
     });
   });
 
+  it('sends Gemma one user message with the system text on top, and other models both', () => {
+    const messages = buildMessages(req);
+    const system = messages.find((m) => m.role === 'system')!.content;
+    const user = messages.find((m) => m.role === 'user')!.content;
+    const gemma = chatBody('google/gemma-4-26b-a4b-it:free', messages, 700).messages;
+    expect(gemma).toEqual([{ role: 'user', content: `${system}\n\n${user}` }]);
+    expect(chatBody('z-ai/glm-5.3:free', messages, 700).messages).toEqual(messages);
+    expect(foldSystemIntoUser([{ role: 'system', content: 's' }])).toEqual([{ role: 'user', content: 's' }]);
+    expect(foldSystemIntoUser([{ role: 'user', content: 'u' }])).toEqual([{ role: 'user', content: 'u' }]);
+  });
+
   it('keys the cache on the question and the wrong answer only', () => {
     expect(cacheKey(req)).toBe(cacheKey({ ...req, given: '9012' }));
     expect(cacheKey(req)).not.toBe(cacheKey({ ...req, given: '9,032' }));
@@ -86,6 +98,19 @@ describe('callChatModel', () => {
     expect(url).toBe(CHAT_URL);
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-key');
     expect(JSON.parse(init.body as string)).toMatchObject({ model: DEFAULT_MODEL, stream: false });
+  });
+
+  it("puts OpenRouter's reason for a refused request in the error", async () => {
+    const refused = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: { code: 400, message: 'Provider returned error', metadata: { provider_name: 'Google AI Studio' } } }),
+          { status: 400 },
+        ),
+    );
+    await expect(callChatModel({ fetchImpl: refused, apiKey: 'k', model: 'm', messages: [] })).rejects.toThrow(
+      'OpenRouter returned 400 (Google AI Studio: Provider returned error)',
+    );
   });
 
   it('fails cleanly on HTTP errors, empty replies, a missing key and timeouts', async () => {

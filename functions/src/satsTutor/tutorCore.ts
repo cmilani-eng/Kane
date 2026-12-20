@@ -153,6 +153,23 @@ export interface ChatCall {
   readonly temperature?: number;
 }
 
+/**
+ * Gemma has no system role, and Google AI Studio (the only free Gemma provider on OpenRouter)
+ * answers 400 to a request that has one. Put the system text at the top of the first user
+ * message instead, which is what Gemma's own chat template does.
+ */
+export function foldSystemIntoUser(messages: readonly ChatMessage[]): ChatMessage[] {
+  const system = messages
+    .filter((m) => m.role === 'system')
+    .map((m) => m.content)
+    .join('\n\n');
+  const rest = messages.filter((m) => m.role !== 'system');
+  if (!system) return rest;
+  const first = rest.findIndex((m) => m.role === 'user');
+  if (first < 0) return [{ role: 'user', content: system }, ...rest];
+  return rest.map((m, i) => (i === first ? { ...m, content: `${system}\n\n${m.content}` } : m));
+}
+
 export function chatBody(
   model: string,
   messages: readonly ChatMessage[],
@@ -161,7 +178,7 @@ export function chatBody(
 ): Record<string, unknown> {
   return {
     model,
-    messages,
+    messages: model.includes('gemma') ? foldSystemIntoUser(messages) : messages,
     stream: false,
     max_tokens: maxTokens,
     temperature,
@@ -169,6 +186,19 @@ export function chatBody(
     // reasoning ignore this.
     reasoning: { exclude: true },
   };
+}
+
+/** OpenRouter's short reason for a refused request, for the function log (never shown to players). */
+async function errorReason(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: { message?: unknown; metadata?: { provider_name?: unknown } } };
+    const message = typeof body?.error?.message === 'string' ? body.error.message : '';
+    const provider = typeof body?.error?.metadata?.provider_name === 'string' ? body.error.metadata.provider_name : '';
+    const reason = [provider, message].filter(Boolean).join(': ').replace(/\s+/g, ' ').slice(0, 200);
+    return reason ? ` (${reason})` : '';
+  } catch {
+    return '';
+  }
 }
 
 /** One non-streaming chat call. Throws TutorUpstreamError on timeout, HTTP errors or an odd body. */
@@ -189,7 +219,9 @@ export async function callChatModel(call: ChatCall): Promise<string> {
       ),
       signal: controller.signal,
     });
-    if (!res.ok) throw new TutorUpstreamError(`OpenRouter returned ${res.status}`, res.status);
+    if (!res.ok) {
+      throw new TutorUpstreamError(`OpenRouter returned ${res.status}${await errorReason(res)}`, res.status);
+    }
     const body = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const content = body?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) throw new TutorUpstreamError('empty reply');
