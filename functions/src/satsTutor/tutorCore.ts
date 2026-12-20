@@ -194,6 +194,11 @@ export function chatBody(
     // max_tokens budget thinking and return no text. Models whose reasoning cannot be switched
     // off (e.g. z-ai/glm-5.3) refuse this with a 400, so keep them out of FREE_MODELS.
     reasoning: { effort: 'none' },
+    // Children's words and answers must not be kept or trained on by a model provider: only
+    // route to providers that say they do not. If no listed model qualifies, OpenRouter answers
+    // 404 "No endpoints found matching your data policy" (logged by errorReason) and the game
+    // falls back to its built-in lines. Never retry without this; change the model instead.
+    provider: { data_collection: 'deny' },
   };
 }
 

@@ -68,6 +68,31 @@ describe('prompt', () => {
     });
   });
 
+  it('only routes to providers that do not collect or train on the data, for every call', () => {
+    expect(chatBody(DEFAULT_MODEL, [], 700).provider).toEqual({ data_collection: 'deny' });
+    expect(chatBody('x/y:free', [], 500, 0.8).provider).toEqual({ data_collection: 'deny' });
+  });
+
+  it('sends that rule in the real request body (callChatModel serves both functions)', async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }] }), { status: 200 }),
+    );
+    await callChatModel({ fetchImpl, apiKey: 'k', model: DEFAULT_MODEL, messages: buildMessages(req) });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).provider).toEqual({ data_collection: 'deny' });
+  });
+
+  it('logs OpenRouter\'s reason when no provider meets the data rule, and does not retry without it', async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: { message: 'No endpoints found matching your data policy' } }), { status: 404 }),
+    );
+    await expect(
+      callChatModel({ fetchImpl, apiKey: 'k', model: DEFAULT_MODEL, messages: buildMessages(req) }),
+    ).rejects.toThrow(/404.*data policy/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a model name that is not an OpenRouter id', () => {
     expect(openRouterModel('gpt-oss:20b')).toBe(DEFAULT_MODEL);
     expect(openRouterModel('')).toBe(DEFAULT_MODEL);
