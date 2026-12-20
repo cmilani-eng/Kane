@@ -101,27 +101,30 @@ function acquireNearestEnemy(
   u: BattlefieldUnit,
 ): CombatTarget | null {
   let best: CombatTarget | null = null;
-  let bestD = u.vision;
+  let bestD2 = u.vision * u.vision;
   const fogGate = u.team === 'player';
   for (const o of world.units) {
     if (o.team === u.team || o.team === 'neutral') continue;
     if (o.hp <= 0) continue;
+    // Squared distance, and the cheap range test before the fog lookup.
+    const dx = u.x - o.x;
+    const dy = u.y - o.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= bestD2) continue;
     if (fogGate && !canPlayerSeeTarget(world.fog, o.x, o.y)) continue;
-    const d = dist(u.x, u.y, o.x, o.y);
-    if (d < bestD) {
-      best = o;
-      bestD = d;
-    }
+    best = o;
+    bestD2 = d2;
   }
   for (const b of world.buildings) {
     if (b.team === u.team || b.team === 'neutral') continue;
     if (b.hp <= 0 || !b.complete) continue;
+    const dx = u.x - b.x;
+    const dy = u.y - b.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= bestD2) continue;
     if (fogGate && !canPlayerSeeTarget(world.fog, b.x, b.y)) continue;
-    const d = dist(u.x, u.y, b.x, b.y);
-    if (d < bestD) {
-      best = b;
-      bestD = d;
-    }
+    best = b;
+    bestD2 = d2;
   }
   return best;
 }

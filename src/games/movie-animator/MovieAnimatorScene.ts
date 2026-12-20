@@ -164,7 +164,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
         this.playing = false;
       }
     }
-    this.redrawStage();
+    // Idle studio: nothing moved since the last draw, so skip the sample + render (3D is a full
+    // WebGL pass). Every edit and drag calls redrawStage itself.
+    if (this.playing || this.playhead !== this.drawnPlayhead || this.selectedId !== this.drawnSelected) {
+      this.redrawStage();
+    }
     this.hud?.update(this.hudState());
     this.flashLeft = Math.max(0, this.flashLeft - delta);
     if (this.flashLeft === 0) this.hud?.setTip(this.tipCopy());
@@ -702,8 +706,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.speechLabels.clear();
   }
 
+  private drawnPlayhead = -1;
+  private drawnSelected: unknown = undefined;
+
   private redrawStage(): void {
     if (this.phase !== 'studio' || !this.actorGfx || !this.frameGfx) return;
+    this.drawnPlayhead = this.playhead;
+    this.drawnSelected = this.selectedId;
     const samples = sampleMovie(this.movie, this.playhead);
     const { x, y, w, h } = this.stage;
 

@@ -70,12 +70,25 @@ function placement(type: number, file: number, rank: number, lateness: number): 
 }
 
 /** The score from the point of view of the side to move. */
+// Scratch buffers: evaluate runs at every search node, so it must not allocate.
+const SCORE = [0, 0];
+const MATERIAL = [0, 0];
+const BISHOPS = [0, 0];
+const FILE_PAWNS = [new Array<number>(8).fill(0), new Array<number>(8).fill(0)];
+const PAWN_SQUARES: [number[], number[]] = [[], []];
+const COLORS: readonly Color[] = [0, 1];
+
 export function evaluate(pos: Position, values: readonly number[][]): number {
-  const score = [0, 0];
-  const pawnsOnFile = [new Array<number>(8).fill(0), new Array<number>(8).fill(0)];
-  const pawns: [number[], number[]] = [[], []];
-  const bishops = [0, 0];
-  const material = [0, 0];
+  const score = SCORE;
+  const material = MATERIAL;
+  const bishops = BISHOPS;
+  const pawnsOnFile = FILE_PAWNS;
+  const pawns = PAWN_SQUARES;
+  score[0] = score[1] = material[0] = material[1] = bishops[0] = bishops[1] = 0;
+  pawnsOnFile[0]!.fill(0);
+  pawnsOnFile[1]!.fill(0);
+  pawns[0].length = 0;
+  pawns[1].length = 0;
   let phase = 0;
   const { board } = pos;
 
@@ -105,7 +118,7 @@ export function evaluate(pos: Position, values: readonly number[][]): number {
     score[color]! += placement(typeOf(piece), fileOf(square), rank, lateness);
   }
 
-  for (const color of [0, 1] as Color[]) {
+  for (const color of COLORS) {
     const enemy = 1 - color;
     if (bishops[color]! >= 2) score[color]! += 30;
     if (pos.castling & (color === WHITE ? 3 : 12)) score[color]! += 14;

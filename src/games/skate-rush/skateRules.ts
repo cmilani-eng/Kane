@@ -631,9 +631,9 @@ function moveItems(run: Run): void {
   for (const o of run.items) {
     o.x -= run.speed * (isRushing(o) ? (o.rush ?? 1) : 1);
     if (isFlyer(o.type)) fly(run, o);
-    const [nextThrow, ...later] = o.throws ?? [];
-    if (nextThrow !== undefined && aheadOf(o) <= nextThrow) {
-      o.throws = later;
+    // Most items throw nothing: only touch the array when one is left to throw.
+    if (o.throws && o.throws.length > 0 && aheadOf(o) <= o.throws[0]) {
+      o.throws = o.throws.slice(1);
       thrown.push(thrownBomb(run, o));
     }
     if (o.type === 'coin' && pulling && Math.abs(o.x - p.x) < 220) {

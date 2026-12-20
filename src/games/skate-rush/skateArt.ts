@@ -37,13 +37,27 @@ type Ctx = CanvasRenderingContext2D;
 /** The original passes 7 (a little over a full turn) as the end angle of every arc. */
 const FULL = 7;
 
+/** One sky gradient per context and world: they never change, so they are not rebuilt per frame. */
+const skyGradients = new WeakMap<Ctx, Map<number, CanvasGradient>>();
+
+function skyFor(ctx: Ctx, worldIndex: number): CanvasGradient {
+  let byWorld = skyGradients.get(ctx);
+  if (!byWorld) skyGradients.set(ctx, (byWorld = new Map()));
+  let sky = byWorld.get(worldIndex);
+  if (!sky) {
+    const w = WORLDS[worldIndex];
+    sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+    sky.addColorStop(0, w.sky[0]);
+    sky.addColorStop(1, w.sky[1]);
+    byWorld.set(worldIndex, sky);
+  }
+  return sky;
+}
+
 function drawBackground(ctx: Ctx, run: Run): void {
   const w = WORLDS[run.worldIndex];
   const G = GROUND;
-  const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  sky.addColorStop(0, w.sky[0]);
-  sky.addColorStop(1, w.sky[1]);
-  ctx.fillStyle = sky;
+  ctx.fillStyle = skyFor(ctx, run.worldIndex);
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
   if (run.worldIndex === 3) {
