@@ -8,6 +8,7 @@ import {
   applyRaid,
   isProgressShape,
   MAX_DOMAIN_CODES,
+  mergeProgress,
   newProgress,
   sanitiseProgress,
   sessionDoc,
@@ -137,5 +138,68 @@ describe('session summary', () => {
       stars: 2,
       timer: 'extra',
     });
+  });
+});
+
+describe('mergeProgress', () => {
+  const played = (realm: 'reading' | 'arithmetic', at: number, theta = 0.5) =>
+    applyRaid(applyPlacement(newProgress(NOW), realm, theta, [answer('R1', true)], at), realm, 1, 3, 4, [answer('R1', true), answer('R2', false)], at + 1);
+
+  it('keeps everything either copy earned and stays a valid save', () => {
+    const phone = applyRaid(played('reading', NOW + 10), 'reading', 2, 3, 6, [answer('R3', true)], NOW + 20);
+    const laptop = applyRaid(played('arithmetic', NOW + 30), 'arithmetic', 1, 2, 3, [answer('M1', true)], NOW + 40);
+    const merged = mergeProgress(phone, laptop);
+    expect(isProgressShape(merged)).toBe(true);
+    expect(merged.realms.reading.placed).toBe(true);
+    expect(merged.realms.arithmetic.placed).toBe(true);
+    expect(merged.realms.reading.stars).toEqual(phone.realms.reading.stars);
+    expect(merged.realms.arithmetic.stars).toEqual(laptop.realms.arithmetic.stars);
+    expect(merged.xp).toBe(Math.max(phone.xp, laptop.xp));
+    expect(Object.keys(merged.domainStats).sort()).toEqual(['M1', 'R1', 'R2', 'R3']);
+    expect(merged.updatedAtMs).toBe(NOW + 40);
+  });
+
+  it('is the same whichever copy is passed first', () => {
+    const a = played('reading', NOW + 10);
+    const b = played('arithmetic', NOW + 30);
+    expect(mergeProgress(a, b)).toEqual(mergeProgress(b, a));
+  });
+
+  it('never lets a fresh or stale copy lower real progress', () => {
+    const real = applyRaid(played('reading', NOW + 10), 'reading', 2, 3, 6, [answer('R3', true)], NOW + 20);
+    const blank = { ...newProgress(NOW + 1_000), createdAtMs: NOW + 1_000 };
+    const merged = mergeProgress(real, blank);
+    expect(merged.realms.reading).toEqual(real.realms.reading);
+    expect(merged.xp).toBe(real.xp);
+    expect(merged.domainStats).toEqual(real.domainStats);
+    expect(merged.mockBest).toBe(real.mockBest);
+    expect(merged.createdAtMs).toBe(real.createdAtMs);
+  });
+
+  it('takes the per-chapter best stars, the higher band and the larger counts', () => {
+    const base = played('reading', NOW + 10);
+    const a = { ...base, realms: { ...base.realms, reading: { ...base.realms.reading, band: 'expected' as const, stars: [3, 0, 0, 0, 0] } }, domainStats: { R1: { a: 9, c: 4 } } };
+    const b = { ...base, updatedAtMs: base.updatedAtMs + 5, realms: { ...base.realms, reading: { ...base.realms.reading, band: 'towards' as const, stars: [1, 2, 0, 0, 0] } }, domainStats: { R1: { a: 3, c: 3 } } };
+    const merged = mergeProgress(a, b);
+    expect(merged.realms.reading.band).toBe('expected');
+    expect(merged.realms.reading.stars).toEqual([3, 2, 0, 0, 0]);
+    expect(merged.domainStats.R1).toEqual({ a: 9, c: 4 });
+  });
+
+  it('takes the hero and settings from the copy saved last, but never loses a chosen hero', () => {
+    const chosen = { ...newProgress(NOW), hero: 'wizard' as const, heroColor: 'rose' as const, updatedAtMs: NOW + 5 };
+    const later = { ...newProgress(NOW), settings: { timer: 'extra' as const, dyslexiaFont: true }, updatedAtMs: NOW + 50 };
+    const merged = mergeProgress(chosen, later);
+    expect(merged.hero).toBe('wizard');
+    expect(merged.heroColor).toBe('rose');
+    expect(merged.settings).toEqual({ timer: 'extra', dyslexiaFont: true });
+  });
+
+  it('keeps the cap on content codes', () => {
+    const many = (prefix: string): Record<string, { a: number; c: number }> =>
+      Object.fromEntries(Array.from({ length: MAX_DOMAIN_CODES }, (_, i) => [`${prefix}${i}`, { a: i + 1, c: 0 }]));
+    const merged = mergeProgress({ ...newProgress(NOW), domainStats: many('A') }, { ...newProgress(NOW), domainStats: many('B') });
+    expect(Object.keys(merged.domainStats).length).toBe(MAX_DOMAIN_CODES);
+    expect(isProgressShape(merged)).toBe(true);
   });
 });

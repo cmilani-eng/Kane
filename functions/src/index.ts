@@ -32,6 +32,7 @@ import {
   buildMessages,
   cacheKey,
   callChatModel,
+  openRouterModel,
   dayKey,
   DEFAULT_MODEL,
   parseTutorReply,
@@ -95,7 +96,7 @@ export const satsTutor = onCall(
       content = await callChatModel({
         fetchImpl: fetch,
         apiKey: OPENROUTER_API_KEY.value(),
-        model: SATS_TUTOR_MODEL.value(),
+        model: openRouterModel(SATS_TUTOR_MODEL.value()),
         messages: buildMessages(req),
         timeoutMs: TUTOR_LIMITS.timeoutMs,
         maxTokens: TUTOR_LIMITS.maxOutputTokens,
@@ -157,7 +158,7 @@ export const chessBot = onCall(
       content = await callChatModel({
         fetchImpl: fetch,
         apiKey: OPENROUTER_API_KEY.value(),
-        model: CHESS_BOT_MODEL.value(),
+        model: openRouterModel(CHESS_BOT_MODEL.value()),
         messages: buildBotMessages(req),
         timeoutMs: BOT_LIMITS.timeoutMs,
         maxTokens: BOT_LIMITS.maxOutputTokens,

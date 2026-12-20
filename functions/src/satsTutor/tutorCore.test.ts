@@ -6,6 +6,8 @@ import {
   dayKey,
   DEFAULT_MODEL,
   chatBody,
+  FREE_MODELS,
+  openRouterModel,
   CHAT_URL,
   parseTutorReply,
   readCached,
@@ -56,15 +58,27 @@ describe('prompt', () => {
     });
   });
 
-  it('asks a free model for a capped, non-streamed reply without its reasoning text', () => {
+  it('asks a free model for a capped, non-streamed reply with reasoning off', () => {
     expect(DEFAULT_MODEL).toMatch(/:free$/);
     expect(chatBody(DEFAULT_MODEL, [], 700)).toMatchObject({
-      model: DEFAULT_MODEL,
       stream: false,
       max_tokens: 700,
       temperature: 0.2,
-      reasoning: { exclude: true },
+      reasoning: { effort: 'none' },
     });
+  });
+
+  it('ignores a model name that is not an OpenRouter id', () => {
+    expect(openRouterModel('gpt-oss:20b')).toBe(DEFAULT_MODEL);
+    expect(openRouterModel('')).toBe(DEFAULT_MODEL);
+    expect(openRouterModel(' nvidia/nemotron-3.5-lightning:free ')).toBe('nvidia/nemotron-3.5-lightning:free');
+    expect(openRouterModel(DEFAULT_MODEL)).toBe(DEFAULT_MODEL);
+  });
+
+  it('lists the configured model first, then the free fallbacks, three at most', () => {
+    expect(chatBody(DEFAULT_MODEL, [], 700).models).toEqual([...FREE_MODELS]);
+    expect(chatBody('x/y:free', [], 700).models).toEqual(['x/y:free', FREE_MODELS[0], FREE_MODELS[1]]);
+    expect(FREE_MODELS.every((m) => m.endsWith(':free'))).toBe(true);
   });
 
   it('keys the cache on the question and the wrong answer only', () => {
@@ -85,7 +99,20 @@ describe('callChatModel', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(CHAT_URL);
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-key');
-    expect(JSON.parse(init.body as string)).toMatchObject({ model: DEFAULT_MODEL, stream: false });
+    expect(JSON.parse(init.body as string)).toMatchObject({ models: [...FREE_MODELS], stream: false });
+  });
+
+  it("puts OpenRouter's reason for a refused request in the error", async () => {
+    const refused = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: { code: 429, message: 'Provider returned error', metadata: { provider_name: 'Google AI Studio', raw: 'rate-limited upstream' } } }),
+          { status: 429 },
+        ),
+    );
+    await expect(callChatModel({ fetchImpl: refused, apiKey: 'k', model: 'm', messages: [] })).rejects.toThrow(
+      'OpenRouter returned 429 (Google AI Studio: Provider returned error: rate-limited upstream)',
+    );
   });
 
   it('fails cleanly on HTTP errors, empty replies, a missing key and timeouts', async () => {

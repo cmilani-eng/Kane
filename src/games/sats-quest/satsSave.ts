@@ -151,6 +151,56 @@ export function applyDomainStats(stats: Readonly<Record<string, CodeStat>>, answ
   return next;
 }
 
+const bandRank = (b: BandOrUnplaced): number => BAND_ORDER.indexOf(b);
+
+function mergeRealm(newer: RealmProgress, older: RealmProgress): RealmProgress {
+  // Placement runs once per realm and raids only move a band up, so the higher band wins; the
+  // ability estimate comes from the side that was placed (the newer one when both were).
+  const placedSide = newer.placed || !older.placed ? newer : older;
+  const band = bandRank(newer.band) >= bandRank(older.band) ? newer.band : older.band;
+  return {
+    placed: newer.placed || older.placed,
+    band,
+    ability: placedSide.ability,
+    unlocked: Math.max(newer.unlocked, older.unlocked),
+    stars: newer.stars.map((s, i) => Math.max(s, older.stars[i] ?? 0)),
+  };
+}
+
+/**
+ * Combine two copies of one child's progress (the account's and a device's, or two devices')
+ * without losing anything either one earned. Everything that only grows keeps its larger
+ * value: stars, open chapters, bands, XP, the mock best and the per-code practice counts.
+ * Choices (hero, colour, settings) come from whichever copy was saved last.
+ */
+export function mergeProgress(a: SatsProgress, b: SatsProgress): SatsProgress {
+  const [newer, older] = a.updatedAtMs >= b.updatedAtMs ? [a, b] : [b, a];
+  const realms = Object.fromEntries(REALM_IDS.map((id) => [id, mergeRealm(newer.realms[id], older.realms[id])])) as Record<RealmId, RealmProgress>;
+  const domainStats: Record<string, CodeStat> = {};
+  for (const code of new Set([...Object.keys(newer.domainStats), ...Object.keys(older.domainStats)])) {
+    const x = newer.domainStats[code];
+    const y = older.domainStats[code];
+    domainStats[code] = x && y ? (y.a > x.a ? y : x) : (x ?? y)!;
+  }
+  const codes = Object.keys(domainStats);
+  if (codes.length > MAX_DOMAIN_CODES) {
+    codes.sort((x, y) => domainStats[y]!.a - domainStats[x]!.a);
+    for (const code of codes.slice(MAX_DOMAIN_CODES)) delete domainStats[code];
+  }
+  return {
+    schemaVersion: 1,
+    hero: newer.hero ?? older.hero,
+    heroColor: newer.hero ? newer.heroColor : older.hero ? older.heroColor : newer.heroColor,
+    realms,
+    mockBest: Math.max(newer.mockBest, older.mockBest),
+    xp: Math.max(newer.xp, older.xp),
+    settings: newer.settings,
+    domainStats,
+    createdAtMs: Math.min(newer.createdAtMs, older.createdAtMs),
+    updatedAtMs: Math.max(newer.updatedAtMs, older.updatedAtMs),
+  };
+}
+
 export function applyPlacement(p: SatsProgress, realm: RealmId, theta: number, answers: readonly RaidAnswer[], nowMs: number): SatsProgress {
   const band = bandFor(theta);
   const old = p.realms[realm];
