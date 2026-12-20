@@ -24,10 +24,6 @@ import { checkWorking } from './stepCheck.js';
 export const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const DEFAULT_MODEL = 'google/gemma-4-26b-a4b-it:free';
 /**
- * Free models tried after the configured one, in order. Checked by hand on 2026-12-20: all
- * three answered a chess-bot prompt with reasoning off in under 2.5 seconds (when not busy).
- */
-/**
  * The model to ask for. OpenRouter ids are `vendor/model`; anything else (such as a model name
  * left in a functions .env file from an older provider) is ignored in favour of DEFAULT_MODEL,
  * because OpenRouter refuses it with a 400.
@@ -37,9 +33,20 @@ export function openRouterModel(configured: string): string {
   return /^[\w.-]+\/[\w.:-]+$/.test(model) ? model : DEFAULT_MODEL;
 }
 
+/**
+ * Free models tried after the configured one, in order. Each must have a provider that passes
+ * `data_collection: 'deny'` (see chatBody). Checked by hand on 2026-12-20:
+ * - google/gemma-4-26b-a4b-it:free and gemma-4-31b-it:free (Google AI Studio) pass, but their
+ *   shared free pool is often busy (429).
+ * - z-ai/glm-5.3:free passes and answered a chess-bot prompt in 2.1 to 2.5 s with minimal
+ *   reasoning (it cannot switch reasoning off).
+ * - Refused by the data policy ("Free model training"): every nvidia/nemotron model,
+ *   prime-intellect/intellect-4, liquid/lfm-3-1.7b. recursive/flint-v1.1 passes but took 19 s
+ *   and returned no text.
+ */
 export const FREE_MODELS = [
   'google/gemma-4-26b-a4b-it:free',
-  'nvidia/nemotron-3.5-lightning:free',
+  'z-ai/glm-5.3:free',
   'google/gemma-4-31b-it:free',
 ] as const;
 
@@ -190,10 +197,10 @@ export function chatBody(
     stream: false,
     max_tokens: maxTokens,
     temperature,
-    // Short replies need no thinking, and a reasoning model can otherwise spend the whole
-    // max_tokens budget thinking and return no text. Models whose reasoning cannot be switched
-    // off (e.g. z-ai/glm-5.3) refuse this with a 400, so keep them out of FREE_MODELS.
-    reasoning: { effort: 'none' },
+    // Short replies need little thinking, and a reasoning model can otherwise spend the whole
+    // max_tokens budget thinking and return no text. Not 'none': models whose reasoning cannot
+    // be switched off (z-ai/glm-5.3) refuse that with a 400, which fails the whole request.
+    reasoning: { effort: 'minimal' },
     // Children's words and answers must not be kept or trained on by a model provider: only
     // route to providers that say they do not. If no listed model qualifies, OpenRouter answers
     // 404 "No endpoints found matching your data policy" (logged by errorReason) and the game
