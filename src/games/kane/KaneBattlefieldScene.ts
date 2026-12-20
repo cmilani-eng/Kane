@@ -2037,7 +2037,20 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     });
   }
 
+  /** Id lookup for this frame's drawing: the map is built once per frame, on first use. */
+  private frameIds: Map<number, { x: number; y: number }> | null = null;
+
+  private entityById(id: number): { x: number; y: number } | undefined {
+    if (!this.frameIds) {
+      this.frameIds = new Map();
+      for (const b of this.world.buildings) this.frameIds.set(b.id, b);
+      for (const o of this.world.units) this.frameIds.set(o.id, o); // units win, as before
+    }
+    return this.frameIds.get(id);
+  }
+
   private drawWorld(): void {
+    this.frameIds = null;
     const g = this.unitGfx;
     g.clear();
     const view = this.viewCull;
@@ -2224,9 +2237,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         }
       }
       if (u.attackTargetId != null) {
-        const t =
-          this.world.units.find((o) => o.id === u.attackTargetId) ??
-          this.world.buildings.find((o) => o.id === u.attackTargetId);
+        const t = this.entityById(u.attackTargetId);
         if (t) {
           g.lineStyle(1, 0xe85a5a, 0.55);
           g.lineBetween(u.x, u.y, t.x, t.y);

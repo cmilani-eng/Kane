@@ -16,7 +16,7 @@ export interface GameEntry {
   readonly description: string;
   readonly build: GameBuild;
   readonly status: GameStatus;
-  /** Artwork shown on the picker card, a file under `public/` (e.g. `/covers/x.jpg`). */
+  /** Artwork shown on the picker card, a file under `public/` (e.g. `/covers/x.webp`). */
   readonly cover?: string;
 }
 

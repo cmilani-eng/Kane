@@ -116,7 +116,7 @@ export class SkateRushScene extends Phaser.Scene {
   preload(): void {
     // The cover is a nicety: if it fails to load, the menu simply shows the plain page colour.
     if (!this.textures.exists(COVER_KEY)) {
-      this.load.image(COVER_KEY, `${import.meta.env.BASE_URL}covers/skate-rush.jpg`);
+      this.load.image(COVER_KEY, `${import.meta.env.BASE_URL}covers/skate-rush.webp`);
     }
   }
 

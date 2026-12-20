@@ -6,7 +6,7 @@
     "description": "Fantasy real-time strategy. Pick a species, build a base and crush the enemy.",
     "build": "vite",
     "status": "live",
-    "cover": "/covers/kane.jpg"
+    "cover": "/covers/kane.webp"
   },
   {
     "id": "blob-evolution",
@@ -15,6 +15,6 @@
     "description": "Start as a tiny blob and eat your way up the chain to become the Angel.",
     "build": "vite",
     "status": "live",
-    "cover": "/covers/blob-evolution.jpg"
+    "cover": "/covers/blob-evolution.webp"
   }
 ]

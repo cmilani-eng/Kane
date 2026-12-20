@@ -427,6 +427,8 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
   const actorsRoot = new THREE.Group();
   scene.add(actorsRoot);
   const byId = new Map<string, PropGroup>();
+  let sizedW = 0;
+  let sizedH = 0;
 
   const world: MovieWorld3d = {
     canvas,
@@ -436,18 +438,27 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
     setSize(width, height) {
       const w = Math.max(1, Math.floor(width));
       const h = Math.max(1, Math.floor(height));
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      if (w !== sizedW || h !== sizedH) {
+        // renderer.setSize reallocates the drawing buffer, so only when the size really changed.
+        sizedW = w;
+        sizedH = h;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
     },
     setViewport(box) {
       const w = Math.max(1, Math.floor(box.w));
       const h = Math.max(1, Math.floor(box.h));
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      if (w !== sizedW || h !== sizedH) {
+        sizedW = w;
+        sizedH = h;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
       canvas.style.inset = 'auto';
       canvas.style.left = `${Math.round(box.x)}px`;
       canvas.style.top = `${Math.round(box.y)}px`;
@@ -458,8 +469,10 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
     setBackdrop(sceneId) {
       const colors = sceneColors(sceneId);
       const art = paintFor(sceneId);
-      scene.background = new THREE.Color(colors.sky);
-      scene.fog = new THREE.Fog(colors.sky, 13, 22);
+      if (scene.background instanceof THREE.Color) scene.background.setHex(colors.sky);
+      else scene.background = new THREE.Color(colors.sky);
+      if (scene.fog instanceof THREE.Fog) scene.fog.color.setHex(colors.sky);
+      else scene.fog = new THREE.Fog(colors.sky, 13, 22);
       const floorMat = floor.material as THREE.MeshStandardMaterial;
       floorMat.color.setHex(0xffffff);
       floorMat.map = art.ground;

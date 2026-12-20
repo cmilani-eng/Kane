@@ -239,7 +239,8 @@ export class BlobEvolutionScene extends Phaser.Scene {
     this.threeCamera.position.set(0, 17, 20);
 
     this.threeRenderer.setSize(width, height);
-    this.threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Phones and tablets cap lower: the 3D canvas is the costliest thing on screen.
+    this.threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
     this.threeRenderer.shadowMap.enabled = true;
     this.threeRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
