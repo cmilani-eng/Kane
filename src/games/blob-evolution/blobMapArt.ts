@@ -602,7 +602,9 @@ export function buildArena(scene: THREE.Scene, map: BlobMap): ArenaScenery {
   const sun = new THREE.DirectionalLight(theme.sunColour, theme.sunStrength);
   sun.position.set(SUN_OFFSET.x, SUN_OFFSET.y, SUN_OFFSET.z);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  // A 1024 map on touch devices: a quarter of the shadow-pass fill for a softer edge.
+  const shadowSize = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.camera.left = -45;
   sun.shadow.camera.right = 45;
   sun.shadow.camera.top = 45;

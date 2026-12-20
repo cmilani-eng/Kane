@@ -27,7 +27,7 @@ export interface GameManifest {
   readonly status: 'live' | 'experimental';
   /** True when the game needs a tablet or computer; its card cannot start on a phone. */
   readonly bigScreenOnly?: boolean;
-  /** Card picture: a file under `public/`, relative to the site root (e.g. `covers/kane.jpg`). */
+  /** Card picture: a file under `public/`, relative to the site root (e.g. `covers/kane.webp`). */
   readonly cover?: string;
   /** Phaser scene key to start (the game's first scene). */
   readonly sceneKey: string;
@@ -47,7 +47,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     description: 'Fantasy real-time strategy. Pick a species, build a base and crush the enemy.',
     status: 'live',
     bigScreenOnly: true,
-    cover: 'covers/kane.jpg',
+    cover: 'covers/kane.webp',
     sceneKey: 'KaneBoot',
     dynamicImport: () => import('./kane/index.ts'),
   },
@@ -57,7 +57,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     tagline: 'Eat. Evolve. Ascend.',
     description: 'Start as a tiny blob and eat your way up the chain to become the Angel.',
     status: 'live',
-    cover: 'covers/blob-evolution.jpg',
+    cover: 'covers/blob-evolution.webp',
     sceneKey: 'BlobEvolution',
     dynamicImport: () => import('./blob-evolution/index.ts'),
   },
@@ -67,7 +67,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     tagline: 'Skate. Flip. Survive.',
     description: 'Endless skating across four worlds. Collect coins, upgrade your deck, flip and survive.',
     status: 'live',
-    cover: 'covers/skate-rush.jpg',
+    cover: 'covers/skate-rush.webp',
     sceneKey: 'SkateRush',
     dynamicImport: () => import('./skate-rush/index.ts'),
   },
