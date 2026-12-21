@@ -7,8 +7,8 @@
  * Called by: RagdollPhysicsScene.ts
  * Tested by: ragdollHands.test.ts
  */
-import { SKINS } from './ragdollArt';
 import { TAP_PIXELS, isTap, planPress, planTap, type PressPlan, type TapPlan } from './ragdollControls';
+import { COLOURS, type DummyChoice } from './ragdollDummies';
 import type { Anchor, Entity } from './ragdollEntities';
 import { add, sub, toLocal, type Vec } from './ragdollMatter';
 import { isItem, type ItemId, type Tool } from './ragdollRules';
@@ -25,6 +25,8 @@ export type Told =
 export interface HandsHost {
   world(): RagdollWorld;
   tool(): Tool;
+  /** Which dummy the dummy tool puts down. */
+  dummy(): DummyChoice;
   paused(): boolean;
   tell(told: Told): void;
 }
@@ -212,13 +214,15 @@ export class Hands {
   private put(item: ItemId, at: Vec): void {
     const world = this.host.world();
     // Only the objects `planTap` calls placeable arrive here; they share their names with things.
-    const made = item === 'dummy' ? world.addFigure(at.x, at.y, this.nextSkin) : world.addThing(item as ThingId, at.x, at.y);
+    const choice = this.host.dummy();
+    const skin = choice === 'mix' ? this.nextSkin : choice;
+    const made = item === 'dummy' ? world.addFigure(at.x, at.y, skin) : world.addThing(item as ThingId, at.x, at.y);
     if (!made) {
       this.host.tell({ kind: 'full', figures: item === 'dummy' });
       return;
     }
     // Round the colours, so the view makes one set of pictures per colour, not per dummy ever placed.
-    if (item === 'dummy') this.nextSkin = (this.nextSkin + 1) % SKINS.length;
+    if (item === 'dummy' && choice === 'mix') this.nextSkin = (this.nextSkin + 1) % COLOURS;
     this.host.tell({ kind: 'placed', at });
   }
 

@@ -7,6 +7,7 @@
  * Called by: RagdollPhysicsScene.ts, ragdollHud.ts, ragdollView.ts
  * Tested by: ragdollLayout.test.ts
  */
+import { DUMMY_CHOICES } from './ragdollDummies';
 import { FLOOR_PX } from './ragdollGadgetArt';
 import { clamp, type Vec } from './ragdollMatter';
 import { TOOLS } from './ragdollRules';
@@ -18,7 +19,7 @@ export interface Box {
   h: number;
 }
 
-export const HUD_BUTTONS = ['goals', 'pause', 'slow', 'gravity', 'stand', 'sound', 'clear'] as const;
+export const HUD_BUTTONS = ['goals', 'pause', 'slow', 'gravity', 'stand', 'wave', 'sound', 'clear'] as const;
 export type HudButton = (typeof HUD_BUTTONS)[number];
 
 /** How a top-bar button shows itself: picture and words side by side, picture only, or words below. */
@@ -31,6 +32,9 @@ export interface RagdollLayout {
   /** In the order of `TOOLS`. */
   tools: Box[];
   toolbar: Box;
+  /** The row for choosing a dummy, over the top of the room, in the order of `DUMMY_CHOICES`. */
+  dummies: Box[];
+  dummyBar: Box;
   /** Where the room is drawn, the floor included. */
   stage: Box;
   /** Screen pixels to one world unit. */
@@ -69,24 +73,25 @@ const looks = (look: ButtonLook, goals: ButtonLook = look): Record<HudButton, Bu
   slow: look,
   gravity: look,
   stand: look,
+  wave: look,
   sound: look,
   clear: look,
 });
 
 function topBar(width: number): Bar {
-  if (width >= 1000) {
-    const [stars, goals, pause, slow, gravity, stand, sound, clear] = fromRight(
-      [96, 108, 100, 108, 118, 118, 92, 92],
+  if (width >= 1130) {
+    const [stars, goals, pause, slow, gravity, stand, wave, sound, clear] = fromRight(
+      [96, 108, 100, 108, 118, 118, 108, 92, 92],
       width - 12,
       8,
       38,
       6,
     );
-    return { height: 54, stars, buttons: { goals, pause, slow, gravity, stand, sound, clear }, looks: looks('labelled') };
+    return { height: 54, stars, buttons: { goals, pause, slow, gravity, stand, wave, sound, clear }, looks: looks('labelled') };
   }
-  if (width >= 540) {
-    const [stars, goals, pause, slow, gravity, stand, sound, clear] = fromRight(
-      [78, 66, 40, 40, 40, 40, 40, 40],
+  if (width >= 590) {
+    const [stars, goals, pause, slow, gravity, stand, wave, sound, clear] = fromRight(
+      [78, 66, 40, 40, 40, 40, 40, 40, 40],
       width - 8,
       7,
       38,
@@ -95,19 +100,19 @@ function topBar(width: number): Bar {
     return {
       height: 50,
       stars,
-      buttons: { goals, pause, slow, gravity, stand, sound, clear },
+      buttons: { goals, pause, slow, gravity, stand, wave, sound, clear },
       looks: looks('icon', 'labelled'),
     };
   }
   // A narrow phone: the counts sit beside the back pill and the controls get a row of their own.
   const [stars, goals] = fromRight([86, 78], width - SIDE, 6, 36, 6);
-  const w = Math.floor((width - SIDE * 2 - GAP * 5) / 6);
-  const row = [0, 1, 2, 3, 4, 5].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
-  const [pause, slow, gravity, stand, sound, clear] = row;
+  const w = Math.floor((width - SIDE * 2 - GAP * 6) / 7);
+  const row = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
+  const [pause, slow, gravity, stand, wave, sound, clear] = row;
   return {
     height: 98,
     stars,
-    buttons: { goals, pause, slow, gravity, stand, sound, clear },
+    buttons: { goals, pause, slow, gravity, stand, wave, sound, clear },
     looks: looks('captioned', 'labelled'),
   };
 }
@@ -138,6 +143,24 @@ function toolbox(width: number, height: number): { tools: Box[]; toolbar: Box } 
   return { tools, toolbar: { x: 0, y: top, w: width, h: barH } };
 }
 
+/** One row, or two where eight in a row would be too small for a finger. */
+function dummyRow(width: number, top: number): { dummies: Box[]; dummyBar: Box } {
+  const count = DUMMY_CHOICES.length;
+  const cols = width >= 360 ? count : count / 2;
+  const w = Math.min(52, Math.floor((width - SIDE * 4 - GAP * (cols - 1)) / cols));
+  const h = 46;
+  const barW = cols * w + (cols - 1) * GAP + SIDE * 2;
+  const rows = Math.ceil(count / cols);
+  const dummyBar = { x: Math.round((width - barW) / 2), y: top + 6, w: barW, h: rows * h + (rows - 1) * GAP + SIDE * 2 };
+  const dummies = DUMMY_CHOICES.map((_, i) => ({
+    x: dummyBar.x + SIDE + (i % cols) * (w + GAP),
+    y: dummyBar.y + SIDE + Math.floor(i / cols) * (h + GAP),
+    w,
+    h,
+  }));
+  return { dummies, dummyBar };
+}
+
 export function ragdollLayout(width: number, height: number): RagdollLayout {
   const bar = topBar(width);
   const { tools, toolbar } = toolbox(width, height);
@@ -150,6 +173,7 @@ export function ragdollLayout(width: number, height: number): RagdollLayout {
     looks: bar.looks,
     tools,
     toolbar,
+    ...dummyRow(width, stage.y),
     stage,
     unit,
     worldW: Math.round(width / unit),

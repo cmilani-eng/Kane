@@ -3,6 +3,7 @@
  * or walls, dummies come to rest, and the room's bookkeeping stays straight.
  */
 import { describe, expect, it } from 'vitest';
+import { COLOURS } from './ragdollDummies';
 import { CAPS, type FigureEntity } from './ragdollEntities';
 import { FLING_SPEED } from './ragdollGrab';
 import { LONG_RUN_MS, fastest, lowest, makeWorld, pinGap, run } from './ragdollTestkit.testkit';
@@ -108,7 +109,7 @@ describe('rough treatment', () => {
 
   it('keeps a full room of dummies in one piece, creeping rather than buzzing', () => {
     const world = makeWorld();
-    const figures = Array.from({ length: CAPS.figure }, (_, i) => world.addFigure(380 + (i % 3) * 60, 60 + i * 40, i)!);
+    const figures = Array.from({ length: CAPS.figure }, (_, i) => world.addFigure(380 + (i % 3) * 60, 60 + i * 40, i % COLOURS)!);
     for (let i = 0; i < 6; i++) world.addThing('crate', 300 + i * 60, 40);
     const worst = watch(world, figures, 900);
     expect(worst.gap).toBeLessThan(6);

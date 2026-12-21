@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from './ragdollBalance';
+import { COLOURS } from './ragdollDummies';
 import { CAPS, type FigureEntity } from './ragdollEntities';
 import { FIGURE_BOTTOM, poseFigure } from './ragdollFigure';
 import { groundAt, topAt } from './ragdollGround';
@@ -86,7 +87,7 @@ describe('getting up', () => {
 
   it('happens for a whole roomful without anyone being launched', () => {
     const world = makeStandingWorld(1200, 600);
-    const figures = Array.from({ length: CAPS.figure }, (_, i) => world.addFigure(180 + i * 120, 300 + (i % 2) * 90, i)!);
+    const figures = Array.from({ length: CAPS.figure }, (_, i) => world.addFigure(180 + i * 120, 300 + (i % 2) * 90, i % COLOURS)!);
     let quickest = 0;
     run(world, 900, () => {
       for (const figure of figures) {
@@ -100,7 +101,7 @@ describe('getting up', () => {
 
   it('sorts out a heap: most get to their feet side by side', () => {
     const world = makeStandingWorld(1000, 600);
-    const figures = Array.from({ length: 5 }, (_, i) => world.addFigure(500, 80 + i * 90, i)!);
+    const figures = Array.from({ length: 5 }, (_, i) => world.addFigure(500, 80 + i * 90, i % COLOURS)!);
     run(world, 1500);
     expect(figures.filter((figure) => stance(world, figure) === 'up').length).toBeGreaterThanOrEqual(4);
   });
@@ -147,7 +148,7 @@ describe('standing about', () => {
     const results = [0, 1, 2].map((version) => {
       const world = makeStandingWorld();
       const figures = Array.from({ length: CAPS.figure }, (_, i) =>
-        world.addFigure(380 + (i % 3) * 60 + ((version * (i + 3)) % 7) * 0.9, 60 + i * 40, i)!,
+        world.addFigure(380 + (i % 3) * 60 + ((version * (i + 3)) % 7) * 0.9, 60 + i * 40, i % COLOURS)!,
       );
       for (let i = 0; i < 6; i++) world.addThing('crate', 300 + i * 60 + ((version * (i + 1)) % 5) * 0.8, 40);
       run(world, 60 * 30);
