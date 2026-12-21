@@ -335,10 +335,10 @@ describe('lockstep', () => {
 
 describe('delayTicksFromRttMs', () => {
   it('maps RTT into clamped tick delay', () => {
-    expect(delayTicksFromRttMs(50)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // ceil(1)+1=2 → floor 4
-    expect(delayTicksFromRttMs(100)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // 3 → 4
-    expect(delayTicksFromRttMs(200)).toBe(5); // ceil(4)+1
-    expect(delayTicksFromRttMs(250)).toBe(6);
+    expect(delayTicksFromRttMs(2)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // one-way 1 + 60 slack → 3 → floor 4
+    expect(delayTicksFromRttMs(100)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // ceil(110/50)+1
+    expect(delayTicksFromRttMs(200)).toBe(5); // ceil(160/50)+1
+    expect(delayTicksFromRttMs(400)).toBe(7); // ceil(260/50)+1
     expect(delayTicksFromRttMs(2000)).toBe(LOCKSTEP_DELAY_MAX_TICKS);
   });
 

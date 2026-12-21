@@ -305,6 +305,19 @@ describe('signed in as alice', () => {
       await assertFails(as('carol').ref('matches/ABCD/ready/carol').set({ t: 1, c: [] }));
     });
 
+    it('a new match on the same code clears its own frontier and stamps its values', async () => {
+      await assertSucceeds(as('alice').ref('matches/ABCD/ready/alice').set({ t: 900, c: [], s: 'aaaaaa' }));
+      // A rematch starts again from tick 0: the old frontier is removed first.
+      await assertFails(as('alice').ref('matches/ABCD/ready/alice').set({ t: 6, c: [], s: 'bbbbbb' }));
+      await assertSucceeds(as('alice').ref('matches/ABCD/ready/alice').remove());
+      await assertSucceeds(as('alice').ref('matches/ABCD/ready/alice').set({ t: 6, c: [6], s: 'bbbbbb' }));
+      await assertFails(as('bob').ref('matches/ABCD/ready/alice').remove());
+      await assertSucceeds(as('alice').ref('matches/ABCD/hash/alice/30').set('a1b2c3d4:bbbbbb'));
+      await assertSucceeds(
+        as('alice').ref('matches/ABCD/cmd/alice/6').set(JSON.stringify({ s: 'bbbbbb', c: [{ kind: 'stop' }] })),
+      );
+    });
+
     it('each player marks their own presence as here or away, and only theirs', async () => {
       await assertSucceeds(as('alice').ref('matches/ABCD/presence/alice').set('here'));
       await assertSucceeds(as('bob').ref('matches/ABCD/presence/bob').set('away'));

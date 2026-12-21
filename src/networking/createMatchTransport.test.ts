@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { waitForPeerHello } from './createMatchTransport';
+import { RTDB_FALLBACK_DELAY_TICKS, waitForPeerHello } from './createMatchTransport';
 import type { DataChannelLike } from './dataChannelTransport';
 
 vi.mock('../config/flags', () => ({
@@ -46,7 +46,8 @@ vi.mock('./matchMetrics', () => ({
 }));
 
 import { createMatchTransport } from './createMatchTransport';
-import { writeSignalDelayTicks } from './matchSignal';
+import { clearMatchSignal, writeSignalDelayTicks } from './matchSignal';
+import { flags } from '../config/flags';
 import { LOCKSTEP_DELAY_TICKS } from './lockstep';
 
 describe('createMatchTransport', () => {
@@ -63,6 +64,56 @@ describe('createMatchTransport', () => {
     expect(handle.delayTicks).toBe(LOCKSTEP_DELAY_TICKS);
     expect(writeSignalDelayTicks).toHaveBeenCalledWith({}, 'ABCD', LOCKSTEP_DELAY_TICKS);
     handle.stop();
+  });
+
+  it('starts on the database channel when negotiation throws, instead of rejecting', async () => {
+    const mutable = flags as unknown as { webrtcLockstep: boolean };
+    mutable.webrtcLockstep = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(clearMatchSignal).mockRejectedValueOnce(new Error('permission denied'));
+    try {
+      const handle = await createMatchTransport({
+        db: {} as never,
+        code: 'ABCD',
+        role: 'host',
+        uid: 'alice',
+        peerUid: 'bob',
+        sessionId: 's1',
+      });
+      expect(handle.mode).toBe('rtdb');
+      expect(handle.delayTicks).toBe(RTDB_FALLBACK_DELAY_TICKS);
+      expect(handle.currentMode()).toBe('rtdb');
+      expect(handle.liveRttMs()).toBeNull();
+      handle.stop();
+    } finally {
+      mutable.webrtcLockstep = false;
+      warn.mockRestore();
+    }
+  });
+
+  it('starts on the database channel when the browser has no WebRTC', async () => {
+    const mutable = flags as unknown as { webrtcLockstep: boolean };
+    mutable.webrtcLockstep = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      // No RTCPeerConnection in this test environment: opening the peer throws.
+      const handle = await createMatchTransport({
+        db: {} as never,
+        code: 'ABCD',
+        role: 'host',
+        uid: 'alice',
+        peerUid: 'bob',
+        sessionId: 's1',
+        openTimeoutMs: 20,
+        helloTimeoutMs: 20,
+      });
+      expect(handle.mode).toBe('rtdb');
+      expect(handle.delayTicks).toBe(RTDB_FALLBACK_DELAY_TICKS);
+      handle.stop();
+    } finally {
+      mutable.webrtcLockstep = false;
+      warn.mockRestore();
+    }
   });
 });
 

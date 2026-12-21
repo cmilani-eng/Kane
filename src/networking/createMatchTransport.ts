@@ -10,12 +10,15 @@
  */
 import type { Database } from 'firebase/database';
 import { flags } from '../config/flags';
+import { createChannelPing, type ChannelPing } from './channelPing';
 import { createDataChannelTransport, type DataChannelLike } from './dataChannelTransport';
+import { createFailoverTransport } from './failoverTransport';
 import { loadIceServers } from './iceServers';
 import { createMatchChannel } from './matchChannel';
 import {
   delayTicksFromRttMs,
   LOCKSTEP_DELAY_TICKS,
+  LOCKSTEP_READY_HEARTBEAT_TICKS,
   type LockstepTransport,
 } from './lockstep';
 import { logMatchMetric } from './matchMetrics';
@@ -30,10 +33,15 @@ import {
   writeSignalTransportDecision,
   type SignalTransportMode,
 } from './matchSignal';
-import { startWebrtcPeer } from './webrtcPeer';
+import { startWebrtcPeer, type WebrtcPeerHandle } from './webrtcPeer';
 
-/** How long each side waits for its own data channel. */
-export const WEBRTC_OPEN_TIMEOUT_MS = 4000;
+/**
+ * How long each side waits for its own data channel. Signaling goes through the
+ * database and ICE may need a relay, so a phone on mobile data can take a few seconds.
+ */
+export const WEBRTC_OPEN_TIMEOUT_MS = 6000;
+/** Extra time the guest allows the host for timing the link before it decides. */
+const HOST_DECISION_SLACK_MS = 2000;
 /** How long to wait for a peer hello on an open data channel. */
 export const WEBRTC_HELLO_TIMEOUT_MS = 2000;
 /** Default delay when falling back to RTDB (no measured RTT). */
@@ -57,6 +65,12 @@ export interface MatchTransportHandle {
   delayTicks: number;
   /** Measured data-channel RTT in ms when WebRTC succeeded; null otherwise. */
   rttMs: number | null;
+  /** How often lockstep should refresh its ready frontier on this transport, in ticks. */
+  readyEveryTicks: number;
+  /** The transport carrying orders right now: `rtdb` after a direct link was lost mid-match. */
+  currentMode(): SignalTransportMode;
+  /** The latest round-trip reading on the direct link, or null when there is none. */
+  liveRttMs(): number | null;
   stop(): void;
 }
 
@@ -216,25 +230,32 @@ function waitForDelayTicks(db: Database, code: string, timeoutMs: number): Promi
 async function openOwnDataChannel(
   options: MatchTransportOptions,
   openTimeoutMs: number,
-): Promise<{ channel: RTCDataChannel | null; closePeer: () => void }> {
-  const peer = startWebrtcPeer({
-    db: options.db,
-    code: options.code,
-    role: options.role,
-    uid: options.uid,
-    peerUid: options.peerUid,
-    sessionId: options.sessionId,
-    iceServers: loadIceServers(),
-  });
+): Promise<{ channel: RTCDataChannel | null; peer: WebrtcPeerHandle | null }> {
+  let peer: WebrtcPeerHandle;
+  try {
+    peer = startWebrtcPeer({
+      db: options.db,
+      code: options.code,
+      role: options.role,
+      uid: options.uid,
+      peerUid: options.peerUid,
+      sessionId: options.sessionId,
+      iceServers: loadIceServers(),
+    });
+  } catch (error) {
+    // No WebRTC in this browser (or it is blocked): the database carries the match.
+    console.warn('[KANE] WebRTC is not available; using the database for this match', error);
+    return { channel: null, peer: null };
+  }
   const channel = await Promise.race([
     peer.whenOpen.then((dc) => dc as RTCDataChannel | null),
     delay(openTimeoutMs).then(() => null),
   ]).catch(() => null);
   if (!channel) {
     peer.close();
-    return { channel: null, closePeer: () => undefined };
+    return { channel: null, peer: null };
   }
-  return { channel, closePeer: () => peer.close() };
+  return { channel, peer };
 }
 
 function logTransportReady(
@@ -260,6 +281,9 @@ function logTransportReady(
  * Negotiates WebRTC when the feature flag is on. Host clears prior signaling, then
  * publishes `transport` and `delayTicks` only after an in-band hello proves the peer
  * data channel works (or RTDB fallback with a safer default delay).
+ *
+ * Never rejects: whatever goes wrong while negotiating, the match starts on the
+ * database channel instead of leaving both players on the waiting banner.
  */
 export async function createMatchTransport(
   options: MatchTransportOptions,
@@ -267,106 +291,139 @@ export async function createMatchTransport(
   const openTimeoutMs = options.openTimeoutMs ?? WEBRTC_OPEN_TIMEOUT_MS;
   const helloTimeoutMs = options.helloTimeoutMs ?? WEBRTC_HELLO_TIMEOUT_MS;
   const stops: Array<() => void> = [];
+  let stopped = false;
+  const stopAll = (): void => {
+    if (stopped) return;
+    stopped = true;
+    for (const stop of stops.splice(0)) stop();
+    void clearMatchSignal(options.db, options.code).catch(() => undefined);
+  };
+
+  const rtdbChannel = (): LockstepTransport =>
+    createMatchChannel(options.db, options.code, options.uid, options.peerUid, options.sessionId);
 
   const useRtdb = (delayTicks: number, rttMs: number | null = null): MatchTransportHandle => {
-    const transport = createMatchChannel(options.db, options.code, options.uid, options.peerUid);
     logTransportReady(options, 'rtdb', delayTicks, rttMs);
     return {
-      transport,
+      transport: rtdbChannel(),
       mode: 'rtdb',
       delayTicks,
       rttMs,
-      stop() {
-        for (const stop of stops) stop();
-        void clearMatchSignal(options.db, options.code);
+      readyEveryTicks: LOCKSTEP_READY_HEARTBEAT_TICKS,
+      currentMode: () => 'rtdb',
+      liveRttMs: () => null,
+      stop: stopAll,
+    };
+  };
+
+  /** The direct link, backed by the database channel if the link is lost mid-match. */
+  const useWebrtc = (
+    direct: LockstepTransport,
+    peer: WebrtcPeerHandle,
+    ping: ChannelPing,
+    delayTicks: number,
+    rttMs: number | null,
+  ): MatchTransportHandle => {
+    logTransportReady(options, 'webrtc', delayTicks, rttMs);
+    const transport = createFailoverTransport(
+      direct,
+      rtdbChannel(),
+      (reason) => {
+        logMatchMetric('failover', { reason, role: options.role, code: options.code });
       },
+    );
+    peer.onLost((reason) => {
+      if (!stopped) transport.failover(reason);
+    });
+    stops.push(() => transport.stop());
+    ping.startProbe();
+    return {
+      transport,
+      mode: 'webrtc',
+      delayTicks,
+      rttMs,
+      // A data channel message is cheap: refresh every tick for one more tick of slack.
+      readyEveryTicks: 1,
+      currentMode: () => (transport.onBackup() ? 'rtdb' : 'webrtc'),
+      liveRttMs: () => (transport.onBackup() ? null : ping.rttMs()),
+      stop: stopAll,
     };
   };
 
   if (!flags.webrtcLockstep) {
     if (options.role === 'host') {
-      await writeSignalDelayTicks(options.db, options.code, LOCKSTEP_DELAY_TICKS);
+      await writeSignalDelayTicks(options.db, options.code, LOCKSTEP_DELAY_TICKS).catch(() => undefined);
     }
     return useRtdb(LOCKSTEP_DELAY_TICKS);
   }
 
-  if (options.role === 'host') {
-    // Clear stale transport/offer before publishing the new sessionId so the guest
-    // never accepts a leftover webrtc/rtdb decision from the previous match.
-    await clearMatchSignal(options.db, options.code);
-    await writeSignalSessionId(options.db, options.code, options.sessionId);
-  } else {
-    const sessionReady = await waitForMatchingSessionId(
-      options.db,
-      options.code,
-      options.sessionId,
-      openTimeoutMs + helloTimeoutMs,
-    );
-    if (!sessionReady) return useRtdb(RTDB_FALLBACK_DELAY_TICKS);
-  }
-
-  const { channel, closePeer } = await openOwnDataChannel(options, openTimeoutMs);
-  stops.push(closePeer);
-
-  const hello = channel
-    ? await waitForPeerHello(channel, options.sessionId, helloTimeoutMs)
-    : { ok: false, rttMs: null };
-
-  if (options.role === 'host') {
-    const mode: SignalTransportMode = channel && hello.ok ? 'webrtc' : 'rtdb';
-    const delayTicks =
-      mode === 'webrtc'
-        ? delayTicksFromRttMs(hello.rttMs ?? 200)
-        : RTDB_FALLBACK_DELAY_TICKS;
-    await writeSignalTransportDecision(options.db, options.code, mode, delayTicks);
-    if (mode === 'webrtc' && channel) {
-      logTransportReady(options, 'webrtc', delayTicks, hello.rttMs);
-      return {
-        transport: createDataChannelTransport(channel),
-        mode: 'webrtc',
-        delayTicks,
-        rttMs: hello.rttMs,
-        stop() {
-          for (const stop of stops) stop();
-          void clearMatchSignal(options.db, options.code);
-        },
-      };
+  try {
+    if (options.role === 'host') {
+      // Clear stale transport/offer before publishing the new sessionId so the guest
+      // never accepts a leftover webrtc/rtdb decision from the previous match.
+      await clearMatchSignal(options.db, options.code);
+      await writeSignalSessionId(options.db, options.code, options.sessionId);
+    } else {
+      const sessionReady = await waitForMatchingSessionId(
+        options.db,
+        options.code,
+        options.sessionId,
+        openTimeoutMs + helloTimeoutMs,
+      );
+      if (!sessionReady) return useRtdb(RTDB_FALLBACK_DELAY_TICKS);
     }
-    closePeer();
-    return useRtdb(delayTicks, hello.rttMs);
-  }
 
-  // Guest: only listen for transport after the host published this sessionId (stale
-  // transport from a prior match was cleared or is ignored until then).
-  const mode = await waitForTransportMode(
-    options.db,
-    options.code,
-    openTimeoutMs + helloTimeoutMs + 1000,
-  );
-  // Host writes delayTicks with transport; require the host value (no local guess).
-  let agreedDelay = await waitForDelayTicks(
-    options.db,
-    options.code,
-    openTimeoutMs + helloTimeoutMs + 1000,
-  );
-  if (agreedDelay === null) {
-    agreedDelay = await readSignalDelayTicks(options.db, options.code);
-  }
+    const { channel, peer } = await openOwnDataChannel(options, openTimeoutMs);
+    if (peer) stops.push(() => peer.close());
+    // Answer the friend's pings from the moment the channel is open.
+    const ping = channel ? createChannelPing(channel, options.sessionId) : null;
+    if (ping) stops.push(() => ping.stop());
+    // Listen for lockstep messages now: the friend may start sending before this side is done.
+    const wire = channel ? createDataChannelTransport(channel) : null;
 
-  if (mode === 'webrtc' && channel && hello.ok && agreedDelay !== null) {
-    logTransportReady(options, 'webrtc', agreedDelay, hello.rttMs);
-    return {
-      transport: createDataChannelTransport(channel),
-      mode: 'webrtc',
-      delayTicks: agreedDelay,
-      rttMs: hello.rttMs,
-      stop() {
-        for (const stop of stops) stop();
-        void clearMatchSignal(options.db, options.code);
-      },
-    };
+    const hello = channel
+      ? await waitForPeerHello(channel, options.sessionId, helloTimeoutMs)
+      : { ok: false, rttMs: null };
+    const direct = wire !== null && peer !== null && ping !== null && hello.ok;
+
+    if (options.role === 'host') {
+      // Several pings, fastest kept: the hello sample alone is inflated by scene start-up.
+      const measured = direct ? await ping.measure() : null;
+      const rttMs = measured ?? hello.rttMs;
+      const mode: SignalTransportMode = direct ? 'webrtc' : 'rtdb';
+      const delayTicks = direct ? delayTicksFromRttMs(rttMs ?? 200) : RTDB_FALLBACK_DELAY_TICKS;
+      try {
+        await writeSignalTransportDecision(options.db, options.code, mode, delayTicks);
+      } catch (error) {
+        // The guest never hears the decision and falls back to the database default.
+        console.warn('[KANE] could not publish the transport decision', error);
+        peer?.close();
+        return useRtdb(RTDB_FALLBACK_DELAY_TICKS, rttMs);
+      }
+      if (direct) return useWebrtc(wire, peer, ping, delayTicks, rttMs);
+      peer?.close();
+      return useRtdb(delayTicks, rttMs);
+    }
+
+    // Guest: only listen for transport after the host published this sessionId (stale
+    // transport from a prior match was cleared or is ignored until then).
+    const decisionWaitMs = openTimeoutMs + helloTimeoutMs + HOST_DECISION_SLACK_MS;
+    const mode = await waitForTransportMode(options.db, options.code, decisionWaitMs);
+    // Host writes delayTicks with transport; require the host value (no local guess).
+    let agreedDelay = await waitForDelayTicks(options.db, options.code, decisionWaitMs);
+    if (agreedDelay === null) {
+      agreedDelay = await readSignalDelayTicks(options.db, options.code);
+    }
+
+    if (mode === 'webrtc' && direct && agreedDelay !== null) {
+      return useWebrtc(wire, peer, ping, agreedDelay, ping.rttMs() ?? hello.rttMs);
+    }
+    peer?.close();
+    // Prefer host-published delay even on RTDB fallback; never invent a conflicting value.
+    return useRtdb(agreedDelay ?? RTDB_FALLBACK_DELAY_TICKS, hello.rttMs);
+  } catch (error) {
+    console.warn('[KANE] transport negotiation failed; using the database for this match', error);
+    for (const stop of stops.splice(0)) stop();
+    return useRtdb(RTDB_FALLBACK_DELAY_TICKS);
   }
-  closePeer();
-  // Prefer host-published delay even on RTDB fallback; never invent a conflicting value.
-  return useRtdb(agreedDelay ?? RTDB_FALLBACK_DELAY_TICKS, hello.rttMs);
 }

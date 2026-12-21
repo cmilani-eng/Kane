@@ -2,6 +2,10 @@
  * LockstepTransport over a reliable, ordered WebRTC data channel. Wire frames are
  * small JSON messages. Sends are serialized so a ready frontier never races ahead of
  * its command payload on the channel (same contract as the RTDB match channel).
+ *
+ * The channel does not keep what it delivered, so the transport is created as soon as
+ * the channel opens and holds each kind of message until a listener for it is added.
+ * Otherwise an order the friend sends before this side finishes negotiating is lost.
  */
 import type { BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
 import type { LockstepReady, LockstepTransport } from './lockstep';
@@ -59,6 +63,35 @@ export function createDataChannelTransport(channel: DataChannelLike): LockstepTr
   let pendingCmdTicks: number[] = [];
   let readySent = -1;
 
+  /** Messages that arrived before a listener for their kind was added, oldest first. */
+  let heldOrders: Array<[number, BattleCommand[] | null]> = [];
+  let heldReady: LockstepReady[] = [];
+  let heldHashes: Array<[number, string]> = [];
+  const HELD_MAX = 512;
+
+  const emitOrders = (tick: number, commands: BattleCommand[] | null): void => {
+    if (orderListeners.size === 0) {
+      if (heldOrders.length < HELD_MAX) heldOrders.push([tick, commands]);
+      return;
+    }
+    for (const listener of orderListeners) listener(tick, commands);
+  };
+  const emitReady = (ready: LockstepReady): void => {
+    if (readyListeners.size === 0) {
+      // Only the furthest frontier matters, but each one lists its own command ticks.
+      if (heldReady.length < HELD_MAX) heldReady.push(ready);
+      return;
+    }
+    for (const listener of readyListeners) listener(ready);
+  };
+  const emitHash = (tick: number, hash: string): void => {
+    if (hashListeners.size === 0) {
+      if (heldHashes.length < HELD_MAX) heldHashes.push([tick, hash]);
+      return;
+    }
+    for (const listener of hashListeners) listener(tick, hash);
+  };
+
   const enqueue = (work: () => void): void => {
     writeChain = writeChain.then(() => {
       work();
@@ -88,7 +121,7 @@ export function createDataChannelTransport(channel: DataChannelLike): LockstepTr
           if (parsed && typeof parsed === 'object') {
             const msg = parsed as { k?: unknown; t?: unknown };
             if (msg.k === 'o' && typeof msg.t === 'number' && Number.isFinite(msg.t)) {
-              for (const listener of orderListeners) listener(msg.t, null);
+              emitOrders(msg.t, null);
             }
           }
         } catch {
@@ -98,18 +131,14 @@ export function createDataChannelTransport(channel: DataChannelLike): LockstepTr
       return;
     }
     if (wire.k === 'o') {
-      if (wire.c.length === 0) {
-        for (const listener of orderListeners) listener(wire.t, null);
-        return;
-      }
-      for (const listener of orderListeners) listener(wire.t, wire.c);
+      emitOrders(wire.t, wire.c.length === 0 ? null : wire.c);
       return;
     }
     if (wire.k === 'r') {
-      for (const listener of readyListeners) listener({ t: wire.t, c: wire.c });
+      emitReady({ t: wire.t, c: wire.c });
       return;
     }
-    for (const listener of hashListeners) listener(wire.t, wire.h);
+    emitHash(wire.t, wire.h);
   };
 
   channel.addEventListener('message', onMessage);
@@ -124,6 +153,9 @@ export function createDataChannelTransport(channel: DataChannelLike): LockstepTr
     },
     onPeerOrders(listener) {
       orderListeners.add(listener);
+      const held = heldOrders;
+      heldOrders = [];
+      for (const [tick, commands] of held) listener(tick, commands);
       return () => orderListeners.delete(listener);
     },
     sendReady(ready) {
@@ -133,6 +165,9 @@ export function createDataChannelTransport(channel: DataChannelLike): LockstepTr
     },
     onPeerReady(listener) {
       readyListeners.add(listener);
+      const held = heldReady;
+      heldReady = [];
+      for (const ready of held) listener(ready);
       return () => readyListeners.delete(listener);
     },
     sendHash(tick, hash) {
@@ -142,6 +177,9 @@ export function createDataChannelTransport(channel: DataChannelLike): LockstepTr
     },
     onPeerHash(listener) {
       hashListeners.add(listener);
+      const held = heldHashes;
+      heldHashes = [];
+      for (const [tick, hash] of held) listener(tick, hash);
       return () => hashListeners.delete(listener);
     },
     pruneThrough() {

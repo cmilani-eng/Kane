@@ -5,10 +5,18 @@
  *
  * Idle ticks do not create command children. A single `ready/{uid}` value holds
  * `{ t, c }`: the frontier tick and the ticks in that window that carry commands.
- * All match writes on this channel are serialized so ready never races ahead of a
- * command child on the wire.
+ *
+ * Writes are sent in call order and are not awaited. The database client sends its
+ * writes over one connection in the order they were made and the server applies and
+ * broadcasts them in that order, so ready cannot reach the friend before the command
+ * it lists. Waiting for each acknowledgement before sending the next write capped the
+ * match at one write per round-trip, which ran the battle slower than real time.
+ *
+ * A lobby code is re-used for rematches, and nothing clears the previous match's
+ * nodes. So every value carries a short stamp of the match session, and a value with
+ * another stamp is ignored: an old ready frontier or hash cannot leak into a new match.
  */
-import { onChildAdded, onValue, ref, remove, set, type Database } from 'firebase/database';
+import { onChildAdded, onChildChanged, onValue, ref, remove, set, type Database } from 'firebase/database';
 import type { BattleCommand } from '../gameplay/battlefield/battlefieldCommands';
 import type { LockstepReady, LockstepTransport } from './lockstep';
 
@@ -20,13 +28,24 @@ export interface MatchSetup {
   startedAt: number;
 }
 
-function parseReady(value: unknown): LockstepReady | null {
+/** A short stamp for a match session: 6 hex characters, so a stamped hash stays within 16. */
+export function sessionStamp(sessionId: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < sessionId.length; i++) {
+    hash ^= sessionId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0').slice(0, 6);
+}
+
+function parseReady(value: unknown, stamp: string | null): LockstepReady | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
     // Older clients wrote a bare tick; treat as empty-command frontier.
-    return { t: value, c: [] };
+    return stamp === null ? { t: value, c: [] } : null;
   }
   if (!value || typeof value !== 'object') return null;
-  const record = value as { t?: unknown; c?: unknown };
+  const record = value as { t?: unknown; c?: unknown; s?: unknown };
+  if (stamp !== null && record.s !== stamp) return null;
   if (typeof record.t !== 'number' || !Number.isFinite(record.t)) return null;
   const c = Array.isArray(record.c)
     ? record.c.filter((tick): tick is number => typeof tick === 'number' && Number.isFinite(tick))
@@ -34,55 +53,73 @@ function parseReady(value: unknown): LockstepReady | null {
   return { t: record.t, c };
 }
 
-/** Lockstep transport over the match's paths: each side writes its own orders and hashes. */
+/**
+ * Lockstep transport over the match's paths: each side writes its own orders and hashes.
+ * Pass the match's `sessionId` so values left by an earlier match on this code are ignored.
+ */
 export function createMatchChannel(
   db: Database,
   code: string,
   me: string,
   peer: string,
+  sessionId?: string,
 ): LockstepTransport {
+  const stamp = sessionId === undefined ? null : sessionStamp(sessionId);
   const base = `matches/${code}`;
   const readyPath = `${base}/ready/${me}`;
   const peerReadyPath = `${base}/ready/${peer}`;
   const myCmd = `${base}/cmd/${me}`;
   const myHash = `${base}/hash/${me}`;
 
-  /** Serializes cmd/ready writes so ready cannot commit before an earlier command. */
-  let writeChain: Promise<void> = Promise.resolve();
   /** Command ticks not yet included in a flushed ready payload. */
   let pendingCmdTicks: number[] = [];
   let readySent = -1;
   /** Highest tick whose local cmd/hash children have already been removed. */
   let prunedThrough = -1;
 
-  const enqueue = (work: () => Promise<void>): void => {
-    writeChain = writeChain.then(work).catch((error: unknown) => {
-      console.warn(`[KANE] match write failed`, error);
+  const send = (write: Promise<void>, path: string): void => {
+    write.catch((error: unknown) => {
+      console.warn(`[KANE] match write failed at ${path}`, error);
     });
   };
 
-  const flushReady = (tick: number): Promise<void> => {
-    if (tick < readySent) return Promise.resolve();
+  const flushReady = (tick: number): void => {
+    if (tick < readySent) return;
     const c = pendingCmdTicks.filter((t) => t <= tick);
     pendingCmdTicks = pendingCmdTicks.filter((t) => t > tick);
     readySent = tick;
-    return set(ref(db, readyPath), { t: tick, c });
+    send(set(ref(db, readyPath), stamp === null ? { t: tick, c } : { t: tick, c, s: stamp }), readyPath);
+  };
+
+  /** The frontier may only move forward, so the one an earlier match left has to go first. */
+  let readyCleared = stamp === null;
+  const clearOldReady = (): void => {
+    if (readyCleared) return;
+    readyCleared = true;
+    send(remove(ref(db, readyPath)), readyPath);
   };
 
   return {
     sendOrders(tick, commands) {
-      enqueue(async () => {
-        await set(ref(db, `${myCmd}/${tick}`), JSON.stringify(commands));
-        pendingCmdTicks.push(tick);
-        await flushReady(tick);
-      });
+      clearOldReady();
+      const payload = stamp === null ? JSON.stringify(commands) : JSON.stringify({ s: stamp, c: commands });
+      send(set(ref(db, `${myCmd}/${tick}`), payload), `${myCmd}/${tick}`);
+      pendingCmdTicks.push(tick);
+      flushReady(tick);
     },
     onPeerOrders(listener) {
-      return onChildAdded(ref(db, `${base}/cmd/${peer}`), (snap) => {
+      const deliver = (snap: { key: string | null; val: () => unknown }): void => {
         const tick = Number(snap.key);
         if (!Number.isFinite(tick)) return;
         try {
-          const parsed: unknown = JSON.parse(String(snap.val()));
+          let parsed: unknown = JSON.parse(String(snap.val()));
+          if (stamp !== null) {
+            // A bare list or another stamp is what an earlier match left behind.
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+            const record = parsed as { s?: unknown; c?: unknown };
+            if (record.s !== stamp) return;
+            parsed = record.c;
+          }
           // Cmd children are only written for non-empty batches — garbage or [] is corrupt.
           if (!Array.isArray(parsed) || parsed.length === 0) {
             console.warn(`[KANE] bad peer orders at tick ${tick}: not a non-empty array`);
@@ -94,28 +131,47 @@ export function createMatchChannel(
           console.warn(`[KANE] bad peer orders at tick ${tick}`, error);
           listener(tick, null);
         }
-      });
+      };
+      const peerCmd = ref(db, `${base}/cmd/${peer}`);
+      const stopAdded = onChildAdded(peerCmd, deliver);
+      // A tick an earlier match left behind is overwritten, not added.
+      const stopChanged = onChildChanged(peerCmd, deliver);
+      return () => {
+        stopAdded();
+        stopChanged();
+      };
     },
     sendReady(ready) {
-      enqueue(async () => {
-        await flushReady(ready.t);
-      });
+      clearOldReady();
+      flushReady(ready.t);
     },
     onPeerReady(listener) {
       return onValue(ref(db, peerReadyPath), (snap) => {
-        const ready = parseReady(snap.val());
+        const ready = parseReady(snap.val(), stamp);
         if (ready) listener(ready);
       });
     },
     sendHash(tick, hash) {
-      set(ref(db, `${myHash}/${tick}`), hash).catch((error: unknown) => {
-        console.warn(`[KANE] match write failed at ${myHash}/${tick}`, error);
-      });
+      const value = stamp === null ? hash : `${hash}:${stamp}`;
+      send(set(ref(db, `${myHash}/${tick}`), value), `${myHash}/${tick}`);
     },
     onPeerHash(listener) {
-      return onChildAdded(ref(db, `${base}/hash/${peer}`), (snap) => {
-        listener(Number(snap.key), String(snap.val()));
-      });
+      const deliver = (snap: { key: string | null; val: () => unknown }): void => {
+        const value = String(snap.val());
+        if (stamp === null) {
+          listener(Number(snap.key), value);
+          return;
+        }
+        const [hash, theirs] = value.split(':');
+        if (theirs === stamp && hash) listener(Number(snap.key), hash);
+      };
+      const peerHash = ref(db, `${base}/hash/${peer}`);
+      const stopAdded = onChildAdded(peerHash, deliver);
+      const stopChanged = onChildChanged(peerHash, deliver);
+      return () => {
+        stopAdded();
+        stopChanged();
+      };
     },
     pruneThrough(tick) {
       const from = prunedThrough + 1;
