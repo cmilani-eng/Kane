@@ -7,6 +7,7 @@
  * Tested by: ragdollLayout.test.ts (there is a picture for every tool and button)
  */
 import { INK, balloonSprite, disc, dummyPart, filled, LOOSE_SPRITES, paintRocket, roundRect, type Sprite } from './ragdollArt';
+import type { DummyChoice } from './ragdollDummies';
 import { PARTS, type PartName } from './ragdollFigure';
 import { GADGET_SPRITES, cannonStand } from './ragdollGadgetArt';
 import type { Tool } from './ragdollRules';
@@ -23,11 +24,31 @@ function place(ctx: CanvasRenderingContext2D, sprite: Sprite, k: number, x = 0, 
   ctx.restore();
 }
 
-const miniDummy: Painter = (ctx) => {
+const dummyOf = (skin: number): Painter => (ctx) => {
   const k = 0.39;
   const order: PartName[] = ['legUL', 'legLL', 'legUR', 'legLR', 'hips', 'chest', 'armUL', 'armLL', 'armUR', 'armLR', 'head'];
-  for (const part of order) place(ctx, dummyPart(part, 0), k, PARTS[part].x * k, (PARTS[part].y - 17) * k);
+  for (const part of order) place(ctx, dummyPart(part, skin), k, PARTS[part].x * k, (PARTS[part].y - 17) * k);
 };
+
+const miniDummy = dummyOf(0);
+
+/** The pictures in the row for choosing a dummy; `mix` is a little crowd of colours. */
+export function dummyIcon(choice: DummyChoice): Painter {
+  if (choice !== 'mix') return dummyOf(choice);
+  return (ctx) => {
+    for (const [skin, x] of [
+      [1, -13],
+      [2, 13],
+      [0, 0],
+    ]) {
+      ctx.save();
+      ctx.translate(x, skin === 0 ? 3 : 0);
+      ctx.scale(0.8, 0.8);
+      dummyOf(skin)(ctx);
+      ctx.restore();
+    }
+  };
+}
 
 const stroke = (ctx: CanvasRenderingContext2D, color: string, width: number, path: () => void): void => {
   ctx.beginPath();
@@ -227,6 +248,7 @@ export const HUD_ICON_IDS = [
   'sound',
   'muted',
   'clear',
+  'wave',
   'star',
   'lock',
 ] as const;
@@ -363,6 +385,17 @@ export const HUD_ICONS: Record<HudIcon, Painter> = {
     ctx.lineTo(-20, 8);
     ctx.closePath();
     filled(ctx, '#ffcf3f', LIGHT, 2.6);
+  },
+  wave: (ctx) => {
+    // A wave about to break.
+    ctx.beginPath();
+    ctx.moveTo(-21, 17);
+    ctx.quadraticCurveTo(-13, -17, 6, -17);
+    ctx.quadraticCurveTo(20, -16, 20, -1);
+    ctx.quadraticCurveTo(12, -9, 6, -3);
+    ctx.quadraticCurveTo(1, 8, 20, 17);
+    ctx.closePath();
+    filled(ctx, '#4fb8ff', LIGHT, 3);
   },
   star: (ctx) => paintStar(ctx, 20),
   lock: (ctx) => {

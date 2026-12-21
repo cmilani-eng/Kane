@@ -9,7 +9,8 @@ import type Phaser from 'phaser';
 import { t } from '../../i18n';
 import { HUB_FONT } from '../../presentation/ui/hubCardArt';
 import { pressedTap } from './ragdollControls';
-import { HUD_ICONS, TOOL_ICONS, type HudIcon } from './ragdollIcons';
+import { DUMMY_CHOICES, type DummyChoice } from './ragdollDummies';
+import { HUD_ICONS, TOOL_ICONS, dummyIcon, type HudIcon } from './ragdollIcons';
 import { HUD_BUTTONS, type Box, type ButtonLook, type HudButton, type RagdollLayout } from './ragdollLayout';
 import { PRICES, TOOLS, isItem, type GravityId, type ItemId, type Tool } from './ragdollRules';
 import { faceTexture, textureFor } from './ragdollTextures';
@@ -20,6 +21,9 @@ export interface HudState {
   goalsDone: number;
   goalsTotal: number;
   tool: Tool;
+  dummy: DummyChoice;
+  /** The row for choosing a dummy is open. */
+  choosing: boolean;
   locked: ReadonlySet<ItemId>;
   paused: boolean;
   slow: boolean;
@@ -58,9 +62,12 @@ export class RagdollHud {
   private readonly scene: Phaser.Scene;
   private readonly onTool: (tool: Tool) => void;
   private readonly onButton: (button: HudButton) => void;
+  private readonly onDummy: (choice: DummyChoice) => void;
   private objects: Phaser.GameObjects.GameObject[] = [];
   private buttons = new Map<HudButton, Key>();
   private cells = new Map<Tool, Cell>();
+  private dummies = new Map<DummyChoice, Key>();
+  private dummyBar: Phaser.GameObjects.Rectangle | null = null;
   private stars: Key | null = null;
   private note: Phaser.GameObjects.Text | null = null;
   private noteColor = '';
@@ -74,10 +81,16 @@ export class RagdollHud {
   private starPulse = 0;
   private clock = 0;
 
-  constructor(scene: Phaser.Scene, onTool: (tool: Tool) => void, onButton: (button: HudButton) => void) {
+  constructor(
+    scene: Phaser.Scene,
+    onTool: (tool: Tool) => void,
+    onButton: (button: HudButton) => void,
+    onDummy: (choice: DummyChoice) => void,
+  ) {
     this.scene = scene;
     this.onTool = onTool;
     this.onButton = onButton;
+    this.onDummy = onDummy;
   }
 
   private iconKey(name: string, paint: (ctx: CanvasRenderingContext2D) => void): string {
@@ -128,6 +141,8 @@ export class RagdollHud {
     }
     TOOLS.forEach((tool, i) => this.cells.set(tool, this.cell(tool, layout.tools[i])));
 
+    this.buildDummies(layout);
+
     this.note = this.scene.add
       .text(layout.stage.w / 2, layout.stage.y + 8, '', {
         fontFamily: HUB_FONT,
@@ -146,6 +161,32 @@ export class RagdollHud {
     this.noteColor = '';
     this.objects.push(this.note);
     if (this.state) this.update(this.state);
+  }
+
+  private buildDummies({ dummyBar: box, dummies }: RagdollLayout): void {
+    // It takes its own presses, so a near miss between two pictures does not drop a dummy behind it.
+    const bar = this.scene.add.rectangle(box.x, box.y, box.w, box.h, 0x0a1628, 0.86).setOrigin(0);
+    this.dummyBar = bar.setStrokeStyle(1, 0x35507a).setDepth(DEPTH - 1).setInteractive().setVisible(false);
+    this.objects.push(this.dummyBar);
+    DUMMY_CHOICES.forEach((choice, i) => {
+      const key = this.key(dummies[i], this.iconKey(`dummy-${choice}`, dummyIcon(choice)), 9, () => this.onDummy(choice));
+      key.icon.setDisplaySize(38, 38);
+      key.label.setVisible(false);
+      key.root.setVisible(false);
+      this.dummies.set(choice, key);
+    });
+  }
+
+  private drawDummies(state: HudState, layout: RagdollLayout): void {
+    this.dummyBar?.setVisible(state.choosing);
+    this.note?.setY(state.choosing ? layout.dummyBar.y + layout.dummyBar.h + 6 : layout.stage.y + 8);
+    for (const [choice, key] of this.dummies) {
+      key.root.setVisible(state.choosing);
+      const chosen = state.dummy === choice;
+      if (key.drawn === String(chosen)) continue;
+      key.drawn = String(chosen);
+      this.paintFace(key, chosen ? '#24598c' : '#14294a', chosen ? '#7be0ff' : '#2c4570', chosen ? 2.5 : 1);
+    }
   }
 
   private cell(tool: Tool, box: Box): Cell {
@@ -218,6 +259,7 @@ export class RagdollHud {
         t(state.standing ? 'ragdoll.hud.stand' : 'ragdoll.hud.floppy'),
         !state.standing,
       ],
+      wave: ['wave', t('ragdoll.hud.wave'), false],
       sound: [state.sound ? 'sound' : 'muted', t(state.sound ? 'ragdoll.hud.sound' : 'ragdoll.hud.muted'), false],
       clear: ['clear', t('ragdoll.hud.clear'), false],
     };
@@ -226,6 +268,7 @@ export class RagdollHud {
       if (key) this.drawButton(key, layout.looks[id], icon, words, lit);
     }
     for (const [tool, cell] of this.cells) this.drawCell(tool, cell, state);
+    this.drawDummies(state, layout);
 
     if (state.hint !== this.hintText) {
       this.hintText = state.hint;
@@ -325,6 +368,8 @@ export class RagdollHud {
     this.objects = [];
     this.buttons.clear();
     this.cells.clear();
+    this.dummies.clear();
+    this.dummyBar = null;
     this.stars = null;
     this.note = null;
   }

@@ -11,7 +11,7 @@ import { SIM_STEP_MS, stepBattlefieldSim } from "../../gameplay/battlefield/batt
 import { applyDueCommands, createCommandSchedule, type BattleCommand, type StanceId } from "../../gameplay/battlefield/battlefieldCommands";
 import { battlefieldHash } from "../../gameplay/battlefield/battlefieldHash";
 import { createLockstep, type Lockstep } from "../../networking/lockstep";
-import { createMatchTransport } from "../../networking/createMatchTransport";
+import { createMatchTransport, type MatchTransportHandle } from "../../networking/createMatchTransport";
 import { getMatchDatabase } from "../../networking/matchDatabase";
 import { logMatchMetric } from "../../networking/matchMetrics";
 import {
@@ -208,6 +208,8 @@ type PointerMode =
  * Slightly higher in catch-up after a brief network stall so the match feels less sticky.
  */
 const MAX_SIM_STEPS_PER_FRAME = 12;
+/** How long the mark for a just-given two-player order stays on the ground. */
+const ORDER_PING_MS = 450;
 /** Ticks between state hashes that the two players compare. */
 const HASH_EVERY_TICKS = 30;
 /** Extra ticks to keep after both sides have passed a command before pruning RTDB children. */
@@ -307,6 +309,13 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private presence: MatchPresenceHandle | null = null;
   private stopPeerWatch: (() => void) | null = null;
   private stopTransport: (() => void) | null = null;
+  /** Two-player: the live link, for the link label (which path carries orders, and the ping). */
+  private matchLink: MatchTransportHandle | null = null;
+  private linkText: Phaser.GameObjects.Text | null = null;
+  private linkDueMs = 0;
+  /** Two-player: where this player just gave an order, shown at once while the order waits for its tick. */
+  private orderPings: Array<{ x: number; y: number; lifeMs: number; attack: boolean }> = [];
+  private orderPingGfx: Phaser.GameObjects.Graphics | null = null;
   /** Two-player: transport mode / RTT / delay for playtest metrics. */
   private matchMode: 'webrtc' | 'rtdb' | null = null;
   private matchRttMs: number | null = null;
@@ -340,6 +349,11 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.stopPeerWatch = null;
     this.presence = null;
     this.waitText = null;
+    this.matchLink = null;
+    this.linkText = null;
+    this.linkDueMs = 0;
+    this.orderPings = [];
+    this.orderPingGfx = null;
     this.outOfSync = false;
     this.peerPresence = 'missing';
     this.peerSeen = false;
@@ -1103,6 +1117,10 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         ? { team: this.me, unitIds, kind: 'gather', nodeId: node.id }
         : { team: this.me, unitIds, kind: 'move', x: worldX, y: worldY };
     this.lockstep.issue(this.simTick, command);
+    // The order runs on a shared tick a moment from now; answer the click straight away.
+    if (enemy) this.pingOrder(enemy.x, enemy.y, true);
+    else this.pingOrder(worldX, worldY, false);
+    playSfx(enemy ? 'attack' : node ? 'gather' : 'ui');
   }
 
   /** The species this viewer plays: the host's in the host's battle, the friend's in the friend's. */
@@ -1528,12 +1546,27 @@ export class KaneBattlefieldScene extends Phaser.Scene {
           return;
         }
         this.stopTransport = handle.stop;
+        this.matchLink = handle;
         this.matchMode = handle.mode;
         this.matchRttMs = handle.rttMs;
         this.matchDelayTicks = handle.delayTicks;
-        this.lockstep = createLockstep(handle.transport, handle.delayTicks);
+        this.lockstep = createLockstep(handle.transport, handle.delayTicks, handle.readyEveryTicks);
+        this.refreshLinkText();
       });
     }
+    this.linkText = this.add
+      .text(this.scale.width / 2, 50, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '11px',
+        color: '#9eb4c8',
+        backgroundColor: '#0a122099',
+        padding: { x: 6, y: 2 },
+      })
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0)
+      .setDepth(94)
+      .setVisible(false);
+    this.orderPingGfx = this.add.graphics().setDepth(60);
     this.waitText = this.add
       .text(this.scale.width / 2, this.scale.height * 0.18, t('pvp.waiting'), {
         fontFamily: 'system-ui, sans-serif',
@@ -1554,6 +1587,48 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       this.presence?.stop();
       this.presence = null;
     });
+  }
+
+  /** Two-player: a small label saying which path carries the orders, and the ping on a direct link. */
+  private refreshLinkText(): void {
+    const link = this.matchLink;
+    if (!this.linkText || !link) return;
+    const mode = link.currentMode();
+    if (mode !== this.matchMode) {
+      // The direct link was lost mid-match and the database took over.
+      this.matchMode = mode;
+    }
+    const rtt = link.liveRttMs();
+    const label =
+      mode === 'rtdb'
+        ? t('pvp.linkRelay')
+        : rtt === null
+          ? t('pvp.linkDirect')
+          : t('pvp.linkDirectMs', { ms: Math.round(rtt) });
+    this.linkText.setText(label).setVisible(true);
+  }
+
+  /** Two-player: marks where an order was given, at once, since the order itself runs a few ticks later. */
+  private pingOrder(x: number, y: number, attack: boolean): void {
+    this.orderPings.push({ x, y, lifeMs: ORDER_PING_MS, attack });
+    if (this.orderPings.length > 6) this.orderPings.shift();
+  }
+
+  private drawOrderPings(delta: number): void {
+    const gfx = this.orderPingGfx;
+    if (!gfx) return;
+    gfx.clear();
+    if (this.orderPings.length === 0) return;
+    const still = isReduceMotion();
+    for (const ping of this.orderPings) {
+      ping.lifeMs -= delta;
+      if (ping.lifeMs <= 0) continue;
+      const left = ping.lifeMs / ORDER_PING_MS;
+      const radius = still ? 12 : 6 + 14 * left;
+      gfx.lineStyle(2, ping.attack ? 0xff6b5e : 0x9dff6a, 0.25 + 0.65 * left);
+      gfx.strokeCircle(ping.x, ping.y, radius);
+    }
+    this.orderPings = this.orderPings.filter((ping) => ping.lifeMs > 0);
   }
 
   /** Two-player: the friend's presence changed. Stepping pauses while they are gone and resumes if they return. */
@@ -1619,6 +1694,11 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       });
     }
     this.wasStalling = waiting;
+    this.linkDueMs += delta;
+    if (this.linkDueMs >= 1000) {
+      this.linkDueMs = 0;
+      this.refreshLinkText();
+    }
     const desyncAt = lockstep.desyncTick();
     if (desyncAt !== null) {
       this.outOfSync = true;
@@ -1705,6 +1785,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.drawWorld();
     if (this.mode === 'place') this.refreshPlacementGhost();
     if (this.mode === 'attackMove') this.drawAttackMoveFeedback();
+    if (this.pvp) this.drawOrderPings(delta);
     if (this.paused || this.matchResult !== 'ongoing') {
       this.underAttackGfx.clear();
     } else {

@@ -135,4 +135,23 @@ describe('dataChannelTransport', () => {
     }
     expect(side.canRun(LOCKSTEP_DELAY_TICKS)).toBe(true);
   });
+
+  it('holds messages that arrive before a listener is added, in order', () => {
+    const { a, b } = fakeChannelPair();
+    const early = createDataChannelTransport(b);
+    // The friend is already sending while this side is still negotiating.
+    a.send(JSON.stringify({ k: 'o', t: 6, c: [move(1)] }));
+    a.send(JSON.stringify({ k: 'r', t: 6, c: [6] }));
+    a.send(JSON.stringify({ k: 'r', t: 8, c: [] }));
+    a.send(JSON.stringify({ k: 'h', t: 0, h: 'abcd' }));
+    // Pings share the channel and are not lockstep messages.
+    a.send(JSON.stringify({ k: 'ping', s: 's1', n: 1 }));
+
+    const lockstep = createLockstep(early, 2);
+    expect(lockstep.canRun(6)).toBe(true);
+    expect(lockstep.canRun(8)).toBe(true);
+    for (let tick = 0; tick < 6; tick++) lockstep.beginTick(tick);
+    expect(lockstep.beginTick(6)).toEqual([move(1)]);
+    expect(lockstep.desyncTick()).toBeNull();
+  });
 });

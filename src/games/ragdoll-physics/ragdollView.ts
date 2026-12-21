@@ -13,6 +13,7 @@ import { HEALTH, isDead } from './ragdollHealth';
 import { FAN, MAGNET } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
+import { TSUNAMI } from './ragdollTsunami';
 import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
 import { ART_SCALE, textureFor } from './ragdollTextures';
 import { THING_SPECS, handlePoint, isGadget, type GadgetId, type LooseId } from './ragdollThings';
@@ -53,6 +54,7 @@ export class RagdollView {
   private readonly balloonLayer: Phaser.GameObjects.Container;
   private readonly rocketLayer: Phaser.GameObjects.Container;
   private readonly flames: Phaser.GameObjects.Graphics;
+  private readonly water: Phaser.GameObjects.Graphics;
   private readonly handleLayer: Phaser.GameObjects.Container;
   /** Effects go on top of everything in the room. */
   readonly effectLayer: Phaser.GameObjects.Container;
@@ -76,6 +78,7 @@ export class RagdollView {
     this.balloonLayer = scene.add.container(0, 0);
     this.flames = scene.add.graphics();
     this.rocketLayer = scene.add.container(0, 0);
+    this.water = scene.add.graphics();
     this.handleLayer = scene.add.container(0, 0);
     this.effectLayer = scene.add.container(0, 0);
     this.root = scene.add
@@ -89,6 +92,7 @@ export class RagdollView {
         this.balloonLayer,
         this.flames,
         this.rocketLayer,
+        this.water,
         this.handleLayer,
         this.effectLayer,
       ])
@@ -146,6 +150,7 @@ export class RagdollView {
     this.syncBalloons(world);
     this.syncRockets(world);
     this.drawRopes(world, ropeStart);
+    this.drawWave(world);
   }
 
   // ---------------------------------------------------------------- dummies, objects, balloons
@@ -448,6 +453,43 @@ export class RagdollView {
     this.lines.fillRect(hook.x - 11, hook.y - 7, 22, 5);
     this.lines.fillStyle(0xe4e9f6, 1);
     this.lines.fillPoints(circlePoints(hook.x, hook.y, 4.6, 10) as Phaser.Math.Vector2[], true);
+  }
+
+  /** The tsunami: a steep front curling over at the crest, with the water sloping away behind it. */
+  private drawWave(world: RagdollWorld): void {
+    this.water.clear();
+    const { front, crest } = world.tsunami;
+    if (front === null) return;
+    const floor = world.height;
+    const tall = floor - crest;
+    const back = (share: number): Vec[] =>
+      Array.from({ length: 49 }, (_, i) => {
+        const u = i / 48;
+        const slope = Math.cos((u * Math.PI) / 2) ** 1.3;
+        const ripple = Math.sin(this.clock / 110 + i * 0.45) * 7 * slope;
+        return { x: front - 46 - u * (TSUNAMI.length - 46), y: Math.min(floor, floor - tall * share * slope + ripple) };
+      });
+    // Up the hollow face, out to the tip of the curl, then over the top.
+    const curve = (points: [number, number][]): Vec[] =>
+      new Phaser.Curves.Spline(points.map(([x, up]) => new Phaser.Math.Vector2(front + x, floor - tall * up))).getPoints(28);
+    const hollow = curve([[8, 0], [-20, 0.2], [-34, 0.45], [-28, 0.68], [-4, 0.79], [26, 0.76]]);
+    const curl = curve([[26, 0.76], [22, 0.88], [-6, 0.98], [-46, 1]]);
+    const top = back(1);
+    const end = { x: front - TSUNAMI.length, y: floor };
+    this.water.fillStyle(0x1f7fd0, 0.78);
+    this.water.fillPoints([...hollow, ...curl, ...top, end] as Phaser.Math.Vector2[], true);
+    // Darker low down, its front following the hollow face.
+    this.water.fillStyle(0x0f5aa6, 0.5);
+    this.water.fillPoints([...hollow.slice(0, 15), ...back(0.45), end] as Phaser.Math.Vector2[], true);
+    // Foam along the crest.
+    this.water.lineStyle(7, 0xeaf8ff, 0.95);
+    this.water.strokePoints([...curl, ...top.slice(0, 28)] as Phaser.Math.Vector2[]);
+    this.water.fillStyle(0xffffff, 0.9);
+    for (let i = 0; i < 7; i++) {
+      const size = 7 + 4 * Math.sin(this.clock / 90 + i * 2);
+      const at = curl[i * 4];
+      this.water.fillPoints(circlePoints(at.x + Math.sin(i * 5) * 9, at.y + Math.cos(i * 3) * 8, size, 12) as Phaser.Math.Vector2[], true);
+    }
   }
 
   destroy(): void {
