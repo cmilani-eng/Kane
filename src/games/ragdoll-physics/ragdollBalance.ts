@@ -57,6 +57,8 @@ const STEEPEST = 11;
 /** Ground that falls away by more than this has been lost. */
 const DROP = 14;
 const HALF_WIDE = 23;
+/** How far ahead a walking dummy looks. */
+const STRIDE = 12;
 /** The soles rest this far into the ground, so that they stay touching it. */
 const SINK = 0.6;
 /** A chest higher than this above the ground is still in the air. */
@@ -107,6 +109,9 @@ interface Muscles {
   /** The speed of a slide on ice. */
   slide: number;
   sinceProbeMs: number;
+  /** How fast it is walking (0 stands still), and whether its arms are up holding something. */
+  walk: number;
+  armsUp: boolean;
 }
 
 type Lab = Room & { readonly ropes: ReadonlyMap<number, RopeEntity>; readonly grabs: ReadonlyMap<number, Grab> };
@@ -134,6 +139,8 @@ const lazy = (): Muscles => ({
   ground: { y: 0, thing: null },
   slide: 0,
   sinceProbeMs: 0,
+  walk: 0,
+  armsUp: false,
 });
 
 /** Does a box overlap a convex outline? (Separating axes: the box's two and the outline's own.) */
@@ -206,6 +213,20 @@ function idleBend(figure: FigureEntity, ms: number): number[] {
   });
 }
 
+/** Stepping along, or holding something overhead. */
+function busyBend(figure: FigureEntity, ms: number, walking: boolean, armsUp: boolean): number[] {
+  const stride = walking ? Math.sin(ms / 75) : 0;
+  return figure.rig.joints.map(({ spec: { child } }) => {
+    if (child === 'legUL') return 0.24 * stride;
+    if (child === 'legUR') return -0.24 * stride;
+    if (child === 'legLL') return 0.45 * Math.max(0, -stride);
+    if (child === 'legLR') return -0.45 * Math.max(0, stride);
+    if (child === 'armUL') return armsUp ? 2.7 : 0.25 + 0.3 * stride;
+    if (child === 'armUR') return armsUp ? -2.7 : -0.25 + 0.3 * stride;
+    return 0;
+  });
+}
+
 export class Balance {
   /** Off, every dummy stays limp. */
   on = true;
@@ -239,9 +260,27 @@ export class Balance {
     const muscles = this.of(id);
     if (muscles.stance === 'rising') muscles.falls++;
     muscles.stance = 'down';
+    muscles.walk = 0;
+    muscles.armsUp = false;
     muscles.fresh = false;
     muscles.ms = 0;
     muscles.calmMs = 0;
+  }
+
+  /** What a dummy on its feet does with them, and with its arms. */
+  act(id: number, walk: number, armsUp: boolean): void {
+    const muscles = this.of(id);
+    muscles.walk = walk;
+    muscles.armsUp = armsUp;
+  }
+
+  /** Is there ground, and room, a step further that way? */
+  canWalk(figure: FigureEntity, way: number): boolean {
+    const { x, ground } = this.of(figure.id);
+    const next = x + way * STRIDE;
+    if (next < HALF_WIDE || next > this.room.width - HALF_WIDE) return false;
+    const footing = this.footing(next, ground.y - DROP);
+    return !!footing && Math.abs(footing.y - ground.y) <= STEEPEST && this.free(figure, next, footing);
   }
 
   toppleAll(): void {
@@ -446,6 +485,7 @@ export class Balance {
       muscles.slide = (muscles.slide + (this.room.M.Body.getVelocity(chest).x - muscles.slide) * 0.02) * 0.9995 + downhill;
     } else muscles.slide = 0;
     const carried = this.carried(muscles.ground, muscles.slide);
+    if (muscles.stance === 'up') carried.x += muscles.walk;
     // It goes where the ground takes it, and gives a little to whatever leans on it.
     const wanted = muscles.x + (carried.x * dtMs * 60) / 1000 + (chest.position.x - muscles.x) * 0.004;
     muscles.x = clamp(wanted, HALF_WIDE, this.room.width - HALF_WIDE);
@@ -454,7 +494,9 @@ export class Balance {
     const rising = muscles.stance === 'rising';
     const part = rising ? ease(Math.min(1, muscles.ms / muscles.riseMs)) : 1;
     const { from } = muscles;
-    const bend = rising ? from.bend.map((angle) => mix(angle, 0, part)) : idleBend(figure, muscles.ms);
+    const busy = muscles.walk !== 0 || muscles.armsUp;
+    const pose = busy ? busyBend(figure, muscles.ms, muscles.walk !== 0, muscles.armsUp) : idleBend(figure, muscles.ms);
+    const bend = rising ? from.bend.map((angle) => mix(angle, 0, part)) : pose;
     const stand = muscles.ground.y - FIGURE_BOTTOM + SINK;
     const spots = layOut(figure, {
       chest: { x: rising ? mix(from.chest.x, muscles.x, part) : muscles.x, y: rising ? mix(from.chest.y, stand, part) : stand },

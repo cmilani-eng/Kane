@@ -38,6 +38,8 @@ import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
 import { groundAt } from './ragdollGround';
 import { CRUMPLE_MS, HEALTH, crumple, damageFrom, harm, isDead } from './ragdollHealth';
 import { pickAt, type Pick } from './ragdollPick';
+import { Throwers } from './ragdollThrower';
+import { TSUNAMI, Tsunami } from './ragdollTsunami';
 import {
   add,
   clamp,
@@ -96,6 +98,10 @@ export class RagdollWorld implements Room {
   private events: SimEvent[] = [];
   /** The dummies' muscles: who is standing, getting up or lying down. */
   readonly balance: Balance = new Balance(this);
+  /** The wave, if there is one. */
+  readonly tsunami: Tsunami = new Tsunami(this);
+  /** What the white dummies are up to. */
+  private readonly throwers: Throwers = new Throwers(this);
   private readonly contacts = new Contacts(this, (figure, by, speed, closing) => this.struck(figure, by, speed, closing));
   private readonly inWind = new Set<number>();
   private readonly onCollision: (event: { pairs: MPair[] }) => void;
@@ -185,7 +191,9 @@ export class RagdollWorld implements Room {
   private struck(figure: FigureEntity, by: Owner, theirSpeed: number, closing: number): void {
     this.balance.hit(figure, by, theirSpeed);
     // Nothing harms a dummy while it is in your hand.
-    for (const grab of this.grabs.values()) if (grab.entity === figure) return;
+    if (this.isHeld(figure) || this.time < figure.sparedUntil) return;
+    // Nor does being bumped by one the tsunami has just flung: the wave costs each of them half, no more.
+    if (by.kind === 'figure' && this.time < by.sparedUntil) return;
     this.hurt(figure, damageFrom(by, closing));
   }
 
@@ -195,6 +203,21 @@ export class RagdollWorld implements Room {
     this.balance.topple(figure.id);
     crumple(this.M, figure);
     this.emit({ type: 'died', at: { ...figure.rig.parts.chest.position }, id: figure.id });
+  }
+
+  /** Whether something is in the player's hand. */
+  isHeld(entity: SolidEntity): boolean {
+    for (const grab of this.grabs.values()) if (grab.entity === entity) return true;
+    return false;
+  }
+
+  /** The tsunami has reached a dummy: it goes floppy and loses half of a full dummy's health. */
+  soak(figure: FigureEntity): void {
+    this.balance.topple(figure.id);
+    figure.sparedUntil = this.time + TSUNAMI.spareMs;
+    // Always the whole half, even in the middle of another tumble.
+    figure.hurtAt = -HEALTH.againMs;
+    this.hurt(figure, TSUNAMI.damage);
   }
 
   /** Whether dummies get back on their feet by themselves. Turned off, they all go limp. */
@@ -261,6 +284,7 @@ export class RagdollWorld implements Room {
       health: HEALTH.full,
       hurtAt: -HEALTH.againMs,
       blow: 0,
+      sparedUntil: 0,
     };
     this.figures.set(figure.id, figure);
     for (const body of rig.list) this.owners.set(body.id, figure);
@@ -464,6 +488,7 @@ export class RagdollWorld implements Room {
     for (const [pointer, grab] of this.grabs) if (grab.entity === entity) this.grabs.delete(pointer);
     this.contacts.forget(entity.id);
     this.balance.forget(entity.id);
+    this.throwers.forget(entity.id);
     this.inWind.delete(entity.id);
   }
 
@@ -480,6 +505,8 @@ export class RagdollWorld implements Room {
     this.events = [];
     this.contacts.clear();
     this.balance.clear();
+    this.throwers.clear();
+    this.tsunami.clear();
   }
 
   // ---------------------------------------------------------------- picking and holding
@@ -566,6 +593,8 @@ export class RagdollWorld implements Room {
         this.inWind.add(id);
         this.balance.topple(id);
       });
+      this.tsunami.step(STEP_MS);
+      this.throwers.step(STEP_MS);
       this.balance.step(STEP_MS);
       this.limitSpeeds();
       for (const rope of this.ropes.values()) {
@@ -626,7 +655,7 @@ export class RagdollWorld implements Room {
         return true;
       }
     }
-    for (const grab of this.grabs.values()) if (grab.entity === figure) return true;
+    if (this.isHeld(figure)) return true;
     return this.rockets.some((r) => r.owner === figure);
   }
 

@@ -24,6 +24,8 @@ export interface FigureEntity {
   /** When its latest tumble began, in simulated time, and the worst knock in it. */
   hurtAt: number;
   blow: number;
+  /** Until this simulated time knocks do it no harm: the tsunami has already had its share. */
+  sparedUntil: number;
 }
 
 export interface ThingEntity {
@@ -101,6 +103,11 @@ export type SimEvent =
   | { type: 'fired'; at: Vec; angle: number; thing: number; target: Ref | null }
   | { type: 'boom'; at: Vec }
   | { type: 'died'; at: Vec; id: number }
+  /** A tsunami has set off, and has reached something. */
+  | { type: 'wave'; at: Vec }
+  | { type: 'splash'; at: Vec }
+  /** The white dummy has thrown another. */
+  | { type: 'hurled'; at: Vec; thrower: number; target: number }
   | { type: 'pop'; at: Vec; color: number }
   | { type: 'ignite'; at: Vec }
   | { type: 'burnout'; at: Vec }
