@@ -159,6 +159,17 @@ export class RagdollSounds {
     this.hiss({ seconds: 0.45, gain: 0.2, from: 1800, to: 90 });
   }
 
+  /** The tsunami: a long roar that swells and draws away. */
+  wave(): void {
+    this.hiss({ seconds: 2.4, gain: 0.24, from: 260, to: 1500 });
+    this.hiss({ seconds: 1.8, gain: 0.08, from: 900, to: 3200, filter: 'bandpass', after: 0.3 });
+    this.tone({ from: 70, to: 38, seconds: 1.6, gain: 0.16 });
+  }
+
+  splash(): void {
+    this.hiss({ seconds: 0.35, gain: 0.14, from: 2600, to: 500, filter: 'bandpass' });
+  }
+
   /** Stars earned: a small rising blip. */
   chime(): void {
     const now = performance.now();

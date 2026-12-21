@@ -3,8 +3,8 @@
  * real room.
  */
 import { describe, expect, it } from 'vitest';
-import { SKINS } from './ragdollArt';
 import { TAP_MS, TAP_PIXELS, isTap, planPress, planTap, pressedTap } from './ragdollControls';
+import { COLOURS, THROWER_SKIN, type DummyChoice } from './ragdollDummies';
 import { Hands, type Told } from './ragdollHands';
 import type { Vec } from './ragdollMatter';
 import type { Tool } from './ragdollRules';
@@ -12,11 +12,12 @@ import { makeWorld, run } from './ragdollTestkit.testkit';
 
 function lab(tool: Tool = 'dummy') {
   const world = makeWorld();
-  const state = { tool, paused: false };
+  const state = { tool, paused: false, dummy: 'mix' as DummyChoice };
   const told: Told[] = [];
   const hands = new Hands({
     world: () => world,
     tool: () => state.tool,
+    dummy: () => state.dummy,
     paused: () => state.paused,
     tell: (message) => told.push(message),
   });
@@ -67,8 +68,19 @@ describe('taps', () => {
     for (let i = 0; i < 8; i++) tap({ x: 60 + i * 100, y: 150 + (i % 2) * 200 });
     expect(world.figures.size).toBe(8);
     const skins = [...world.figures.values()].map((figure) => figure.skin);
-    expect(Math.max(...skins)).toBeLessThan(SKINS.length);
-    expect(skins.slice(0, SKINS.length)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(Math.max(...skins)).toBeLessThan(COLOURS);
+    expect(skins.slice(0, COLOURS)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('put down the chosen dummy every time, and go on round the colours afterwards', () => {
+    const { world, state, tap } = lab();
+    tap({ x: 100, y: 300 });
+    state.dummy = THROWER_SKIN;
+    tap({ x: 300, y: 300 });
+    tap({ x: 500, y: 300 });
+    state.dummy = 'mix';
+    tap({ x: 700, y: 300 });
+    expect([...world.figures.values()].map((figure) => figure.skin)).toEqual([0, THROWER_SKIN, THROWER_SKIN, 1]);
   });
 
   it('place nothing with the hand or the bin', () => {

@@ -20,6 +20,7 @@ export interface Skin {
   main: string;
   shade: string;
   edge: string;
+  headband?: string;
 }
 
 export const SKINS: readonly Skin[] = [
@@ -29,6 +30,8 @@ export const SKINS: readonly Skin[] = [
   { main: '#6ee6b0', shade: '#3cc78d', edge: '#146a47' },
   { main: '#c0a8ff', shade: '#9b7ff0', edge: '#4b3592' },
   { main: '#ffa955', shade: '#ee8a2a', edge: '#8c4a0c' },
+  // The thrower: THROWER_SKIN in ragdollDummies.ts.
+  { main: '#ffffff', shade: '#dfe5f0', edge: '#5b6680', headband: '#e3263a' },
 ];
 
 export const BALLOON_COLORS: readonly string[] = ['#ff5d73', '#ffcf3f', '#4fd1ff', '#7ee081', '#c59bff', '#ff8fd0'];
@@ -79,10 +82,37 @@ function marker(ctx: CanvasRenderingContext2D, x: number, y: number, r: number):
   disc(ctx, x, y, r, 'transparent', INK, 0.9);
 }
 
+/** A band round the brow, knotted at one side with its two ends hanging. */
+function paintHeadband(ctx: CanvasRenderingContext2D, color: string): void {
+  const dark = '#7d0f1d';
+  for (const [x, y] of [
+    [-19.5, -1],
+    [-16.5, 4],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(-12, -8.5);
+    ctx.lineTo(x - 0.5, y - 2.5);
+    ctx.lineTo(x + 2, y + 1.5);
+    ctx.lineTo(-11, -5);
+    ctx.closePath();
+    filled(ctx, color, dark, 1);
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, 14.6, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.rect(-16, -9.6, 32, 5.2);
+  filled(ctx, color, dark, 1);
+  ctx.restore();
+  disc(ctx, -13, -7, 2.5, color, dark, 1);
+}
+
 function paintHead(ctx: CanvasRenderingContext2D, skin: Skin, face: Face): void {
   disc(ctx, 0, 0, 14, skin.main, skin.edge, 1.7);
   disc(ctx, -3, -5, 6.5, 'rgba(255,255,255,0.22)');
-  marker(ctx, 7.6, -7.4, 4);
+  if (skin.headband) paintHeadband(ctx, skin.headband);
+  else marker(ctx, 7.6, -7.4, 4);
   ctx.strokeStyle = INK;
   ctx.lineCap = 'round';
   ctx.lineWidth = 1.7;
