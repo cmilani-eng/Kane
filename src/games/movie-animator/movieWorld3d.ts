@@ -1,11 +1,13 @@
 /**
- * Movie Animator — Three.js stage for 3D mode: body-type characters, props and scenes.
+ * Movie Animator — Three.js stage for 3D mode: the set, its lights and camera, and where the
+ * cast stands on it. The characters and props themselves are built in movieCast3d.ts.
  *
  * Called by: MovieAnimatorScene.ts
  */
 import * as THREE from 'three';
-import type { ActorSample, BodyType, ObjectKind, PoseId, SceneId } from './movieRules';
-import { sceneColors } from './movieArt';
+import type { ActorSample, BodyType, ObjectKind, SceneId } from './movieRules';
+import { nightScene, sceneColors } from './movieArt';
+import { applyPose, makeCharacter, makeObject } from './movieCast3d';
 import { paintGroundTile, paintSkyWall } from './movieStageArt';
 
 export interface MovieWorld3d {
@@ -17,308 +19,35 @@ export interface MovieWorld3d {
   /** Put the 3D view inside the stage frame, in CSS pixels of the game canvas. */
   setViewport(box: { x: number; y: number; w: number; h: number }): void;
   setBackdrop(sceneId: SceneId): void;
+  /** Jolts the picture by a few pixels, for effects that rock the stage. */
+  setShake(dx: number, dy: number): void;
   syncActors(samples: readonly ActorSample[], selectedId: string | null): void;
-  /** Pick the nearest actor under a normalised stage point (0..1), or null. */
+  /** Pick the actor drawn nearest a normalised stage point (0..1), or null. */
   pickAt(nx: number, ny: number): string | null;
+  /** The spot on the floor under a normalised stage point, as the movie's own 0..1 coordinates. */
+  floorAt(nx: number, ny: number): { x: number; y: number };
+  /** Where the top of an actor's head is drawn, as a normalised stage point; null if it is not on the set. */
+  headAt(actorId: string): { x: number; y: number } | null;
   render(): void;
   dispose(): void;
 }
 
 type PropGroup = THREE.Group & { userData: { actorId: string; kind: string; variant: string } };
 
-function bodyScale(type: BodyType): { torsoW: number; torsoH: number; torsoD: number; limb: number } {
-  switch (type) {
-    case 'strong':
-      return { torsoW: 0.95, torsoH: 1.05, torsoD: 0.55, limb: 1.05 };
-    case 'fat':
-      return { torsoW: 1.25, torsoH: 0.9, torsoD: 0.85, limb: 0.95 };
-    case 'skinny':
-      return { torsoW: 0.55, torsoH: 1.15, torsoD: 0.35, limb: 0.85 };
-    case 'normal':
-    default:
-      return { torsoW: 0.75, torsoH: 1, torsoD: 0.45, limb: 1 };
-  }
-}
-
-const BODY_COLOR: Record<BodyType, number> = {
-  strong: 0xe07a3a,
-  fat: 0xf0ac1c,
-  normal: 0x6cc9ff,
-  skinny: 0xc59bff,
-};
-
-function makeCharacter(type: BodyType): THREE.Group {
-  const group = new THREE.Group();
-  const s = bodyScale(type);
-  const mat = new THREE.MeshStandardMaterial({ color: BODY_COLOR[type], roughness: 0.5, metalness: 0.05 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 0.7 });
-
-  // A capsule torso reads as a body rather than a crate, and takes the light more softly.
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, s.torsoH * 0.62, 6, 16), mat);
-  torso.scale.set(s.torsoW / 0.75, 1, s.torsoD / 0.45);
-  torso.position.y = 1.15;
-  torso.castShadow = true;
-  group.add(torso);
-
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.16, 10), mat);
-  neck.position.y = 1.15 + s.torsoH * 0.52;
-  group.add(neck);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), mat);
-  head.position.y = 1.15 + s.torsoH * 0.5 + 0.34;
-  head.castShadow = true;
-  group.add(head);
-
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x15202f, roughness: 0.3 });
-  const shineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x9fd3ff, emissiveIntensity: 0.4 });
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), eyeMat);
-    eye.position.set(side * 0.11, head.position.y + 0.03, 0.25);
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), shineMat);
-    shine.position.set(side * 0.13, head.position.y + 0.07, 0.29);
-    group.add(eye, shine);
-  }
-
-  const armGeo = new THREE.CapsuleGeometry(0.095 * s.limb, 0.5 * s.limb, 4, 10);
-  const legGeo = new THREE.CapsuleGeometry(0.115 * s.limb, 0.52 * s.limb, 4, 10);
-
-  const armL = new THREE.Mesh(armGeo, mat);
-  armL.name = 'armL';
-  armL.position.set(-s.torsoW * 0.55, 1.25, 0);
-  armL.castShadow = true;
-  group.add(armL);
-
-  const armR = new THREE.Mesh(armGeo, mat);
-  armR.name = 'armR';
-  armR.position.set(s.torsoW * 0.55, 1.25, 0);
-  armR.castShadow = true;
-  group.add(armR);
-
-  const legL = new THREE.Mesh(legGeo, dark);
-  legL.name = 'legL';
-  legL.position.set(-0.2, 0.4, 0);
-  legL.castShadow = true;
-  group.add(legL);
-
-  const legR = new THREE.Mesh(legGeo, dark);
-  legR.name = 'legR';
-  legR.position.set(0.2, 0.4, 0);
-  legR.castShadow = true;
-  group.add(legR);
-
-  const shoeGeo = new THREE.BoxGeometry(0.26, 0.12, 0.36);
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x18202e, roughness: 0.6 });
-  for (const side of [-1, 1]) {
-    const shoe = new THREE.Mesh(shoeGeo, shoeMat);
-    shoe.name = side < 0 ? 'shoeL' : 'shoeR';
-    shoe.position.set(side * 0.2, 0.06, 0.05);
-    shoe.castShadow = true;
-    group.add(shoe);
-  }
-
-  group.userData.bodyType = type;
-  return group;
-}
-
-function applyPose(group: THREE.Group, pose: PoseId, phase: number): void {
-  const armL = group.getObjectByName('armL');
-  const armR = group.getObjectByName('armR');
-  const legL = group.getObjectByName('legL');
-  const legR = group.getObjectByName('legR');
-  const shoeL = group.getObjectByName('shoeL');
-  const shoeR = group.getObjectByName('shoeR');
-  const swing = Math.sin(phase * Math.PI * 2) * 0.55;
-
-  for (const shoe of [shoeL, shoeR]) {
-    if (shoe) shoe.visible = pose !== 'sit';
-  }
-
-  for (const limb of [armL, armR, legL, legR]) {
-    if (!limb) continue;
-    limb.rotation.x = 0;
-    limb.rotation.y = 0;
-    limb.rotation.z = 0;
-  }
-  group.position.y = 0;
-
-  if (pose === 'walk') {
-    if (armL) armL.rotation.x = swing;
-    if (armR) armR.rotation.x = -swing;
-    if (legL) legL.rotation.x = -swing;
-    if (legR) legR.rotation.x = swing;
-  } else if (pose === 'run') {
-    const hard = swing * 1.35;
-    if (armL) armL.rotation.x = hard;
-    if (armR) armR.rotation.x = -hard;
-    if (legL) legL.rotation.x = -hard;
-    if (legR) legR.rotation.x = hard;
-    group.position.y = 0.08;
-  } else if (pose === 'wave') {
-    if (armR) {
-      armR.rotation.z = -1.2;
-      armR.rotation.x = -0.4 + Math.sin(phase * Math.PI * 2) * 0.35;
-    }
-  } else if (pose === 'jump') {
-    group.position.y = 0.35 + Math.sin(phase * Math.PI) * 0.25;
-    if (armL) armL.rotation.z = 0.8;
-    if (armR) armR.rotation.z = -0.8;
-    if (legL) legL.rotation.x = 0.35;
-    if (legR) legR.rotation.x = 0.35;
-  } else if (pose === 'sit') {
-    group.position.y = -0.35;
-    if (legL) legL.rotation.x = -1.1;
-    if (legR) legR.rotation.x = -1.1;
-    if (armL) armL.rotation.x = 0.35;
-    if (armR) armR.rotation.x = 0.35;
-  } else if (pose === 'dance') {
-    const bounce = Math.abs(Math.sin(phase * Math.PI * 2));
-    group.position.y = 0.12 + bounce * 0.18;
-    if (armL) {
-      armL.rotation.z = 1.1;
-      armL.rotation.x = swing * 0.5;
-    }
-    if (armR) {
-      armR.rotation.z = -1.1;
-      armR.rotation.x = -swing * 0.5;
-    }
-    if (legL) legL.rotation.x = -swing * 0.4;
-    if (legR) legR.rotation.x = swing * 0.4;
-  } else if (pose === 'look') {
-    if (armR) {
-      armR.rotation.z = -0.6;
-      armR.rotation.x = -0.5;
-    }
-    group.rotation.y = 0.35;
-  } else if (pose === 'cheer') {
-    const bounce = Math.abs(Math.sin(phase * Math.PI * 2));
-    group.position.y = 0.06 + bounce * 0.14;
-    if (armL) armL.rotation.z = 2.5;
-    if (armR) armR.rotation.z = -2.5;
-  } else if (pose === 'clap') {
-    const open = 0.35 + Math.abs(Math.sin(phase * Math.PI * 2)) * 0.5;
-    if (armL) {
-      armL.rotation.z = -open;
-      armL.rotation.x = -1.1;
-    }
-    if (armR) {
-      armR.rotation.z = open;
-      armR.rotation.x = -1.1;
-    }
-  } else if (pose === 'point') {
-    if (armR) armR.rotation.z = -1.5;
-  } else if (pose === 'kick') {
-    const swing = (Math.sin(phase * Math.PI * 2) + 1) / 2;
-    if (legR) legR.rotation.x = -0.3 - swing * 1.1;
-    if (legL) legL.rotation.x = 0.15;
-    if (armL) armL.rotation.x = -0.6;
-    if (armR) armR.rotation.x = 0.5;
-  } else if (pose === 'punch') {
-    const jab = (Math.sin(phase * Math.PI * 2) + 1) / 2;
-    if (armR) {
-      armR.rotation.x = -1.3 - jab * 0.3;
-      armR.rotation.z = -0.25;
-    }
-    if (armL) {
-      armL.rotation.x = -0.5 - (1 - jab) * 0.6;
-      armL.rotation.z = 0.3;
-    }
-  } else if (pose === 'think') {
-    if (armR) {
-      armR.rotation.x = -2.1;
-      armR.rotation.z = -0.5;
-    }
-    if (armL) armL.rotation.x = -0.4;
-  } else if (pose === 'sneak') {
-    // Crouched and tipped forward, creeping one slow step at a time.
-    group.position.y = -0.18;
-    group.rotation.x = 0.22;
-    if (legL) legL.rotation.x = -swing * 0.45;
-    if (legR) legR.rotation.x = swing * 0.45;
-    if (armL) armL.rotation.x = -0.35;
-    if (armR) armR.rotation.x = -0.35;
-  } else if (pose === 'bow') {
-    group.rotation.x = 0.55;
-    if (armL) armL.rotation.x = 0.4;
-    if (armR) armR.rotation.x = 0.4;
-  }
-  if (pose !== 'look') group.rotation.y = 0;
-  if (pose !== 'sneak' && pose !== 'bow') group.rotation.x = 0;
-}
-
-function makeObject(kind: ObjectKind): THREE.Group {
-  const group = new THREE.Group();
-  switch (kind) {
-    case 'ball': {
-      const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.35, 16, 12),
-        new THREE.MeshStandardMaterial({ color: 0xff5d73, roughness: 0.45 }),
-      );
-      mesh.position.y = 0.35;
-      mesh.castShadow = true;
-      group.add(mesh);
-      break;
-    }
-    case 'crate': {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.7, 0.7),
-        new THREE.MeshStandardMaterial({ color: 0xd99a4e, roughness: 0.75 }),
-      );
-      mesh.position.y = 0.35;
-      mesh.castShadow = true;
-      group.add(mesh);
-      break;
-    }
-    case 'tree': {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.1, 0.14, 0.7, 8),
-        new THREE.MeshStandardMaterial({ color: 0x6b4226 }),
-      );
-      trunk.position.y = 0.35;
-      const leaves = new THREE.Mesh(
-        new THREE.SphereGeometry(0.45, 12, 10),
-        new THREE.MeshStandardMaterial({ color: 0x2fbf6e }),
-      );
-      leaves.position.y = 0.95;
-      leaves.castShadow = true;
-      group.add(trunk, leaves);
-      break;
-    }
-    case 'car': {
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(1.2, 0.35, 0.55),
-        new THREE.MeshStandardMaterial({ color: 0x4fb8ff }),
-      );
-      body.position.y = 0.35;
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.28, 0.5),
-        new THREE.MeshStandardMaterial({ color: 0x2a6fa8 }),
-      );
-      cabin.position.set(-0.05, 0.58, 0);
-      group.add(body, cabin);
-      break;
-    }
-    case 'star': {
-      const mesh = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.4),
-        new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0x886600, emissiveIntensity: 0.25 }),
-      );
-      mesh.position.y = 0.55;
-      mesh.castShadow = true;
-      group.add(mesh);
-      break;
-    }
-    case 'bench': {
-      const seat = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 0.12, 0.4),
-        new THREE.MeshStandardMaterial({ color: 0x8b5a2b }),
-      );
-      seat.position.y = 0.35;
-      group.add(seat);
-      break;
-    }
-  }
-  return group;
-}
+/** How much floor the movie's 0..1 coordinates cover, in world units, and where their middle sits. */
+const SPAN_X = 15;
+const SPAN_Z = 6;
+const MID_Y = 0.55;
+/** The lens on a wide stage, the stage shape below which it starts to widen, and how far it may. */
+const BASE_FOV = 42;
+const WIDE_ENOUGH = 1.9;
+const MAX_FOV = 60;
+const CAMERA_Y = 4.2;
+const CAMERA_Z = 8.5;
+const LOOK_AT_Y = 1.2;
+/** The same limits the 2D stage keeps the cast inside. */
+const EDGE = { x0: 0.05, x1: 0.95, y0: 0.15, y1: 0.92 };
+const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, n));
 
 function disposeObject(root: THREE.Object3D): void {
   const freed = new Set<THREE.BufferGeometry | THREE.Material>();
@@ -332,6 +61,8 @@ function disposeObject(root: THREE.Object3D): void {
     for (const mat of mats) {
       if (!mat || freed.has(mat)) continue;
       freed.add(mat);
+      // A prop's painted picture goes with it (the shared shading bands stay).
+      (mat as THREE.MeshToonMaterial).map?.dispose();
       mat.dispose();
     }
   });
@@ -366,17 +97,27 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
-  camera.position.set(0, 4.2, 8.5);
-  camera.lookAt(0, 1.2, 0);
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 80);
+  camera.position.set(0, CAMERA_Y, CAMERA_Z);
+  camera.lookAt(0, LOOK_AT_Y, 0);
 
-  const hemi = new THREE.HemisphereLight(0xddeeff, 0x445566, 0.85);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8892b0, 1.25);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.05);
-  sun.position.set(4, 8, 3);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  sun.position.set(4, 8, 5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -8;
+  sun.shadow.camera.right = 8;
+  sun.shadow.camera.top = 8;
+  sun.shadow.camera.bottom = -8;
   scene.add(sun);
+  // Two coloured lights from the wings, pink and cyan, so the cast has a stage glow on its edges.
+  const pink = new THREE.DirectionalLight(0xff5d9e, 0.7);
+  pink.position.set(-7, 3, 2);
+  const cyan = new THREE.DirectionalLight(0x35e0ff, 0.7);
+  cyan.position.set(7, 3, 1);
+  scene.add(pink, cyan);
 
   // The floor stops where the painted wall stands, so the wall's own horizon is never hidden.
   const floor = new THREE.Mesh(
@@ -424,6 +165,35 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
     return made;
   };
 
+  /**
+   * Fits the camera to the stage's shape. On a wide stage the lens stays as it is; on a tall one
+   * (a phone held upright) it widens and then steps back, so the cast at the sides of the set is
+   * still in the picture. The fog moves back with it, or the whole set would grey out.
+   */
+  let pulledBack = 1;
+  const frame = (aspect: number): void => {
+    const half = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
+    const wanted = half * Math.max(1, WIDE_ENOUGH / aspect);
+    const widest = Math.tan(THREE.MathUtils.degToRad(MAX_FOV / 2));
+    pulledBack = Math.max(1, wanted / widest);
+    camera.fov = THREE.MathUtils.radToDeg(Math.atan(Math.min(wanted, widest)) * 2);
+    camera.aspect = aspect;
+    camera.position.set(0, LOOK_AT_Y + (CAMERA_Y - LOOK_AT_Y) * pulledBack, CAMERA_Z * pulledBack);
+    camera.lookAt(0, LOOK_AT_Y, 0);
+    camera.updateProjectionMatrix();
+    placeFog();
+  };
+  const placeFog = (): void => {
+    if (!(scene.fog instanceof THREE.Fog)) return;
+    const extra = CAMERA_Z * (pulledBack - 1);
+    scene.fog.near = 13 + extra;
+    scene.fog.far = 22 + extra;
+  };
+
+  const ray = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const probe = new THREE.Vector3();
+
   const actorsRoot = new THREE.Group();
   scene.add(actorsRoot);
   const byId = new Map<string, PropGroup>();
@@ -443,8 +213,7 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
         sizedW = w;
         sizedH = h;
         renderer.setSize(w, h, false);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
+        frame(w / h);
       }
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
@@ -456,8 +225,7 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
         sizedW = w;
         sizedH = h;
         renderer.setSize(w, h, false);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
+        frame(w / h);
       }
       canvas.style.inset = 'auto';
       canvas.style.left = `${Math.round(box.x)}px`;
@@ -473,6 +241,7 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
       else scene.background = new THREE.Color(colors.sky);
       if (scene.fog instanceof THREE.Fog) scene.fog.color.setHex(colors.sky);
       else scene.fog = new THREE.Fog(colors.sky, 13, 22);
+      placeFog();
       const floorMat = floor.material as THREE.MeshStandardMaterial;
       floorMat.color.setHex(0xffffff);
       floorMat.map = art.ground;
@@ -481,9 +250,16 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
       wallMat.color.setHex(0xffffff);
       wallMat.map = art.sky;
       wallMat.needsUpdate = true;
-      sun.color.setHex(sceneId === 'castle' ? 0xaebfe8 : 0xffffff);
-      sun.intensity = sceneId === 'castle' ? 0.6 : 1.05;
-      hemi.intensity = sceneId === 'castle' ? 0.55 : 0.85;
+      // Night sets keep the cast bright and lean harder on the coloured wing lights.
+      const night = nightScene(sceneId);
+      sun.color.setHex(night ? 0xdfe6ff : 0xffffff);
+      sun.intensity = night ? 1.15 : 1.5;
+      hemi.intensity = night ? 1.0 : 1.25;
+      pink.intensity = night ? 1.3 : 0.6;
+      cyan.intensity = night ? 1.3 : 0.6;
+    },
+    setShake(dx, dy) {
+      canvas.style.transform = dx || dy ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` : '';
     },
     syncActors(samples, selectedId) {
       const seen = new Set<string>();
@@ -502,13 +278,14 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
           byId.set(sample.id, group);
           actorsRoot.add(group);
         }
-        // Map normalised stage coords onto the floor plane.
-        const x = (sample.x - 0.5) * 8;
-        const z = (sample.y - 0.55) * 6;
-        group.position.x = x;
-        group.position.z = z;
-        if (sample.kind === 'character') applyPose(group, sample.pose, sample.phase);
-        else group.position.y = 0;
+        // Map the movie's coordinates onto the floor plane.
+        group.position.x = (sample.x - 0.5) * SPAN_X;
+        group.position.z = (sample.y - MID_Y) * SPAN_Z;
+        if (sample.kind === 'character') applyPose(group, sample);
+        // Squash and stretch from the floor up.
+        const stretch = sample.stretch ?? 1;
+        const squeeze = 1 / Math.sqrt(Math.max(0.4, stretch));
+        group.scale.set(squeeze, stretch, squeeze);
 
         let ring = group.getObjectByName('selectRing') as THREE.Mesh | undefined;
         if (sample.id === selectedId) {
@@ -535,21 +312,45 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
       }
     },
     pickAt(nx, ny) {
-      // Map normalised stage coords onto the same floor plane used by syncActors.
-      const x = (nx - 0.5) * 8;
-      const z = (ny - 0.55) * 6;
+      // Whoever is drawn closest to the point, judged on the screen and not on the floor, so a
+      // tap lands on the figure the player sees.
+      const aspect = sizedH > 0 ? sizedW / sizedH : 1;
       let bestId: string | null = null;
-      let bestDist = 0.95;
+      let best = 0.17;
       for (const [id, group] of byId) {
-        const dx = group.position.x - x;
-        const dz = group.position.z - z;
-        const d = Math.hypot(dx, dz);
-        if (d < bestDist) {
-          bestDist = d;
+        const tall = group.userData.kind === 'character' ? 1.1 : 0.45;
+        probe.set(group.position.x, tall, group.position.z).project(camera);
+        const dx = ((probe.x + 1) / 2 - nx) * aspect;
+        const dy = (1 - probe.y) / 2 - ny;
+        // A figure is taller than it is wide, so a miss up or down counts for less.
+        const d = Math.hypot(dx, dy * 0.6);
+        if (d < best) {
+          best = d;
           bestId = id;
         }
       }
       return bestId;
+    },
+    floorAt(nx, ny) {
+      ray.setFromCamera(pointer.set(nx * 2 - 1, 1 - ny * 2), camera);
+      const { origin, direction } = ray.ray;
+      // Where the line of sight meets the floor; above the horizon it never does, so the point
+      // is taken on the back edge of the set instead.
+      const far = (EDGE.y0 - MID_Y) * SPAN_Z;
+      let t = direction.y < -1e-4 ? -origin.y / direction.y : Infinity;
+      if (origin.z + direction.z * t < far) t = (far - origin.z) / direction.z;
+      const x = origin.x + direction.x * t;
+      const z = origin.z + direction.z * t;
+      return { x: clamp(x / SPAN_X + 0.5, EDGE.x0, EDGE.x1), y: clamp(z / SPAN_Z + MID_Y, EDGE.y0, EDGE.y1) };
+    },
+    headAt(actorId) {
+      const group = byId.get(actorId);
+      const head = group?.getObjectByName('head');
+      if (!group || !head) return null;
+      head.getWorldPosition(probe);
+      probe.y += 0.62;
+      probe.project(camera);
+      return { x: (probe.x + 1) / 2, y: (1 - probe.y) / 2 };
     },
     render() {
       renderer.render(scene, camera);

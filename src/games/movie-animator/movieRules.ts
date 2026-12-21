@@ -38,6 +38,14 @@ export const POSES = [
   'think',
   'sneak',
   'bow',
+  'moonwalk',
+  'breakdance',
+  'floss',
+  'dab',
+  'flip',
+  'faint',
+  'fly',
+  'zombie',
 ] as const;
 export type PoseId = (typeof POSES)[number];
 
@@ -48,6 +56,54 @@ export const MAX_ACTORS = 12;
 export const MAX_KEYFRAMES = 48;
 
 export type ActorKind = 'character' | 'object';
+
+/** Backing tracks. A movie without one plays to its sound effects alone. */
+export const MUSIC_IDS = ['funk', 'chase', 'spooky', 'love'] as const;
+export type MusicId = (typeof MUSIC_IDS)[number];
+/** The dock cell that switches the music off. */
+export const MUSIC_NONE = 'none';
+export const MUSIC_BPM: Record<MusicId, number> = { funk: 112, chase: 150, spooky: 84, love: 96 };
+
+/** Effects stamped on the timeline: each one is a picture on the stage and a sound. */
+export const EFFECT_IDS = [
+  'confetti',
+  'boom',
+  'hearts',
+  'zap',
+  'pow',
+  'shake',
+  'disco',
+  'boing',
+  'scratch',
+  'applause',
+  'toot',
+] as const;
+export type EffectId = (typeof EFFECT_IDS)[number];
+/** The dock cell that removes the effects going off at the playhead. */
+export const EFFECT_CLEAR = 'clear';
+/** How long each effect stays on the stage. */
+export const EFFECT_SECONDS: Record<EffectId, number> = {
+  confetti: 2.2,
+  boom: 1.1,
+  hearts: 2,
+  zap: 0.7,
+  pow: 0.9,
+  shake: 0.8,
+  disco: 3,
+  boing: 0.9,
+  scratch: 0.9,
+  applause: 2.4,
+  toot: 1.3,
+};
+export const MAX_CUES = 24;
+
+/** One effect going off at time t, at a point of the stage (0..1 each way). */
+export interface Cue {
+  readonly t: number;
+  readonly x: number;
+  readonly y: number;
+  readonly fx: EffectId;
+}
 
 /** How long a line stays in the air after the keyframe that says it. */
 export const SPEECH_HOLD = 2.5;
@@ -68,6 +124,13 @@ export const SPEECH_IDS = [
 export type SpeechId = (typeof SPEECH_IDS)[number];
 /** Clears whatever the character is saying. */
 export const SPEECH_MUTE = 'mute';
+/** The dock cell that opens the box for typing a line of your own. */
+export const SPEECH_TYPE = 'type';
+/** The longest line a player can type. */
+export const SPEECH_TEXT_MAX = 24;
+
+/** What a keyframe says: a dock phrase, or words the player typed (already checked by movieWords.ts). */
+export type Line = SpeechId | { readonly text: string };
 
 export interface Keyframe {
   readonly t: number;
@@ -76,6 +139,8 @@ export interface Keyframe {
   readonly pose: PoseId;
   /** Phrase id spoken from this keyframe for SPEECH_HOLD seconds. */
   readonly say?: SpeechId;
+  /** A typed line spoken instead of a dock phrase. */
+  readonly text?: string;
 }
 
 export interface Actor {
@@ -97,6 +162,10 @@ export interface Movie {
   readonly actors: readonly Actor[];
   readonly visibility: MovieVisibility;
   readonly createdAt: number;
+  /** Backing track; left out for a silent movie. */
+  readonly music?: MusicId;
+  /** Effects on the timeline, in time order; left out when there are none. */
+  readonly cues?: readonly Cue[];
 }
 
 export interface ActorSample {
@@ -110,6 +179,14 @@ export interface ActorSample {
   readonly phase: number;
   /** Phrase id in the air right now, if this character is speaking. */
   readonly say?: SpeechId;
+  /** A typed line in the air right now, instead of a phrase id. */
+  readonly text?: string;
+  /** Squash and stretch: above 1 is taller and thinner, below 1 is squashed. 1 when left out. */
+  readonly stretch?: number;
+  /** Which way the actor last travelled: 1 right, -1 left. Right when left out. */
+  readonly facing?: 1 | -1;
+  /** True while the actor is travelling across the stage. */
+  readonly moving?: boolean;
 }
 
 let serial = 0;
@@ -169,6 +246,14 @@ export function isSpeechId(value: string): value is SpeechId {
   return (SPEECH_IDS as readonly string[]).includes(value);
 }
 
+export function isMusicId(value: string): value is MusicId {
+  return (MUSIC_IDS as readonly string[]).includes(value);
+}
+
+export function isEffectId(value: string): value is EffectId {
+  return (EFFECT_IDS as readonly string[]).includes(value);
+}
+
 export function characterVariantFor(mode: MovieMode, variant: string): string {
   if (mode === '2d') return isStickColor(variant) ? variant : 'ink';
   return isBodyType(variant) ? variant : 'normal';
@@ -179,21 +264,40 @@ export function cleanSpeech(say: string | undefined | null): SpeechId | undefine
   return isSpeechId(say) ? say : undefined;
 }
 
+/** What a keyframe is saying, in the form `makeKeyframe` takes. */
+export function keyLine(key: Keyframe): Line | undefined {
+  return key.text ? { text: key.text } : key.say;
+}
+
 export function makeKeyframe(
   t: number,
   x: number,
   y: number,
   pose: PoseId = 'idle',
-  say?: SpeechId | null,
+  line?: Line | string | null,
 ): Keyframe {
-  const line = cleanSpeech(say);
   const key: Keyframe = {
     t: Math.max(0, t),
     x: clamp01(x),
     y: clamp01(y),
     pose,
   };
-  return line ? { ...key, say: line } : key;
+  if (line && typeof line === 'object') {
+    const text = line.text.trim().slice(0, SPEECH_TEXT_MAX);
+    return text ? { ...key, text } : key;
+  }
+  const say = cleanSpeech(line);
+  return say ? { ...key, say } : key;
+}
+
+/** The words a sampled actor is saying: its typed line, or its phrase in the player's language. */
+export function spokenLine(
+  sample: Pick<ActorSample, 'kind' | 'say' | 'text'>,
+  phrase: (id: string) => string | null,
+): string | null {
+  if (sample.kind !== 'character') return null;
+  if (sample.text) return sample.text;
+  return sample.say ? phrase(sample.say) : null;
 }
 
 /** Place a new actor at (x, y) with a single keyframe at t=0. */
@@ -239,10 +343,62 @@ export function setDuration(movie: Movie, duration: number): Movie {
     }
     return {
       ...actor,
-      keys: sortKeys(kept.map((k) => makeKeyframe(k.t, k.x, k.y, k.pose, k.say))),
+      keys: sortKeys(kept.map((k) => makeKeyframe(k.t, k.x, k.y, k.pose, keyLine(k)))),
     };
   });
-  return { ...movie, duration: next, actors };
+  const cues = movieCues(movie).filter((cue) => cue.t <= next);
+  return withCues({ ...movie, duration: next, actors }, cues);
+}
+
+// ---------------------------------------------------------------- music and effects
+
+export function setMusic(movie: Movie, music: MusicId | typeof MUSIC_NONE | null): Movie {
+  const { music: _old, ...rest } = movie;
+  return music && music !== MUSIC_NONE && isMusicId(music) ? { ...rest, music } : rest;
+}
+
+/** Pose cycles a second. With music on, a cycle lasts two beats, so the cast dances in time. */
+export function poseTempo(movie: Movie): number {
+  return movie.music ? MUSIC_BPM[movie.music] / 120 : POSE_TEMPO;
+}
+
+export function movieCues(movie: Movie): readonly Cue[] {
+  return movie.cues ?? [];
+}
+
+function withCues(movie: Movie, cues: readonly Cue[]): Movie {
+  const { cues: _old, ...rest } = movie;
+  return cues.length ? { ...rest, cues: [...cues].sort((a, b) => a.t - b.t) } : rest;
+}
+
+/** Stamp an effect at time t. Null when the timeline already holds `MAX_CUES`. */
+export function addCue(movie: Movie, fx: EffectId, t: number, x: number, y: number): Movie | null {
+  const cues = movieCues(movie);
+  if (cues.length >= MAX_CUES) return null;
+  const cue: Cue = { t: clampTime(t, movie.duration), x: clamp01(x), y: clamp01(y), fx };
+  return withCues(movie, [...cues, cue]);
+}
+
+/** The effects on the stage at time t, each with how long it has been going. */
+export function activeCues(movie: Movie, t: number): readonly { cue: Cue; age: number }[] {
+  const out: { cue: Cue; age: number }[] = [];
+  for (const cue of movieCues(movie)) {
+    const age = t - cue.t;
+    if (age >= 0 && age < EFFECT_SECONDS[cue.fx]) out.push({ cue, age });
+  }
+  return out;
+}
+
+/** Removes every effect going off at time t. */
+export function clearCuesAt(movie: Movie, t: number): Movie {
+  const live = new Set(activeCues(movie, t).map((entry) => entry.cue));
+  if (live.size === 0) return movie;
+  return withCues(movie, movieCues(movie).filter((cue) => !live.has(cue)));
+}
+
+/** Effects that start in [from, to), for firing their sounds as the playhead passes. */
+export function cuesBetween(movie: Movie, from: number, to: number): readonly Cue[] {
+  return movieCues(movie).filter((cue) => cue.t >= from && cue.t < to);
 }
 
 export function setTitle(movie: Movie, title: string): Movie {
@@ -293,7 +449,7 @@ export function setActorAt(
           ...actor,
           keys: keys.map((k) =>
             k === near
-              ? makeKeyframe(near.t, x, y, pose ?? near.pose, near.say)
+              ? makeKeyframe(near.t, x, y, pose ?? near.pose, keyLine(near))
               : k,
           ),
         };
@@ -311,7 +467,7 @@ export function setActorAt(
         }
         const next = keys.slice();
         // A replaced keyframe keeps its old line; a brand-new beat starts silent.
-        next[best] = makeKeyframe(time, x, y, pose ?? keys[best]!.pose, keys[best]!.say);
+        next[best] = makeKeyframe(time, x, y, pose ?? keys[best]!.pose, keyLine(keys[best]!));
         return { ...actor, keys: sortKeys(next) };
       }
       return {
@@ -337,21 +493,22 @@ export function setActorSpeech(
   movie: Movie,
   actorId: string,
   t: number,
-  say: SpeechId | typeof SPEECH_MUTE | null,
+  say: SpeechId | typeof SPEECH_MUTE | { readonly text: string } | null,
 ): Movie {
   const actor = movie.actors.find((a) => a.id === actorId);
   if (!actor || actor.kind !== 'character') return movie;
   const time = clampTime(t, movie.duration);
   const keys = sortKeys(actor.keys);
-  const line = cleanSpeech(say);
+  const line: Line | undefined =
+    say && typeof say === 'object' ? (say.text.trim() ? say : undefined) : cleanSpeech(say);
 
   if (!line) {
     // Mute: strip speech from the keyframe that is currently holding the air, or the nearest one.
     const speaking = keys
-      .filter((k) => k.say && k.t <= time && time < k.t + SPEECH_HOLD)
+      .filter((k) => keyLine(k) && k.t <= time && time < k.t + SPEECH_HOLD)
       .sort((a, b) => b.t - a.t)[0];
     const near = speaking ?? keys.find((k) => Math.abs(k.t - time) < 0.08);
-    if (!near?.say) return movie;
+    if (!near || !keyLine(near)) return movie;
     return patchActorKeys(movie, actorId, keys, near, null);
   }
 
@@ -373,7 +530,7 @@ function patchActorKeys(
   actorId: string,
   keys: readonly Keyframe[],
   target: Keyframe,
-  say: SpeechId | null,
+  say: Line | null,
 ): Movie {
   return {
     ...movie,
@@ -390,89 +547,140 @@ function patchActorKeys(
   };
 }
 
-/** The most recent phrase still holding the air at time t, if any. */
-export function speechAt(keys: readonly Keyframe[], t: number): SpeechId | undefined {
+/** The keyframe whose line is still holding the air at time t, if any. */
+function speakingKey(keys: readonly Keyframe[], t: number): Keyframe | undefined {
   let best: Keyframe | undefined;
   for (const k of keys) {
-    if (!k.say) continue;
+    if (!keyLine(k)) continue;
     if (k.t <= t && t < k.t + SPEECH_HOLD && (!best || k.t >= best.t)) best = k;
   }
-  return best?.say;
+  return best;
 }
 
-function lerp(a: number, b: number, u: number): number {
-  return a + (b - a) * u;
+/** The most recent dock phrase still holding the air at time t, if any. */
+export function speechAt(keys: readonly Keyframe[], t: number): SpeechId | undefined {
+  return speakingKey(keys, t)?.say;
 }
 
-/** Cycle phase for poses that loop (about 1.25 Hz). */
-function posePhase(t: number): number {
-  const scaled = Math.max(0, t) * 1.25;
+/** Pose cycles a second when no music sets the tempo. */
+export const POSE_TEMPO = 1.25;
+
+function posePhase(t: number, tempo: number): number {
+  const scaled = Math.max(0, t) * tempo;
   return scaled - Math.floor(scaled);
 }
 
-/** Sample an actor's transform at time t by lerping neighbouring keyframes. */
-export function sampleActor(actor: Actor, t: number): ActorSample {
-  const keys = sortKeys(actor.keys);
-  const phase = posePhase(t);
-  const say = speechAt(keys, t);
-  const withSay = <S extends Omit<ActorSample, 'say'>>(sample: S): ActorSample =>
-    say ? { ...sample, say } : sample;
+type Axis = 'x' | 'y';
 
-  if (keys.length === 0) {
-    return withSay({
-      id: actor.id,
-      kind: actor.kind,
-      variant: actor.variant,
-      x: 0.5,
-      y: 0.7,
-      pose: 'idle',
-      phase,
-    });
+/**
+ * The speed an actor passes through keyframe i at, along one axis. Zero at the first and last
+ * keyframe and wherever the actor turns round or holds still, so a move eases out of rest and
+ * back into it, and an actor parked between two equal keyframes never drifts.
+ */
+function slope(keys: readonly Keyframe[], i: number, axis: Axis): number {
+  if (i <= 0 || i >= keys.length - 1) return 0;
+  const before = keys[i - 1]!;
+  const here = keys[i]!;
+  const after = keys[i + 1]!;
+  const d0 = here[axis] - before[axis];
+  const d1 = after[axis] - here[axis];
+  if (d0 * d1 <= 0) return 0;
+  const h0 = Math.max(1e-6, here.t - before.t);
+  const h1 = Math.max(1e-6, after.t - here.t);
+  const through = (after[axis] - before[axis]) / (h0 + h1);
+  // Capped so the curve never swings past either keyframe.
+  const cap = 3 * Math.min(Math.abs(d0 / h0), Math.abs(d1 / h1));
+  return Math.sign(through) * Math.min(Math.abs(through), cap);
+}
+
+/** Position and speed along one axis between keyframes i and i + 1, on a smooth curve. */
+function glide(keys: readonly Keyframe[], i: number, axis: Axis, u: number): [number, number] {
+  const a = keys[i]!;
+  const b = keys[i + 1]!;
+  const h = Math.max(1e-6, b.t - a.t);
+  const m0 = slope(keys, i, axis) * h;
+  const m1 = slope(keys, i + 1, axis) * h;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const at =
+    (2 * u3 - 3 * u2 + 1) * a[axis] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b[axis] + (u3 - u2) * m1;
+  const speed =
+    ((6 * u2 - 6 * u) * a[axis] + (3 * u2 - 4 * u + 1) * m0 + (-6 * u2 + 6 * u) * b[axis] + (3 * u2 - 2 * u) * m1) / h;
+  return [at, speed];
+}
+
+/** How far an actor has to travel before its arrival earns a landing wobble. */
+const LANDING_TRAVEL = 0.04;
+const LANDING_SECONDS = 0.6;
+
+/** The squash that follows a stop: a quick dip, a rebound, then still. 1 means no change. */
+function landing(keys: readonly Keyframe[], i: number, t: number): number {
+  if (i <= 0) return 1;
+  const here = keys[i]!;
+  const since = t - here.t;
+  if (since < 0 || since >= LANDING_SECONDS) return 1;
+  if (slope(keys, i, 'x') !== 0 || slope(keys, i, 'y') !== 0) return 1;
+  const before = keys[i - 1]!;
+  if (Math.hypot(here.x - before.x, here.y - before.y) < LANDING_TRAVEL) return 1;
+  return 1 - 0.2 * Math.exp(-since * 7) * Math.sin(since * 22);
+}
+
+/** Which way the actor last travelled sideways by time t. */
+function facingAt(keys: readonly Keyframe[], t: number): 1 | -1 {
+  let facing: 1 | -1 = 1;
+  for (let i = 0; i < keys.length - 1 && keys[i]!.t < t; i++) {
+    const dx = keys[i + 1]!.x - keys[i]!.x;
+    if (Math.abs(dx) > 0.01) facing = dx > 0 ? 1 : -1;
   }
+  return facing;
+}
+
+/**
+ * Sample an actor at time t. It glides between keyframes on a curve that eases out of rest and
+ * back into it, stretches a little with its speed and squashes when it lands.
+ */
+export function sampleActor(actor: Actor, t: number, tempo: number = POSE_TEMPO): ActorSample {
+  const keys = sortKeys(actor.keys);
+  const phase = posePhase(t, tempo);
+  const speaking = speakingKey(keys, t);
+  const base = { id: actor.id, kind: actor.kind, variant: actor.variant, phase };
+  const withSay = (sample: Omit<ActorSample, 'say' | 'text'>): ActorSample =>
+    speaking?.text ? { ...sample, text: speaking.text } : speaking?.say ? { ...sample, say: speaking.say } : sample;
+
+  if (keys.length === 0) return withSay({ ...base, x: 0.5, y: 0.7, pose: 'idle' });
+  const facing = facingAt(keys, t);
   if (t <= keys[0]!.t) {
     const k = keys[0]!;
-    return withSay({
-      id: actor.id,
-      kind: actor.kind,
-      variant: actor.variant,
-      x: k.x,
-      y: k.y,
-      pose: k.pose,
-      phase,
-    });
+    return withSay({ ...base, x: k.x, y: k.y, pose: k.pose, facing });
   }
-  const last = keys[keys.length - 1]!;
+  const lastIndex = keys.length - 1;
+  const last = keys[lastIndex]!;
   if (t >= last.t) {
-    return withSay({
-      id: actor.id,
-      kind: actor.kind,
-      variant: actor.variant,
-      x: last.x,
-      y: last.y,
-      pose: last.pose,
-      phase,
-    });
+    return withSay({ ...base, x: last.x, y: last.y, pose: last.pose, facing, stretch: landing(keys, lastIndex, t) });
   }
   let i = 0;
   while (i < keys.length - 1 && keys[i + 1]!.t < t) i += 1;
   const a = keys[i]!;
   const b = keys[i + 1]!;
-  const span = Math.max(1e-6, b.t - a.t);
-  const u = (t - a.t) / span;
+  const u = (t - a.t) / Math.max(1e-6, b.t - a.t);
+  const [x, vx] = glide(keys, i, 'x', u);
+  const [y, vy] = glide(keys, i, 'y', u);
+  const speed = Math.hypot(vx, vy);
   return withSay({
-    id: actor.id,
-    kind: actor.kind,
-    variant: actor.variant,
-    x: lerp(a.x, b.x, u),
-    y: lerp(a.y, b.y, u),
+    ...base,
+    x: clamp01(x),
+    y: clamp01(y),
     pose: u < 0.5 ? a.pose : b.pose,
-    phase,
+    facing,
+    moving: speed > 0.02,
+    stretch: (1 + Math.min(0.14, speed * 0.3)) * landing(keys, i, t),
   });
 }
 
 export function sampleMovie(movie: Movie, t: number): readonly ActorSample[] {
   const time = clampTime(t, movie.duration);
-  return movie.actors.map((actor) => sampleActor(actor, time));
+  const tempo = poseTempo(movie);
+  return movie.actors.map((actor) => sampleActor(actor, time, tempo));
 }
 
 /** True when the movie has at least one actor and can be finished. */

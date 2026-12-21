@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addActor, emptyMovie, setActorSpeech, setTitle } from './movieRules';
+import { addActor, addCue, emptyMovie, movieCues, setActorSpeech, setMusic, setTitle } from './movieRules';
 import {
   STORAGE_KEY,
   emptyLibrary,
@@ -67,6 +67,32 @@ describe('movieStore', () => {
     saveLibrary(keepPrivate(emptyLibrary(), movie), storage);
     const loaded = loadLibrary(storage).privateMovies[0]!;
     expect(loaded.actors[0]!.keys[0]!.say).toBe('hey');
+  });
+
+  it('keeps music, effects and typed lines, and drops what it does not recognise', () => {
+    const storage = memory();
+    let movie = emptyMovie('2d', 'studio');
+    movie = addActor(movie, 'character', 'red', 0.3, 0.7, 'talk')!;
+    movie = setActorSpeech(movie, 'talk', 0, { text: 'Pizza time' });
+    movie = setMusic(movie, 'funk');
+    movie = addCue(movie, 'confetti', 2, 0.4, 0.3)!;
+    saveLibrary(keepPrivate(emptyLibrary(), movie), storage);
+    const loaded = loadLibrary(storage).privateMovies[0]!;
+    expect(loaded.music).toBe('funk');
+    expect(movieCues(loaded)).toEqual([{ t: 2, x: 0.4, y: 0.3, fx: 'confetti' }]);
+    expect(loaded.actors[0]!.keys[0]!.text).toBe('Pizza time');
+
+    // A file edited by hand: an unknown track and effect, and a line the filter would refuse.
+    const raw = JSON.parse(storage.getItem(STORAGE_KEY)!);
+    const stored = raw.privateMovies[0];
+    stored.music = 'polka';
+    stored.cues = [{ t: 1, x: 0.5, y: 0.5, fx: 'laser' }, { t: 'soon', x: 0.5, y: 0.5, fx: 'boom' }];
+    stored.actors[0].keys[0].text = 'shit';
+    storage.setItem(STORAGE_KEY, JSON.stringify(raw));
+    const edited = loadLibrary(storage).privateMovies[0]!;
+    expect(edited.music).toBeUndefined();
+    expect(movieCues(edited)).toEqual([]);
+    expect(edited.actors[0]!.keys[0]!.text).toBeUndefined();
   });
 
   it('reports whether the library write stuck', () => {
