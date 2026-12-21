@@ -1,6 +1,6 @@
 /**
  * Movie Animator — where the studio chrome goes, as pure numbers. The stage fills the top, and
- * a dock along the bottom holds the timeline, a row of tabs (scene, cast, props, poses, length),
+ * a dock along the bottom holds the timeline, a row of tabs (scene, cast, props, poses, speech, effects, music, length),
  * the picture cells of the open tab and the transport keys. One tab at a time keeps the cells
  * big enough to tap on a phone instead of stacking five rows of pills.
  *
@@ -15,7 +15,7 @@ export interface Box {
   readonly h: number;
 }
 
-export const DOCK_TABS = ['scene', 'cast', 'prop', 'pose', 'say', 'length'] as const;
+export const DOCK_TABS = ['scene', 'cast', 'prop', 'pose', 'say', 'fx', 'music', 'length'] as const;
 export type DockTab = (typeof DOCK_TABS)[number];
 
 export const TRANSPORT_KEYS = ['play', 'rewind', 'key', 'erase', 'finish'] as const;

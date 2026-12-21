@@ -8,21 +8,28 @@
 import { deviceStorage, loadJson, type StorageLike } from '../../storage/deviceJsonStore';
 import {
   BODY_TYPES,
+  EFFECT_IDS,
+  MAX_CUES,
   MOVIE_DURATION,
+  MUSIC_IDS,
   OBJECT_KINDS,
   POSES,
   SCENE_IDS,
   SPEECH_IDS,
   STICK_COLORS,
   type Actor,
+  type Cue,
+  type EffectId,
   type Keyframe,
   type Movie,
   type MovieMode,
   type MovieVisibility,
+  type MusicId,
   type PoseId,
   type SceneId,
   type SpeechId,
 } from './movieRules';
+import { cleanLine } from './movieWords';
 
 export const STORAGE_KEY = 'kane.movieAnimator.v1';
 
@@ -62,7 +69,21 @@ function cleanKeyframe(raw: unknown): Keyframe | null {
   if (t < 0 || x < 0 || x > 1 || y < 0 || y > 1) return null;
   const say = cleanSpeech(k.say);
   const key: Keyframe = { t, x, y, pose: cleanPose(k.pose) };
+  // A typed line is checked again on the way back in: the saved file is not trusted.
+  const text = cleanLine(k.text);
+  if (text) return { ...key, text };
   return say ? { ...key, say } : key;
+}
+
+function cleanCue(raw: unknown): Cue | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Record<string, unknown>;
+  if (typeof c.fx !== 'string' || !(EFFECT_IDS as readonly string[]).includes(c.fx)) return null;
+  const t = whole(c.t, -1);
+  const x = whole(c.x, -1);
+  const y = whole(c.y, -1);
+  if (t < 0 || x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { t, x, y, fx: c.fx as EffectId };
 }
 
 function cleanActor(raw: unknown, mode: MovieMode): Actor | null {
@@ -106,15 +127,25 @@ function cleanMovie(raw: unknown): Movie | null {
     .map((a) => cleanActor(a, mode))
     .filter((a): a is Actor => a !== null)
     .slice(0, 12);
+  const duration = Math.max(1, Math.min(30, whole(m.duration, MOVIE_DURATION)));
+  const cues = (Array.isArray(m.cues) ? m.cues : [])
+    .map(cleanCue)
+    .filter((c): c is Cue => c !== null && c.t <= duration)
+    .slice(0, MAX_CUES)
+    .sort((a, b) => a.t - b.t);
+  const music =
+    typeof m.music === 'string' && (MUSIC_IDS as readonly string[]).includes(m.music) ? (m.music as MusicId) : null;
   return {
     id,
     title: typeof m.title === 'string' ? m.title.trim().slice(0, 40) : '',
     mode,
     scene,
-    duration: Math.max(1, Math.min(30, whole(m.duration, MOVIE_DURATION))),
+    duration,
     actors,
     visibility,
     createdAt: Math.max(0, whole(m.createdAt, Date.now())),
+    ...(music ? { music } : {}),
+    ...(cues.length ? { cues } : {}),
   };
 }
 

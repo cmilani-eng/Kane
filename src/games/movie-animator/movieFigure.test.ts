@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { figureShapes, objectShapes } from './movieFigure';
+import { OBJECT_KINDS, POSES, STICK_COLORS } from './movieRules';
+import type { Shape } from './movieShapes';
+
+function numbers(shapes: readonly Shape[]): number[] {
+  const out: number[] = [];
+  const walk = (value: unknown): void => {
+    if (typeof value === 'number') out.push(value);
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+  };
+  walk(shapes);
+  return out;
+}
+
+describe('movieFigure', () => {
+  it('draws every pose of every character with real numbers', () => {
+    for (const variant of STICK_COLORS) {
+      for (const pose of POSES) {
+        for (const phase of [0, 0.25, 0.6]) {
+          const shapes = figureShapes(100, 100, 60, { variant, pose, phase });
+          expect(shapes.length, `${variant} ${pose}`).toBeGreaterThan(8);
+          expect(numbers(shapes).every(Number.isFinite), `${variant} ${pose}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('gives each character a look of its own', () => {
+    const looks = STICK_COLORS.map((variant) => JSON.stringify(figureShapes(0, 0, 60, { variant, pose: 'idle', phase: 0 })));
+    expect(new Set(looks).size).toBe(STICK_COLORS.length);
+  });
+
+  it('mirrors a figure that faces the other way', () => {
+    const right = figureShapes(100, 100, 60, { variant: 'blue', pose: 'point', phase: 0, facing: 1 });
+    const left = figureShapes(100, 100, 60, { variant: 'blue', pose: 'point', phase: 0, facing: -1 });
+    expect(left).not.toEqual(right);
+  });
+
+  it('can leave the shadow off, for an icon', () => {
+    const withShadow = figureShapes(0, 0, 60, { variant: 'red', pose: 'idle', phase: 0 });
+    const without = figureShapes(0, 0, 60, { variant: 'red', pose: 'idle', phase: 0, noShadow: true });
+    expect(without.length).toBeLessThan(withShadow.length);
+  });
+
+  it('draws every prop', () => {
+    for (const kind of OBJECT_KINDS) {
+      const shapes = objectShapes(kind, 50, 50, 60);
+      expect(shapes.length, kind).toBeGreaterThan(2);
+      expect(numbers(shapes).every(Number.isFinite), kind).toBe(true);
+    }
+  });
+});

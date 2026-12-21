@@ -6,8 +6,11 @@
  * Called by: movieHud.ts
  * Tested by: movieIcons.test.ts
  */
+import { effectShapes } from './movieEffects';
+import { figureShapes, objectShapes } from './movieFigure';
 import { poseRig } from './moviePose';
-import type { BodyType, ObjectKind, PoseId, SceneId, SpeechId, StickColor } from './movieRules';
+import type { BodyType, EffectId, MusicId, ObjectKind, PoseId, SceneId, SpeechId, StickColor } from './movieRules';
+import { paintShapes, type Frame } from './movieShapes';
 import { SPEECH_MUTE } from './movieRules';
 import { paintSpeechBubble } from './movieSpeech';
 
@@ -151,40 +154,20 @@ export const SCENE_ICONS: Record<SceneId, Painter> = {
     }),
 };
 
-/** A stick figure in a pose, drawn at icon scale. */
-function stickIcon(ctx: CanvasRenderingContext2D, color: string, pose: PoseId, phase = 0.25): void {
-  const s = 34;
-  const rig = poseRig(pose, phase);
-  const oy = 4 + rig.lift * s;
-  const hip = oy + s * 0.05;
-  const shoulder = oy - s * 0.3;
-  const headR = s * 0.13;
-  ctx.save();
-  ctx.translate(0, 0);
-  ctx.rotate(rig.lean * 0.6);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3.2;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(0, shoulder - headR * 1.6, headR, 0, Math.PI * 2);
-  ctx.moveTo(0, shoulder - headR * 0.5);
-  ctx.lineTo(0, hip);
-  ctx.moveTo(0, shoulder);
-  ctx.lineTo(rig.armL * s, oy + rig.armLY * s);
-  ctx.moveTo(0, shoulder);
-  ctx.lineTo(rig.armR * s, oy + rig.armRY * s);
-  ctx.moveTo(0, hip);
-  ctx.lineTo(rig.legL * s, oy + s * 0.4);
-  ctx.moveTo(0, hip);
-  ctx.lineTo(rig.legR * s, oy + s * 0.4);
-  ctx.stroke();
-  ctx.restore();
+/** A cast member in a pose, drawn at icon scale. */
+function stickIcon(ctx: CanvasRenderingContext2D, variant: StickColor, pose: PoseId, phase = 0.25): void {
+  // Poses that leave the ground or lie down are nudged back into the middle of the cell.
+  const lift = poseRig(pose, phase).lift;
+  paintShapes(
+    ctx,
+    figureShapes(0, 1 - lift * 14, 34, { variant, pose, phase, outline: 0x05101d, noShadow: true }),
+  );
 }
 
 export function stickCellIcon(color: StickColor): Painter {
   return (ctx) => {
-    disc(ctx, 0, 14, 11, 'rgba(0,0,0,0.22)');
-    stickIcon(ctx, STICK_CSS[color], 'idle');
+    disc(ctx, 0, 15, 11, 'rgba(0,0,0,0.22)');
+    stickIcon(ctx, color, 'idle');
   };
 }
 
@@ -211,7 +194,7 @@ export function bodyCellIcon(body: BodyType): Painter {
 export function poseCellIcon(pose: PoseId): Painter {
   return (ctx) => {
     disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.2)');
-    stickIcon(ctx, '#eaf2ff', pose, pose === 'jump' ? 0.5 : 0.25);
+    stickIcon(ctx, 'green', pose, pose === 'jump' || pose === 'flip' ? 0.5 : 0.25);
   };
 }
 
@@ -220,6 +203,33 @@ export function speechCellIcon(phrase: string): Painter {
   return (ctx) => {
     disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.18)');
     paintSpeechBubble(ctx, 0, 4, phrase, 0.72);
+  };
+}
+
+/** A speech bubble with a pencil: type a line of your own. */
+export function typeCellIcon(): Painter {
+  return (ctx) => {
+    disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.18)');
+    paintSpeechBubble(ctx, -2, 6, '…', 1.05);
+    ctx.save();
+    ctx.translate(9, 2);
+    ctx.rotate(0.7);
+    bar(ctx, -2.6, -13, 5.2, 16, 1.5, '#ffd23f');
+    bar(ctx, -2.6, -15.5, 5.2, 4, 1.5, '#ff8fa3');
+    path(
+      ctx,
+      (c) => {
+        c.moveTo(-2.6, 3);
+        c.lineTo(2.6, 3);
+        c.lineTo(0, 8.5);
+        c.closePath();
+      },
+      '#f2d2a9',
+      '#3a2a05',
+      1,
+    );
+    path(ctx, (c) => c.roundRect(-2.6, -15.5, 5.2, 18.5, 1.5), undefined, '#3a2a05', 1);
+    ctx.restore();
   };
 }
 
@@ -256,80 +266,134 @@ export function muteCellIcon(): Painter {
 
 export type SpeechCellId = SpeechId | typeof SPEECH_MUTE;
 
+const propIcon = (kind: ObjectKind, size: number, dy: number): Painter => (ctx) =>
+  paintShapes(ctx, objectShapes(kind, 0, dy, size, 1, true));
+
 export const OBJECT_ICONS: Record<ObjectKind, Painter> = {
-  ball: (ctx) => {
-    disc(ctx, 0, 15, 11, 'rgba(0,0,0,0.22)');
-    disc(ctx, 0, 0, 14, '#ff5d73');
-    path(ctx, (c) => c.arc(-4, -4, 4.5, 0, Math.PI * 2), 'rgba(255,255,255,0.45)');
-  },
-  crate: (ctx) => {
-    disc(ctx, 0, 16, 11, 'rgba(0,0,0,0.22)');
-    bar(ctx, -13, -13, 26, 26, 3, '#d99a4e');
-    path(
-      ctx,
-      (c) => {
-        c.moveTo(-13, 13);
-        c.lineTo(13, -13);
-        c.moveTo(-13, -13);
-        c.lineTo(13, 13);
-      },
-      undefined,
-      '#8a5a1f',
-      2.4,
-    );
-    path(ctx, (c) => c.roundRect(-13, -13, 26, 26, 3), undefined, '#6d4515', 2.4);
-  },
-  tree: (ctx) => {
-    disc(ctx, 0, 17, 11, 'rgba(0,0,0,0.22)');
-    bar(ctx, -3, 0, 6, 17, 2, '#6b4226');
-    disc(ctx, 0, -6, 13, '#2fbf6e');
-    disc(ctx, -7, 1, 8, '#28a85f');
-    disc(ctx, 7, 0, 7.5, '#35cf79');
-  },
-  car: (ctx) => {
-    disc(ctx, 0, 17, 13, 'rgba(0,0,0,0.22)');
-    bar(ctx, -19, -3, 38, 13, 5, '#4fb8ff');
-    path(
-      ctx,
-      (c) => {
-        c.moveTo(-11, -3);
-        c.lineTo(-6, -13);
-        c.lineTo(7, -13);
-        c.lineTo(11, -3);
-      },
-      '#2a6fa8',
-    );
-    disc(ctx, -10, 11, 5, '#1a2233');
-    disc(ctx, 10, 11, 5, '#1a2233');
-  },
-  star: (ctx) => {
-    path(
-      ctx,
-      (c) => {
-        for (let i = 0; i < 5; i++) {
-          const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-          const b = a + Math.PI / 5;
-          const x1 = Math.cos(a) * 18;
-          const y1 = Math.sin(a) * 18;
-          if (i === 0) c.moveTo(x1, y1);
-          else c.lineTo(x1, y1);
-          c.lineTo(Math.cos(b) * 7.6, Math.sin(b) * 7.6);
-        }
-        c.closePath();
-      },
-      '#ffd23f',
-      '#b88a12',
-      2,
-    );
-  },
-  bench: (ctx) => {
-    disc(ctx, 0, 16, 12, 'rgba(0,0,0,0.22)');
-    bar(ctx, -18, -8, 36, 5, 2, '#a4703a');
-    bar(ctx, -18, 0, 36, 5, 2, '#8b5a2b');
-    bar(ctx, -15, 5, 4, 10, 1.5, '#6d4515');
-    bar(ctx, 11, 5, 4, 10, 1.5, '#6d4515');
-  },
+  ball: propIcon('ball', 52, 0),
+  crate: propIcon('crate', 50, 0),
+  tree: propIcon('tree', 46, 6),
+  car: propIcon('car', 36, 2),
+  star: propIcon('star', 50, 2),
+  bench: propIcon('bench', 38, 2),
 };
+
+const ICON_FRAME: Frame = { x: -24, y: -24, w: 48, h: 48 };
+
+/** Where in its life each effect makes the best picture for a button. */
+const EFFECT_MOMENT: Record<EffectId, { age: number; scale: number; x: number; y: number }> = {
+  confetti: { age: 0.42, scale: 17, x: 0, y: 14 },
+  boom: { age: 0.2, scale: 19, x: 0, y: 0 },
+  hearts: { age: 1.1, scale: 30, x: 0, y: 18 },
+  zap: { age: 0.12, scale: 26, x: 2, y: 12 },
+  pow: { age: 0.35, scale: 21, x: 0, y: 0 },
+  shake: { age: 0.2, scale: 18, x: 0, y: 0 },
+  disco: { age: 1.2, scale: 26, x: 0, y: 0 },
+  boing: { age: 0.12, scale: 34, x: 0, y: 16 },
+  scratch: { age: 0.45, scale: 34, x: -4, y: 0 },
+  applause: { age: 0.9, scale: 30, x: 0, y: 0 },
+  toot: { age: 0.6, scale: 32, x: 8, y: 4 },
+};
+
+export function effectCellIcon(fx: EffectId): Painter {
+  const at = EFFECT_MOMENT[fx];
+  return (ctx) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-22, -20, 44, 38, 7);
+    ctx.clip();
+    paintShapes(ctx, effectShapes(fx, at.age, at.x, at.y, at.scale, ICON_FRAME).filter((shape) => shape.k !== 'wash'));
+    ctx.restore();
+  };
+}
+
+/** A burst with a line through it: take the effects here away. */
+export function clearCellIcon(): Painter {
+  return (ctx) => {
+    disc(ctx, 0, 0, 14, '#1b2e4a');
+    path(ctx, (c) => c.arc(0, 0, 14, 0, Math.PI * 2), undefined, '#7be0ff', 2);
+    paintShapes(ctx, effectShapes('pow', 0.3, 0, 0, 9, ICON_FRAME).slice(0, 3));
+    ctx.strokeStyle = '#ff6b76';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-11, 11);
+    ctx.lineTo(11, -11);
+    ctx.stroke();
+  };
+}
+
+const MUSIC_CSS: Record<MusicId, [string, string]> = {
+  funk: ['#ff8a3d', '#c2185b'],
+  chase: ['#3aa0ff', '#1f4f9e'],
+  spooky: ['#8e6bd6', '#2a1f4a'],
+  love: ['#ff8fb1', '#d6336c'],
+};
+
+/** A pair of joined quavers. */
+function quavers(ctx: CanvasRenderingContext2D, fill: string): void {
+  ctx.save();
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-5, 7);
+  ctx.lineTo(-5, -9);
+  ctx.lineTo(9, -12);
+  ctx.lineTo(9, 4);
+  ctx.stroke();
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-5, -8);
+  ctx.lineTo(9, -11);
+  ctx.stroke();
+  for (const [x, y] of [
+    [-8.5, 8],
+    [5.5, 5],
+  ] as const) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 4.6, 3.6, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** A record sleeve in the track's colours with a note on it; `null` is the no-music cell. */
+export function musicCellIcon(music: MusicId | null): Painter {
+  return (ctx) => {
+    if (!music) {
+      disc(ctx, 0, 0, 14, '#1b2e4a');
+      path(ctx, (c) => c.arc(0, 0, 14, 0, Math.PI * 2), undefined, '#7be0ff', 2);
+      ctx.save();
+      ctx.scale(0.72, 0.72);
+      quavers(ctx, '#9fb3cd');
+      ctx.restore();
+      ctx.strokeStyle = '#ff6b76';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-11, 11);
+      ctx.lineTo(11, -11);
+      ctx.stroke();
+      return;
+    }
+    const [from, to] = MUSIC_CSS[music];
+    const grad = ctx.createLinearGradient(-18, -18, 18, 18);
+    grad.addColorStop(0, from);
+    grad.addColorStop(1, to);
+    path(ctx, (c) => c.roundRect(-18, -18, 36, 36, 8), undefined, 'rgba(0,0,0,0.35)', 4);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(-18, -18, 36, 36, 8);
+    ctx.fill();
+    ctx.globalAlpha = 0.25;
+    disc(ctx, 12, 12, 13, '#ffffff');
+    ctx.globalAlpha = 1;
+    quavers(ctx, '#ffffff');
+  };
+}
 
 /** A reel of film with the length written across it. */
 export function lengthCellIcon(seconds: number): Painter {
@@ -425,9 +489,17 @@ export type ToolIcon = keyof typeof TOOL_ICONS;
 
 export const TAB_ICONS = {
   scene: SCENE_ICONS.park,
-  cast: (ctx: CanvasRenderingContext2D) => stickIcon(ctx, '#eaf2ff', 'idle'),
+  cast: (ctx: CanvasRenderingContext2D) => stickIcon(ctx, 'blue', 'idle'),
   prop: OBJECT_ICONS.star,
-  pose: (ctx: CanvasRenderingContext2D) => stickIcon(ctx, '#eaf2ff', 'wave', 0.25),
+  pose: (ctx: CanvasRenderingContext2D) => stickIcon(ctx, 'red', 'wave', 0.25),
   say: (ctx: CanvasRenderingContext2D) => paintSpeechBubble(ctx, 0, 2, 'Hi', 0.7),
+  fx: (ctx: CanvasRenderingContext2D) =>
+    paintShapes(ctx, effectShapes('pow', 0.3, 0, 0, 23, ICON_FRAME).slice(0, 3)),
+  music: (ctx: CanvasRenderingContext2D) => {
+    ctx.save();
+    ctx.scale(1.25, 1.25);
+    quavers(ctx, '#ffd23f');
+    ctx.restore();
+  },
   length: lengthCellIcon(8),
 } satisfies Record<string, Painter>;

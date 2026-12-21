@@ -14,11 +14,15 @@ import {
   TAB_ICONS,
   TOOL_ICONS,
   bodyCellIcon,
+  clearCellIcon,
+  effectCellIcon,
   lengthCellIcon,
+  musicCellIcon,
   muteCellIcon,
   poseCellIcon,
   speechCellIcon,
   stickCellIcon,
+  typeCellIcon,
   type Painter,
 } from './movieIcons';
 import {
@@ -33,13 +37,19 @@ import {
 } from './movieLayout';
 import {
   BODY_TYPES,
+  EFFECT_CLEAR,
+  EFFECT_IDS,
   MOVIE_DURATIONS,
+  MUSIC_IDS,
+  MUSIC_NONE,
   OBJECT_KINDS,
   POSES,
   SCENE_IDS,
   SPEECH_IDS,
   SPEECH_MUTE,
+  SPEECH_TYPE,
   STICK_COLORS,
+  movieCues,
   movieKeyframeTimes,
   type Movie,
   type MovieMode,
@@ -126,6 +136,7 @@ export class MovieHud {
         return POSES.map((id) => ({ id, icon: poseCellIcon(id), label: t(`movie.pose.${id}`) }));
       case 'say':
         return [
+          { id: SPEECH_TYPE, icon: typeCellIcon(), label: t('movie.say.type') },
           ...SPEECH_IDS.map((id) => ({
             id,
             icon: speechCellIcon(t(`movie.say.${id}`)),
@@ -136,6 +147,16 @@ export class MovieHud {
             icon: muteCellIcon(),
             label: t('movie.say.mute'),
           },
+        ];
+      case 'fx':
+        return [
+          ...EFFECT_IDS.map((id) => ({ id, icon: effectCellIcon(id), label: t(`movie.fx.${id}`) })),
+          { id: EFFECT_CLEAR, icon: clearCellIcon(), label: t('movie.fx.clear') },
+        ];
+      case 'music':
+        return [
+          { id: MUSIC_NONE, icon: musicCellIcon(null), label: t('movie.music.none') },
+          ...MUSIC_IDS.map((id) => ({ id, icon: musicCellIcon(id), label: t(`movie.music.${id}`) })),
         ];
       case 'length':
         return MOVIE_DURATIONS.map((secs) => ({
@@ -277,14 +298,17 @@ export class MovieHud {
     this.paintFace(key, on ? TAB_ON : key.hover ? FACE_HOVER : TAB_OFF);
     const { x, y, w, h } = key.box;
     key.label.setColor(on ? '#eaf6ff' : '#9fb3cd');
-    // A phone-width tab has no room for both, so the word wins.
+    // A roomy tab shows both; a phone-width one shows the word, and a tab too thin for a word
+    // falls back to its picture.
     const roomy = w >= 92;
+    const tiny = w < 50;
     key.icon
       .setTexture(iconTexture(this.scene, `tab-${tab}`, TAB_ICONS[tab]))
-      .setDisplaySize(16, 16)
-      .setPosition(x + 14, y + h / 2)
-      .setAlpha(roomy ? (on ? 1 : 0.72) : 0);
+      .setDisplaySize(tiny ? 22 : 16, tiny ? 22 : 16)
+      .setPosition(tiny ? x + w / 2 : x + 14, y + h / 2)
+      .setAlpha(roomy || tiny ? (on ? 1 : 0.72) : 0);
     this.fit(key.label, t(`movie.tab.${tab}`), w - (roomy ? 34 : 12));
+    key.label.setVisible(!tiny);
     const left = roomy ? x + 26 : x + 6;
     const span = roomy ? w - 32 : w - 12;
     key.label.setPosition(left + span / 2 - key.label.displayWidth / 2, y + h / 2);
@@ -405,6 +429,17 @@ export class MovieHud {
       g.fillPath();
     }
 
+    // Effects ride above the track as little pink bursts.
+    for (const cue of movieCues(state.movie)) {
+      const cx = x + (cue.t / duration) * w;
+      const cy = mid - trackH / 2 - 5;
+      g.fillStyle(0x0b1627, 1);
+      g.fillCircle(cx, cy, 5.5);
+      g.fillStyle(0xff5d9e, 1);
+      g.fillTriangle(cx - 4.5, cy - 3, cx + 4.5, cy - 3, cx, cy + 5);
+      g.fillTriangle(cx - 4.5, cy + 2.2, cx + 4.5, cy + 2.2, cx, cy - 5.6);
+    }
+
     const hx = x + played;
     g.fillStyle(0x7be0ff, 0.25);
     g.fillCircle(hx, mid, 12);
@@ -418,6 +453,11 @@ export class MovieHud {
       ?.setPosition(info.x + info.w, info.y + info.h / 2)
       .setText(`${state.playhead.toFixed(1)}s / ${state.movie.duration.toFixed(0)}s`);
     this.tipLabel?.setPosition(info.x, info.y + info.h / 2);
+  }
+
+  /** Where a cell of the open tab sits, for presses the scene has to catch itself. */
+  cellBox(id: string): Box | null {
+    return this.visible ? (this.cellKeys.get(id)?.box ?? null) : null;
   }
 
   /** The line of advice over the track. A repeat is ignored, since Phaser repaints on every set. */
