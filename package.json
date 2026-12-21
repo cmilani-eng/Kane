@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore,database --project demo-kane-rules \"vitest run --config vitest.rules.config.ts\"",
     "test:smoke": "node scripts/smokePicker.mjs",
+    "test:mp": "node scripts/mpMatch.mjs",
     "check:headers": "node scripts/checkHeaders.mjs",
     "emulators": "firebase emulators:start",
     "emulators:exec": "firebase emulators:exec --only auth,database,firestore",

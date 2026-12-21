@@ -39,6 +39,11 @@ export interface WebrtcPeerOptions {
 export interface WebrtcPeerHandle {
   /** Resolves with the open lockstep data channel, or rejects/never if negotiation fails. */
   whenOpen: Promise<RTCDataChannel>;
+  /**
+   * Calls `listener` once if the link is lost after it opened: the channel closed or
+   * errored, or the connection went `disconnected` / `failed`. Not called for `close()`.
+   */
+  onLost(listener: (reason: string) => void): void;
   close(): void;
 }
 
@@ -81,11 +86,22 @@ export function startWebrtcPeer(options: WebrtcPeerOptions): WebrtcPeerHandle {
     rejectOpen = reject;
   });
 
+  const lostListeners: Array<(reason: string) => void> = [];
+  let lost = false;
+  const reportLost = (reason: string): void => {
+    // Only a link that was open can be lost; before that it is a failed negotiation.
+    if (closed || lost || !channel) return;
+    lost = true;
+    for (const listener of lostListeners) listener(reason);
+  };
+
   const settleOpen = (dc: RTCDataChannel): void => {
     if (closed) return;
     const finish = (): void => {
       if (closed) return;
       channel = dc;
+      dc.addEventListener('close', () => reportLost('channel-closed'));
+      dc.addEventListener('error', () => reportLost('channel-error'));
       resolveOpen(dc);
     };
     if (dc.readyState === 'open') finish();
@@ -101,6 +117,9 @@ export function startWebrtcPeer(options: WebrtcPeerOptions): WebrtcPeerHandle {
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
       rejectOpen(new Error(`webrtc ${pc.connectionState}`));
+    }
+    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+      reportLost(`connection-${pc.connectionState}`);
     }
   };
 
@@ -176,8 +195,14 @@ export function startWebrtcPeer(options: WebrtcPeerOptions): WebrtcPeerHandle {
     );
   }
 
+  // A caller that stops waiting must not leave an unhandled rejection behind.
+  whenOpen.catch(() => undefined);
+
   return {
     whenOpen,
+    onLost(listener) {
+      lostListeners.push(listener);
+    },
     close() {
       if (closed) return;
       closed = true;
