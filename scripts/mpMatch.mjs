@@ -18,6 +18,7 @@
  *   MP_NO_WEBRTC `relay` = WebRTC never connects, `none` = the browser has no WebRTC.
  *                Both force the database channel.
  *   MP_DROP_AT   ms into the match at which the guest's direct link is closed
+ *   MP_REMATCH   `1` = after the match, both press Rematch and a second match is measured
  *
  * Exits 1 if the match never starts, goes out of sync, or runs slower than 18 ticks a
  * second (15 when MP_DROP_AT is set: the delay agreed for the direct link is tight for
@@ -173,18 +174,38 @@ try {
     }, dropAt);
   }
 
-  const first = [await snapshot(host), await snapshot(guest)];
-  const measuredFrom = Date.now();
-  await host.page.waitForTimeout(runMs);
-  clearInterval(orders);
-  const last = [await snapshot(host), await snapshot(guest)];
-  const seconds = (Date.now() - measuredFrom) / 1000;
+  const measure = async (label) => {
+    const first = [await snapshot(host), await snapshot(guest)];
+    const measuredFrom = Date.now();
+    await host.page.waitForTimeout(runMs);
+    const last = [await snapshot(host), await snapshot(guest)];
+    const seconds = (Date.now() - measuredFrom) / 1000;
+    [host, guest].forEach((player, i) => {
+      const rate = (last[i].tick - first[i].tick) / seconds;
+      console.log(`mpMatch: ${label} ${player.name} ${rate.toFixed(1)} ticks/s (20 is full speed)`, JSON.stringify(last[i]));
+      if (rate < minRate || last[i].outOfSync) failed = true;
+    });
+  };
+  await measure('match');
 
-  [host, guest].forEach((player, i) => {
-    const rate = (last[i].tick - first[i].tick) / seconds;
-    console.log(`mpMatch: ${player.name} ${rate.toFixed(1)} ticks/s (20 is full speed)`, JSON.stringify(last[i]));
-    if (rate < minRate || last[i].outOfSync) failed = true;
-  });
+  if (process.env.MP_REMATCH) {
+    // The guest presses Rematch a moment after the host, as two people would.
+    await host.page.evaluate(() => globalThis.__KANE_GAME.scene.getScene('KaneBattlefield').rematchSameSkirmish());
+    await guest.page.waitForTimeout(700);
+    await guest.page.evaluate(() => globalThis.__KANE_GAME.scene.getScene('KaneBattlefield').rematchSameSkirmish());
+    for (const player of [host, guest]) {
+      await player.page.waitForFunction(
+        () => {
+          const scene = globalThis.__KANE_GAME.scene.getScene('KaneBattlefield');
+          return scene.pvpMatch?.rematchIndex === 1 && scene.simTick > 20;
+        },
+        null,
+        { timeout: 40_000 },
+      );
+    }
+    await measure('rematch');
+  }
+  clearInterval(orders);
 } catch (error) {
   failed = true;
   console.error('mpMatch: failed', error);

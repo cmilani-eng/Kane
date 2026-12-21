@@ -13,7 +13,8 @@
 4. **Fallback** — if the direct link cannot open in 6 seconds (no WebRTC in the browser,
    or a network that blocks it), the same messages go through the database instead. If the
    direct link is lost during a match, both sides move to the database and carry on
-   (`failoverTransport.ts`); the orders the friend may have missed are sent again.
+   (`failoverTransport.ts`); the orders the friend may have missed are sent again, and
+   each side raises its own order delay to the database path's 8 ticks.
 
 The label under the match clock says which path is in use: `Direct link · 42 ms` or
 `Relayed link`.
@@ -40,8 +41,8 @@ one, set `VITE_TURN_URLS`, `VITE_TURN_USERNAME` and `VITE_TURN_CREDENTIAL` at bu
 `scripts/mpMatch.mjs` (`npm run test:mp`) opens two Chrome windows, hosts and joins a
 lobby, plays a match and reports the tick rate, the stalls, the delay and whether the two
 sides stayed in sync. It needs the Auth and Database emulators and a dev server; the
-header of the script lists the commands and the options for added lag, no WebRTC, and a
-direct link that drops mid-match.
+header of the script lists the commands and the options for added lag, no WebRTC, a
+direct link that drops mid-match, and a rematch.
 
 Playtest lines in the console start with `[KANE] mp` (`transport`, `rtt`, `delay`,
 `stall`, `failover`, `desync`).
