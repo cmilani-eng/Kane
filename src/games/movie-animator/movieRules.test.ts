@@ -23,6 +23,20 @@ import {
   setTitle,
   setVisibility,
   MAX_KEYFRAMES,
+  EFFECT_SECONDS,
+  MAX_CUES,
+  MUSIC_BPM,
+  MUSIC_NONE,
+  POSE_TEMPO,
+  SPEECH_TEXT_MAX,
+  activeCues,
+  addCue,
+  clearCuesAt,
+  cuesBetween,
+  movieCues,
+  poseTempo,
+  setMusic,
+  spokenLine,
 } from './movieRules';
 
 beforeEach(() => {
@@ -173,5 +187,96 @@ describe('movieRules', () => {
     movie = setDuration(movie, 8);
     expect(movie.actors[0]!.keys.length).toBeLessThanOrEqual(MAX_KEYFRAMES);
     expect(movie.actors[0]!.keys.every((k) => k.t <= 8)).toBe(true);
+  });
+
+  it('eases between keyframes: slow away, quick in the middle, slow to a stop', () => {
+    let movie = emptyMovie('2d', 'park');
+    movie = addActor(movie, 'character', 'blue', 0.2, 0.7, 'e1')!;
+    movie = setActorAt(movie, 'e1', 4, 0.8, 0.7, 'walk');
+    const actor = movie.actors[0]!;
+    const early = sampleActor(actor, 0.4).x - 0.2;
+    const middle = sampleActor(actor, 2.2).x - sampleActor(actor, 1.8).x;
+    expect(early).toBeLessThan(middle);
+    expect(sampleActor(actor, 2).x).toBeCloseTo(0.5, 2);
+    // It never overshoots the spots it was given.
+    for (let t = 0; t <= 4; t += 0.1) {
+      const x = sampleActor(actor, t).x;
+      expect(x).toBeGreaterThanOrEqual(0.2 - 1e-9);
+      expect(x).toBeLessThanOrEqual(0.8 + 1e-9);
+    }
+  });
+
+  it('turns an actor to face the way it travels and stretches it at speed', () => {
+    let movie = emptyMovie('2d', 'park');
+    movie = addActor(movie, 'character', 'blue', 0.8, 0.7, 'f1')!;
+    movie = setActorAt(movie, 'f1', 1, 0.2, 0.7, 'run');
+    const moving = sampleActor(movie.actors[0]!, 0.5);
+    expect(moving.facing).toBe(-1);
+    expect(moving.stretch ?? 1).toBeGreaterThan(1);
+    const still = sampleActor(movie.actors[0]!, 3);
+    expect(still.facing).toBe(-1);
+  });
+
+  it('lets a character say a typed line, and a phrase replaces it', () => {
+    let movie = emptyMovie('2d', 'park');
+    movie = addActor(movie, 'character', 'red', 0.3, 0.7, 't1')!;
+    movie = setActorSpeech(movie, 't1', 0, { text: 'Pizza time' });
+    const sample = sampleActor(movie.actors[0]!, 0.5);
+    expect(sample.text).toBe('Pizza time');
+    expect(spokenLine(sample, () => 'unused')).toBe('Pizza time');
+    movie = setActorSpeech(movie, 't1', 0, 'hey');
+    const after = sampleActor(movie.actors[0]!, 0.5);
+    expect(after.text).toBeUndefined();
+    expect(spokenLine(after, (id) => `phrase:${id}`)).toBe('phrase:hey');
+  });
+
+  it('cuts a typed line to bubble length', () => {
+    const key = makeKeyframe(0, 0.5, 0.5, 'idle', { text: 'x'.repeat(80) });
+    expect(key.text).toHaveLength(SPEECH_TEXT_MAX);
+  });
+
+  it('sets and clears the music, and dances in time with it', () => {
+    let movie = emptyMovie('2d', 'park');
+    expect(poseTempo(movie)).toBe(POSE_TEMPO);
+    movie = setMusic(movie, 'chase');
+    expect(movie.music).toBe('chase');
+    expect(poseTempo(movie)).toBeCloseTo(MUSIC_BPM.chase / 120);
+    movie = setMusic(movie, MUSIC_NONE);
+    expect(movie.music).toBeUndefined();
+  });
+
+  it('stamps effects on the timeline, in order, up to a cap', () => {
+    let movie = emptyMovie('2d', 'park');
+    movie = addCue(movie, 'boom', 3, 0.5, 0.5)!;
+    movie = addCue(movie, 'confetti', 1, 2, -1)!;
+    expect(movieCues(movie).map((cue) => cue.fx)).toEqual(['confetti', 'boom']);
+    expect(movieCues(movie)[0]).toMatchObject({ x: 1, y: 0 });
+    for (let i = movieCues(movie).length; i < MAX_CUES; i++) movie = addCue(movie, 'pow', 0, 0.5, 0.5)!;
+    expect(addCue(movie, 'pow', 0, 0.5, 0.5)).toBeNull();
+  });
+
+  it('knows which effects are live, fires each once, and clears the live ones', () => {
+    let movie = emptyMovie('2d', 'park');
+    movie = addCue(movie, 'boom', 1, 0.5, 0.5)!;
+    movie = addCue(movie, 'hearts', 5, 0.5, 0.5)!;
+    expect(activeCues(movie, 0.5)).toHaveLength(0);
+    const live = activeCues(movie, 1.2);
+    expect(live).toHaveLength(1);
+    expect(live[0]!.age).toBeCloseTo(0.2);
+    expect(activeCues(movie, 1 + EFFECT_SECONDS.boom + 0.01)).toHaveLength(0);
+    // Windows that meet end to end fire a cue exactly once.
+    expect(cuesBetween(movie, 0.9, 1)).toHaveLength(0);
+    expect(cuesBetween(movie, 1, 1.1)).toHaveLength(1);
+    const cleared = clearCuesAt(movie, 1.2);
+    expect(movieCues(cleared).map((cue) => cue.fx)).toEqual(['hearts']);
+    expect(clearCuesAt(movie, 3)).toBe(movie);
+  });
+
+  it('drops effects that fall off the end when a movie is shortened', () => {
+    let movie = setDuration(emptyMovie('2d', 'park'), 16);
+    movie = addCue(movie, 'boom', 2, 0.5, 0.5)!;
+    movie = addCue(movie, 'zap', 14, 0.5, 0.5)!;
+    movie = setDuration(movie, 8);
+    expect(movieCues(movie).map((cue) => cue.fx)).toEqual(['boom']);
   });
 });

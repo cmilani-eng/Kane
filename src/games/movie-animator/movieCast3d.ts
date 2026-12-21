@@ -1,0 +1,616 @@
+/**
+ * Movie Animator — the 3D cast and props. A character is a cel-shaded cartoon person with skin,
+ * a face, a hairdo, an outfit, hands and trainers; its arms swing from the shoulder and bend at
+ * the elbow, its legs from the hip and the knee. Each of the four builds has a look of its own.
+ * A pose is a small table of joint angles, applied fresh every frame.
+ *
+ * Called by: movieWorld3d.ts
+ */
+import * as THREE from 'three';
+import { objectShapes } from './movieFigure';
+import type { ActorSample, BodyType, ObjectKind, PoseId } from './movieRules';
+import { paintShapes } from './movieShapes';
+
+/** The height of a character's middle; flips and spins turn about it. */
+const CORE = 1.05;
+const HIP = 0.86;
+const SHOULDER = 1.5;
+const UPPER_ARM = 0.34;
+const FOREARM = 0.3;
+const THIGH = 0.38;
+const SHIN = 0.36;
+
+interface Outfit {
+  readonly skin: number;
+  readonly shirt: number;
+  readonly trim: number;
+  readonly pants: number;
+  readonly shoes: number;
+  readonly hair: number;
+  /** Shoulder width and body depth against a normal build, and limb thickness. */
+  readonly wide: number;
+  readonly deep: number;
+  readonly limb: number;
+  readonly tall: number;
+}
+
+const OUTFITS: Record<BodyType, Outfit> = {
+  strong: { skin: 0xc98a5a, shirt: 0xff5a3c, trim: 0xffd23f, pants: 0x2a3a78, shoes: 0xf4f6fb, hair: 0x2b1a12, wide: 1.3, deep: 1.15, limb: 1.3, tall: 1.02 },
+  fat: { skin: 0xf2c9a0, shirt: 0xffc21f, trim: 0xff5d9e, pants: 0x2f9e5b, shoes: 0xe23d4a, hair: 0x8e44d6, wide: 1.55, deep: 1.7, limb: 1.15, tall: 0.92 },
+  normal: { skin: 0xe8b48c, shirt: 0x3aa0ff, trim: 0xffffff, pants: 0x33415c, shoes: 0xffd23f, hair: 0x6b3d1e, wide: 1, deep: 1, limb: 1, tall: 1 },
+  skinny: { skin: 0x8d5a3b, shirt: 0xc77dff, trim: 0x7be0ff, pants: 0x1f2a44, shoes: 0x35e0d0, hair: 0x1a1210, wide: 0.72, deep: 0.8, limb: 0.78, tall: 1.06 },
+};
+
+/** Three flat bands of light, so the cast is shaded like a cartoon. */
+let bands: THREE.DataTexture | null = null;
+function toonBands(): THREE.DataTexture {
+  if (!bands) {
+    bands = new THREE.DataTexture(new Uint8Array([110, 190, 255]), 3, 1, THREE.RedFormat);
+    bands.minFilter = THREE.NearestFilter;
+    bands.magFilter = THREE.NearestFilter;
+    bands.needsUpdate = true;
+  }
+  return bands;
+}
+
+function toon(color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}): THREE.MeshToonMaterial {
+  return new THREE.MeshToonMaterial({ color, gradientMap: toonBands(), ...extra });
+}
+
+function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const made = new THREE.Mesh(geometry, material);
+  made.position.set(x, y, z);
+  made.castShadow = true;
+  return made;
+}
+
+/** A capsule hanging down from its pivot: the top sits at the pivot, the bottom `length` below. */
+function limbMesh(radius: number, length: number, material: THREE.Material): THREE.Mesh {
+  const geometry = new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 4, 12);
+  geometry.translate(0, -length / 2, 0);
+  return mesh(geometry, material);
+}
+
+function pivot(name: string, x: number, y: number, z = 0): THREE.Group {
+  const group = new THREE.Group();
+  group.name = name;
+  group.position.set(x, y, z);
+  return group;
+}
+
+function hairFor(type: BodyType, look: Outfit, r: number): THREE.Object3D[] {
+  const hair = toon(look.hair);
+  switch (type) {
+    case 'strong': {
+      // A mohawk, a headband and shades.
+      const out: THREE.Object3D[] = [];
+      for (let i = 0; i < 5; i++) {
+        const a = -0.9 + i * 0.45;
+        const spike = mesh(new THREE.ConeGeometry(0.075, 0.26, 8), hair, 0, Math.cos(a) * (r + 0.07), -Math.sin(a) * (r + 0.07));
+        spike.rotation.x = -a;
+        out.push(spike);
+      }
+      const band = mesh(new THREE.TorusGeometry(r * 0.99, 0.035, 8, 24), toon(look.trim), 0, r * 0.32, 0);
+      band.rotation.x = Math.PI / 2;
+      out.push(band);
+      const dark = toon(0x10141f);
+      out.push(mesh(new THREE.BoxGeometry(0.2, 0.11, 0.04), dark, -0.125, 0.05, r * 0.93));
+      out.push(mesh(new THREE.BoxGeometry(0.2, 0.11, 0.04), dark, 0.125, 0.05, r * 0.93));
+      out.push(mesh(new THREE.BoxGeometry(0.08, 0.03, 0.04), dark, 0, 0.08, r * 0.95));
+      return out;
+    }
+    case 'fat': {
+      // A cap worn backwards.
+      const dome = mesh(new THREE.SphereGeometry(r * 1.06, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, 0, r * 0.08, 0);
+      const peak = mesh(new THREE.BoxGeometry(r * 1.1, 0.04, r * 0.8), hair, 0, r * 0.14, -r * 1.2);
+      peak.rotation.x = 0.15;
+      const button = mesh(new THREE.SphereGeometry(0.045, 8, 8), toon(look.trim), 0, r * 1.13, 0);
+      return [dome, peak, button];
+    }
+    case 'skinny': {
+      // A big afro with a comb's worth of bounce.
+      const out: THREE.Object3D[] = [mesh(new THREE.SphereGeometry(r * 1.32, 18, 14), hair, 0, r * 0.42, -r * 0.18)];
+      for (const [x, y, z] of [
+        [-0.3, 0.32, 0.05],
+        [0.3, 0.32, 0.05],
+        [0, 0.52, 0.12],
+        [-0.2, 0.5, -0.2],
+        [0.2, 0.5, -0.2],
+      ] as const) {
+        out.push(mesh(new THREE.SphereGeometry(r * 0.62, 12, 10), hair, x, y, z));
+      }
+      return out;
+    }
+    case 'normal':
+    default: {
+      // A swept-up quiff.
+      const cap = mesh(new THREE.SphereGeometry(r * 1.05, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), hair, 0, r * 0.06, -r * 0.04);
+      const quiff = mesh(new THREE.SphereGeometry(r * 0.5, 12, 10), hair, 0.04, r * 0.92, r * 0.5);
+      quiff.scale.set(1.3, 0.8, 1.1);
+      const tuft = mesh(new THREE.ConeGeometry(0.1, 0.24, 8), hair, 0.06, r * 1.2, r * 0.42);
+      tuft.rotation.x = 0.7;
+      return [cap, quiff, tuft];
+    }
+  }
+}
+
+function faceParts(look: Outfit, r: number): THREE.Object3D[] {
+  const white = toon(0xffffff);
+  const ink = toon(0x16202f);
+  const out: THREE.Object3D[] = [];
+  for (const side of [-1, 1]) {
+    const eye = mesh(new THREE.SphereGeometry(0.085, 12, 10), white, side * 0.125, 0.04, r * 0.88);
+    eye.scale.set(1, 1.2, 0.6);
+    const pupil = mesh(new THREE.SphereGeometry(0.045, 10, 8), ink, side * 0.125, 0.035, r * 0.88 + 0.045);
+    pupil.scale.set(1, 1.15, 0.5);
+    const brow = mesh(new THREE.BoxGeometry(0.13, 0.03, 0.03), toon(look.hair), side * 0.13, 0.19, r * 0.9);
+    brow.rotation.z = side * -0.2;
+    const cheek = mesh(new THREE.SphereGeometry(0.06, 8, 8), toon(0xff8fa3), side * 0.21, -0.07, r * 0.84);
+    cheek.scale.set(1, 0.7, 0.4);
+    out.push(eye, pupil, brow, cheek);
+  }
+  // A smile: the lower half of a ring.
+  const smile = mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 16, Math.PI), toon(0x7a1f2b), 0, -0.1, r * 0.9);
+  smile.rotation.z = Math.PI;
+  out.push(smile);
+  const nose = mesh(new THREE.SphereGeometry(0.04, 8, 8), toon(look.skin), 0, -0.03, r * 0.98);
+  out.push(nose);
+  for (const side of [-1, 1]) out.push(mesh(new THREE.SphereGeometry(0.07, 8, 8), toon(look.skin), side * r * 0.98, 0, 0));
+  return out;
+}
+
+export function makeCharacter(type: BodyType): THREE.Group {
+  const look = OUTFITS[type] ?? OUTFITS.normal;
+  const group = new THREE.Group();
+  const skin = toon(look.skin);
+  const shirt = toon(look.shirt);
+  const pants = toon(look.pants);
+  const shoes = toon(look.shoes);
+  const trim = toon(look.trim);
+
+  // Spins and flips turn the rig about the body's middle; everything inside is set back down.
+  const rig = pivot('rig', 0, CORE, 0);
+  const inner = pivot('inner', 0, -CORE, 0);
+  rig.add(inner);
+  group.add(rig);
+
+  // The upper body tips from the hips, so a bow keeps both feet planted.
+  const upper = pivot('upper', 0, HIP, 0);
+  inner.add(upper);
+  const torsoH = (SHOULDER - HIP + 0.16) * look.tall;
+  const chest = mesh(new THREE.CapsuleGeometry(0.3, Math.max(0.02, torsoH - 0.5), 6, 16), shirt, 0, torsoH / 2 - 0.02, 0);
+  chest.scale.set(look.wide, 1, look.deep);
+  upper.add(chest);
+  // A belt where the shirt meets the trousers.
+  const belt = mesh(new THREE.TorusGeometry(0.275, 0.03, 8, 24), trim, 0, 0.15, 0);
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(look.wide, look.deep, 1);
+  upper.add(belt);
+  const waist = mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.2, 16), pants, 0, 0.04, 0);
+  waist.scale.set(look.wide, 1, look.deep);
+  upper.add(waist);
+
+  const shoulderY = (SHOULDER - HIP) * look.tall;
+  upper.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 10), skin, 0, shoulderY + 0.16, 0));
+  const head = pivot('head', 0, shoulderY + 0.48, 0);
+  const r = 0.33;
+  head.add(mesh(new THREE.SphereGeometry(r, 24, 18), skin));
+  head.add(...faceParts(look, r), ...hairFor(type, look, r));
+  upper.add(head);
+
+  const armR = 0.085 * look.limb;
+  for (const side of [-1, 1] as const) {
+    const name = side < 0 ? 'L' : 'R';
+    const arm = pivot(`arm${name}`, side * (0.3 * look.wide + armR * 0.7), shoulderY, 0);
+    arm.add(mesh(new THREE.SphereGeometry(armR * 1.35, 10, 8), shirt));
+    arm.add(limbMesh(armR * 1.15, UPPER_ARM, shirt));
+    const elbow = pivot(`elbow${name}`, 0, -UPPER_ARM, 0);
+    elbow.add(limbMesh(armR, FOREARM, skin));
+    elbow.add(mesh(new THREE.SphereGeometry(armR * 1.5, 10, 8), skin, 0, -FOREARM - armR * 0.5, 0));
+    arm.add(elbow);
+    upper.add(arm);
+
+    const legR = 0.11 * look.limb;
+    const leg = pivot(`leg${name}`, side * (0.13 * look.wide + 0.02), HIP, 0);
+    leg.add(limbMesh(legR * 1.1, THIGH, pants));
+    const knee = pivot(`knee${name}`, 0, -THIGH, 0);
+    knee.add(limbMesh(legR, SHIN, pants));
+    const shoe = mesh(new THREE.BoxGeometry(legR * 2.3, 0.14, 0.4), shoes, 0, -SHIN - 0.04, 0.08);
+    const sole = mesh(new THREE.BoxGeometry(legR * 2.4, 0.05, 0.42), trim, 0, -SHIN - 0.1, 0.08);
+    knee.add(shoe, sole);
+    leg.add(knee);
+    inner.add(leg);
+  }
+
+  group.userData.bodyType = type;
+  return group;
+}
+
+interface Arm {
+  /** Swing forward (towards the face), out from the side, and the bend at the elbow. */
+  fwd?: number;
+  out?: number;
+  bend?: number;
+}
+interface Leg {
+  fwd?: number;
+  out?: number;
+  /** The bend at the knee; the shin folds back. */
+  bend?: number;
+}
+interface Pose3d {
+  armL?: Arm;
+  armR?: Arm;
+  legL?: Leg;
+  legR?: Leg;
+  /** Up off the floor (or down into a crouch). */
+  lift?: number;
+  /** The upper body tipping forward and to the side. */
+  pitch?: number;
+  roll?: number;
+  /** The whole body turning about its middle: head over heels, and sideways. */
+  spinX?: number;
+  spinZ?: number;
+  /** Turning to the side. */
+  yaw?: number;
+  headTilt?: number;
+  headNod?: number;
+  /** Turns to face the way the actor last travelled. */
+  directional?: boolean;
+}
+
+function pose3d(pose: PoseId, phase: number): Pose3d {
+  const c = Math.sin(phase * Math.PI * 2);
+  const step = Math.cos(phase * Math.PI * 2);
+  const beat = Math.abs(c);
+  switch (pose) {
+    case 'walk': {
+      const s = c * 0.6;
+      return {
+        armL: { fwd: s, out: 0.1, bend: 0.35 },
+        armR: { fwd: -s, out: 0.1, bend: 0.35 },
+        legL: { fwd: -s, bend: 0.15 + Math.max(0, -step) * 0.8 },
+        legR: { fwd: s, bend: 0.15 + Math.max(0, step) * 0.8 },
+        lift: beat * 0.04,
+        directional: true,
+      };
+    }
+    case 'run': {
+      const s = c * 0.95;
+      return {
+        armL: { fwd: s * 1.1, out: 0.15, bend: 1.5 },
+        armR: { fwd: -s * 1.1, out: 0.15, bend: 1.5 },
+        legL: { fwd: -s, bend: 0.4 + Math.max(0, -step) * 1.3 },
+        legR: { fwd: s, bend: 0.4 + Math.max(0, step) * 1.3 },
+        lift: 0.05 + beat * 0.1,
+        pitch: 0.28,
+        directional: true,
+      };
+    }
+    case 'wave':
+      return { armL: { out: 0.12, bend: 0.2 }, armR: { out: 2.5 + c * 0.25, bend: 0.5 }, headTilt: -0.12 };
+    case 'jump':
+      return {
+        armL: { out: 2.5 },
+        armR: { out: 2.5 },
+        legL: { out: 0.35, fwd: 0.2, bend: 0.7 },
+        legR: { out: 0.35, fwd: 0.2, bend: 0.7 },
+        lift: 0.45 + Math.sin(phase * Math.PI) * 0.35,
+      };
+    case 'sit':
+      return {
+        armL: { fwd: 0.7, out: 0.15, bend: 0.4 },
+        armR: { fwd: 0.7, out: 0.15, bend: 0.4 },
+        legL: { fwd: 1.45, out: 0.12, bend: 0.25 },
+        legR: { fwd: 1.45, out: 0.12, bend: 0.25 },
+        lift: -0.68,
+        pitch: -0.12,
+      };
+    case 'dance':
+      return {
+        armL: { out: 1.7 + c * 0.7, bend: 0.7 },
+        armR: { out: 1.7 - c * 0.7, bend: 0.7 },
+        legL: { out: 0.22, fwd: c * 0.3, bend: 0.3 + Math.max(0, c) * 0.5 },
+        legR: { out: 0.22, fwd: -c * 0.3, bend: 0.3 + Math.max(0, -c) * 0.5 },
+        lift: beat * 0.16,
+        roll: c * 0.14,
+        yaw: c * 0.45,
+        headTilt: -c * 0.15,
+      };
+    case 'look':
+      return { armL: { out: 0.12 }, armR: { out: 2.15, bend: 2.1 }, pitch: 0.1, directional: true };
+    case 'cheer':
+      return { armL: { out: 2.75 + c * 0.12 }, armR: { out: 2.75 - c * 0.12 }, lift: beat * 0.16, headNod: -0.2 };
+    case 'clap': {
+      const open = 0.05 + beat * 0.42;
+      return { armL: { fwd: 1.2, out: -open + 0.3, bend: 0.5 }, armR: { fwd: 1.2, out: -open + 0.3, bend: 0.5 } };
+    }
+    case 'point':
+      return { armL: { out: 0.15, bend: 0.2 }, armR: { fwd: 1.55, out: 0.05 }, directional: true };
+    case 'kick': {
+      const k = (c + 1) / 2;
+      return {
+        armL: { fwd: 0.8, out: 0.3, bend: 0.6 },
+        armR: { fwd: -0.5, out: 0.5, bend: 0.4 },
+        legL: { fwd: -0.15, bend: 0.2 },
+        legR: { fwd: 0.4 + k * 1.2, bend: (1 - k) * 1.1 },
+        pitch: -0.18,
+        directional: true,
+      };
+    }
+    case 'punch': {
+      const jab = (c + 1) / 2;
+      return {
+        armL: { fwd: 1, out: -0.2, bend: 1.9 },
+        armR: { fwd: 1.5, bend: (1 - jab) * 1.9 },
+        legL: { fwd: 0.4, bend: 0.3 },
+        legR: { fwd: -0.35, bend: 0.2 },
+        pitch: 0.12,
+        directional: true,
+      };
+    }
+    case 'think':
+      return { armL: { fwd: 0.6, out: -0.45, bend: 1.5 }, armR: { fwd: 1.05, out: -0.1, bend: 2.3 }, headTilt: 0.18, headNod: 0.1 };
+    case 'sneak': {
+      const s = c * 0.45;
+      return {
+        armL: { fwd: 0.9, out: 0.2, bend: 1.5 },
+        armR: { fwd: 0.9, out: 0.2, bend: 1.5 },
+        legL: { fwd: 0.55 - s, bend: 1 },
+        legR: { fwd: 0.55 + s, bend: 1 },
+        lift: -0.12,
+        pitch: 0.45,
+        directional: true,
+      };
+    }
+    case 'bow':
+      return { armL: { out: 0.25, fwd: -0.2 }, armR: { fwd: 1.2, out: -0.5, bend: 1.4 }, pitch: 1.05, headNod: 0.2 };
+    case 'moonwalk': {
+      const s = c * 0.5;
+      return {
+        armL: { fwd: -0.3, out: 0.3, bend: 0.5 },
+        armR: { out: 2.3, bend: 2.2 },
+        legL: { fwd: -s, bend: 0.1 + Math.max(0, step) * 0.6 },
+        legR: { fwd: s, bend: 0.1 + Math.max(0, -step) * 0.6 },
+        pitch: -0.14,
+        headNod: 0.25,
+        directional: true,
+      };
+    }
+    case 'breakdance':
+      // On the head, spinning, legs scissoring in the air.
+      return {
+        armL: { out: 2.6, bend: 0.4 },
+        armR: { out: 2.6, bend: 0.4 },
+        legL: { out: 0.7 + c * 0.4, bend: 0.4 },
+        legR: { out: 0.7 - c * 0.4, bend: 0.4 },
+        lift: 0.2,
+        spinX: Math.PI,
+        yaw: phase * Math.PI * 2,
+      };
+    case 'floss': {
+      const side = Math.sin(phase * Math.PI * 4);
+      return {
+        armL: { out: -side * 0.75, fwd: side * 0.35, bend: 0.1 },
+        armR: { out: side * 0.75, fwd: -side * 0.35, bend: 0.1 },
+        legL: { out: 0.15, bend: 0.2 },
+        legR: { out: 0.15, bend: 0.2 },
+        roll: -side * 0.16,
+        headTilt: side * 0.1,
+      };
+    }
+    case 'dab':
+      return {
+        armL: { fwd: 1.5, out: -1, bend: 1.3 },
+        armR: { out: 2.35 },
+        legL: { out: 0.3, bend: 0.2 },
+        legR: { out: 0.2, bend: 0.1 },
+        lift: beat * 0.03,
+        roll: -0.3,
+        headNod: 0.45,
+        headTilt: 0.3,
+      };
+    case 'flip':
+      return {
+        armL: { fwd: 1.2, bend: 1.2 },
+        armR: { fwd: 1.2, bend: 1.2 },
+        legL: { fwd: 1.2, bend: 1.7 },
+        legR: { fwd: 1.2, bend: 1.7 },
+        lift: 0.5 + Math.sin(phase * Math.PI) * 0.75,
+        spinX: -phase * Math.PI * 2,
+      };
+    case 'faint':
+      return {
+        armL: { out: 1.3, bend: 0.4 },
+        armR: { out: 1.9, bend: 0.3 },
+        legL: { out: 0.2, bend: 0.1 },
+        legR: { out: 0.25, fwd: Math.max(0, c) * 0.25, bend: 0.3 },
+        lift: 0.3 - CORE,
+        spinZ: Math.PI / 2,
+      };
+    case 'fly':
+      return {
+        armL: { out: 0.15, fwd: -0.2 },
+        armR: { out: 3.05 },
+        legL: { out: 0.05, bend: 0.1 },
+        legR: { out: 0.05, bend: 0.25 },
+        lift: 1.2 + c * 0.08,
+        spinZ: -1.25,
+        headTilt: 0.5,
+      };
+    case 'zombie': {
+      const s = c * 0.3;
+      return {
+        armL: { fwd: 1.5 + c * 0.06, out: 0.05, bend: 0.15 },
+        armR: { fwd: 1.4 - c * 0.06, out: 0.05, bend: 0.15 },
+        legL: { fwd: -s, bend: 0.2 },
+        legR: { fwd: s, bend: 0.25 },
+        pitch: 0.14,
+        roll: c * 0.09,
+        headTilt: 0.35,
+        directional: true,
+      };
+    }
+    case 'idle':
+    default:
+      return {
+        armL: { out: 0.14, bend: 0.2 },
+        armR: { out: 0.14, bend: 0.2 },
+        lift: 0,
+        headTilt: c * 0.04,
+      };
+  }
+}
+
+/** Sets every joint of a character for this moment. */
+export function applyPose(group: THREE.Group, sample: ActorSample): void {
+  const p = pose3d(sample.pose, sample.phase);
+  const facing = sample.facing ?? 1;
+  const part = (name: string): THREE.Object3D | undefined => group.getObjectByName(name);
+
+  for (const side of ['L', 'R'] as const) {
+    const sign = side === 'L' ? -1 : 1;
+    const arm = p[`arm${side}`] ?? {};
+    const leg = p[`leg${side}`] ?? {};
+    part(`arm${side}`)?.rotation.set(-(arm.fwd ?? 0), 0, sign * (arm.out ?? 0.12));
+    part(`elbow${side}`)?.rotation.set(-(arm.bend ?? 0), 0, 0);
+    part(`leg${side}`)?.rotation.set(-(leg.fwd ?? 0), 0, sign * (leg.out ?? 0.04));
+    part(`knee${side}`)?.rotation.set(leg.bend ?? 0, 0, 0);
+  }
+  part('upper')?.rotation.set(p.pitch ?? 0, 0, p.roll ?? 0);
+  part('head')?.rotation.set(p.headNod ?? 0, 0, p.headTilt ?? 0);
+
+  const rig = part('rig');
+  if (!rig) return;
+  // A moonwalker faces away from the way they slide; a flier's head leads.
+  const turn = sample.pose === 'moonwalk' ? -facing : facing;
+  const yaw = (p.yaw ?? 0) + (p.directional ? turn * 0.7 : 0);
+  rig.rotation.set(p.spinX ?? 0, yaw, (p.spinZ ?? 0) * facing);
+  rig.position.y = CORE + (p.lift ?? 0);
+}
+
+/** A picture painted on a canvas, as a texture for a prop. */
+function painted(size: number, paint: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  paint(ctx);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+export function makeObject(kind: ObjectKind): THREE.Group {
+  const group = new THREE.Group();
+  switch (kind) {
+    case 'ball': {
+      // A beach ball: six coloured panels round the middle.
+      const map = painted(256, (ctx) => {
+        const colors = ['#ff4d6d', '#ffffff', '#ffd23f', '#ffffff', '#3aa0ff', '#ffffff'];
+        colors.forEach((color, i) => {
+          ctx.fillStyle = color;
+          ctx.fillRect((i * 256) / 6, 0, 256 / 6 + 1, 256);
+        });
+      });
+      group.add(mesh(new THREE.SphereGeometry(0.4, 24, 16), toon(0xffffff, map ? { map } : {}), 0, 0.4, 0));
+      break;
+    }
+    case 'crate': {
+      // The same crate the 2D stage draws, on every face.
+      const map = painted(256, (ctx) => {
+        ctx.fillStyle = '#c98a45';
+        ctx.fillRect(0, 0, 256, 256);
+        paintShapes(ctx, objectShapes('crate', 128, 128, 440, 1, true));
+      });
+      group.add(mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), toon(0xffffff, map ? { map } : {}), 0, 0.4, 0));
+      break;
+    }
+    case 'tree': {
+      group.add(mesh(new THREE.CylinderGeometry(0.1, 0.17, 0.9, 10), toon(0x6b4226), 0, 0.45, 0));
+      const leaves: [number, number, number, number, number][] = [
+        [0, 1.2, 0, 0.55, 0x1f9e58],
+        [-0.36, 1.02, 0.1, 0.38, 0x24b368],
+        [0.36, 1.05, -0.05, 0.4, 0x1f9e58],
+        [0.05, 1.5, 0.05, 0.36, 0x38d57d],
+        [0, 1.08, 0.34, 0.34, 0x2fc874],
+      ];
+      for (const [x, y, z, r, color] of leaves) group.add(mesh(new THREE.SphereGeometry(r, 14, 12), toon(color), x, y, z));
+      for (const [x, y, z] of [
+        [-0.3, 1.0, 0.42],
+        [0.28, 1.2, 0.36],
+        [0.02, 0.92, 0.6],
+      ] as const) {
+        group.add(mesh(new THREE.SphereGeometry(0.075, 10, 8), toon(0xff4d5e), x, y, z));
+      }
+      break;
+    }
+    case 'car': {
+      const paint = toon(0xff5d5d);
+      const body = mesh(new THREE.CapsuleGeometry(0.26, 1.0, 6, 14), paint, 0, 0.42, 0);
+      body.rotation.z = Math.PI / 2;
+      body.scale.set(1, 1, 1.25);
+      group.add(body);
+      const cabin = mesh(new THREE.CapsuleGeometry(0.22, 0.36, 6, 14), toon(0xbfe9ff), -0.05, 0.7, 0);
+      cabin.rotation.z = Math.PI / 2;
+      cabin.scale.set(1, 1, 1.2);
+      group.add(cabin);
+      const roof = mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), paint, -0.05, 0.92, 0);
+      group.add(roof);
+      const tyre = toon(0x141b29);
+      const hub = toon(0xcfd8e6);
+      for (const x of [-0.46, 0.46]) {
+        for (const z of [-0.32, 0.32]) {
+          const wheel = mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.14, 16), tyre, x, 0.19, z);
+          wheel.rotation.x = Math.PI / 2;
+          const cap = mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 12), hub, x, 0.19, z);
+          cap.rotation.x = Math.PI / 2;
+          group.add(wheel, cap);
+        }
+      }
+      for (const z of [-0.2, 0.2]) {
+        group.add(mesh(new THREE.SphereGeometry(0.07, 10, 8), toon(0xffe98a, { emissive: 0xffd23f, emissiveIntensity: 0.6 }), 0.76, 0.44, z));
+        group.add(mesh(new THREE.SphereGeometry(0.055, 10, 8), toon(0xb3202e), -0.76, 0.44, z));
+      }
+      group.add(mesh(new THREE.BoxGeometry(1.66, 0.08, 0.7), toon(0xd9e2ef), 0, 0.24, 0));
+      break;
+    }
+    case 'star': {
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 10; i++) {
+        const a = Math.PI / 2 + (i * Math.PI) / 5;
+        const r = i % 2 === 0 ? 0.5 : 0.23;
+        if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      shape.closePath();
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 });
+      geometry.translate(0, 0, -0.08);
+      group.add(mesh(geometry, toon(0xffc61a, { emissive: 0xffa200, emissiveIntensity: 0.35 }), 0, 0.62, 0));
+      const ink = toon(0x3a2a05);
+      for (const x of [-0.09, 0.09]) group.add(mesh(new THREE.SphereGeometry(0.035, 8, 8), ink, x, 0.64, 0.13));
+      const smile = mesh(new THREE.TorusGeometry(0.07, 0.016, 6, 12, Math.PI), ink, 0, 0.58, 0.13);
+      smile.rotation.z = Math.PI;
+      group.add(smile);
+      break;
+    }
+    case 'bench': {
+      const wood = toon(0xc98a45);
+      const iron = toon(0x2a3344);
+      for (const z of [-0.14, 0, 0.14]) group.add(mesh(new THREE.BoxGeometry(1.4, 0.06, 0.12), wood, 0, 0.44, z));
+      for (const y of [0.66, 0.84]) {
+        const slat = mesh(new THREE.BoxGeometry(1.4, 0.12, 0.05), wood, 0, y, -0.24);
+        slat.rotation.x = -0.12;
+        group.add(slat);
+      }
+      for (const x of [-0.58, 0.58]) {
+        group.add(mesh(new THREE.BoxGeometry(0.07, 0.44, 0.07), iron, x, 0.22, 0.16));
+        group.add(mesh(new THREE.BoxGeometry(0.07, 0.94, 0.07), iron, x, 0.47, -0.22));
+        group.add(mesh(new THREE.BoxGeometry(0.07, 0.06, 0.46), iron, x, 0.6, -0.02));
+      }
+      break;
+    }
+  }
+  return group;
+}

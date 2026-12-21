@@ -26,40 +26,26 @@ describe('movieExport', () => {
     let movie = emptyMovie('2d', 'beach');
     movie = addActor(movie, 'character', 'blue', 0.4, 0.7, 's1')!;
     movie = addActor(movie, 'object', 'ball', 0.6, 0.8, 'o1')!;
+    // A canvas that takes any call and any setting, and notes what was called.
     const calls: string[] = [];
-    const ctx = {
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 0,
-      lineCap: 'butt',
-      fillRect: (..._args: number[]) => {
-        calls.push('fillRect');
+    const gradient = { addColorStop: () => undefined };
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (target, key: string) => {
+        if (key in target) return target[key];
+        if (key === 'measureText') return () => ({ width: 10 });
+        return (..._args: unknown[]) => {
+          calls.push(key);
+          return key.startsWith('create') ? gradient : undefined;
+        };
       },
-      beginPath: () => {
-        calls.push('beginPath');
+      set: (target, key: string, value) => {
+        target[key] = value;
+        return true;
       },
-      arc: (..._args: number[]) => {
-        calls.push('arc');
-      },
-      moveTo: (..._args: number[]) => {
-        calls.push('moveTo');
-      },
-      lineTo: (..._args: number[]) => {
-        calls.push('lineTo');
-      },
-      closePath: () => {
-        calls.push('closePath');
-      },
-      stroke: () => {
-        calls.push('stroke');
-      },
-      fill: () => {
-        calls.push('fill');
-      },
-    };
+    });
     paintMovieFrame(ctx as unknown as CanvasRenderingContext2D, movie, 0.5, 320, 180);
     expect(calls).toContain('fillRect');
-    expect(calls).toContain('stroke');
+    expect(calls).toContain('fill');
     expect(calls).toContain('arc');
   });
 

@@ -11,7 +11,11 @@ import { SIM_STEP_MS, stepBattlefieldSim } from "../../gameplay/battlefield/batt
 import { applyDueCommands, createCommandSchedule, type BattleCommand, type StanceId } from "../../gameplay/battlefield/battlefieldCommands";
 import { battlefieldHash } from "../../gameplay/battlefield/battlefieldHash";
 import { createLockstep, type Lockstep } from "../../networking/lockstep";
-import { createMatchTransport, type MatchTransportHandle } from "../../networking/createMatchTransport";
+import {
+  createMatchTransport,
+  RTDB_FALLBACK_DELAY_TICKS,
+  type MatchTransportHandle,
+} from "../../networking/createMatchTransport";
 import { getMatchDatabase } from "../../networking/matchDatabase";
 import { logMatchMetric } from "../../networking/matchMetrics";
 import {
@@ -1595,8 +1599,13 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     if (!this.linkText || !link) return;
     const mode = link.currentMode();
     if (mode !== this.matchMode) {
-      // The direct link was lost mid-match and the database took over.
+      // The direct link was lost mid-match and the database took over. Its messages take
+      // longer, so this side's orders get the database path's delay from here on.
       this.matchMode = mode;
+      if (mode === 'rtdb') {
+        this.lockstep?.raiseDelay(RTDB_FALLBACK_DELAY_TICKS);
+        this.matchDelayTicks = Math.max(this.matchDelayTicks ?? 0, RTDB_FALLBACK_DELAY_TICKS);
+      }
     }
     const rtt = link.liveRttMs();
     const label =
@@ -1695,7 +1704,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     }
     this.wasStalling = waiting;
     this.linkDueMs += delta;
-    if (this.linkDueMs >= 1000) {
+    if (this.linkDueMs >= 1000 || this.matchLink?.currentMode() !== this.matchMode) {
       this.linkDueMs = 0;
       this.refreshLinkText();
     }

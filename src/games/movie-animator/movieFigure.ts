@@ -1,0 +1,417 @@
+/**
+ * Movie Animator — what the 2D cast and the props look like, as lists of shapes. A character is
+ * a cartoon stick person: thick limbs that bend at the elbow and knee, a face that changes with
+ * the pose, a hat or hairdo of its own, and shoes. Props are small painted toys.
+ *
+ * Called by: movieArt.ts, movieExport.ts, movieIcons.ts
+ * Tested by: movieFigure.test.ts
+ */
+import { figureJoints, type FigureJoints } from './moviePose';
+import type { ObjectKind, PoseId, StickColor } from './movieRules';
+import { shade, type Shape } from './movieShapes';
+
+export const STICK_HEX: Record<StickColor, number> = {
+  ink: 0x243049,
+  blue: 0x2f6dff,
+  red: 0xe23d4a,
+  green: 0x24b368,
+};
+
+export interface FigureLook {
+  readonly variant: string;
+  readonly pose: PoseId;
+  readonly phase: number;
+  readonly facing?: 1 | -1;
+  readonly stretch?: number;
+  /** Outline colour: dark on a bright set, pale on a night one. */
+  readonly outline?: number;
+  /** Leave the ground shadow out (dock pictures). */
+  readonly noShadow?: boolean;
+}
+
+type Mouth = 'smile' | 'open' | 'flat' | 'frown' | 'grin';
+type Eyes = 'dot' | 'cross' | 'shut' | 'wide';
+
+function faceFor(pose: PoseId): { mouth: Mouth; eyes: Eyes } {
+  switch (pose) {
+    case 'jump':
+    case 'cheer':
+    case 'flip':
+    case 'fly':
+    case 'run':
+      return { mouth: 'open', eyes: 'wide' };
+    case 'dance':
+    case 'floss':
+    case 'dab':
+    case 'moonwalk':
+    case 'breakdance':
+    case 'wave':
+    case 'clap':
+      return { mouth: 'grin', eyes: 'dot' };
+    case 'think':
+    case 'sneak':
+    case 'look':
+      return { mouth: 'flat', eyes: 'dot' };
+    case 'punch':
+    case 'kick':
+      return { mouth: 'frown', eyes: 'dot' };
+    case 'faint':
+      return { mouth: 'open', eyes: 'cross' };
+    case 'zombie':
+      return { mouth: 'frown', eyes: 'wide' };
+    case 'bow':
+      return { mouth: 'smile', eyes: 'shut' };
+    default:
+      return { mouth: 'smile', eyes: 'dot' };
+  }
+}
+
+export function ground(cx: number, groundY: number, scale: number, lift: number, wide = 0.26): Shape {
+  const shrink = Math.max(0.45, 1 - Math.abs(Math.min(0, lift)) * 1.6);
+  return { k: 'oval', x: cx, y: groundY, rx: scale * wide * shrink, ry: scale * 0.075 * shrink, c: 0x071320, a: 0.3 * shrink };
+}
+
+/** Turns head-space points (in head radii, x towards the face) into page points. */
+function headSpace(j: FigureJoints): (x: number, y: number) => [number, number] {
+  const c = Math.cos(j.tilt);
+  const n = Math.sin(j.tilt);
+  return (x, y) => {
+    const lx = x * j.facing * j.headR;
+    const ly = y * j.headR;
+    return [j.head[0] + lx * c - ly * n, j.head[1] + lx * n + ly * c];
+  };
+}
+
+function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
+  const at = headSpace(j);
+  const r = j.headR;
+  const arc = (from: number, to: number, radius: number, steps = 8): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const a = ((from + ((to - from) * i) / steps) * Math.PI) / 180;
+      out.push(...at(Math.cos(a) * radius, Math.sin(a) * radius));
+    }
+    return out;
+  };
+  switch (variant) {
+    case 'blue': {
+      // Spiky hair: a row of points across the top.
+      const spikes: Shape[] = [];
+      for (let i = 0; i < 5; i++) {
+        const a = 205 + i * 30;
+        const left = ((a - 17) * Math.PI) / 180;
+        const right = ((a + 17) * Math.PI) / 180;
+        const top = (a * Math.PI) / 180;
+        spikes.push({
+          k: 'poly',
+          p: [
+            ...at(Math.cos(left) * 0.95, Math.sin(left) * 0.95),
+            ...at(Math.cos(top) * 1.7, Math.sin(top) * 1.7),
+            ...at(Math.cos(right) * 0.95, Math.sin(right) * 0.95),
+          ],
+          c: color,
+        });
+      }
+      return [{ k: 'poly', p: arc(195, 345, 1.08), c: color }, ...spikes];
+    }
+    case 'red': {
+      // Hair swept back into a ponytail, tied with a bow.
+      const [tx, ty] = at(-1.25, -0.15);
+      const [ex, ey] = at(-1.7, 0.75);
+      const [bx, by] = at(-0.95, -0.55);
+      return [
+        { k: 'line', p: [tx, ty, ex, ey], w: r * 0.62, c: color },
+        { k: 'poly', p: arc(170, 335, 1.1), c: color },
+        { k: 'disc', x: bx, y: by, r: r * 0.27, c: 0xffd23f },
+      ];
+    }
+    case 'green': {
+      // A bobble hat.
+      const [px, py] = at(-0.1, -1.5);
+      return [
+        { k: 'poly', p: arc(188, 352, 1.12), c: color },
+        { k: 'line', p: [...at(-1.02, -0.22), ...at(1.02, -0.22)], w: r * 0.34, c: shade(color, 0.55) },
+        { k: 'disc', x: px, y: py, r: r * 0.36, c: shade(color, 0.6) },
+      ];
+    }
+    case 'ink':
+    default:
+      // A cap with the peak pointing where the figure looks.
+      return [
+        { k: 'poly', p: arc(186, 354, 1.1), c: 0xe23d4a },
+        { k: 'line', p: [...at(0.75, -0.2), ...at(1.7, -0.12)], w: r * 0.3, c: 0xc22a38 },
+        { k: 'disc', x: at(0, -1.12)[0], y: at(0, -1.12)[1], r: r * 0.14, c: 0xffd23f },
+      ];
+  }
+}
+
+function faceShapes(pose: PoseId, j: FigureJoints): Shape[] {
+  const at = headSpace(j);
+  const r = j.headR;
+  const ink = 0x16202f;
+  const { mouth, eyes } = faceFor(pose);
+  const out: Shape[] = [];
+  // The face sits a little towards the way the figure looks.
+  for (const ex of [-0.12, 0.52]) {
+    const [x, y] = at(ex, -0.02);
+    if (eyes === 'cross') {
+      const d = r * 0.17;
+      out.push({ k: 'line', p: [x - d, y - d, x + d, y + d], w: r * 0.11, c: ink });
+      out.push({ k: 'line', p: [x - d, y + d, x + d, y - d], w: r * 0.11, c: ink });
+    } else if (eyes === 'shut') {
+      out.push({ k: 'line', p: [...at(ex - 0.17, 0), ...at(ex, 0.1), ...at(ex + 0.17, 0)], w: r * 0.1, c: ink });
+    } else {
+      const size = eyes === 'wide' ? 0.2 : 0.15;
+      if (eyes === 'wide') out.push({ k: 'disc', x, y, r: r * 0.27, c: 0xffffff });
+      out.push({ k: 'disc', x, y, r: r * size, c: ink });
+      out.push({ k: 'disc', x: x - r * 0.05, y: y - r * 0.06, r: r * 0.055, c: 0xffffff });
+    }
+  }
+  // A blush on the near cheek.
+  const [cx, cy] = at(-0.42, 0.34);
+  out.push({ k: 'disc', x: cx, y: cy, r: r * 0.17, c: 0xff8fa3, a: 0.45 });
+  const [mx, my] = at(0.24, 0.5);
+  switch (mouth) {
+    case 'open':
+      out.push({ k: 'oval', x: mx, y: my, rx: r * 0.2, ry: r * 0.24, c: 0x7a1f2b });
+      break;
+    case 'grin':
+      out.push({ k: 'poly', p: [...at(-0.14, 0.36), ...at(0.62, 0.36), ...at(0.46, 0.68), ...at(0.24, 0.76), ...at(0.02, 0.68)], c: 0x7a1f2b });
+      out.push({ k: 'line', p: [...at(-0.04, 0.42), ...at(0.52, 0.42)], w: r * 0.1, c: 0xffffff });
+      break;
+    case 'flat':
+      out.push({ k: 'line', p: [...at(0.02, 0.52), ...at(0.46, 0.52)], w: r * 0.1, c: ink });
+      break;
+    case 'frown':
+      out.push({ k: 'line', p: [...at(-0.04, 0.62), ...at(0.24, 0.48), ...at(0.52, 0.62)], w: r * 0.1, c: ink });
+      break;
+    case 'smile':
+    default:
+      out.push({ k: 'line', p: [...at(-0.06, 0.42), ...at(0.24, 0.6), ...at(0.54, 0.42)], w: r * 0.1, c: ink });
+  }
+  return out;
+}
+
+/** A cartoon stick person `scale` tall standing at (cx, cy). */
+export function figureShapes(cx: number, cy: number, scale: number, look: FigureLook): Shape[] {
+  const color = STICK_HEX[look.variant as StickColor] ?? STICK_HEX.ink;
+  const far = shade(color, -0.28);
+  const j = figureJoints(look.pose, look.phase, cx, cy, scale, look.facing ?? 1, look.stretch ?? 1);
+  const limb = Math.max(3, scale * 0.078);
+  const body = Math.max(5, scale * 0.17);
+  const edge = Math.max(2, scale * 0.028);
+  const outline = look.outline ?? 0x05101d;
+  const shoe = shade(color, -0.5);
+  const skin = shade(color, 0.8);
+
+  const arm = (side: 'L' | 'R', tint: number, w: number): Shape => ({
+    k: 'line',
+    p: [...j[`shoulder${side}`], ...j[`elbow${side}`], ...j[`hand${side}`]],
+    w,
+    c: tint,
+  });
+  const leg = (side: 'L' | 'R', tint: number, w: number): Shape => ({
+    k: 'line',
+    p: [...j[`hip${side}`], ...j[`knee${side}`], ...j[`foot${side}`]],
+    w,
+    c: tint,
+  });
+  const foot = (side: 'L' | 'R', tint: number, w: number): Shape => ({
+    k: 'line',
+    p: [...j[`foot${side}`], ...j[`toe${side}`]],
+    w,
+    c: tint,
+  });
+  const spine: number[] = [...j.neck, ...j.hip];
+  const waist: number[] = [j.hip[0] + (j.neck[0] - j.hip[0]) * 0.22, j.hip[1] + (j.neck[1] - j.hip[1]) * 0.22, ...j.hip];
+
+  const shapes: Shape[] = [];
+  if (!look.noShadow) shapes.push(ground(cx, j.groundY, scale, j.lift, Math.abs(Math.sin(j.tilt)) > 0.8 ? 0.42 : 0.26));
+
+  // The outline first: every part again, a little fatter, in one colour.
+  const o = { c: outline, a: 0.6 };
+  for (const side of ['L', 'R'] as const) {
+    shapes.push({ ...arm(side, 0, limb + edge * 2), ...o }, { ...leg(side, 0, limb + edge * 2), ...o });
+    shapes.push({ ...foot(side, 0, limb * 1.25 + edge * 2), ...o });
+  }
+  shapes.push({ k: 'line', p: spine, w: body + edge * 2, ...o });
+  shapes.push({ k: 'disc', x: j.head[0], y: j.head[1], r: j.headR * 1.12 + edge, ...o });
+
+  // Far limbs, body, near leg, head, then the near arm on top.
+  shapes.push(arm('L', far, limb), leg('L', far, limb), foot('L', shade(shoe, -0.2), limb * 1.25));
+  shapes.push({ k: 'disc', x: j.handL[0], y: j.handL[1], r: limb * 0.72, c: shade(skin, -0.18) });
+  shapes.push({ k: 'line', p: spine, w: body, c: color });
+  shapes.push({ k: 'line', p: waist, w: body, c: shade(color, -0.32) });
+  shapes.push(leg('R', color, limb), foot('R', shoe, limb * 1.25));
+  shapes.push({ k: 'line', p: [...j.neck, ...j.head], w: limb, c: skin });
+  shapes.push({ k: 'disc', x: j.head[0], y: j.head[1], r: j.headR * 1.12, c: skin });
+  shapes.push(...hairShapes(look.variant, j, color));
+  shapes.push(...faceShapes(look.pose, j));
+  shapes.push(arm('R', shade(color, 0.12), limb));
+  shapes.push({ k: 'disc', x: j.handR[0], y: j.handR[1], r: limb * 0.72, c: skin });
+  return shapes;
+}
+
+/** Points on a circle, for wedges and stars. */
+function ringPoints(cx: number, cy: number, r: number, from: number, to: number, steps: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = from + ((to - from) * i) / steps;
+    out.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  return out;
+}
+
+function starPoints(cx: number, cy: number, outer: number, inner: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 === 0 ? outer : inner;
+    out.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  }
+  return out;
+}
+
+/** A prop sized to stand beside a figure `scale` tall, centred on (cx, cy). */
+export function objectShapes(
+  kind: ObjectKind,
+  cx: number,
+  cy: number,
+  scale: number,
+  stretch = 1,
+  noShadow = false,
+): Shape[] {
+  const s = scale * 0.6;
+  const base = cy + s * 0.5;
+  const squeeze = 1 / Math.sqrt(Math.max(0.4, stretch));
+  // Squash and stretch from the ground up, like the cast.
+  const X = (dx: number): number => cx + dx * s * squeeze;
+  const Y = (dy: number): number => base + (dy - 0.5) * s * stretch;
+  const W = (w: number): number => w * s * squeeze;
+  const H = (h: number): number => h * s * stretch;
+  const R = (r: number): number => r * s * Math.min(squeeze, stretch);
+  const out: Shape[] = noShadow ? [] : [ground(cx, base, scale, 0, kind === 'car' || kind === 'bench' ? 0.5 : 0.3)];
+  const edge = 0x0a1422;
+
+  switch (kind) {
+    case 'ball': {
+      const r = R(0.5);
+      const y = Y(0.02);
+      out.push({ k: 'disc', x: cx, y, r: r + 2.5, c: edge, a: 0.6 });
+      out.push({ k: 'disc', x: cx, y, r, c: 0xffffff });
+      // Beach-ball wedges fanning out from a point near the top.
+      const colors = [0xff4d6d, 0xffd23f, 0x3aa0ff];
+      const px = cx - r * 0.2;
+      const py = y - r * 0.35;
+      colors.forEach((c, i) => {
+        const from = -0.5 + i * 2.1;
+        out.push({ k: 'poly', p: [px, py, ...ringPoints(cx, y, r, from, from + 1.05, 6)], c });
+      });
+      out.push({ k: 'disc', x: px, y: py, r: r * 0.16, c: 0xffffff });
+      out.push({ k: 'oval', x: cx - r * 0.38, y: y - r * 0.5, rx: r * 0.2, ry: r * 0.11, c: 0xffffff, a: 0.55 });
+      out.push({ k: 'poly', p: ringPoints(cx, y, r, 0.35, 2.2, 8).concat(ringPoints(cx - r * 0.1, y - r * 0.18, r, 2.2, 0.35, 8)), c: 0x06101c, a: 0.16 });
+      break;
+    }
+    case 'crate': {
+      const x = X(-0.5);
+      const y = Y(-0.48);
+      const w = W(1);
+      const h = H(0.98);
+      out.push({ k: 'box', x: x - 2.5, y: y - 2.5, w: w + 5, h: h + 5, r: 6, c: edge, a: 0.6 });
+      out.push({ k: 'box', x, y, w, h, r: 4, c: 0xc98a45 });
+      for (let i = 1; i < 4; i++) out.push({ k: 'line', p: [x + 3, y + (h * i) / 4, x + w - 3, y + (h * i) / 4], w: 1.5, c: 0x8a5a24, a: 0.8 });
+      const t = Math.max(3, w * 0.13);
+      out.push({ k: 'line', p: [x + t / 2, y + t / 2, x + w - t / 2, y + h - t / 2], w: t, c: 0xe2a65c });
+      for (const [bx, by, bw, bh] of [
+        [x, y, w, t],
+        [x, y + h - t, w, t],
+        [x, y, t, h],
+        [x + w - t, y, t, h],
+      ] as const) {
+        out.push({ k: 'box', x: bx, y: by, w: bw, h: bh, r: 2, c: 0xe9b36a });
+      }
+      for (const [nx, ny] of [
+        [x + t / 2, y + t / 2],
+        [x + w - t / 2, y + t / 2],
+        [x + t / 2, y + h - t / 2],
+        [x + w - t / 2, y + h - t / 2],
+      ] as const) {
+        out.push({ k: 'disc', x: nx, y: ny, r: Math.max(1.2, t * 0.2), c: 0x6b4318 });
+      }
+      break;
+    }
+    case 'tree': {
+      out.push({ k: 'poly', p: [X(-0.13), Y(0.5), X(-0.08), Y(-0.1), X(0.08), Y(-0.1), X(0.13), Y(0.5)], c: 0x6b4226 });
+      out.push({ k: 'line', p: [X(-0.02), Y(0.42), X(-0.03), Y(0.02)], w: Math.max(1.5, W(0.04)), c: 0x8a5a36, a: 0.8 });
+      const leaves: [number, number, number, number][] = [
+        [0, -0.42, 0.5, 0x1f9e58],
+        [-0.34, -0.28, 0.34, 0x24b368],
+        [0.34, -0.3, 0.36, 0x1f9e58],
+        [-0.14, -0.62, 0.34, 0x2fc874],
+        [0.18, -0.6, 0.3, 0x38d57d],
+      ];
+      for (const [dx, dy, r] of leaves) out.push({ k: 'disc', x: X(dx), y: Y(dy), r: R(r) + 2.5, c: edge, a: 0.5 });
+      for (const [dx, dy, r, c] of leaves) out.push({ k: 'disc', x: X(dx), y: Y(dy), r: R(r), c });
+      out.push({ k: 'disc', x: X(-0.2), y: Y(-0.66), r: R(0.16), c: 0x6fe6a0, a: 0.6 });
+      for (const [dx, dy] of [
+        [-0.3, -0.24],
+        [0.26, -0.42],
+        [0.02, -0.2],
+      ] as const) {
+        out.push({ k: 'disc', x: X(dx), y: Y(dy), r: R(0.075), c: 0xff4d5e });
+        out.push({ k: 'disc', x: X(dx - 0.02), y: Y(dy - 0.02), r: R(0.025), c: 0xffffff, a: 0.8 });
+      }
+      break;
+    }
+    case 'car': {
+      const body = 0xff5d5d;
+      out.push({ k: 'box', x: X(-0.86) - 2.5, y: Y(-0.02) - 2.5, w: W(1.72) + 5, h: H(0.44) + 5, r: 10, c: edge, a: 0.6 });
+      out.push({ k: 'poly', p: [X(-0.5), Y(0), X(-0.34), Y(-0.36), X(0.3), Y(-0.36), X(0.52), Y(0)], c: shade(body, -0.18) });
+      out.push({ k: 'poly', p: [X(-0.4), Y(-0.02), X(-0.28), Y(-0.3), X(-0.04), Y(-0.3), X(-0.04), Y(-0.02)], c: 0xbfe9ff });
+      out.push({ k: 'poly', p: [X(0.03), Y(-0.02), X(0.03), Y(-0.3), X(0.26), Y(-0.3), X(0.42), Y(-0.02)], c: 0xbfe9ff });
+      out.push({ k: 'box', x: X(-0.86), y: Y(-0.02), w: W(1.72), h: H(0.44), r: 9, c: body });
+      out.push({ k: 'box', x: X(-0.8), y: Y(0.02), w: W(1.6), h: H(0.1), r: 4, c: shade(body, 0.3), a: 0.7 });
+      out.push({ k: 'line', p: [X(0), Y(0.04), X(0), Y(0.36)], w: 1.5, c: shade(body, -0.35), a: 0.8 });
+      out.push({ k: 'oval', x: X(0.8), y: Y(0.14), rx: W(0.06), ry: H(0.07), c: 0xffe98a });
+      out.push({ k: 'oval', x: X(-0.82), y: Y(0.14), rx: W(0.04), ry: H(0.06), c: 0xb3202e });
+      out.push({ k: 'box', x: X(-0.9), y: Y(0.3), w: W(1.8), h: H(0.1), r: 3, c: 0xd9e2ef });
+      for (const wx of [-0.5, 0.5]) {
+        out.push({ k: 'disc', x: X(wx), y: Y(0.38), r: R(0.2), c: 0x141b29 });
+        out.push({ k: 'disc', x: X(wx), y: Y(0.38), r: R(0.1), c: 0xcfd8e6 });
+        out.push({ k: 'disc', x: X(wx), y: Y(0.38), r: R(0.035), c: 0x5a6578 });
+      }
+      break;
+    }
+    case 'star': {
+      const y = Y(0);
+      out.push({ k: 'poly', p: starPoints(cx, y, R(0.62) + 3, R(0.3) + 2.5), c: edge, a: 0.6 });
+      out.push({ k: 'poly', p: starPoints(cx, y, R(0.62), R(0.3)), c: 0xffc61a });
+      out.push({ k: 'poly', p: starPoints(cx, y - R(0.02), R(0.44), R(0.24)), c: 0xffe066 });
+      for (const ex of [-0.11, 0.11]) out.push({ k: 'disc', x: cx + R(ex), y: y - R(0.03), r: R(0.045), c: 0x3a2a05 });
+      out.push({ k: 'line', p: [cx - R(0.1), y + R(0.09), cx, y + R(0.15), cx + R(0.1), y + R(0.09)], w: Math.max(1.5, R(0.035)), c: 0x3a2a05 });
+      out.push({ k: 'disc', x: cx - R(0.2), y: y - R(0.24), r: R(0.05), c: 0xffffff, a: 0.85 });
+      break;
+    }
+    case 'bench': {
+      const wood = 0xb97a3c;
+      const iron = 0x2a3344;
+      for (const lx of [-0.62, 0.62]) {
+        out.push({ k: 'line', p: [X(lx), Y(0.08), X(lx), Y(0.5)], w: Math.max(2.5, W(0.07)), c: iron });
+        out.push({ k: 'line', p: [X(lx), Y(0.08), X(lx), Y(-0.34)], w: Math.max(2.5, W(0.07)), c: iron });
+        out.push({ k: 'line', p: [X(lx - 0.1), Y(0.5), X(lx + 0.1), Y(0.5)], w: Math.max(2.5, W(0.07)), c: iron });
+      }
+      for (const [dy, tint] of [
+        [-0.3, 0.12],
+        [-0.14, 0],
+      ] as const) {
+        out.push({ k: 'box', x: X(-0.78) - 2, y: Y(dy) - 2, w: W(1.56) + 4, h: H(0.12) + 4, r: 4, c: edge, a: 0.5 });
+        out.push({ k: 'box', x: X(-0.78), y: Y(dy), w: W(1.56), h: H(0.12), r: 3, c: shade(wood, tint) });
+      }
+      out.push({ k: 'box', x: X(-0.84) - 2, y: Y(0.06) - 2, w: W(1.68) + 4, h: H(0.14) + 4, r: 4, c: edge, a: 0.5 });
+      out.push({ k: 'box', x: X(-0.84), y: Y(0.06), w: W(1.68), h: H(0.14), r: 3, c: shade(wood, 0.2) });
+      out.push({ k: 'line', p: [X(-0.8), Y(0.1), X(0.8), Y(0.1)], w: 1.5, c: 0xffffff, a: 0.3 });
+      break;
+    }
+  }
+  return out;
+}

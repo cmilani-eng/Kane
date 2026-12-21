@@ -1,22 +1,28 @@
 /**
- * Movie Animator — download JSON, share, and record a WebM of the short.
- * Pure browser helpers; the scene calls these after the movie is finished.
+ * Movie Animator — download JSON, share, and record a WebM of the short with its sound.
+ * Pure browser helpers; the scene calls these after the movie is finished. A frame is painted
+ * from the same shape lists as the stage, so the video looks like what the player made.
  *
  * Called by: MovieAnimatorScene.ts
  * Tested by: movieExport.test.ts
  */
-import { sceneColors } from './movieArt';
+import { actorScale, nightScene, sceneColors } from './movieArt';
+import { effectShapes, stageShake } from './movieEffects';
+import { figureShapes, objectShapes } from './movieFigure';
 import { poseRig } from './moviePose';
 import {
+  activeCues,
   defaultTitle,
   isSpeechId,
   sampleMovie,
+  spokenLine,
   type ActorSample,
   type Movie,
   type ObjectKind,
-  type PoseId,
 } from './movieRules';
+import { css, paintShapes } from './movieShapes';
 import { paintSpeechBubble, speechAnchor } from './movieSpeech';
+import { paintBackdrop } from './movieStageArt';
 
 export function movieFileName(movie: Movie, ext: string): string {
   const base = defaultTitle(movie)
@@ -95,140 +101,33 @@ export async function shareMovie(
 
 // ---------------------------------------------------------------- offline frame paint (for WebM)
 
-function paintStick(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  scale: number,
-  color: string,
-  pose: PoseId,
-  phase: number,
-): void {
-  const s = scale;
-  const rig = poseRig(pose, phase);
-  const oy = cy + rig.lift * s;
-  const hip = oy + s * 0.08;
-  const shoulder = oy - s * 0.24;
-  const headR = s * 0.13;
-  const tip = (px: number, py: number): [number, number] => {
-    if (!rig.lean) return [px, py];
-    const dx = px - cx;
-    const dy = py - hip;
-    const c = Math.cos(rig.lean);
-    const n = Math.sin(rig.lean);
-    return [cx + dx * c - dy * n, hip + dx * n + dy * c];
-  };
-  const [neckX, neckY] = tip(cx, shoulder - headR * 0.6);
-  const [shoulderX, shoulderY] = tip(cx, shoulder);
-  const [headX, headY] = tip(cx, shoulder - headR * 1.55);
-  const arms: [number, number][] = [
-    tip(cx + rig.armL * s, oy + rig.armLY * s),
-    tip(cx + rig.armR * s, oy + rig.armRY * s),
-  ];
-  const feet: [number, number][] = [
-    [cx + rig.legL * s, oy + s * 0.4],
-    [cx + rig.legR * s, oy + s * 0.4],
-  ];
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(2, s * 0.045);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(headX, headY, headR, 0, Math.PI * 2);
-  ctx.moveTo(neckX, neckY);
-  ctx.lineTo(cx, hip);
-  for (const [jx, jy] of arms) {
-    ctx.moveTo(shoulderX, shoulderY);
-    ctx.lineTo(jx, jy);
-  }
-  for (const [jx, jy] of feet) {
-    ctx.moveTo(cx, hip);
-    ctx.lineTo(jx, jy);
-  }
-  ctx.stroke();
-}
-
+/** A stand-in for a 3D character, used only when the real 3D stage cannot be drawn for the video. */
 function paintBlocky(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   scale: number,
   color: string,
-  pose: PoseId,
-  phase: number,
+  sample: ActorSample,
 ): void {
   const s = scale * 0.55;
-  const cycle = Math.sin(phase * Math.PI * 2);
-  let lift = 0;
-  if (pose === 'jump') lift = -s * (0.2 + Math.sin(phase * Math.PI) * 0.1);
-  if (pose === 'sit') lift = s * 0.2;
-  if (pose === 'dance' || pose === 'cheer') {
-    lift = -s * (0.08 + Math.abs(cycle) * 0.08);
-  }
-  if (pose === 'sneak') lift = s * 0.12;
-  if (pose === 'bow') lift = s * 0.08;
-  const y = cy + lift;
+  const rig = poseRig(sample.pose, sample.phase);
+  const stretch = sample.stretch ?? 1;
+  ctx.save();
+  ctx.translate(cx, cy + rig.lift * scale);
+  ctx.rotate((rig.spin + rig.lean * 0.5) * (sample.facing ?? 1));
+  ctx.scale(1 / Math.sqrt(stretch), stretch);
   ctx.fillStyle = color;
-  ctx.fillRect(cx - s * 0.35, y - s * 0.9, s * 0.7, s * 0.7);
+  ctx.fillRect(-s * 0.35, -s * 0.9, s * 0.7, s * 0.7);
   ctx.beginPath();
-  ctx.arc(cx, y - s * 1.15, s * 0.28, 0, Math.PI * 2);
+  ctx.arc(0, -s * 1.15, s * 0.28, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#2a3344';
-  ctx.fillRect(cx - s * 0.32, y - s * 0.2, s * 0.22, s * 0.55);
-  ctx.fillRect(cx + s * 0.1, y - s * 0.2, s * 0.22, s * 0.55);
+  ctx.fillRect(-s * 0.32, -s * 0.2, s * 0.22, s * 0.55);
+  ctx.fillRect(s * 0.1, -s * 0.2, s * 0.22, s * 0.55);
+  ctx.restore();
 }
 
-function paintObject(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  scale: number,
-  kind: ObjectKind,
-): void {
-  const s = scale * 0.5;
-  if (kind === 'ball') {
-    ctx.fillStyle = '#ff5d73';
-    ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.45, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === 'crate') {
-    ctx.fillStyle = '#d99a4e';
-    ctx.fillRect(cx - s * 0.4, cy - s * 0.4, s * 0.8, s * 0.8);
-  } else if (kind === 'tree') {
-    ctx.fillStyle = '#6b4226';
-    ctx.fillRect(cx - s * 0.08, cy - s * 0.1, s * 0.16, s * 0.5);
-    ctx.fillStyle = '#2fbf6e';
-    ctx.beginPath();
-    ctx.arc(cx, cy - s * 0.35, s * 0.4, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === 'car') {
-    ctx.fillStyle = '#4fb8ff';
-    ctx.fillRect(cx - s * 0.6, cy - s * 0.15, s * 1.2, s * 0.35);
-  } else if (kind === 'star') {
-    ctx.fillStyle = '#ffd23f';
-    ctx.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-      const x = cx + Math.cos(a) * s * 0.45;
-      const y = cy + Math.sin(a) * s * 0.45;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-      const b = a + Math.PI / 5;
-      ctx.lineTo(cx + Math.cos(b) * s * 0.18, cy + Math.sin(b) * s * 0.18);
-    }
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    ctx.fillStyle = '#8b5a2b';
-    ctx.fillRect(cx - s * 0.55, cy - s * 0.08, s * 1.1, s * 0.16);
-  }
-}
-
-const STICK_HEX: Record<string, string> = {
-  ink: '#1a2233',
-  blue: '#2f6dff',
-  red: '#e23d4a',
-  green: '#2fbf6e',
-};
 const BODY_HEX: Record<string, string> = {
   strong: '#e07a3a',
   fat: '#f0ac1c',
@@ -236,53 +135,82 @@ const BODY_HEX: Record<string, string> = {
   skinny: '#c59bff',
 };
 
-function paintSample(
-  ctx: CanvasRenderingContext2D,
-  sample: ActorSample,
-  mode: Movie['mode'],
-  w: number,
-  h: number,
-): void {
-  const cx = sample.x * w;
-  const cy = sample.y * h;
-  const scale = Math.min(w, h) * 0.28;
-  if (sample.kind === 'object') {
-    paintObject(ctx, cx, cy, scale, sample.variant as ObjectKind);
-    return;
-  }
-  if (mode === '2d') {
-    paintStick(ctx, cx, cy, scale, STICK_HEX[sample.variant] ?? STICK_HEX.ink!, sample.pose, sample.phase);
-  } else {
-    paintBlocky(ctx, cx, cy, scale, BODY_HEX[sample.variant] ?? BODY_HEX.normal!, sample.pose, sample.phase);
-  }
+export interface FrameOptions {
+  /** Turns a phrase id into the words in the player's language (English when left out). */
+  readonly speechText?: (id: string) => string | null;
+  /** The scene already painted at this size, so it is not repainted for every frame. */
+  readonly backdrop?: CanvasImageSource | null;
+  /** Draws a 3D movie's cast and set for this moment and hands back the picture, or null. */
+  readonly stage3d?: (samples: readonly ActorSample[]) => CanvasImageSource | null;
+  /** Where a 3D actor's head was drawn (a 0..1 point of the frame), for its speech bubble. */
+  readonly headAt?: (actorId: string) => { x: number; y: number } | null;
 }
 
-/** Draw one export frame onto a 2D canvas (works for both 2D and 3D movies). */
+/** Draw one export frame onto a 2D canvas: the set, the cast, speech and effects. */
 export function paintMovieFrame(
   ctx: CanvasRenderingContext2D,
   movie: Movie,
   t: number,
   w: number,
   h: number,
-  speechText: (id: string) => string | null = defaultSpeechText,
+  options: FrameOptions | ((id: string) => string | null) = {},
 ): void {
-  const colors = sceneColors(movie.scene);
-  const sky = `#${colors.sky.toString(16).padStart(6, '0')}`;
-  const ground = `#${colors.ground.toString(16).padStart(6, '0')}`;
-  ctx.fillStyle = sky;
+  const opts: FrameOptions = typeof options === 'function' ? { speechText: options } : options;
+  const speechText = opts.speechText ?? defaultSpeechText;
+  const frame = { x: 0, y: 0, w, h };
+  const scale = actorScale(frame);
+  const samples = sampleMovie(movie, t);
+  const active = activeCues(movie, t);
+  const shake = stageShake(active, scale);
+
+  ctx.save();
+  ctx.fillStyle = css(sceneColors(movie.scene).sky);
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = ground;
-  ctx.fillRect(0, h * 0.72, w, h * 0.28);
-  const scale = Math.min(w, h) * 0.28;
-  for (const sample of sampleMovie(movie, t)) {
-    paintSample(ctx, sample, movie.mode, w, h);
-    if (sample.kind !== 'character' || !sample.say) continue;
-    const line = speechText(sample.say);
-    if (!line) continue;
-    const cx = sample.x * w;
-    const cy = sample.y * h;
-    paintSpeechBubble(ctx, cx, speechAnchor(cy, scale), line, Math.max(0.9, scale / 80));
+  ctx.translate(shake.dx, shake.dy);
+
+  const world = movie.mode === '3d' ? (opts.stage3d?.(samples) ?? null) : null;
+  if (world) {
+    ctx.drawImage(world, 0, 0, w, h);
+  } else {
+    if (opts.backdrop) ctx.drawImage(opts.backdrop, 0, 0, w, h);
+    else paintBackdrop(ctx, w, h, movie.scene);
+    // Back to front, so an actor standing nearer the camera overlaps one behind.
+    for (const sample of [...samples].sort((a, b) => a.y - b.y)) {
+      const cx = sample.x * w;
+      const cy = sample.y * h;
+      if (sample.kind === 'object') {
+        paintShapes(ctx, objectShapes(sample.variant as ObjectKind, cx, cy, scale, sample.stretch));
+      } else if (movie.mode === '2d') {
+        paintShapes(
+          ctx,
+          figureShapes(cx, cy, scale, {
+            variant: sample.variant,
+            pose: sample.pose,
+            phase: sample.phase,
+            facing: sample.facing,
+            stretch: sample.stretch,
+            outline: nightScene(movie.scene) ? 0xcfe6ff : 0x05101d,
+          }),
+        );
+      } else {
+        paintBlocky(ctx, cx, cy, scale * 1.4, BODY_HEX[sample.variant] ?? BODY_HEX.normal!, sample);
+      }
+    }
   }
+
+  for (const sample of samples) {
+    const line = spokenLine(sample, speechText);
+    if (!line) continue;
+    const head = world ? (opts.headAt?.(sample.id) ?? null) : null;
+    const lift = movie.mode === '3d' ? 1.15 : 1;
+    const bx = (head?.x ?? sample.x) * w;
+    const by = head ? head.y * h : speechAnchor(sample.y * h, scale * lift);
+    paintSpeechBubble(ctx, bx, by, line, Math.max(0.85, scale / 70));
+  }
+  for (const { cue, age } of active) {
+    paintShapes(ctx, effectShapes(cue.fx, age, cue.x * w, cue.y * h, scale, frame), frame);
+  }
+  ctx.restore();
 }
 
 /** Fallback labels when the recorder runs without the live i18n table. */
@@ -304,31 +232,34 @@ function defaultSpeechText(id: string): string | null {
 }
 
 function pickRecorderMime(): string {
-  const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   for (const type of candidates) {
     if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) return type;
   }
   return 'video/webm';
 }
 
+export interface RecordOptions extends FrameOptions {
+  width?: number;
+  height?: number;
+  fps?: number;
+  /** The studio's sound, recorded alongside the picture. */
+  audioTrack?: MediaStreamTrack | null;
+  /** Called as the recording moves from one movie time to the next, to play the sound for that stretch. */
+  onAdvance?: (from: number, to: number) => void;
+}
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
 /**
- * Step through the movie on an offscreen canvas and return a WebM blob.
+ * Play the movie through on an offscreen canvas, in real time, and return a WebM blob.
  * Returns null when MediaRecorder / captureStream is unavailable.
  */
-export async function recordMovieWebm(
-  movie: Movie,
-  opts: {
-    width?: number;
-    height?: number;
-    fps?: number;
-    /** Turns a phrase id into the words in the player's language (English when left out). */
-    speechText?: (id: string) => string | null;
-  } = {},
-): Promise<Blob | null> {
+export async function recordMovieWebm(movie: Movie, opts: RecordOptions = {}): Promise<Blob | null> {
   if (typeof document === 'undefined' || typeof MediaRecorder === 'undefined') return null;
   const width = opts.width ?? 640;
   const height = opts.height ?? 360;
-  const fps = opts.fps ?? 12;
+  const fps = opts.fps ?? 20;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -336,12 +267,33 @@ export async function recordMovieWebm(
   if (!ctx) return null;
   const stream = canvas.captureStream?.(fps);
   if (!stream) return null;
+  if (opts.audioTrack) {
+    try {
+      stream.addTrack(opts.audioTrack);
+    } catch {
+      // A silent video beats no video.
+    }
+  }
+
+  // The set is painted once and stamped under every frame.
+  let backdrop: CanvasImageSource | null = null;
+  if (movie.mode === '2d' || !opts.stage3d) {
+    const sheet = document.createElement('canvas');
+    sheet.width = width;
+    sheet.height = height;
+    const sheetCtx = sheet.getContext('2d');
+    if (sheetCtx) {
+      paintBackdrop(sheetCtx, width, height, movie.scene);
+      backdrop = sheet;
+    }
+  }
+  const frameOptions: FrameOptions = { speechText: opts.speechText, backdrop, stage3d: opts.stage3d, headAt: opts.headAt };
 
   const mime = pickRecorderMime();
   const chunks: BlobPart[] = [];
   let recorder: MediaRecorder;
   try {
-    recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1_200_000 });
+    recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2_000_000 });
   } catch {
     try {
       recorder = new MediaRecorder(stream);
@@ -363,29 +315,34 @@ export async function recordMovieWebm(
 
   try {
     recorder.start(100);
-    const frames = Math.max(1, Math.ceil(movie.duration * fps));
-    for (let i = 0; i <= frames; i++) {
+    // The recorder stamps frames by the clock, so the movie is played by the clock too: the
+    // picture and the sound then stay in step however long a frame takes to paint.
+    const began = now();
+    let last = 0;
+    for (;;) {
       // The recorder can stop itself on an error; painting on would only waste the child's time.
       if (recorder.state === 'inactive') break;
-      const t = (i / frames) * movie.duration;
-      paintMovieFrame(ctx, movie, t, width, height, opts.speechText);
-      // Let the capture stream pick up the frame.
+      const t = Math.min(movie.duration, (now() - began) / 1000);
+      paintMovieFrame(ctx, movie, t, width, height, frameOptions);
+      if (t > last) opts.onAdvance?.(last, t);
+      last = t;
+      if (t >= movie.duration) break;
       await new Promise((r) => setTimeout(r, Math.max(8, 1000 / fps)));
     }
+    // Hold the last frame a moment so the final sounds are not cut off.
+    await new Promise((r) => setTimeout(r, 250));
     if (recorder.state !== 'inactive') recorder.stop();
     return await done;
   } catch {
     return null;
   } finally {
-    for (const track of stream.getTracks()) track.stop();
+    // The sound track belongs to the studio; only the picture's own tracks are stopped.
+    for (const track of stream.getTracks()) if (track !== opts.audioTrack) track.stop();
   }
 }
 
-export async function downloadMovieVideo(
-  movie: Movie,
-  speechText?: (id: string) => string | null,
-): Promise<boolean> {
-  const blob = await recordMovieWebm(movie, { speechText });
+export async function downloadMovieVideo(movie: Movie, opts: RecordOptions = {}): Promise<boolean> {
+  const blob = await recordMovieWebm(movie, opts);
   if (!blob) return false;
   downloadBlob(movieFileName(movie, 'webm'), blob);
   return true;
