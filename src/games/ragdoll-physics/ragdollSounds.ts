@@ -166,6 +166,18 @@ export class RagdollSounds {
     this.tone({ from: 70, to: 38, seconds: 1.6, gain: 0.16 });
   }
 
+  punch(): void {
+    this.hiss({ seconds: 0.09, gain: 0.2, from: 1500, to: 300 });
+    this.tone({ from: 210, to: 80, seconds: 0.12, gain: 0.13 });
+  }
+
+  /** The boss swallows: a crunch and a deep gulp. */
+  gulp(): void {
+    this.hiss({ seconds: 0.08, gain: 0.16, from: 2400, to: 700, filter: 'bandpass' });
+    this.tone({ from: 130, to: 330, seconds: 0.16, gain: 0.14, after: 0.1 });
+    this.tone({ from: 300, to: 90, seconds: 0.2, gain: 0.12, after: 0.26 });
+  }
+
   splash(): void {
     this.hiss({ seconds: 0.35, gain: 0.14, from: 2600, to: 500, filter: 'bandpass' });
   }

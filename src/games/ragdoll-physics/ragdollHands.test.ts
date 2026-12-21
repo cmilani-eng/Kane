@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { TAP_MS, TAP_PIXELS, isTap, planPress, planTap, pressedTap } from './ragdollControls';
-import { COLOURS, THROWER_SKIN, type DummyChoice } from './ragdollDummies';
+import { BOSS_SKIN, COLOURS, THROWER_SKIN, type DummyChoice } from './ragdollDummies';
 import { Hands, type Told } from './ragdollHands';
 import type { Vec } from './ragdollMatter';
 import type { Tool } from './ragdollRules';
@@ -81,6 +81,14 @@ describe('taps', () => {
     state.dummy = 'mix';
     tap({ x: 700, y: 300 });
     expect([...world.figures.values()].map((figure) => figure.skin)).toEqual([0, THROWER_SKIN, THROWER_SKIN, 1]);
+  });
+
+  it('ask first before putting down the boss', () => {
+    const { world, state, tap, told } = lab();
+    state.dummy = BOSS_SKIN;
+    tap({ x: 300, y: 300 });
+    expect(world.figures.size).toBe(0);
+    expect(told).toEqual([{ kind: 'boss', at: { x: 300, y: 300 } }]);
   });
 
   it('place nothing with the hand or the bin', () => {

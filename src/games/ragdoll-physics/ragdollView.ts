@@ -6,10 +6,11 @@
  * Called by: RagdollPhysicsScene.ts
  */
 import Phaser from 'phaser';
-import { LOOSE_SPRITES, balloonSprite, dummyPart, rocketSprite, type Face } from './ragdollArt';
+import { LOOSE_SPRITES, balloonSprite, dummyPart, grown, rocketSprite, type Face } from './ragdollArt';
+import { SIZE, roleOf } from './ragdollDummies';
 import { anchorPoint, type FigureEntity, type ThingEntity } from './ragdollEntities';
-import { PART_NAMES } from './ragdollFigure';
-import { HEALTH, isDead } from './ragdollHealth';
+import { PART_NAMES, type PartName } from './ragdollFigure';
+import { isDead } from './ragdollHealth';
 import { FAN, MAGNET } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
@@ -161,24 +162,33 @@ export class RagdollView {
       let view = this.figures.get(figure.id);
       if (!view) {
         const images = PART_NAMES.map((part) =>
-          this.image(this.figureLayer, textureFor(this.scene, `part-${figure.skin}-${part}`, dummyPart(part, figure.skin))),
+          this.image(this.figureLayer, this.partPicture(figure, part, 'smile')),
         );
         view = { images, face: 'smile', wheeUntil: 0 };
         this.figures.set(figure.id, view);
       }
       this.face(world, figure, view);
-      figure.rig.list.forEach((body, i) => view.images[i].setPosition(body.position.x, body.position.y).setRotation(body.angle));
+      // One being swallowed shrinks towards its chest. Big dummies have pictures of their own size.
+      const left = 1 - 0.85 * figure.swallowed;
+      const zoom = (left * figure.rig.size) / (SIZE[roleOf(figure.skin)] * ART_SCALE);
+      const middle = figure.rig.parts.chest.position;
+      // In front of the boss's face, whichever of the two came first.
+      if (figure.swallowed > 0) for (const image of view.images) this.figureLayer.bringToTop(image);
+      figure.rig.list.forEach((body, i) => {
+        const at = add(middle, scale(sub(body.position, middle), left));
+        view.images[i].setPosition(at.x, at.y).setRotation(body.angle).setScale(zoom);
+      });
       this.healthBar(world, figure);
     }
   }
 
   /** For a moment after a hard knock, shows how much more a dummy can take. */
   private healthBar(world: RagdollWorld, figure: FigureEntity): void {
-    if (isDead(figure) || figure.health >= HEALTH.full || world.time - figure.hurtAt > BAR_MS) return;
+    if (isDead(figure) || figure.health >= figure.full || world.time - figure.hurtAt > BAR_MS) return;
     const head = figure.rig.parts.head.position;
     const x = head.x - 18;
-    const y = Math.max(4, head.y - 28);
-    const left = figure.health / HEALTH.full;
+    const y = Math.max(4, head.y - 28 * figure.rig.size);
+    const left = figure.health / figure.full;
     this.lines.fillStyle(0x0a1628, 0.85);
     this.lines.fillRect(x, y, 36, 8);
     this.lines.fillStyle(left > 0.6 ? 0x7ee081 : left > 0.3 ? 0xffd23f : 0xff5d73, 1);
@@ -193,8 +203,11 @@ export class RagdollView {
     view.face = face;
     // Its colours fade too.
     if (face === 'out') for (const image of view.images) image.setTint(0xb9c0d4);
-    const key = textureFor(this.scene, `part-${figure.skin}-head-${face}`, dummyPart('head', figure.skin, face));
-    view.images[PART_NAMES.indexOf('head')].setTexture(key);
+    view.images[PART_NAMES.indexOf('head')].setTexture(this.partPicture(figure, 'head', face));
+  }
+
+  private partPicture({ skin }: FigureEntity, part: PartName, face: Face): string {
+    return textureFor(this.scene, `part-${skin}-${part}-${face}`, grown(dummyPart(part, skin, face), SIZE[roleOf(skin)]));
   }
 
   private syncThings(world: RagdollWorld): void {

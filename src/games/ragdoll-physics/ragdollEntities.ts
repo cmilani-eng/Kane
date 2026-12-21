@@ -21,6 +21,12 @@ export interface FigureEntity {
   mass: number;
   /** What it can still take; at 0 it has died. See ragdollHealth.ts. */
   health: number;
+  /** What it could take when new. */
+  full: number;
+  /** A soldier: it and other dummies pass through each other, so bystanders never block its way. */
+  passes: boolean;
+  /** 0, rising to 1 as the boss swallows it: the view shrinks it. */
+  swallowed: number;
   /** When its latest tumble began, in simulated time, and the worst knock in it. */
   hurtAt: number;
   blow: number;
@@ -108,6 +114,9 @@ export type SimEvent =
   | { type: 'splash'; at: Vec }
   /** The white dummy has thrown another. */
   | { type: 'hurled'; at: Vec; thrower: number; target: number }
+  /** The soldier or the boss has landed a punch; the boss has swallowed a dummy. */
+  | { type: 'punch'; at: Vec; by: number; target: number }
+  | { type: 'eaten'; at: Vec; by: number; target: number }
   | { type: 'pop'; at: Vec; color: number }
   | { type: 'ignite'; at: Vec }
   | { type: 'burnout'; at: Vec }

@@ -8,7 +8,7 @@
  * Tested by: ragdollHands.test.ts
  */
 import { TAP_PIXELS, isTap, planPress, planTap, type PressPlan, type TapPlan } from './ragdollControls';
-import { COLOURS, type DummyChoice } from './ragdollDummies';
+import { BOSS_SKIN, COLOURS, type DummyChoice } from './ragdollDummies';
 import type { Anchor, Entity } from './ragdollEntities';
 import { add, sub, toLocal, type Vec } from './ragdollMatter';
 import { isItem, type ItemId, type Tool } from './ragdollRules';
@@ -20,6 +20,8 @@ export type Told =
   | { kind: 'magnet'; on: boolean; at: Vec }
   | { kind: 'thrown'; speed: number }
   | { kind: 'full'; figures: boolean }
+  /** The boss is only put down once the player has said they are sure. */
+  | { kind: 'boss'; at: Vec }
   | { kind: 'need-target' | 'rope-bad' };
 
 export interface HandsHost {
@@ -216,6 +218,10 @@ export class Hands {
     // Only the objects `planTap` calls placeable arrive here; they share their names with things.
     const choice = this.host.dummy();
     const skin = choice === 'mix' ? this.nextSkin : choice;
+    if (item === 'dummy' && skin === BOSS_SKIN && !world.full('figure')) {
+      this.host.tell({ kind: 'boss', at: { ...at } });
+      return;
+    }
     const made = item === 'dummy' ? world.addFigure(at.x, at.y, skin) : world.addThing(item as ThingId, at.x, at.y);
     if (!made) {
       this.host.tell({ kind: 'full', figures: item === 'dummy' });
