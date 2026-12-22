@@ -102,6 +102,10 @@ export class RagdollShow {
       this.sounds.spout();
       this.effects.shake(8);
       this.effects.smoke(event.at, 5);
+    } else if (event.type === 'hurricane') {
+      this.sounds.gale();
+      this.effects.shake(10);
+      this.effects.word(event.at, t('ragdoll.fx.hurricane'), '#bfe9ff', 46);
     } else if (event.type === 'splash') {
       this.sounds.splash();
       this.effects.confetti(event.at, 16, 0x9fe4ff);

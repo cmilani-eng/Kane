@@ -15,6 +15,7 @@ import { FAN, MAGNET, TORNADO } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
 import { ERUPTION } from './ragdollEruption';
+import type { Hurricane } from './ragdollHurricane';
 import { TSUNAMI } from './ragdollTsunami';
 import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
 import { ART_SCALE, textureFor } from './ragdollTextures';
@@ -154,6 +155,7 @@ export class RagdollView {
     this.drawRopes(world, ropeStart);
     this.drawWave(world);
     this.drawLava(world);
+    this.drawStorm(world.hurricane, world.width, world.height);
   }
 
   // ---------------------------------------------------------------- dummies, objects, balloons
@@ -522,6 +524,24 @@ export class RagdollView {
       const size = 7 + 4 * Math.sin(this.clock / 90 + i * 2);
       const at = curl[i * 4];
       this.water.fillPoints(circlePoints(at.x + Math.sin(i * 5) * 9, at.y + Math.cos(i * 3) * 8, size, 12) as Phaser.Math.Vector2[], true);
+    }
+  }
+
+  /** The hurricane: arms of cloud winding out from the eye and turning with the wind. */
+  private drawStorm({ strength }: Hurricane, width: number, height: number): void {
+    if (strength <= 0) return;
+    this.water.fillStyle(0x0c1830, 0.35 * strength).fillRect(0, 0, width, height);
+    const turn = this.clock / 260;
+    for (let arm = 0; arm < 10; arm++) {
+      const cloud = arm % 2 === 0;
+      const line: { x: number; y: number }[] = [];
+      for (let i = 0; i <= 26; i++) {
+        const out = 0.13 + (i / 26) * 0.5;
+        const angle = turn + (arm * Math.PI) / 5 - i * 0.11;
+        line.push({ x: width / 2 + Math.cos(angle) * width * out, y: height / 2 + Math.sin(angle) * height * out });
+      }
+      this.water.lineStyle(cloud ? 20 : 4, cloud ? 0x9fc4e6 : 0xffffff, (cloud ? 0.24 : 0.5) * strength);
+      this.water.strokePoints(line as Phaser.Math.Vector2[], false);
     }
   }
 
