@@ -1737,6 +1737,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     }
     if (waiting && !this.wasStalling) {
       this.stallCount++;
+      this.matchDelayTicks = lockstep.noteStall(this.simTick);
       logMatchMetric('stall', {
         tick: this.simTick,
         count: this.stallCount,
