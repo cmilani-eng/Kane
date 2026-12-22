@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore';
 import { getFirestoreDb } from '../app';
 import type { KaneAuthUser, UserProfileDoc } from '../types';
-import { emptyLoadout } from '../../database/cosmeticsLoadout';
+import { loadCosmeticsLoadout } from '../../database/cosmeticsLoadout';
 import { loadMatchPrefs } from '../../database/matchPrefs';
 import type { SpeciesId } from '../../data/speciesStub';
 import type { AiDifficultyId } from '../../gameplay/battlefield/aiDifficulty';
@@ -25,7 +25,6 @@ function userRef(uid: string) {
 
 export function defaultProfileFromAuth(user: KaneAuthUser): UserProfileDoc {
   const prefs = loadMatchPrefs();
-  const cos = emptyLoadout();
   const now = Date.now();
   return {
     displayName:
@@ -37,21 +36,25 @@ export function defaultProfileFromAuth(user: KaneAuthUser): UserProfileDoc {
     createdAtMs: now,
     updatedAtMs: now,
     prefs: { species: prefs.species, difficulty: prefs.difficulty },
-    cosmetics: { equipped: { ...cos.equipped } },
+    cosmetics: { equipped: loadCosmeticsLoadout().equipped },
   };
 }
 
-/** Create profile + empty overview on first login; return existing otherwise. */
+/** Create profile + empty overview on first login; otherwise return the existing one, name kept current. */
 export async function ensureUserProfile(
   user: KaneAuthUser,
 ): Promise<UserProfileDoc | null> {
   const ref = userRef(user.uid);
   if (!ref) return null;
+  const profile = defaultProfileFromAuth(user);
   const snap = await getDoc(ref);
   if (snap.exists()) {
-    return snap.data() as UserProfileDoc;
+    const saved = snap.data() as UserProfileDoc;
+    // A guest who signs up keeps this document, so it still says "Guest".
+    if (saved.displayName === profile.displayName) return saved;
+    await updateDisplayName(user.uid, profile.displayName);
+    return { ...saved, displayName: profile.displayName };
   }
-  const profile = defaultProfileFromAuth(user);
   await setDoc(ref, {
     ...profile,
     // serverTimestamp for audit; clients also keep updatedAtMs numbers

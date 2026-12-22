@@ -38,9 +38,10 @@ export async function maybeSyncPrefs(
   difficulty: AiDifficultyId,
 ): Promise<void> {
   const user = getCurrentAuthUser();
-  if (!isCloudAccount(user)) return;
+  // Friend-lobby guests sign in without the auth panel, so their profile may not exist yet.
+  if (!user || !(await bootstrapCloudAccount(user))) return;
   try {
-    await syncMatchPrefsCloud(user!.uid, species, difficulty);
+    await syncMatchPrefsCloud(user.uid, species, difficulty);
   } catch (err) {
     console.warn('[KANE] syncMatchPrefsCloud failed', err);
   }
@@ -48,10 +49,10 @@ export async function maybeSyncPrefs(
 
 export async function maybeSyncCosmetics(): Promise<void> {
   const user = getCurrentAuthUser();
-  if (!isCloudAccount(user)) return;
+  if (!user || !(await bootstrapCloudAccount(user))) return;
   try {
     const loadout = loadCosmeticsLoadout();
-    await syncCosmeticsCloud(user!.uid, loadout.equipped);
+    await syncCosmeticsCloud(user.uid, loadout.equipped);
   } catch (err) {
     console.warn('[KANE] syncCosmeticsCloud failed', err);
   }
