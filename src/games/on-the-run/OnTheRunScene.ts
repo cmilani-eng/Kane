@@ -2,7 +2,8 @@
  * On the Run — the Phaser scene of the three-lane runner. The rules are in runRules.ts (plain
  * data, tested) and the best scores in runStore.ts. This file draws the road with one Graphics
  * object each frame, reads the keys and swipes, steps the rules at a fixed 60 Hz and opens the
- * shared game panels for the menu, pause and game over. A short cutscene plays before a run
+ * shared game panels for the menu, pause and game over. A run is a disco: runFunk.ts plays a funk
+ * loop and the road, skyline and lights move to its beat. A short cutscene plays before a run
  * picked from the menu.
  *
  * Called by: src/games/on-the-run/index.ts (registry)
@@ -28,6 +29,7 @@ import {
   type Run,
   type RunEvent,
 } from './runRules';
+import { FunkBeat } from './runFunk';
 import { loadBests, saveBests, type Bests } from './runStore';
 
 const COVER_KEY = 'on-the-run-cover';
@@ -45,6 +47,8 @@ const CUT_SKIP_AFTER = 0.25;
 /** Metres from the eye to the runner: sets how fast things shrink with distance. */
 const CAM = 22;
 const PAGE_COLOR = 0x0b1225;
+/** Beats a minute of the funk loop: the harder the getaway, the quicker the beat. */
+const BPM: Record<ModeId, number> = { shop: 104, electronics: 114, jewels: 124 };
 /** Building heights along the horizon, as shares of the tallest. */
 const SKYLINE = [0.5, 0.8, 0.35, 0.65, 1, 0.45, 0.7, 0.3, 0.9, 0.55, 0.75, 0.4];
 
@@ -87,6 +91,15 @@ const CUT_KEYS: Record<ModeId, MessageKey> = {
 
 type Phase = 'menu' | 'cutscene' | 'playing' | 'paused' | 'over';
 type G = Phaser.GameObjects.Graphics;
+
+/** A bright colour from around the rainbow: `h` in turns, so 0, 1 and 2 are all red. */
+function hue(h: number): number {
+  const f = (n: number): number => {
+    const k = (n + (((h % 1) + 1) % 1) * 6) % 6;
+    return Math.round(255 * (1 - 0.7 * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return (f(5) << 16) | (f(3) << 8) | f(1);
+}
 
 function quad(g: G, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, x4: number, y4: number): void {
   g.fillTriangle(x1, y1, x2, y2, x3, y3);
@@ -188,6 +201,13 @@ export class OnTheRunScene extends Phaser.Scene {
   private overAt = 0;
   /** Where the press under way began; `done` once it has counted as a swipe. */
   private swipe: { x: number; y: number; done: boolean } | null = null;
+  private readonly funk = new FunkBeat();
+  /** True when the device asks for less motion: the picture keeps its colours but stops pulsing. */
+  private calm = false;
+  /** Sparkles thrown up by loot and power-ups, in screen pixels. */
+  private sparks: { x: number; y: number; vx: number; vy: number; life: number; h: number }[] = [];
+  /** Where the runner was last drawn, for the sparkles. */
+  private runnerAt = { x: 0, y: 0 };
 
   private g: G | null = null;
   private hud: Phaser.GameObjects.Text[] = [];
@@ -215,6 +235,8 @@ export class OnTheRunScene extends Phaser.Scene {
     this.run = null;
     this.cut = null;
     this.swipe = null;
+    this.sparks = [];
+    this.calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
     if (this.textures.exists(COVER_KEY)) this.cover = this.add.image(0, 0, COVER_KEY).setDepth(0);
     this.g = this.add.graphics().setDepth(1);
@@ -278,33 +300,80 @@ export class OnTheRunScene extends Phaser.Scene {
     const P = (z: number): number => CAM / (CAM + z);
     const Y = (p: number): number => horizon + (ground - horizon) * p;
 
+    // The funk: everything pulses on the beat. `pulse` is 1 on the beat and 0 halfway to the next.
+    const beat = this.calm ? 0 : this.funk.beat();
+    const pulse = 0.5 + 0.5 * Math.cos(beat * Math.PI * 2);
+
+    // Sky, a skyline that bounces like an equaliser, and a disco ball throwing coloured beams.
     g.fillStyle(theme.sky).fillRect(0, 0, vw, horizon);
-    g.fillStyle(theme.far);
     const bw = vw / SKYLINE.length;
-    for (const [i, h] of SKYLINE.entries()) g.fillRect(i * bw, horizon - h * horizon * 0.55, bw - 2, h * horizon * 0.55);
+    for (const [i, h] of SKYLINE.entries()) {
+      const tall = h * horizon * 0.55 * (0.7 + 0.3 * (0.5 + 0.5 * Math.cos((beat + i * 0.37) * Math.PI * 2)));
+      g.fillStyle(theme.far).fillRect(i * bw, horizon - tall, bw - 2, tall);
+      g.fillStyle(hue(i / SKYLINE.length + beat * 0.05), 0.55).fillRect(i * bw, horizon - tall, bw - 2, 4);
+    }
     g.fillStyle(theme.side).fillRect(0, horizon, vw, vh - horizon);
+    const ballY = horizon * 0.58;
+    const ballR = horizon * 0.11;
+    if (!this.calm) {
+      for (let i = 0; i < 4; i++) {
+        const angle = Math.PI / 2 + Math.sin(beat * 0.5 + i * 1.7) * 1.2;
+        const far = vh * 1.5;
+        g.fillStyle(hue(i * 0.25 + beat * 0.06), 0.1);
+        g.fillTriangle(cx, ballY, cx + Math.cos(angle - 0.09) * far, ballY + Math.sin(angle - 0.09) * far, cx + Math.cos(angle + 0.09) * far, ballY + Math.sin(angle + 0.09) * far);
+      }
+    }
+    g.fillStyle(0x9aa3b5).fillRect(cx - 1, 0, 2, ballY - ballR);
+    g.fillStyle(0xcfd6e4).fillCircle(cx, ballY, ballR);
+    for (let i = 0; i < 6; i++) {
+      const turn = beat * 0.6 + i * 1.05;
+      g.fillStyle(hue(i / 6 + beat * 0.1), 0.9).fillCircle(cx + Math.cos(turn) * ballR * 0.6, ballY + Math.sin(turn * 1.3) * ballR * 0.6, ballR * 0.14);
+    }
+
     const pBottom = (vh - horizon) / (ground - horizon);
     g.fillStyle(theme.road).fillTriangle(cx, horizon, cx - 1.5 * laneW * pBottom, vh, cx + 1.5 * laneW * pBottom, vh);
 
-    // Lane lines and roadside posts slide past with the metres run.
-    g.fillStyle(theme.line, 0.85);
+    // The road is a dance floor: rainbow tiles that slide past with the metres run and glow on the beat.
+    for (let z = -(run.dist % 8); z < SPAWN_Z; z += 8) {
+      const near = P(z);
+      const far = P(z + 8);
+      const tile = Math.round((run.dist + z) / 8);
+      for (let lane = 0; lane < 3; lane++) {
+        const left = (lane - 1.5) * laneW;
+        const lit = (tile + lane) % 2 === 0;
+        g.fillStyle(hue(tile * 0.13 + lane * 0.31 + beat * 0.06), lit ? 0.2 + 0.22 * pulse : 0.1);
+        quad(g, cx + left * near, Y(near), cx + (left + laneW) * near, Y(near), cx + (left + laneW) * far, Y(far), cx + left * far, Y(far));
+      }
+    }
+    // Lane lines and roadside posts, in colours that travel around the rainbow.
     for (let z = -(run.dist % 8); z < SPAWN_Z; z += 8) {
       const near = P(z);
       const far = P(z + 3);
+      g.fillStyle(hue((run.dist + z) * 0.01 + beat * 0.1), 0.95);
       for (const side of [-0.5, 0.5]) {
         const x = side * laneW;
         const half = laneW * 0.02;
         quad(g, cx + (x - half) * near, Y(near), cx + (x + half) * near, Y(near), cx + (x + half) * far, Y(far), cx + (x - half) * far, Y(far));
       }
     }
-    g.fillStyle(theme.far);
     for (let z = SPAWN_Z - (run.dist % 16); z > -4; z -= 16) {
       const p = P(z);
-      for (const side of [-1.8, 1.8]) g.fillRect(cx + (side - 0.05) * laneW * p, Y(p) - 1.3 * laneW * p, 0.1 * laneW * p, 1.3 * laneW * p);
+      const tall = (1.1 + 0.3 * pulse) * laneW * p;
+      g.fillStyle(hue(Math.round((run.dist + z) / 16) * 0.17 + beat * 0.1));
+      for (const side of [-1.8, 1.8]) g.fillRect(cx + (side - 0.05) * laneW * p, Y(p) - tall, 0.1 * laneW * p, tall);
     }
 
+    // The runner sways to the beat and leaves a rainbow behind them, widening towards the eye.
+    const runnerX = cx + (this.laneX - 1) * laneW + Math.sin(beat * Math.PI) * laneW * 0.03;
+    for (let i = 0; i < 5; i++) {
+      const a = runnerX - cx + (i - 2.5) * laneW * 0.07;
+      const b = a + laneW * 0.07;
+      g.fillStyle(hue(i / 5 + beat * 0.1), 0.5);
+      quad(g, cx + a, ground, cx + b, ground, cx + b * pBottom, vh, cx + a * pBottom, vh);
+    }
+    this.runnerAt = { x: runnerX, y: ground - laneW * 0.45 };
+
     // Far to near, with the runner in between: what has gone by is in front of them.
-    const runnerX = cx + (this.laneX - 1) * laneW;
     let runnerDrawn = false;
     for (const item of [...run.items].sort((a, b) => b.z - a.z)) {
       if (!runnerDrawn && item.z <= 0) {
@@ -315,6 +384,10 @@ export class OnTheRunScene extends Phaser.Scene {
       drawItem(g, item, cx + (item.lane - 1) * laneW * p, Y(p), laneW * p, theme, this.bob);
     }
     if (!runnerDrawn) drawRunner(g, run, runnerX, ground, laneW);
+    for (const spark of this.sparks) {
+      g.fillStyle(hue(spark.h), Math.min(1, spark.life * 2)).fillCircle(spark.x, spark.y, 2 + spark.life * 6);
+    }
+    this.hud[0].setScale(1 + 0.1 * pulse * (this.calm ? 0 : 1));
 
     const powers = [
       run.shield ? t('run.power.shield') : '',
@@ -340,7 +413,8 @@ export class OnTheRunScene extends Phaser.Scene {
     const ground = vh * 0.7;
     /** Seconds since the alarm went off; negative before it. */
     const since = cut.t - CUT_ALARM;
-    const flash = since >= 0 && Math.floor(since * 8) % 2 === 0;
+    // Two and a half flashes a second: kept under three, the limit for flashing lights.
+    const flash = since >= 0 && Math.floor(since * 5) % 2 === 0;
 
     g.fillStyle(theme.sky).fillRect(0, 0, vw, ground);
     g.fillStyle(theme.side).fillRect(0, ground, vw, vh - ground);
@@ -460,7 +534,9 @@ export class OnTheRunScene extends Phaser.Scene {
     this.laneX = this.run.lane;
     this.acc = 0;
     this.newBest = false;
+    this.sparks = [];
     this.phase = 'playing';
+    this.funk.start(BPM[mode]);
     reportPlay('on-the-run');
     this.draw();
   }
@@ -491,6 +567,7 @@ export class OnTheRunScene extends Phaser.Scene {
       done++;
       for (const event of new Set(stepRun(run, TICK, Math.random))) {
         playSfx(SOUNDS[event]);
+        if (event === 'loot' || event === 'power') this.sparkle(event === 'power' ? 16 : 5);
         if (event === 'hit' || event === 'over') this.cameras.main.shake(180, 0.012);
       }
       if (run.over) break;
@@ -498,11 +575,28 @@ export class OnTheRunScene extends Phaser.Scene {
     if (done === MAX_STEPS_PER_FRAME) this.acc = 0;
 
     this.laneX += (run.lane - this.laneX) * Math.min(1, dt * 18);
+    for (const spark of this.sparks) {
+      spark.x += spark.vx * dt;
+      spark.y += spark.vy * dt;
+      spark.vy += 700 * dt;
+      spark.life -= dt;
+    }
+    this.sparks = this.sparks.filter((spark) => spark.life > 0);
     this.draw();
     if (run.over) this.endRun(run);
   }
 
+  /** Throw up `count` sparkles from the runner. */
+  private sparkle(count: number): void {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 120 + Math.random() * 260;
+      this.sparks.push({ ...this.runnerAt, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 180, life: 0.35 + Math.random() * 0.35, h: Math.random() });
+    }
+  }
+
   private endRun(run: Run): void {
+    this.funk.stop();
     const score = scoreOf(run);
     this.newBest = score > this.bests[run.mode];
     if (this.newBest) {
@@ -530,6 +624,7 @@ export class OnTheRunScene extends Phaser.Scene {
     const run = this.run;
     if (this.phase !== 'playing' || !run) return;
     this.phase = 'paused';
+    this.funk.stop();
     this.openPanel({
       pill: t('run.pause.pill'),
       title: t(MODE_KEYS[run.mode]),
@@ -547,6 +642,7 @@ export class OnTheRunScene extends Phaser.Scene {
     this.closePanel();
     this.phase = 'playing';
     this.acc = 0;
+    if (this.run) this.funk.start(BPM[this.run.mode]);
   }
 
   // ---------------------------------------------------------------- panels
@@ -562,6 +658,7 @@ export class OnTheRunScene extends Phaser.Scene {
   }
 
   private showMenu(): void {
+    this.funk.stop();
     this.phase = 'menu';
     this.run = null;
     this.cut = null;
@@ -590,6 +687,7 @@ export class OnTheRunScene extends Phaser.Scene {
     this.input.off('pointerup', this.onPointerUp, this);
     this.input.keyboard?.off('keydown', this.onKeyDown, this);
     this.closePanel();
+    this.funk.stop();
     this.g = null;
     this.hud = [];
     this.cutTexts = [];
