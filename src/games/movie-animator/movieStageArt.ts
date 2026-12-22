@@ -24,6 +24,9 @@ const PALETTES: Record<SceneId, Palette> = {
   beach: { skyTop: '#2fa8e0', skyBottom: '#ffe3bd', ground: '#e6c88b', groundFar: '#f3dcae', light: '#ffc46b' },
   studio: { skyTop: '#141a36', skyBottom: '#34305e', ground: '#1d2738', groundFar: '#2b3850', light: '#7be0ff' },
   castle: { skyTop: '#1f1a4a', skyBottom: '#8a6fb8', ground: '#5d4f3e', groundFar: '#7a6a52', light: '#ffd9a8' },
+  space: { skyTop: '#05071a', skyBottom: '#2a1f5c', ground: '#7d8198', groundFar: '#a3a7bb', light: '#fff4c2' },
+  snow: { skyTop: '#5fa6e6', skyBottom: '#e3f3ff', ground: '#e6eefb', groundFar: '#ffffff', light: '#fffbe0' },
+  sea: { skyTop: '#0a4f8f', skyBottom: '#2fb4d6', ground: '#c9ad75', groundFar: '#e3cd98', light: '#d8fbff' },
 };
 
 function roundedClip(ctx: CanvasRenderingContext2D, w: number, h: number, r: number): void {
@@ -745,6 +748,24 @@ function paintFloor(ctx: CanvasRenderingContext2D, w: number, h: number, y: numb
     }
     ctx.fillStyle = 'rgba(255,255,255,0.1)';
     ctx.fillRect(0, y, w, depth * 0.05);
+  } else if (scene === 'space' || scene === 'snow' || scene === 'sea') {
+    // Craters on the moon, drifts and footprints in the snow, pebbles and shells on the sea bed.
+    for (let i = 0; i < 46; i++) {
+      const rowU = scatter(i, 31);
+      const gy = y + depth * (0.06 + rowU * rowU * 0.92);
+      const gx = scatter(i, 32) * w;
+      const size = (3 + rowU * 12) * (scene === 'space' ? 1.4 : 1);
+      ctx.fillStyle = scene === 'space' ? 'rgba(40,44,66,0.3)' : scene === 'snow' ? 'rgba(150,180,220,0.3)' : 'rgba(120,90,50,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, size, size * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (scene !== 'sea') {
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + size * 0.1, size * 0.8, size * 0.2, 0, 0, Math.PI);
+        ctx.fill();
+      }
+    }
   } else {
     // Castle cobbles: rows of bricks that widen towards the camera, and a path to the gate.
     ctx.fillStyle = 'rgba(190,170,140,0.28)';
@@ -784,12 +805,166 @@ function paintFloor(ctx: CanvasRenderingContext2D, w: number, h: number, y: numb
   ctx.restore();
 }
 
+function spaceScene(ctx: CanvasRenderingContext2D, w: number, h: number, p: Palette): void {
+  const y = h * HORIZON;
+  for (let i = 0; i < 140; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.35 + scatter(i, 41) * 0.65})`;
+    const r = 0.6 + scatter(i, 42) * h * 0.004;
+    ctx.fillRect(scatter(i, 43) * w, scatter(i, 44) * y * 0.96, r, r);
+  }
+  // A ringed planet, and the Earth low in the sky.
+  const px = w * 0.76;
+  const py = h * 0.22;
+  const pr = Math.max(20, h * 0.11);
+  disc(ctx, px, py, pr, '#ff9a5c');
+  ctx.fillStyle = 'rgba(190,80,60,0.45)';
+  ctx.fillRect(px - pr, py - pr * 0.25, pr * 2, pr * 0.18);
+  ctx.fillRect(px - pr * 0.9, py + pr * 0.3, pr * 1.8, pr * 0.14);
+  ctx.strokeStyle = 'rgba(255,230,170,0.9)';
+  ctx.lineWidth = Math.max(2, h * 0.012);
+  ctx.beginPath();
+  ctx.ellipse(px, py, pr * 1.7, pr * 0.42, -0.3, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+  disc(ctx, w * 0.2, h * 0.3, Math.max(12, h * 0.06), '#3f8fe0');
+  ctx.fillStyle = '#58c07a';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.19, h * 0.29, h * 0.03, h * 0.02, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  sun(ctx, w * 0.46, h * 0.1, Math.max(4, h * 0.012), p.light);
+  // Far crater rims along the horizon.
+  ridge(ctx, w, y, h * 0.1, '#5b5f78', 7);
+  ridge(ctx, w, y, h * 0.05, '#8a8ea6', 8);
+}
+
+function pine(ctx: CanvasRenderingContext2D, x: number, base: number, th: number): void {
+  ctx.fillStyle = '#6b4226';
+  ctx.fillRect(x - th * 0.04, base - th * 0.16, th * 0.08, th * 0.16);
+  for (let i = 0; i < 3; i++) {
+    const top = base - th + i * th * 0.24;
+    const half = th * (0.16 + i * 0.07);
+    ctx.fillStyle = '#2f7d5b';
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + half, top + th * 0.36);
+    ctx.lineTo(x - half, top + th * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + half * 0.45, top + th * 0.15);
+    ctx.lineTo(x - half * 0.45, top + th * 0.15);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function snowScene(ctx: CanvasRenderingContext2D, w: number, h: number, p: Palette): void {
+  const y = h * HORIZON;
+  sun(ctx, w * 0.22, h * 0.18, Math.max(14, h * 0.045), p.light);
+  cloud(ctx, w * 0.6, h * 0.14, Math.max(10, h * 0.03), 0.8);
+  // Mountains with snowy caps, then rolling drifts.
+  for (const [mx, mh, mw] of [[0.2, 0.42, 0.26], [0.52, 0.5, 0.3], [0.84, 0.38, 0.24]] as const) {
+    const top = y - h * mh;
+    ctx.fillStyle = '#7f9cc4';
+    ctx.beginPath();
+    ctx.moveTo(w * mx, top);
+    ctx.lineTo(w * (mx + mw), y);
+    ctx.lineTo(w * (mx - mw), y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(w * mx, top);
+    ctx.lineTo(w * (mx + mw * 0.3), top + h * mh * 0.3);
+    ctx.lineTo(w * mx, top + h * mh * 0.22);
+    ctx.lineTo(w * (mx - mw * 0.3), top + h * mh * 0.3);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ridge(ctx, w, y, h * 0.07, '#ffffff', 5);
+  for (const [tx, th] of [[0.06, 0.26], [0.14, 0.18], [0.9, 0.28], [0.97, 0.2], [0.38, 0.14]] as const) {
+    pine(ctx, w * tx, y + h * 0.01, h * th);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  for (let i = 0; i < 70; i++) {
+    ctx.beginPath();
+    ctx.arc(scatter(i, 51) * w, scatter(i, 52) * y, 1 + scatter(i, 53) * h * 0.005, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function seaScene(ctx: CanvasRenderingContext2D, w: number, h: number, p: Palette): void {
+  const y = h * HORIZON;
+  // Shafts of light from the surface.
+  ctx.fillStyle = 'rgba(216,251,255,0.1)';
+  for (let i = 0; i < 5; i++) {
+    const x = w * (0.1 + i * 0.2);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + w * 0.06, 0);
+    ctx.lineTo(x + w * 0.16, y);
+    ctx.lineTo(x - w * 0.02, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ridge(ctx, w, y, h * 0.12, '#0c5a8a', 9);
+  // Fish, bubbles, seaweed and coral.
+  for (const [fx, fy, s, color, dir] of [[0.22, 0.2, 1, '#ffb347', 1], [0.3, 0.26, 0.7, '#ffb347', 1], [0.7, 0.34, 1.2, '#ff6f91', -1], [0.56, 0.14, 0.8, '#ffe066', -1]] as const) {
+    const r = h * 0.03 * s;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(w * fx, h * fy, r * 1.5, r, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(w * fx - dir * r * 1.3, h * fy);
+    ctx.lineTo(w * fx - dir * r * 2.4, h * fy - r);
+    ctx.lineTo(w * fx - dir * r * 2.4, h * fy + r);
+    ctx.closePath();
+    ctx.fill();
+    disc(ctx, w * fx + dir * r * 0.8, h * fy - r * 0.25, Math.max(1, r * 0.2), '#10202f');
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 22; i++) {
+    ctx.beginPath();
+    ctx.arc(scatter(i, 61) * w, scatter(i, 62) * y, 2 + scatter(i, 63) * h * 0.012, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++) {
+    const x = w * (0.03 + scatter(i, 64) * 0.94);
+    const th = h * (0.12 + scatter(i, 65) * 0.2);
+    ctx.strokeStyle = i % 2 ? '#2fa36b' : '#1f8a5a';
+    ctx.lineWidth = Math.max(3, h * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(x, y + 2);
+    for (let k = 1; k <= 6; k++) ctx.lineTo(x + Math.sin(k * 1.3 + i) * h * 0.015, y - (th * k) / 6);
+    ctx.stroke();
+  }
+  for (const [cx, color] of [[0.12, '#ff6f91'], [0.86, '#ff9a5c'], [0.62, '#c77dff']] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(4, h * 0.018);
+    for (const lean of [-0.5, 0, 0.5]) {
+      ctx.beginPath();
+      ctx.moveTo(w * cx, y + 2);
+      ctx.lineTo(w * cx + lean * h * 0.07, y - h * 0.09);
+      ctx.stroke();
+    }
+  }
+  ctx.lineCap = 'butt';
+  void p;
+}
+
 const SCENES: Record<SceneId, (ctx: CanvasRenderingContext2D, w: number, h: number, p: Palette) => void> = {
   park: parkScene,
   city: cityScene,
   beach: beachScene,
   studio: studioScene,
   castle: castleScene,
+  space: spaceScene,
+  snow: snowScene,
+  sea: seaScene,
 };
 
 /**
@@ -833,6 +1008,9 @@ export function paintGroundTile(ctx: CanvasRenderingContext2D, size: number, sce
     beach: 'rgba(199,163,105,0.6)',
     studio: 'rgba(123,224,255,0.16)',
     castle: 'rgba(42,34,25,0.45)',
+    space: 'rgba(40,44,66,0.35)',
+    snow: 'rgba(150,180,220,0.4)',
+    sea: 'rgba(120,90,50,0.4)',
   }[scene];
   ctx.strokeStyle = ink;
   ctx.fillStyle = ink;

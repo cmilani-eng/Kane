@@ -10,6 +10,7 @@ import {
   BODY_TYPES,
   EFFECT_IDS,
   MAX_CUES,
+  MAX_CUTS,
   MOVIE_DURATION,
   MUSIC_IDS,
   OBJECT_KINDS,
@@ -19,6 +20,7 @@ import {
   STICK_COLORS,
   type Actor,
   type Cue,
+  type Cut,
   type EffectId,
   type Keyframe,
   type Movie,
@@ -110,7 +112,8 @@ function cleanActor(raw: unknown, mode: MovieMode): Actor | null {
   return { id, kind, variant, keys };
 }
 
-function cleanMovie(raw: unknown): Movie | null {
+/** A movie from a saved file or a shared link, with everything in it checked; null when it is not one. */
+export function cleanMovie(raw: unknown): Movie | null {
   if (!raw || typeof raw !== 'object') return null;
   const m = raw as Record<string, unknown>;
   const id = typeof m.id === 'string' && m.id ? m.id.slice(0, 48) : null;
@@ -133,6 +136,15 @@ function cleanMovie(raw: unknown): Movie | null {
     .filter((c): c is Cue => c !== null && c.t <= duration)
     .slice(0, MAX_CUES)
     .sort((a, b) => a.t - b.t);
+  const cuts: Cut[] = [];
+  for (const raw of Array.isArray(m.cuts) ? m.cuts : []) {
+    const c = (raw ?? {}) as Record<string, unknown>;
+    const t = whole(c.t, -1);
+    if (t <= 0 || t >= duration || typeof c.scene !== 'string' || !(SCENE_IDS as readonly string[]).includes(c.scene)) continue;
+    cuts.push({ t, scene: c.scene as SceneId });
+    if (cuts.length >= MAX_CUTS) break;
+  }
+  cuts.sort((a, b) => a.t - b.t);
   const music =
     typeof m.music === 'string' && (MUSIC_IDS as readonly string[]).includes(m.music) ? (m.music as MusicId) : null;
   return {
@@ -146,6 +158,7 @@ function cleanMovie(raw: unknown): Movie | null {
     createdAt: Math.max(0, whole(m.createdAt, Date.now())),
     ...(music ? { music } : {}),
     ...(cues.length ? { cues } : {}),
+    ...(cuts.length ? { cuts } : {}),
   };
 }
 

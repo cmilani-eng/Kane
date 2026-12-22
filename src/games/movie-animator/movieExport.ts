@@ -15,10 +15,12 @@ import {
   defaultTitle,
   isSpeechId,
   sampleMovie,
+  sceneAt,
   spokenLine,
   type ActorSample,
   type Movie,
   type ObjectKind,
+  type SceneId,
 } from './movieRules';
 import { css, paintShapes } from './movieShapes';
 import { paintSpeechBubble, speechAnchor } from './movieSpeech';
@@ -139,9 +141,9 @@ export interface FrameOptions {
   /** Turns a phrase id into the words in the player's language (English when left out). */
   readonly speechText?: (id: string) => string | null;
   /** The scene already painted at this size, so it is not repainted for every frame. */
-  readonly backdrop?: CanvasImageSource | null;
+  readonly backdrop?: (scene: SceneId) => CanvasImageSource | null;
   /** Draws a 3D movie's cast and set for this moment and hands back the picture, or null. */
-  readonly stage3d?: (samples: readonly ActorSample[]) => CanvasImageSource | null;
+  readonly stage3d?: (samples: readonly ActorSample[], scene: SceneId) => CanvasImageSource | null;
   /** Where a 3D actor's head was drawn (a 0..1 point of the frame), for its speech bubble. */
   readonly headAt?: (actorId: string) => { x: number; y: number } | null;
 }
@@ -162,18 +164,20 @@ export function paintMovieFrame(
   const samples = sampleMovie(movie, t);
   const active = activeCues(movie, t);
   const shake = stageShake(active, scale);
+  const scene = sceneAt(movie, t);
 
   ctx.save();
-  ctx.fillStyle = css(sceneColors(movie.scene).sky);
+  ctx.fillStyle = css(sceneColors(scene).sky);
   ctx.fillRect(0, 0, w, h);
   ctx.translate(shake.dx, shake.dy);
 
-  const world = movie.mode === '3d' ? (opts.stage3d?.(samples) ?? null) : null;
+  const world = movie.mode === '3d' ? (opts.stage3d?.(samples, scene) ?? null) : null;
   if (world) {
     ctx.drawImage(world, 0, 0, w, h);
   } else {
-    if (opts.backdrop) ctx.drawImage(opts.backdrop, 0, 0, w, h);
-    else paintBackdrop(ctx, w, h, movie.scene);
+    const sheet = opts.backdrop?.(scene);
+    if (sheet) ctx.drawImage(sheet, 0, 0, w, h);
+    else paintBackdrop(ctx, w, h, scene);
     // Back to front, so an actor standing nearer the camera overlaps one behind.
     for (const sample of [...samples].sort((a, b) => a.y - b.y)) {
       const cx = sample.x * w;
@@ -189,7 +193,7 @@ export function paintMovieFrame(
             phase: sample.phase,
             facing: sample.facing,
             stretch: sample.stretch,
-            outline: nightScene(movie.scene) ? 0xcfe6ff : 0x05101d,
+            outline: nightScene(scene) ? 0xcfe6ff : 0x05101d,
           }),
         );
       } else {
@@ -275,18 +279,21 @@ export async function recordMovieWebm(movie: Movie, opts: RecordOptions = {}): P
     }
   }
 
-  // The set is painted once and stamped under every frame.
-  let backdrop: CanvasImageSource | null = null;
-  if (movie.mode === '2d' || !opts.stage3d) {
-    const sheet = document.createElement('canvas');
-    sheet.width = width;
-    sheet.height = height;
-    const sheetCtx = sheet.getContext('2d');
-    if (sheetCtx) {
-      paintBackdrop(sheetCtx, width, height, movie.scene);
-      backdrop = sheet;
+  // Each set is painted once, the first time the movie cuts to it, and stamped under its frames.
+  const sheets = new Map<SceneId, HTMLCanvasElement>();
+  const backdrop = (scene: SceneId): CanvasImageSource | null => {
+    let sheet = sheets.get(scene);
+    if (!sheet) {
+      sheet = document.createElement('canvas');
+      sheet.width = width;
+      sheet.height = height;
+      const sheetCtx = sheet.getContext('2d');
+      if (!sheetCtx) return null;
+      paintBackdrop(sheetCtx, width, height, scene);
+      sheets.set(scene, sheet);
     }
-  }
+    return sheet;
+  };
   const frameOptions: FrameOptions = { speechText: opts.speechText, backdrop, stage3d: opts.stage3d, headAt: opts.headAt };
 
   const mime = pickRecorderMime();

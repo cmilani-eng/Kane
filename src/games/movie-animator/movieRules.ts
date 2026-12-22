@@ -21,7 +21,7 @@ export const OBJECT_KINDS = [
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
-export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle'] as const;
+export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle', 'space', 'snow', 'sea'] as const;
 export type SceneId = (typeof SCENE_IDS)[number];
 
 export const POSES = [
@@ -100,6 +100,15 @@ export const EFFECT_SECONDS: Record<EffectId, number> = {
 };
 export const MAX_CUES = 24;
 
+/** A cut: from time t on, the movie is set in another scene. */
+export interface Cut {
+  readonly t: number;
+  readonly scene: SceneId;
+}
+export const MAX_CUTS = 8;
+/** Picking a scene this close to the start changes the opening scene instead of cutting. */
+const CUT_SNAP = 0.25;
+
 /** One effect going off at time t, at a point of the stage (0..1 each way). */
 export interface Cue {
   readonly t: number;
@@ -169,6 +178,8 @@ export interface Movie {
   readonly music?: MusicId;
   /** Effects on the timeline, in time order; left out when there are none. */
   readonly cues?: readonly Cue[];
+  /** Scene changes after the opening scene, in time order; left out when there are none. */
+  readonly cuts?: readonly Cut[];
 }
 
 export interface ActorSample {
@@ -332,6 +343,46 @@ export function setScene(movie: Movie, scene: SceneId): Movie {
   return { ...movie, scene };
 }
 
+export function movieCuts(movie: Movie): readonly Cut[] {
+  return movie.cuts ?? [];
+}
+
+/** The scene the movie is set in at time t. */
+export function sceneAt(movie: Movie, t: number): SceneId {
+  let scene = movie.scene;
+  for (const cut of movieCuts(movie)) if (cut.t <= t) scene = cut.scene;
+  return scene;
+}
+
+function withCuts(movie: Movie, cuts: readonly Cut[]): Movie {
+  const { cuts: _old, ...rest } = movie;
+  // A cut to the scene already showing is no cut at all.
+  const kept: Cut[] = [];
+  let showing = movie.scene;
+  for (const cut of [...cuts].sort((a, b) => a.t - b.t)) {
+    if (cut.scene === showing) continue;
+    kept.push(cut);
+    showing = cut.scene;
+  }
+  return kept.length ? { ...rest, cuts: kept } : rest;
+}
+
+/**
+ * Sets the scene from time t on. At the very start it changes the opening scene; later it cuts
+ * to the scene there. Picking the scene from before a cut removes that cut. Null when the movie
+ * already holds `MAX_CUTS`.
+ */
+export function setSceneAt(movie: Movie, t: number, scene: SceneId): Movie | null {
+  const time = clampTime(t, movie.duration);
+  if (time < CUT_SNAP) return withCuts({ ...movie, scene }, movieCuts(movie));
+  const cuts = movieCuts(movie);
+  // Whichever cut started the shot under the playhead is the one being changed.
+  const current = [...cuts].reverse().find((cut) => cut.t <= time);
+  const here = current && time - current.t < CUT_SNAP ? current : undefined;
+  const next = withCuts(movie, [...cuts.filter((cut) => cut !== here), { t: here?.t ?? time, scene }]);
+  return movieCuts(next).length > MAX_CUTS ? null : next;
+}
+
 export function setDuration(movie: Movie, duration: number): Movie {
   const next = (MOVIE_DURATIONS as readonly number[]).includes(duration)
     ? (duration as MovieDuration)
@@ -350,7 +401,8 @@ export function setDuration(movie: Movie, duration: number): Movie {
     };
   });
   const cues = movieCues(movie).filter((cue) => cue.t <= next);
-  return withCues({ ...movie, duration: next, actors }, cues);
+  const cuts = movieCuts(movie).filter((cut) => cut.t < next);
+  return withCuts(withCues({ ...movie, duration: next, actors }, cues), cuts);
 }
 
 // ---------------------------------------------------------------- music and effects

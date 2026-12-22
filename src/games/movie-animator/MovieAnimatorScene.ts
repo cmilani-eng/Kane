@@ -52,7 +52,8 @@ import {
   setActorSpeech,
   setDuration,
   setMusic,
-  setScene,
+  sceneAt,
+  setSceneAt,
   setTitle,
   setVisibility,
   type ActorSample,
@@ -452,6 +453,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }
     }
     const set = film;
+    let filmed = movie.scene;
     try {
       let ok = false;
       try {
@@ -462,7 +464,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
           audioTrack: this.sounds.recordingTrack(),
           onAdvance: (from, to) => this.sounds.advance(movie, from, to),
           stage3d: set
-            ? (samples: readonly ActorSample[]) => {
+            ? (samples: readonly ActorSample[], scene: SceneId) => {
+                if (scene !== filmed) set.setBackdrop((filmed = scene));
                 set.syncActors(samples, null);
                 set.render();
                 return set.canvas;
@@ -568,7 +571,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private activeCell(): string | null {
     switch (this.tab) {
       case 'scene':
-        return this.movie.scene;
+        return sceneAt(this.movie, this.playhead);
       case 'cast':
         return this.brush?.kind === 'character' ? this.brush.variant : null;
       case 'prop':
@@ -597,9 +600,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private pickCell(tab: DockTab, id: string): void {
     switch (tab) {
       case 'scene':
-        this.movie = setScene(this.movie, id as SceneId);
-        this.world3d?.setBackdrop(this.movie.scene);
+      {
+        // At the start this sets the opening scene; further along it cuts to the scene there.
+        const cut = setSceneAt(this.movie, this.playhead, id as SceneId);
+        if (cut) this.movie = cut;
+        else this.flash(t('movie.tip.cutsFull'));
         break;
+      }
       case 'cast':
         this.brush = { kind: 'character', variant: id };
         this.erasing = false;
@@ -722,6 +729,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private tipCopy(): string {
     if (this.erasing) return t('movie.tip.erase');
     if (!canFinish(this.movie)) return t('movie.tip.needCast');
+    if (this.tab === 'scene') return t('movie.tip.cut');
     if (this.tab === 'pose') return t('movie.tip.pose');
     if (this.tab === 'say') return t('movie.tip.say');
     if (this.tab === 'fx') return t('movie.tip.fx');
@@ -919,6 +927,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.drawnPlayhead = this.playhead;
     this.drawnSelected = this.selectedId;
     const samples = sampleMovie(this.movie, this.playhead);
+    const set = sceneAt(this.movie, this.playhead);
     const { x, y, w, h } = this.stage;
     const effects = activeCues(this.movie, this.playhead);
     // A boom or a quake jolts the picture inside its frame.
@@ -931,9 +940,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.actorGfx.clear();
       this.frameGfx.lineStyle(2, 0x9fd3ff, 0.3);
       this.frameGfx.strokeRoundedRect(x, y, w, h, 16);
-      if (this.scene3d !== this.movie.scene) {
-        this.world3d.setBackdrop(this.movie.scene);
-        this.scene3d = this.movie.scene;
+      if (this.scene3d !== set) {
+        this.world3d.setBackdrop(set);
+        this.scene3d = set;
       }
       this.world3d.setShake(shake.dx, shake.dy);
       this.world3d.syncActors(samples, this.selectedId);
@@ -947,13 +956,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
       return;
     }
 
-    const key = panelTexture(this, `bg-${this.movie.scene}`, w, h, (ctx, pw, ph) =>
-      paintBackdrop(ctx, pw, ph, this.movie.scene),
-    );
+    const key = panelTexture(this, `bg-${set}`, w, h, (ctx, pw, ph) => paintBackdrop(ctx, pw, ph, set));
     this.backdrop?.setTexture(key).setPosition(jolted.x, jolted.y).setDisplaySize(w, h).setVisible(true);
     this.actorGfx.clear();
     this.syncSpeechLabels(
-      drawActors2d(this.actorGfx, jolted, samples, this.selectedId, this.movie.scene, this.speechLabelFor),
+      drawActors2d(this.actorGfx, jolted, samples, this.selectedId, set, this.speechLabelFor),
     );
     drawEffects(this.actorGfx, this.stage, effects);
   }
