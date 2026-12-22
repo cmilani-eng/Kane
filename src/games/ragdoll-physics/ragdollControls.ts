@@ -65,6 +65,10 @@ export const PLACEABLE = [
   'bumper',
   'spinner',
   'wrecker',
+  'mat',
+  'seesaw',
+  'tornado',
+  'portal',
 ] as const satisfies readonly ItemId[];
 export type Placeable = (typeof PLACEABLE)[number];
 

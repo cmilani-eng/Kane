@@ -7,17 +7,17 @@
  */
 import Phaser from 'phaser';
 import { LOOSE_SPRITES, balloonSprite, dummyPart, grown, rocketSprite, type Face } from './ragdollArt';
-import { SIZE, roleOf } from './ragdollDummies';
+import { sizeOf } from './ragdollDummies';
 import { anchorPoint, type FigureEntity, type ThingEntity } from './ragdollEntities';
 import { PART_NAMES, type PartName } from './ragdollFigure';
 import { isDead } from './ragdollHealth';
-import { FAN, MAGNET } from './ragdollForces';
+import { FAN, MAGNET, TORNADO } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
 import { TSUNAMI } from './ragdollTsunami';
 import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
 import { ART_SCALE, textureFor } from './ragdollTextures';
-import { THING_SPECS, handlePoint, isGadget, type GadgetId, type LooseId } from './ragdollThings';
+import { SEESAW_TALL, THING_SPECS, handlePoint, isGadget, type GadgetId, type LooseId } from './ragdollThings';
 import type { RagdollWorld } from './ragdollWorld';
 
 const ROOM_KEY = 'ragdoll-room';
@@ -170,7 +170,7 @@ export class RagdollView {
       this.face(world, figure, view);
       // One being swallowed shrinks towards its chest. Big dummies have pictures of their own size.
       const left = 1 - 0.85 * figure.swallowed;
-      const zoom = (left * figure.rig.size) / (SIZE[roleOf(figure.skin)] * ART_SCALE);
+      const zoom = (left * figure.rig.size) / (sizeOf(figure.skin) * ART_SCALE);
       const middle = figure.rig.parts.chest.position;
       // In front of the boss's face, whichever of the two came first.
       if (figure.swallowed > 0) for (const image of view.images) this.figureLayer.bringToTop(image);
@@ -201,13 +201,16 @@ export class RagdollView {
     const face: Face = isDead(figure) ? 'out' : this.clock < view.wheeUntil ? 'whee' : 'smile';
     if (face === view.face) return;
     view.face = face;
-    // Its colours fade too.
-    if (face === 'out') for (const image of view.images) image.setTint(0xb9c0d4);
+    // Its colours fade too, until a medic comes by.
+    for (const image of view.images) {
+      if (face === 'out') image.setTint(0xb9c0d4);
+      else image.clearTint();
+    }
     view.images[PART_NAMES.indexOf('head')].setTexture(this.partPicture(figure, 'head', face));
   }
 
   private partPicture({ skin }: FigureEntity, part: PartName, face: Face): string {
-    return textureFor(this.scene, `part-${skin}-${part}-${face}`, grown(dummyPart(part, skin, face), SIZE[roleOf(skin)]));
+    return textureFor(this.scene, `part-${skin}-${part}-${face}`, grown(dummyPart(part, skin, face), sizeOf(skin)));
   }
 
   private syncThings(world: RagdollWorld): void {
@@ -229,9 +232,9 @@ export class RagdollView {
         // Most gadgets are drawn at the angle they were set to; a spinner is wherever it has got to.
         const set = isGadget(thing.item) && thing.item !== 'spinner';
         const turn = set ? (thing.item === 'magnet' ? 0 : thing.angle) : thing.body.angle;
-        view.image.setPosition(x, y).setRotation(turn);
-        // A bumper swells for a moment as it flings something off.
-        if (thing.item === 'bumper') view.image.setScale((1 + 0.2 * thing.pulse) / ART_SCALE);
+        view.image.setPosition(x, y).setRotation(thing.item === 'portal' ? this.clock / 500 : turn);
+        // A bumper or portal swells for a moment as it sends something off.
+        if (thing.item === 'bumper' || thing.item === 'portal') view.image.setScale((1 + 0.2 * thing.pulse) / ART_SCALE);
         // Something about to disappear blinks first.
         const life = THING_SPECS[thing.item].life;
         const leaving = life !== undefined && thing.age > life * 1000 - 900;
@@ -357,6 +360,20 @@ export class RagdollView {
       this.drawFan(thing, at, line);
     } else if (thing.item === 'magnet') {
       this.drawMagnet(thing);
+    } else if (thing.item === 'seesaw') {
+      const { x, y } = position;
+      this.detail.fillStyle(0x7c87a3, 1).fillTriangle(x, y, x + 24, y + SEESAW_TALL, x - 24, y + SEESAW_TALL);
+      this.detail.lineStyle(1.8, 0x232838, 1).strokeTriangle(x, y, x + 24, y + SEESAW_TALL, x - 24, y + SEESAW_TALL);
+    } else if (thing.item === 'tornado') {
+      // Rings, wider and wider upwards, swaying as they turn.
+      for (let i = 0; i < 16; i++) {
+        const up = i / 15;
+        const wide = 14 + up * (TORNADO.half - 25);
+        const x = position.x + Math.sin(this.clock / 170 - i * 0.55) * (4 + 12 * up);
+        const ring = circlePoints(0, 0, wide, 28).map((p) => ({ x: x + p.x, y: position.y - 8 - up * (TORNADO.reach - 70) + p.y * 0.2 }));
+        this.air.lineStyle(3.4, 0xcfeaff, 0.6 - 0.4 * up);
+        this.air.strokePoints(ring as Phaser.Math.Vector2[], true, true);
+      }
     } else if (thing.item === 'conveyor') {
       const gap = 30;
       const shift = (((this.clock * 0.11 * thing.dir) % gap) + gap) % gap;
@@ -409,7 +426,8 @@ export class RagdollView {
       const a = anchorPoint(rope.a);
       const b = anchorPoint(rope.b);
       if (rope.chain) {
-        this.drawChain(a, b);
+        // A seesaw's pin has no length, and is part of its picture.
+        if (rope.length > 0) this.drawChain(a, b);
         continue;
       }
       // A slack rope hangs in a curve.

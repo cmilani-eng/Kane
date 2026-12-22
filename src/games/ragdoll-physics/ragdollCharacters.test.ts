@@ -1,8 +1,8 @@
 /** The white dummy, the soldier and the rainbow boss, on the real Matter.js. */
 import { describe, expect, it } from 'vitest';
 import { SKINS } from './ragdollArt';
-import { WORN_DOWN } from './ragdollCharacters';
-import { BOSS_SKIN, SOLDIER_SKIN, THROWER_SKIN } from './ragdollDummies';
+import { HEAL, WORN_DOWN } from './ragdollCharacters';
+import { BOSS_SKIN, CLOWN_SKIN, DJ_SKIN, FOOTBALLER_SKIN, MEDIC_SKIN, SOLDIER_SKIN, THROWER_SKIN } from './ragdollDummies';
 import { isDead } from './ragdollHealth';
 import { makeStandingWorld, pinGap, run } from './ragdollTestkit.testkit';
 import type { RagdollWorld } from './ragdollWorld';
@@ -181,4 +181,76 @@ describe('the soldier', () => {
     expect(chestX(soldier)).toBeGreaterThan(280);
     expect(chestX(soldier)).toBeLessThan(320);
   });
+});
+
+describe('the medic', () => {
+  it('gets a fallen friend back on its feet, and leaves the hostile ones be', () => {
+    const world = makeStandingWorld(1300, 600);
+    world.addFigure(200, 520, MEDIC_SKIN);
+    const friend = world.addFigure(500, 520, 0)!;
+    const white = world.addFigure(1150, 520, THROWER_SKIN)!;
+    run(world, 60);
+    world.hurt(friend, 100);
+    world.hurt(white, 100);
+    expect(isDead(friend)).toBe(true);
+    let heals = 0;
+    run(world, 900, () => {
+      heals += world.drain().filter((event) => event.type === 'trick' && event.what === 'heal').length;
+    });
+    expect(heals).toBe(Math.ceil(100 / HEAL));
+    expect(friend.health).toBe(100);
+    expect(world.balance.stance(friend.id)).toBe('up');
+    expect(isDead(white)).toBe(true);
+  }, 30_000);
+});
+
+describe('the clown', () => {
+  it('ties on balloons until its friend floats away', () => {
+    const world = makeStandingWorld(1000, 600);
+    world.addFigure(300, 520, CLOWN_SKIN);
+    const friend = world.addFigure(500, 520, 0)!;
+    let highest = Infinity;
+    run(world, 1200, () => {
+      highest = Math.min(highest, friend.rig.parts.chest.position.y);
+    });
+    expect(world.balloons.size).toBe(4);
+    expect(highest).toBeLessThan(250);
+  }, 30_000);
+});
+
+describe('the footballer', () => {
+  it('fetches a ball even from the corner and kicks it across the room, again and again', () => {
+    const world = makeStandingWorld(1000, 600);
+    const player = world.addFigure(500, 520, FOOTBALLER_SKIN)!;
+    const ball = world.addThing('ball', 978, 570)!;
+    let kicks = 0;
+    let left = Infinity;
+    run(world, 1500, () => {
+      kicks += world.drain().filter((event) => event.type === 'trick' && event.what === 'kick').length;
+      left = Math.min(left, ball.body.position.x);
+    });
+    expect(kicks).toBeGreaterThan(2);
+    expect(left).toBeLessThan(400);
+    expect(isDead(player)).toBe(false);
+  }, 30_000);
+});
+
+describe('the DJ', () => {
+  it('keeps the white dummy dancing instead of throwing, until the music stops', () => {
+    const world = makeStandingWorld(1000, 600);
+    const dj = world.addFigure(500, 520, DJ_SKIN)!;
+    const white = world.addFigure(400, 520, THROWER_SKIN)!;
+    world.addFigure(600, 520, 0);
+    let thrown = 0;
+    run(world, 600, () => {
+      thrown += hurls(world).length;
+    });
+    expect(thrown).toBe(0);
+    expect(world.balance.stance(white.id)).toBe('up');
+    world.remove(dj);
+    run(world, 600, () => {
+      thrown += hurls(world).length;
+    });
+    expect(thrown).toBeGreaterThan(0);
+  }, 30_000);
 });

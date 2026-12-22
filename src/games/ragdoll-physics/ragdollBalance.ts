@@ -393,11 +393,13 @@ export class Balance {
     };
     if (box.top < 0) return false;
     for (const thing of this.room.things.values()) {
+      // Portals and tornadoes are to walk into.
+      if (thing.body.collisionFilter.mask === 0) continue;
       if (thing === ground.thing || (!thing.body.isStatic && thing.body.mass < PUSHABLE * size ** 2)) continue;
       if (overlaps(box, thing.body.vertices)) return false;
     }
     for (const other of this.room.figures.values()) {
-      // Soldiers and the rest pass through each other: see addFigure in ragdollWorld.ts.
+      // Soldiers, medics and the rest pass through each other: see addFigure in ragdollWorld.ts.
       if (other === figure || !this.isUp(other.id) || figure.passes || other.passes) continue;
       // Where the other one stands, rather than where its waving arm happens to be.
       const theirs = this.of(other.id);

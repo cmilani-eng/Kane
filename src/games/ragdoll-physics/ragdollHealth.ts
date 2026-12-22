@@ -20,7 +20,7 @@ export const HEALTH = {
   againMs: 300,
 };
 
-const SOFT: ReadonlySet<ThingId> = new Set<ThingId>(['trampoline', 'spring', 'bumper', 'ball', 'foam']);
+const SOFT: ReadonlySet<ThingId> = new Set<ThingId>(['trampoline', 'spring', 'bumper', 'ball', 'foam', 'mat']);
 /** From this mass up a loose thing counts as heavy: the bowling ball, wrecking ball and weight. */
 const HEAVY_MASS = 6;
 /** The mass at which a heavy thing does exactly `perSpeed`. */

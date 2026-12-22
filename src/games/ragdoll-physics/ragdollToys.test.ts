@@ -278,7 +278,7 @@ describe('wrecking ball', () => {
 });
 
 describe('the new objects in the toolbox', () => {
-  it.each(['plank', 'domino', 'bowling', 'bumper', 'spinner', 'wrecker'] as const)('a tap puts down a %s', (item) => {
+  it.each(['plank', 'domino', 'bowling', 'bumper', 'spinner', 'wrecker', 'mat', 'seesaw', 'tornado', 'portal'] as const)('a tap puts down a %s', (item) => {
     const world = makeWorld();
     const hands = new Hands({ world: () => world, tool: (): Tool => item, dummy: () => 'mix', paused: () => false, tell: () => {} });
     hands.down(1, { x: 450, y: 300 }, { x: 450, y: 300 }, 0, 6);
@@ -292,5 +292,85 @@ describe('the new objects in the toolbox', () => {
     const hands = new Hands({ world: () => world, tool: (): Tool => 'hand', dummy: () => 'mix', paused: () => false, tell: () => {} });
     hands.wheel({ x: 450, y: 300 }, 1, 6);
     expect(bumper.angle).toBe(0);
+  });
+});
+
+describe('crash mat', () => {
+  it('spares a dummy a fall that would wear it down on the floor', () => {
+    const healthAfterFall = (soft: boolean): number => {
+      const world = makeWorld();
+      if (soft) world.addThing('mat', 450, 590);
+      const figure = world.addFigure(450, 80)!;
+      for (const body of figure.rig.list) world.M.Body.setVelocity(body, { x: 0, y: 20 });
+      run(world, 60);
+      return figure.health;
+    };
+    expect(healthAfterFall(false)).toBeLessThan(100);
+    expect(healthAfterFall(true)).toBe(100);
+  });
+});
+
+describe('seesaw', () => {
+  it('stands on the floor and launches a dummy when a weight lands on the other end', () => {
+    const world = makeWorld();
+    const seesaw = world.addThing('seesaw', 450, 560)!;
+    const middle = { ...seesaw.body.position };
+    expect(middle.y).toBeCloseTo(world.height - 40, 0);
+    const figure = world.addFigure(375, 480)!;
+    run(world, 90);
+    const before = figure.rig.parts.chest.position.y;
+    world.addThing('weight', 535, 60);
+    let top = before;
+    run(world, 150, () => {
+      top = Math.min(top, figure.rig.parts.chest.position.y);
+    });
+    expect(before - top).toBeGreaterThan(80);
+    expect(Math.hypot(seesaw.body.position.x - middle.x, seesaw.body.position.y - middle.y)).toBeLessThan(6);
+    world.remove(seesaw);
+    expect(world.ropes.size).toBe(0);
+  });
+});
+
+describe('tornado', () => {
+  it('lifts a dummy off the floor and keeps it in one piece', () => {
+    const world = makeWorld();
+    world.addThing('tornado', 450, 590);
+    const figure = world.addFigure(450, 520)!;
+    let top = Infinity;
+    run(world, 300, () => {
+      top = Math.min(top, figure.rig.parts.chest.position.y);
+    });
+    expect(top).toBeLessThan(world.height - 200);
+    expect(pinGap(figure)).toBeLessThan(6);
+  });
+});
+
+describe('portals', () => {
+  it('one alone does nothing; with two, a dummy comes out of the other still in one piece', () => {
+    const world = makeWorld();
+    world.addThing('portal', 200, 300);
+    const first = world.addFigure(200, 200)!;
+    run(world, 60);
+    expect(first.rig.parts.chest.position.x).toBeLessThan(350);
+    world.remove(first);
+
+    world.addThing('portal', 700, 300);
+    const figure = world.addFigure(200, 160)!;
+    let warps = 0;
+    run(world, 120, () => {
+      warps += world.drain().filter((event) => event.type === 'warp').length;
+    });
+    expect(warps).toBe(2);
+    expect(figure.rig.parts.chest.position.x).toBeGreaterThan(550);
+    expect(pinGap(figure)).toBeLessThan(6);
+  });
+
+  it('leave a seesaw where it is pinned', () => {
+    const world = makeWorld();
+    const seesaw = world.addThing('seesaw', 200, 560)!;
+    world.addThing('portal', 200, 560);
+    world.addThing('portal', 700, 300);
+    run(world, 30);
+    expect(seesaw.body.position.x).toBeCloseTo(200, 0);
   });
 });
