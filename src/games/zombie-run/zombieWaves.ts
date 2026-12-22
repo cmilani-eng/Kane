@@ -1,11 +1,12 @@
 /**
  * Zombie Run — who comes in each wave. Wave 1 is green zombies only; every wave after it adds
- * the next kind from the Zombie Index until all of them are in, and the waves keep growing.
+ * the next normal kind from the Zombie Index until all of them are in, and the waves keep growing.
+ * On top of that, every wave has an even chance of one special zombie.
  *
  * Called by: ./zombieRules.ts, ./ZombieRunScene.ts
  * Tested by: ./zombieWaves.test.ts
  */
-import { KINDS, KIND_IDS, type KindId } from './zombieKinds';
+import { KINDS, NORMAL_IDS, SPECIAL_IDS, type KindId } from './zombieKinds';
 
 export interface Spawn {
   /** Seconds after the wave begins. */
@@ -20,17 +21,19 @@ type Rng = () => number;
 /** A boss comes every `BOSS_EVERY` waves, starting on wave `BOSS_WAVE`: a different one each time, in index order, then round again. */
 export const BOSS_EVERY = 5;
 export const BOSS_WAVE = BOSS_EVERY;
-export const BOSS_IDS: readonly KindId[] = KIND_IDS.filter((id) => KINDS[id].boss);
+export const BOSS_IDS: readonly KindId[] = NORMAL_IDS.filter((id) => KINDS[id].boss);
 const MAX_WAVE_SIZE = 46;
+/** Every wave has this chance of one special zombie, on top of its usual line-up. */
+export const SPECIAL_CHANCE = 0.5;
 
-/** Every kind that can turn up in this wave. */
+/** Every normal kind that can turn up in this wave. */
 export function kindsInWave(wave: number): KindId[] {
-  return KIND_IDS.slice(0, Math.max(1, Math.min(wave, KIND_IDS.length)));
+  return NORMAL_IDS.slice(0, Math.max(1, Math.min(wave, NORMAL_IDS.length)));
 }
 
 /** The kind this wave introduces, or null once all of them are in. */
 export function newKindInWave(wave: number): KindId | null {
-  return wave >= 1 && wave <= KIND_IDS.length ? KIND_IDS[wave - 1] : null;
+  return wave >= 1 && wave <= NORMAL_IDS.length ? NORMAL_IDS[wave - 1] : null;
 }
 
 export function isBossWave(wave: number): boolean {
@@ -47,6 +50,11 @@ export function bossGrowth(wave: number): number {
   return wave / (2 * BOSS_EVERY);
 }
 
+/** A special zombie comes at part strength in the first waves, so a knight does not end wave 1: full health from wave 6. */
+export function specialGrowth(wave: number): number {
+  return Math.min(1, (wave + 2) / 8);
+}
+
 export function waveSize(wave: number): number {
   return Math.min(MAX_WAVE_SIZE, 4 + 2 * wave);
 }
@@ -58,7 +66,7 @@ export function waveGap(wave: number): number {
 
 /** Past the last new kind, zombies toughen instead: 8% more health a wave. */
 export function waveToughness(wave: number): number {
-  return 1 + 0.08 * Math.max(0, wave - KIND_IDS.length);
+  return 1 + 0.08 * Math.max(0, wave - NORMAL_IDS.length);
 }
 
 function pickWeighted(kinds: readonly KindId[], counts: ReadonlyMap<KindId, number>, rng: Rng): KindId {
@@ -105,9 +113,18 @@ export function buildWave(wave: number, rng: Rng): Spawn[] {
 
   const gap = waveGap(wave);
   let at = 1;
-  return order.map((type) => {
+  const spawns = order.map((type) => {
     const spawn: Spawn = { at, type, x: (rng() * 2 - 1) * 0.9 };
     at += gap * (0.65 + rng() * 0.7);
     return spawn;
   });
+
+  // Rolled last, so a wave's usual line-up is the same whether or not a special one joins it.
+  if (rng() < SPECIAL_CHANCE) {
+    const type = SPECIAL_IDS[Math.floor(rng() * SPECIAL_IDS.length)];
+    // Half way through, between two arrivals: the nearest gap is never shorter than 0.65 of `gap`.
+    const slot = Math.ceil(spawns.length / 2);
+    spawns.splice(slot, 0, { at: spawns[slot - 1].at + gap / 2, type, x: (rng() * 2 - 1) * 0.9 });
+  }
+  return spawns;
 }

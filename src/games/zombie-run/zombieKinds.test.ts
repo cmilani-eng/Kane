@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KINDS, KIND_IDS, bitePips, buildOf, hpPips, indexKindOf, isKindId, speedPips } from './zombieKinds';
+import { CLASS_IDS, KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, bitePips, buildOf, hpPips, indexKindOf, isKindId, speedPips } from './zombieKinds';
 
 describe('the Zombie Index', () => {
   it('starts with green, then blue, and has lots of kinds', () => {
@@ -8,8 +8,25 @@ describe('the Zombie Index', () => {
     expect(KIND_IDS.length).toBeGreaterThanOrEqual(10);
   });
 
-  it('brings in one kind a wave, in index order', () => {
-    expect(KIND_IDS.map((id) => KINDS[id].wave)).toEqual(KIND_IDS.map((_, index) => index + 1));
+  it('brings in one normal kind a wave, in index order', () => {
+    expect(NORMAL_IDS.map((id) => KINDS[id].wave)).toEqual(NORMAL_IDS.map((_, index) => index + 1));
+  });
+
+  it('keeps the special kinds apart: after the normal ones, and never picked for a wave\'s line-up', () => {
+    expect(KIND_IDS).toEqual([...NORMAL_IDS, ...SPECIAL_IDS]);
+    expect(SPECIAL_IDS.length).toBeGreaterThanOrEqual(3);
+    for (const id of NORMAL_IDS) expect(KINDS[id].special).toBeUndefined();
+    for (const id of SPECIAL_IDS) {
+      expect(KINDS[id].special).toBe(true);
+      expect(KINDS[id].weight).toBe(0);
+      expect(KINDS[id].boss).toBeUndefined();
+    }
+  });
+
+  it('gives every kind a class, and has all three classes among the normal and the special ones', () => {
+    for (const ids of [NORMAL_IDS, SPECIAL_IDS]) {
+      expect(new Set(ids.map((id) => KINDS[id].class))).toEqual(new Set(CLASS_IDS));
+    }
   });
 
   it('gives every kind its own colour, so they can be told apart at a glance', () => {

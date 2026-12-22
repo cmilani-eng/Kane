@@ -1,7 +1,8 @@
 /**
- * Zombie Run — the Zombie Index page: a card for every kind of zombie, in the order the waves
- * bring them in, and a panel below with everything known about the one picked. A kind the
- * player has not met yet is a dark shape with the wave it first appears in.
+ * Zombie Run — the Zombie Index page: two tabs at the top, the normal zombies (in the order the
+ * waves bring them in) and the special ones, a card for every kind on the open tab, and a panel
+ * below with everything known about the one picked. A kind the player has not met yet is a dark
+ * shape with its class and the wave it first appears in.
  *
  * Called by: ./ZombieRunScene.ts
  * Tested by: ./zombieIndexArt.test.ts
@@ -9,10 +10,15 @@
 import { ART_FONT } from './zombieArt';
 import { VIEW_H, VIEW_W, inRect, type Rect } from './zombieField';
 import { drawZombie } from './zombieFigure';
-import { KINDS, KIND_IDS, bitePips, hpPips, speedPips, type KindId } from './zombieKinds';
+import { KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, bitePips, hpPips, speedPips, type KindId, type ZombieClass } from './zombieKinds';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
+
+export type IndexTab = 'normal' | 'special';
+const TAB_KINDS: Readonly<Record<IndexTab, readonly KindId[]>> = { normal: NORMAL_IDS, special: SPECIAL_IDS };
+const TAB_IDS = Object.keys(TAB_KINDS) as IndexTab[];
+const CLASS_COLOURS: Readonly<Record<ZombieClass, string>> = { tricky: '#c3a3ff', tough: '#ff8a7a', weird: '#5fe0cf' };
 
 export interface IndexLabels {
   readonly title: string;
@@ -22,6 +28,13 @@ export interface IndexLabels {
   readonly health: string;
   readonly speed: string;
   readonly bite: string;
+  /** The line under a special zombie's card, where a normal one has its wave. */
+  readonly special: string;
+  /** How a special zombie turns up, where a normal one has its first wave. */
+  readonly specialChance: string;
+  readonly specialHint: string;
+  readonly klass: Readonly<Record<ZombieClass, string>>;
+  readonly tabs: Readonly<Record<IndexTab, string>>;
   readonly kind: Readonly<Record<KindId, string>>;
   readonly about: Readonly<Record<KindId, string>>;
   found(found: number, total: number): string;
@@ -61,10 +74,27 @@ export function indexCardRect(index: number): Rect {
   };
 }
 
-/** The kind whose card is at (px, py), if any. */
-export function indexKindAt(px: number, py: number): KindId | null {
-  const at = KIND_IDS.findIndex((_, index) => inRect(indexCardRect(index), px, py));
-  return at === -1 ? null : KIND_IDS[at];
+/** The tab a kind's card is on. The page shows the tab of the kind picked. */
+export function indexTabOf(kind: KindId): IndexTab {
+  return KINDS[kind].special ? 'special' : 'normal';
+}
+
+export function indexKindsOf(tab: IndexTab): readonly KindId[] {
+  return TAB_KINDS[tab];
+}
+
+/** Between the title and the count, on the top line. */
+export function indexTabRect(tab: IndexTab): Rect {
+  return { x: 270 + TAB_IDS.indexOf(tab) * 132, y: 12, w: 124, h: 36 };
+}
+
+export function indexTabAt(px: number, py: number): IndexTab | null {
+  return TAB_IDS.find((tab) => inRect(indexTabRect(tab), px, py)) ?? null;
+}
+
+/** The kind whose card is at (px, py) on that tab, if any. */
+export function indexKindAt(px: number, py: number, tab: IndexTab): KindId | null {
+  return TAB_KINDS[tab].find((_, index) => inRect(indexCardRect(index), px, py)) ?? null;
 }
 
 function say(ctx: Ctx, text: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'left', weight = 800, maxWidth?: number): void {
@@ -126,6 +156,16 @@ function drawPips(ctx: Ctx, label: string, count: number, x: number, y: number, 
   }
 }
 
+/** A zombie's class as a small coloured tag: told even for a kind not met yet. `x` is its left edge, or its middle. */
+function drawClass(ctx: Ctx, labels: IndexLabels, klass: ZombieClass, x: number, y: number, size: number, centred: boolean): void {
+  const text = labels.klass[klass];
+  ctx.font = `900 ${size}px ${ART_FONT}`;
+  const w = (ctx.measureText(text)?.width ?? text.length * size * 0.6) + size * 1.4;
+  const left = centred ? x - w / 2 : x;
+  panel(ctx, { x: left, y: y - size * 0.85, w, h: size * 1.7 }, size * 0.85, CLASS_COLOURS[klass]);
+  say(ctx, text, left + w / 2, y + 0.5, size, '#06121f', 'center', 900);
+}
+
 function drawCard(ctx: Ctx, view: IndexView, kind: KindId, index: number): void {
   const rect = indexCardRect(index);
   const found = view.found.includes(kind);
@@ -144,7 +184,9 @@ function drawCard(ctx: Ctx, view: IndexView, kind: KindId, index: number): void 
   ctx.fill();
   drawFigureIn(ctx, kind, rect.x + rect.w / 2, rect.y + 100, 82, found, view.time, !picked);
   say(ctx, found ? view.labels.kind[kind] : view.labels.unknown, rect.x + rect.w / 2, rect.y + 113, 12, found ? '#f5f8ff' : '#8fa7c2', 'center', 800, rect.w - 8);
-  say(ctx, view.labels.wave(KINDS[kind].wave), rect.x + rect.w / 2, rect.y + 128, 10.5, found ? KINDS[kind].skin : '#8fa7c2', 'center', 700);
+  const when = KINDS[kind].special ? view.labels.special : view.labels.wave(KINDS[kind].wave);
+  say(ctx, when, rect.x + rect.w / 2, rect.y + 128, 10.5, found ? KINDS[kind].skin : '#8fa7c2', 'center', 700);
+  drawClass(ctx, view.labels, KINDS[kind].class, rect.x + rect.w / 2, rect.y + 13, 9.5, true);
 }
 
 function drawDetail(ctx: Ctx, view: IndexView): void {
@@ -161,11 +203,16 @@ function drawDetail(ctx: Ctx, view: IndexView): void {
   const left = DETAIL.x + 150;
   const stats = DETAIL.x + DETAIL.w - 206;
   const top = DETAIL.y + 26;
-  say(ctx, found ? view.labels.kind[kind.id] : view.labels.unknown, left, top, 24, found ? kind.skin : '#8fa7c2', 'left', 900);
-  say(ctx, view.labels.firstWave(kind.wave), left, top + 26, 13, '#ffe28a', 'left', 700);
+  const name = found ? view.labels.kind[kind.id] : view.labels.unknown;
+  say(ctx, name, left, top, 24, found ? kind.skin : '#8fa7c2', 'left', 900);
+  // Measured in the name's own font, which `say` has just set.
+  const nameWide = ctx.measureText(name)?.width ?? name.length * 14;
+  drawClass(ctx, view.labels, kind.class, left + nameWide + 12, top, 12, false);
+  say(ctx, kind.special ? view.labels.specialChance : view.labels.firstWave(kind.wave), left, top + 26, 13, '#ffe28a', 'left', 700);
 
   ctx.font = `600 15px ${ART_FONT}`;
-  const lines = wrapLines(ctx, found ? view.labels.about[kind.id] : view.labels.unknownHint, stats - left - 24);
+  const hint = kind.special ? view.labels.specialHint : view.labels.unknownHint;
+  const lines = wrapLines(ctx, found ? view.labels.about[kind.id] : hint, stats - left - 24);
   lines.slice(0, 3).forEach((line, i) => say(ctx, line, left, top + 54 + i * 21, 15, '#dbe6f5', 'left', 600));
   if (!found) return;
 
@@ -184,11 +231,17 @@ export function drawIndex(ctx: Ctx, view: IndexView): void {
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
   say(ctx, view.labels.title, GRID_X, 31, 24, '#f5f8ff', 'left', 900);
-  say(ctx, view.labels.found(view.found.length, KIND_IDS.length), VIEW_W / 2, 31, 15, '#ffe28a', 'center', 800);
+  say(ctx, view.labels.found(view.found.length, KIND_IDS.length), INDEX_BACK.x - 14, 31, 15, '#ffe28a', 'right', 800);
+  const open = indexTabOf(view.selected);
+  for (const tab of TAB_IDS) {
+    const rect = indexTabRect(tab);
+    panel(ctx, rect, 12, tab === open ? '#ffd23f' : 'rgba(255,255,255,0.1)');
+    say(ctx, view.labels.tabs[tab], rect.x + rect.w / 2, rect.y + rect.h / 2, 14, tab === open ? '#06121f' : '#bdcce0', 'center', 900);
+  }
   panel(ctx, { ...INDEX_BACK, y: INDEX_BACK.y + 4 }, 12, '#328da8');
   panel(ctx, INDEX_BACK, 12, '#7be0ff');
   say(ctx, view.labels.back, INDEX_BACK.x + INDEX_BACK.w / 2, INDEX_BACK.y + INDEX_BACK.h / 2, 14, '#06121f', 'center', 900);
 
-  KIND_IDS.forEach((kind, index) => drawCard(ctx, view, kind, index));
+  TAB_KINDS[open].forEach((kind, index) => drawCard(ctx, view, kind, index));
   drawDetail(ctx, view);
 }

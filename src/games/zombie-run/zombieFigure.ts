@@ -153,8 +153,10 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.lineTo(0, -30);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (type === 'grey' && (look.helmet ?? 2) > 0) {
-    ctx.fillStyle = '#8d99a6';
+  } else if ((type === 'grey' || type === 'knight') && (look.helmet ?? 2) > 0) {
+    // The Buckethead's bucket; on the Knight, a steel helm with a gold rim and a plume.
+    const knight = type === 'knight';
+    ctx.fillStyle = knight ? '#5f7896' : '#8d99a6';
     ctx.beginPath();
     ctx.moveTo(-20, headY - 6);
     ctx.lineTo(-16, headY - 31);
@@ -162,8 +164,12 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.lineTo(20, headY - 6);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#c9d2dc';
+    ctx.fillStyle = knight ? '#e0b84a' : '#c9d2dc';
     ctx.fillRect(-21.5, headY - 9, 43, 4.5);
+    if (knight) {
+      ctx.fillStyle = '#e2574c';
+      box(ctx, -3.5, headY - 47, 7, 18, 3.5);
+    }
     if (look.helmet === 1) {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
@@ -208,6 +214,74 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.lineTo(16, headY - 17);
     ctx.closePath();
     ctx.fill();
+  } else if (type === 'ninja') {
+    // A mask up to the eyes, and a headband with its tails flying.
+    ctx.fillStyle = '#14151c';
+    ctx.beginPath();
+    ctx.arc(0, headY, 21.5, 0.25, Math.PI - 0.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-20.5, headY - 15, 41, 5.5);
+    box(ctx, 18, headY - 17, 15, 4, 2);
+    box(ctx, 18, headY - 11, 11, 4, 2);
+  } else if (type === 'vampire') {
+    // Slicked hair to a point, two fangs and a bow tie.
+    ctx.fillStyle = '#14151c';
+    ctx.beginPath();
+    ctx.arc(0, headY, 21.5, Math.PI + 0.3, TAU - 0.3);
+    ctx.lineTo(0, headY - 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    for (const x of [-6, 2]) {
+      ctx.beginPath();
+      ctx.moveTo(x, headY + 8);
+      ctx.lineTo(x + 2, headY + 16);
+      ctx.lineTo(x + 4, headY + 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#14151c';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, -74);
+      ctx.lineTo(side * 11, -80);
+      ctx.lineTo(side * 11, -68);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (type === 'robot') {
+    // An aerial with a blinking light, and a bolt at each side of the head.
+    ctx.fillStyle = dark;
+    ctx.fillRect(-1.5, headY - 37, 3, 17);
+    disc(ctx, -23, headY, 5);
+    disc(ctx, 23, headY, 5);
+    ctx.fillStyle = Math.sin(look.time * 8) > 0 ? '#ff5d5d' : '#7a2a2a';
+    disc(ctx, 0, headY - 39, 4.5);
+  } else if (type === 'clown') {
+    // A red nose, and a puff of curly hair at each side.
+    ctx.fillStyle = dark;
+    for (const side of [-1, 1]) {
+      disc(ctx, side * 24, headY - 8, 9);
+      disc(ctx, side * 19, headY - 20, 7);
+    }
+    ctx.fillStyle = '#ff4f4f';
+    disc(ctx, 0, headY + 3, 5.5);
+  } else if (type === 'pinata') {
+    // Party stripes down the shirt and a cone hat.
+    ['#ffe14d', '#62b6ff', '#ffffff'].forEach((colour, i) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(-17, -72 + i * 14, 34, 6);
+    });
+    ctx.fillStyle = '#7a4fd0';
+    ctx.beginPath();
+    ctx.moveTo(-12, headY - 17);
+    ctx.lineTo(0, headY - 46);
+    ctx.lineTo(12, headY - 17);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffe14d';
+    disc(ctx, 0, headY - 47, 4.5);
   } else if (type === 'red' && look.raging) {
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     const puff = (look.time * 2) % 1;

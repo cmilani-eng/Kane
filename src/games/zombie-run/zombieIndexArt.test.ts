@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { standInCanvas } from './zombieArt.testkit';
 import { VIEW_H, VIEW_W, inRect } from './zombieField';
-import { INDEX_BACK, drawIndex, indexCardRect, indexKindAt, wrapLines, type IndexLabels, type IndexView } from './zombieIndexArt';
-import { KINDS, KIND_IDS, type KindId } from './zombieKinds';
+import { INDEX_BACK, drawIndex, indexCardRect, indexKindAt, indexKindsOf, indexTabAt, indexTabOf, indexTabRect, wrapLines, type IndexLabels, type IndexView } from './zombieIndexArt';
+import { KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, type KindId } from './zombieKinds';
 
 const byKind = (prefix: string): Record<KindId, string> =>
   Object.fromEntries(KIND_IDS.map((id) => [id, `${prefix} ${id}`])) as Record<KindId, string>;
@@ -12,6 +12,11 @@ const labels: IndexLabels = {
   back: 'BACK',
   unknown: '???',
   unknownHint: 'Not met yet.',
+  special: 'Special',
+  specialChance: 'Comes by chance',
+  specialHint: 'Special, not met yet.',
+  klass: { tricky: 'TRICKY', tough: 'TOUGH', weird: 'WEIRD' },
+  tabs: { normal: 'NORMAL', special: 'SPECIAL' },
   health: 'Health',
   speed: 'Speed',
   bite: 'Bite',
@@ -31,8 +36,8 @@ function wordsOf(view: Partial<IndexView>): string[] {
 }
 
 describe('the index page layout', () => {
-  it('has a card for every kind, on the page and clear of each other', () => {
-    const cards = KIND_IDS.map((_, index) => indexCardRect(index));
+  it('has a card for every kind of a tab, on the page and clear of each other and of the tabs', () => {
+    const cards = NORMAL_IDS.map((_, index) => indexCardRect(index));
     for (const card of cards) {
       expect(card.x).toBeGreaterThanOrEqual(0);
       expect(card.x + card.w).toBeLessThanOrEqual(VIEW_W);
@@ -44,27 +49,68 @@ describe('the index page layout', () => {
         expect(apart).toBe(true);
       }
       expect(inRect(INDEX_BACK, a.x + a.w / 2, a.y + a.h / 2)).toBe(false);
+      expect(indexTabAt(a.x + a.w / 2, a.y + a.h / 2)).toBeNull();
     });
   });
 
   it('finds the kind under a tap', () => {
-    KIND_IDS.forEach((id, index) => {
-      const card = indexCardRect(index);
-      expect(indexKindAt(card.x + card.w / 2, card.y + card.h / 2)).toBe(id);
-    });
-    expect(indexKindAt(2, 2)).toBeNull();
-    expect(indexKindAt(INDEX_BACK.x + 5, INDEX_BACK.y + 5)).toBeNull();
+    for (const tab of ['normal', 'special'] as const) {
+      indexKindsOf(tab).forEach((id, index) => {
+        const card = indexCardRect(index);
+        expect(indexKindAt(card.x + card.w / 2, card.y + card.h / 2, tab)).toBe(id);
+        expect(indexTabOf(id)).toBe(tab);
+      });
+    }
+    expect(indexKindAt(2, 2, 'normal')).toBeNull();
+    expect(indexKindAt(INDEX_BACK.x + 5, INDEX_BACK.y + 5, 'normal')).toBeNull();
+    // The special tab is shorter: no card where the normal tab's last one is.
+    const last = indexCardRect(NORMAL_IDS.length - 1);
+    expect(indexKindAt(last.x + 5, last.y + 5, 'special')).toBeNull();
+  });
+
+  it('files every kind under one of two tabs, each with its own button', () => {
+    expect([...indexKindsOf('normal'), ...indexKindsOf('special')]).toEqual([...KIND_IDS]);
+    for (const tab of ['normal', 'special'] as const) {
+      const rect = indexTabRect(tab);
+      expect(indexTabAt(rect.x + rect.w / 2, rect.y + rect.h / 2)).toBe(tab);
+      expect(inRect(INDEX_BACK, rect.x + rect.w / 2, rect.y + rect.h / 2)).toBe(false);
+    }
+    expect(indexTabAt(2, 2)).toBeNull();
   });
 });
 
 describe('the index page', () => {
-  it('lists every kind with the wave it first appears in', () => {
+  it('lists every normal kind with the wave it first appears in', () => {
     const words = wordsOf({ found: [...KIND_IDS] });
-    KIND_IDS.forEach((id, index) => {
+    NORMAL_IDS.forEach((id, index) => {
       expect(words).toContain(`name ${id}`);
       expect(words).toContain(`Wave ${index + 1}`);
     });
+    for (const id of SPECIAL_IDS) expect(words).not.toContain(`name ${id}`);
     expect(words).toContain(`${KIND_IDS.length} of ${KIND_IDS.length}`);
+    expect(words).toEqual(expect.arrayContaining(['NORMAL', 'SPECIAL']));
+  });
+
+  it('lists the special kinds on their own tab, with how they turn up', () => {
+    const words = wordsOf({ found: [...KIND_IDS], selected: SPECIAL_IDS[0] });
+    for (const id of SPECIAL_IDS) expect(words).toContain(`name ${id}`);
+    for (const id of NORMAL_IDS) expect(words).not.toContain(`name ${id}`);
+    expect(words.filter((word) => word === 'Special').length).toBe(SPECIAL_IDS.length);
+    expect(words).toContain('Comes by chance');
+  });
+
+  it('tells the class of every zombie, met or not', () => {
+    const count = (words: string[], klass: string): number => words.filter((word) => word === klass).length;
+    for (const [selected, ids] of [['green', NORMAL_IDS], [SPECIAL_IDS[0], SPECIAL_IDS]] as const) {
+      const words = wordsOf({ found: ['green'], selected });
+      for (const klass of ['tricky', 'tough', 'weird'] as const) {
+        const cards = ids.filter((id) => KINDS[id].class === klass).length;
+        expect(cards).toBeGreaterThan(0);
+        // One tag a card, and one more in the panel for the zombie picked.
+        expect(count(words, klass.toUpperCase())).toBe(cards + (KINDS[selected].class === klass ? 1 : 0));
+      }
+    }
+    expect(wordsOf({ found: ['green'], selected: SPECIAL_IDS[0] })).toContain('Special, not met yet.');
   });
 
   it('keeps the name of a zombie not met yet to itself', () => {
@@ -75,7 +121,7 @@ describe('the index page', () => {
     expect(words).toContain('Not met yet.');
     // The wave it turns up in is the one thing told.
     expect(words).toContain(`First in wave ${KINDS.red.wave}`);
-    expect(words.filter((word) => word === '???').length).toBe(KIND_IDS.length - 2 + 1);
+    expect(words.filter((word) => word === '???').length).toBe(NORMAL_IDS.length - 2 + 1);
   });
 
   it('tells everything about the picked zombie once it has been met', () => {
