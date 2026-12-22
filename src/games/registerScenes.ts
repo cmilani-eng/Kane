@@ -34,5 +34,6 @@ export const GAME_SCENE_KEYS = {
   'chess-masters': ['ChessMasters'],
   'ragdoll-physics': ['RagdollPhysics'],
   'zombie-run': ['ZombieRun'],
+  'on-the-run': ['OnTheRun'],
   'movie-animator': ['MovieAnimator'],
 } as const;
