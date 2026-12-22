@@ -4,7 +4,7 @@
  * (otherwise it hits the body). It takes a balloon when one is up.
  */
 import { figureOf } from './zombieField';
-import { createRun, isFaded, shoot, stepRun, type Run } from './zombieRules';
+import { createRun, isFaded, liftOf, shoot, stepRun, type Run } from './zombieRules';
 
 export interface Bot {
   /** Seconds the player needs to line up each shot. */
@@ -47,7 +47,7 @@ export function playWaves(bot: Bot, seed: number, maxWave: number): Run {
     } else if (balloon) {
       shoot(run, balloon.x, balloon.y, rng);
     } else if (zombie) {
-      const figure = figureOf(zombie.type, zombie.x, zombie.d);
+      const figure = figureOf(zombie.type, zombie.x, zombie.d, liftOf(zombie));
       if (rng() < bot.headRate) shoot(run, figure.headX, figure.headY, rng);
       else shoot(run, figure.headX, figure.bottom - 4, rng);
     }

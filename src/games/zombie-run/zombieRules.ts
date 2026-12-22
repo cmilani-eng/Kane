@@ -46,14 +46,25 @@ export const WAVE_REPAIR = 20;
 
 // ---------------------------------------------------------------- power-ups
 
-export const POWER_IDS = ['rapid', 'blast', 'freeze', 'double', 'repair', 'shove'] as const;
+export const POWER_IDS = ['rapid', 'blast', 'freeze', 'double', 'repair', 'shove', 'zap', 'heavy', 'shield'] as const;
 export type PowerId = (typeof POWER_IDS)[number];
-/** Power-ups that last a while. The other two (`repair`, `shove`) act at once. */
-export const TIMED_POWERS = ['rapid', 'blast', 'freeze', 'double'] as const;
+/** Power-ups that last a while. The others (`repair`, `shove`, `zap`) act at once. */
+export const TIMED_POWERS = ['rapid', 'blast', 'freeze', 'double', 'heavy', 'shield'] as const;
 export type TimedPowerId = (typeof TIMED_POWERS)[number];
 
-export const POWER_SECONDS: Record<TimedPowerId, number> = { rapid: 8, blast: 8, freeze: 5, double: 12 };
+export const POWER_SECONDS: Record<TimedPowerId, number> = { rapid: 8, blast: 8, freeze: 5, double: 12, heavy: 10, shield: 8 };
 export const REPAIR_AMOUNT = 35;
+/** What Lightning takes off every zombie on the field. */
+export const ZAP_DAMAGE = 100;
+/** A Stinker's cloud: how far it reaches on the picture at arm's length, and what it takes off. */
+export const BURST_RADIUS = 120;
+export const BURST_DAMAGE = 100;
+/** A Hopper leaps for the first `HOP_LEAP` seconds of every `HOP_EVERY`, this high in its own units. */
+export const HOP_EVERY = 2;
+export const HOP_LEAP = 0.5;
+export const HOP_HEIGHT = 45;
+/** Seconds between two green zombies a Caller brings in. */
+export const CALL_EVERY = 5;
 /** How far back a Big Gust throws every zombie, in field lengths. */
 export const SHOVE_BACK = 0.3;
 /** Bolt time with Rapid Fire, which also needs no reloading. */
@@ -90,7 +101,7 @@ export interface Zombie {
   biteIn: number;
   /** Seconds left of the flash after a hit. */
   hurt: number;
-  /** Seconds until a medic next patches the others up. */
+  /** Seconds until a medic next patches the others up, or a caller next calls. */
   healIn: number;
 }
 
@@ -219,7 +230,7 @@ export function createRun(mode: Mode, rng: Rng, practiceKinds: readonly KindId[]
     ammo: MAG_SIZE,
     bolt: 0,
     reload: 0,
-    powers: { rapid: 0, blast: 0, freeze: 0, double: 0 },
+    powers: { rapid: 0, blast: 0, freeze: 0, double: 0, heavy: 0, shield: 0 },
     balloonIn: mode === 'waves' ? 9 : 5,
     dummyIn: 1.5,
     bandIn: BAND_DISTANCES.map(() => 0),
@@ -290,6 +301,13 @@ export function isFaded(zombie: Zombie): boolean {
   return buildOf(zombie.type).trick === 'fade' && zombie.d > 0.06 && zombie.age % 3.2 > 2;
 }
 
+/** How far off the ground a Hopper is in mid-leap, in its own units. 0 for anything standing, and for cardboard. */
+export function liftOf(zombie: Zombie): number {
+  if (buildOf(zombie.type).trick !== 'hop' || zombie.cardboard || zombie.d <= 0) return 0;
+  const leap = (zombie.age % HOP_EVERY) / HOP_LEAP;
+  return leap < 1 ? Math.sin(leap * Math.PI) * HOP_HEIGHT : 0;
+}
+
 export function isReloading(run: Run): boolean {
   return run.reload > 0;
 }
@@ -317,12 +335,12 @@ function spawnBalloonAt(run: Run, power: PowerId, x: number, y: number, vx: numb
 }
 
 function randomPower(run: Run, rng: Rng): PowerId {
-  // A repair kit mends nothing on the practice range.
-  const pool = run.mode === 'practice' ? POWER_IDS.filter((id) => id !== 'repair') : POWER_IDS;
+  // There is no fence to mend or guard on the practice range.
+  const pool = run.mode === 'practice' ? POWER_IDS.filter((id) => id !== 'repair' && id !== 'shield') : POWER_IDS;
   return pool[Math.floor(rng() * pool.length)] ?? 'rapid';
 }
 
-function pop(run: Run, zombie: Zombie, head: boolean, rng: Rng): void {
+function pop(run: Run, zombie: Zombie, head: boolean, rng: Rng, events: RunEvent[]): void {
   const build = buildOf(zombie.type);
   const spot = project(zombie.x, zombie.d);
   const size = spot.scale * build.size;
@@ -343,6 +361,16 @@ function pop(run: Run, zombie: Zombie, head: boolean, rng: Rng): void {
   if (build.trick === 'loot' || build.trick === 'boss') {
     spawnBalloonAt(run, randomPower(run, rng), spot.x, spot.y - 80 * size, (rng() - 0.5) * 20, -42);
   }
+  if (build.trick === 'burst') {
+    const reach = BURST_RADIUS * size;
+    run.fx.push({ type: 'blast', x: spot.x, y: spot.y - 55 * size, r: reach, age: 0 });
+    for (const other of [...run.zombies]) {
+      // One cloud can set off the next Stinker, which may already have popped this one.
+      if (!run.zombies.includes(other)) continue;
+      const at = project(other.x, other.d);
+      if (Math.hypot(at.x - spot.x, at.y - spot.y) <= reach) damage(run, other, BURST_DAMAGE, false, rng, events);
+    }
+  }
 }
 
 function damage(run: Run, zombie: Zombie, amount: number, head: boolean, rng: Rng, events: RunEvent[]): void {
@@ -350,19 +378,26 @@ function damage(run: Run, zombie: Zombie, amount: number, head: boolean, rng: Rn
   zombie.hurt = 0.16;
   if (buildOf(zombie.type).trick === 'rage') zombie.haste = Math.min(3, zombie.haste + 0.5);
   if (zombie.hp <= 0) {
-    pop(run, zombie, head, rng);
     events.push('pop');
+    pop(run, zombie, head, rng, events);
+  } else if (buildOf(zombie.type).trick === 'dodge') {
+    zombie.x += zombie.x > 0 ? -0.35 : 0.35;
   }
 }
 
-function collect(run: Run, balloon: Balloon): void {
+function collect(run: Run, balloon: Balloon, rng: Rng, events: RunEvent[]): void {
   run.balloons = run.balloons.filter((other) => other !== balloon);
   run.fx.push({ type: 'puff', x: balloon.x, y: balloon.y, size: 0.7, color: '#ffffff', age: 0 });
   run.fx.push({ type: 'power', x: balloon.x, y: balloon.y, power: balloon.power, age: 0 });
   const power = balloon.power;
   if (isTimed(power)) run.powers[power] = POWER_SECONDS[power];
   else if (power === 'repair') run.fence = Math.min(FENCE_MAX, run.fence + REPAIR_AMOUNT);
-  else for (const zombie of run.zombies) zombie.d = Math.min(1, zombie.d + SHOVE_BACK);
+  else if (power === 'zap') {
+    run.shake = 0.25;
+    for (const zombie of [...run.zombies]) {
+      if (run.zombies.includes(zombie)) damage(run, zombie, ZAP_DAMAGE, false, rng, events);
+    }
+  } else for (const zombie of run.zombies) zombie.d = Math.min(1, zombie.d + SHOVE_BACK);
   if (power === 'rapid') {
     run.reload = 0;
     run.ammo = MAG_SIZE;
@@ -395,7 +430,7 @@ export function shoot(run: Run, px: number, py: number, rng: Rng, slop = 0): Run
 
   const balloon = run.balloons.find((b) => Math.hypot(px - b.x, py - b.y) <= BALLOON_RADIUS + slop);
   if (balloon) {
-    collect(run, balloon);
+    collect(run, balloon, rng, events);
     hitCounts(run, false);
     events.push('power');
   }
@@ -406,7 +441,7 @@ export function shoot(run: Run, px: number, py: number, rng: Rng, slop = 0): Run
     run.fx.push({ type: 'blast', x: px, y: py, r: reach, age: 0 });
     for (const zombie of [...run.zombies]) {
       if (isFaded(zombie) || !run.zombies.includes(zombie)) continue;
-      const figure = figureOf(zombie.type, zombie.x, zombie.d);
+      const figure = figureOf(zombie.type, zombie.x, zombie.d, liftOf(zombie));
       const cx = (figure.left + figure.right) / 2;
       const cy = (figure.top + figure.bottom) / 2;
       if (Math.hypot(px - cx, py - cy) > reach) continue;
@@ -436,7 +471,7 @@ function strike(run: Run, px: number, py: number, rng: Rng, slop: number, events
   let through = false;
 
   for (const zombie of zombies) {
-    const zone = zoneAt(figureOf(zombie.type, zombie.x, zombie.d), px, py, slop);
+    const zone = zoneAt(figureOf(zombie.type, zombie.x, zombie.d, liftOf(zombie)), px, py, slop);
     if (!zone) continue;
     if (isFaded(zombie)) {
       through = true;
@@ -457,7 +492,7 @@ function strike(run: Run, px: number, py: number, rng: Rng, slop: number, events
     hitCounts(run, head);
     if (head) run.fx.push({ type: 'label', x: px, y: py - 14, label: 'head', age: 0 });
     events.push(head ? 'head' : 'hit');
-    damage(run, zombie, head ? HEAD_DAMAGE : BODY_DAMAGE, head, rng, events);
+    damage(run, zombie, (head ? HEAD_DAMAGE : BODY_DAMAGE) * (run.powers.heavy > 0 ? 2 : 1), head, rng, events);
     return true;
   }
 
@@ -510,9 +545,19 @@ function stepZombies(run: Run, dt: number, events: RunEvent[]): void {
         }
       }
     }
+    if (build.trick === 'call') {
+      zombie.healIn -= dt;
+      if (zombie.healIn <= 0) {
+        zombie.healIn = CALL_EVERY;
+        // No rng in here: the sine of its age scatters the newcomers well enough.
+        if (run.zombies.length < (zombie.cardboard ? 5 : 40)) addZombie(run, 'green', Math.sin(zombie.age * 7) * 0.85, 1, zombie.cardboard);
+      }
+    }
 
     if (zombie.d > 0) {
-      zombie.d = Math.max(0, zombie.d - build.speed * zombie.haste * dt);
+      // A Hopper waits, then leaps: over two seconds it covers the ground of a steady walk.
+      const pace = build.trick === 'hop' ? (zombie.age % HOP_EVERY < HOP_LEAP ? 3.4 : 0.2) : 1;
+      zombie.d = Math.max(0, zombie.d - build.speed * zombie.haste * pace * dt);
       continue;
     }
     if (zombie.cardboard) {
@@ -523,6 +568,7 @@ function stepZombies(run: Run, dt: number, events: RunEvent[]): void {
     zombie.biteIn -= dt;
     if (zombie.biteIn <= 0) {
       zombie.biteIn = BITE_EVERY;
+      if (run.powers.shield > 0) continue;
       run.fence = Math.max(0, run.fence - build.bite);
       run.shake = 0.25;
       events.push('bite');

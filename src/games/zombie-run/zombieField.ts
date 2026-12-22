@@ -69,19 +69,21 @@ export interface Figure {
 /** A head is never a smaller mark than this, so a far-off zombie can still be headshot. */
 const MIN_HEAD_R = 8;
 
-export function figureOf(type: ZombieType, x: number, d: number): Figure {
+/** `lift` is how far off the ground it is, in the figure's own units: a Hopper in mid-leap. */
+export function figureOf(type: ZombieType, x: number, d: number, lift = 0): Figure {
   const spot = project(x, d);
   const build = buildOf(type);
   const s = spot.scale * build.size;
+  const ground = spot.y - lift * s;
   const low = build.trick === 'crawl';
   return {
     headX: spot.x,
-    headY: spot.y - (low ? 24 : 98) * s,
+    headY: ground - (low ? 24 : 98) * s,
     headR: Math.max(MIN_HEAD_R, (low ? 17 : 21) * s),
     left: spot.x - (low ? 36 : 25) * s,
     right: spot.x + (low ? 36 : 25) * s,
-    top: spot.y - (low ? 30 : 80) * s,
-    bottom: spot.y,
+    top: ground - (low ? 30 : 80) * s,
+    bottom: ground,
   };
 }
 

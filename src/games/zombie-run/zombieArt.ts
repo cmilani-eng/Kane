@@ -32,6 +32,7 @@ import {
   TIMED_POWERS,
   accuracy,
   isFaded,
+  liftOf,
   waveBonus,
   type Fx,
   type FxLabel,
@@ -78,6 +79,9 @@ export const POWER_ICONS: Readonly<Record<PowerId, string>> = {
   double: '✖️2',
   repair: '🔧',
   shove: '💨',
+  zap: '🌩️',
+  heavy: '💪',
+  shield: '🛡️',
 };
 const POWER_COLOURS: Readonly<Record<PowerId, string>> = {
   rapid: '#ffd23f',
@@ -86,6 +90,9 @@ const POWER_COLOURS: Readonly<Record<PowerId, string>> = {
   double: '#c59bff',
   repair: '#7ed957',
   shove: '#e8f1ff',
+  zap: '#fff27a',
+  heavy: '#ff9a8a',
+  shield: '#7be0ff',
 };
 
 export const SCOPE_RADIUS = 76;
@@ -332,6 +339,7 @@ function drawOneZombie(ctx: Ctx, run: Run, zombie: Zombie): void {
     hurt: zombie.hurt > 0,
     helmet: zombie.helmet,
     raging: zombie.haste > 1,
+    lift: liftOf(zombie),
     still: frozen || zombie.cardboard,
   });
   ctx.globalAlpha = 1;

@@ -40,8 +40,8 @@ export interface IndexView {
   readonly time: number;
 }
 
-const COLUMNS = 6;
-const CARD_W = 146;
+const COLUMNS = 8;
+const CARD_W = 108;
 const CARD_H = 140;
 const GAP = 10;
 const GRID_X = (VIEW_W - (COLUMNS * CARD_W + (COLUMNS - 1) * GAP)) / 2;
@@ -67,12 +67,12 @@ export function indexKindAt(px: number, py: number): KindId | null {
   return at === -1 ? null : KIND_IDS[at];
 }
 
-function say(ctx: Ctx, text: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'left', weight = 800): void {
+function say(ctx: Ctx, text: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'left', weight = 800, maxWidth?: number): void {
   ctx.font = `${weight} ${size}px ${ART_FONT}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = colour;
-  ctx.fillText(text, x, y);
+  ctx.fillText(text, x, y, maxWidth);
 }
 
 function panel(ctx: Ctx, rect: Rect, r: number, fill: string): void {
@@ -143,7 +143,7 @@ function drawCard(ctx: Ctx, view: IndexView, kind: KindId, index: number): void 
   ctx.arc(rect.x + rect.w / 2, rect.y + 56, 44, 0, TAU);
   ctx.fill();
   drawFigureIn(ctx, kind, rect.x + rect.w / 2, rect.y + 100, 82, found, view.time, !picked);
-  say(ctx, found ? view.labels.kind[kind] : view.labels.unknown, rect.x + rect.w / 2, rect.y + 113, 12, found ? '#f5f8ff' : '#8fa7c2', 'center', 800);
+  say(ctx, found ? view.labels.kind[kind] : view.labels.unknown, rect.x + rect.w / 2, rect.y + 113, 12, found ? '#f5f8ff' : '#8fa7c2', 'center', 800, rect.w - 8);
   say(ctx, view.labels.wave(KINDS[kind].wave), rect.x + rect.w / 2, rect.y + 128, 10.5, found ? KINDS[kind].skin : '#8fa7c2', 'center', 700);
 }
 

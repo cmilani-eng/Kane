@@ -6,6 +6,7 @@ import {
   BITE_EVERY,
   BODY_DAMAGE,
   BOLT_TIME,
+  CALL_EVERY,
   CLEAR_SECONDS,
   FENCE_MAX,
   HEAD_DAMAGE,
@@ -15,8 +16,10 @@ import {
   REPAIR_AMOUNT,
   SHOVE_BACK,
   WAVE_REPAIR,
+  ZAP_DAMAGE,
   createRun,
   isFaded,
+  liftOf,
   reload,
   shoot,
   stepRun,
@@ -245,6 +248,52 @@ describe('shooting zombies', () => {
     expect(xs.size).toBeGreaterThan(3);
     expect(walker.x).toBe(0.3);
   });
+  it('lets a Hopper wait, then leap', () => {
+    const run = emptyRun();
+    const hopper = place(run, 'white', 0, 0.9);
+    pass(run, 0.5);
+    const leapt = 0.9 - hopper.d;
+    pass(run, 0.5);
+    const crept = 0.9 - leapt - hopper.d;
+    expect(leapt).toBeGreaterThan(crept * 5);
+  });
+
+  it('lifts a Hopper off the ground in mid-leap, and its hit marks go up with it', () => {
+    const run = emptyRun();
+    const hopper = place(run, 'white', 0, 0.5);
+    pass(run, 0.25);
+    expect(liftOf(hopper)).toBeGreaterThan(30);
+    const inAir = figureOf('white', hopper.x, hopper.d, liftOf(hopper));
+    expect(shoot(run, inAir.headX, inAir.headY, rng)).toContain('head');
+
+    const next = place(run, 'white', 0, 0.5);
+    pass(run, 1);
+    expect(liftOf(next)).toBe(0);
+  });
+
+  it('pops a Stinker in a cloud that hurts the zombies beside it, not the far ones', () => {
+    const run = emptyRun();
+    place(run, 'green', 0.1, 0.3);
+    const far = place(run, 'green', -0.8, 0.9);
+    const stinker = place(run, 'brown', 0, 0.3);
+    fire(run, () => headOf(stinker));
+    expect(run.zombies).toEqual([far]);
+    expect(far.hp).toBe(far.maxHp);
+  });
+
+  it('has a Dodger jump aside when a hit does not pop it', () => {
+    const run = emptyRun();
+    const dodger = place(run, 'navy', 0.2);
+    fire(run, () => bodyOf(dodger));
+    expect(dodger.x).toBeCloseTo(-0.15);
+  });
+
+  it('has a Caller bring green zombies onto the field', () => {
+    const run = emptyRun();
+    place(run, 'magenta', 0, 0.9);
+    pass(run, 2.6 + CALL_EVERY);
+    expect(run.zombies.filter((zombie) => zombie.type === 'green')).toHaveLength(2);
+  });
 });
 
 describe('the fence', () => {
@@ -374,5 +423,31 @@ describe('power-ups', () => {
     givePower(run, 'shove');
     expect(near.d).toBeCloseTo(0.1 + SHOVE_BACK);
     expect(far.d).toBe(1);
+  });
+  it('Lightning strikes every zombie on the field', () => {
+    const run = emptyRun();
+    place(run, 'green', -0.5, 0.9);
+    const brute = place(run, 'orange', 0.5, 0.2);
+    givePower(run, 'zap');
+    expect(run.zombies).toEqual([brute]);
+    expect(brute.hp).toBe(brute.maxHp - ZAP_DAMAGE);
+  });
+
+  it('Heavy Rounds hit twice as hard', () => {
+    const run = emptyRun();
+    const brute = place(run, 'orange');
+    givePower(run, 'heavy');
+    fire(run, () => bodyOf(brute));
+    expect(brute.hp).toBe(brute.maxHp - BODY_DAMAGE * 2);
+  });
+
+  it('a Fence Shield stops every bite while it lasts', () => {
+    const run = emptyRun();
+    place(run, 'green', 0, 0);
+    givePower(run, 'shield');
+    pass(run, POWER_SECONDS.shield - 0.5);
+    expect(run.fence).toBe(FENCE_MAX);
+    pass(run, 0.5 + BITE_EVERY + 0.1);
+    expect(run.fence).toBeLessThan(FENCE_MAX);
   });
 });

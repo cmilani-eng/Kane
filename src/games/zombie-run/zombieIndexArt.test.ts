@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { standInCanvas } from './zombieArt.testkit';
 import { VIEW_H, VIEW_W, inRect } from './zombieField';
 import { INDEX_BACK, drawIndex, indexCardRect, indexKindAt, wrapLines, type IndexLabels, type IndexView } from './zombieIndexArt';
-import { KIND_IDS, type KindId } from './zombieKinds';
+import { KINDS, KIND_IDS, type KindId } from './zombieKinds';
 
 const byKind = (prefix: string): Record<KindId, string> =>
   Object.fromEntries(KIND_IDS.map((id) => [id, `${prefix} ${id}`])) as Record<KindId, string>;
@@ -74,7 +74,7 @@ describe('the index page', () => {
     expect(words).not.toContain('about red');
     expect(words).toContain('Not met yet.');
     // The wave it turns up in is the one thing told.
-    expect(words).toContain('First in wave 6');
+    expect(words).toContain(`First in wave ${KINDS.red.wave}`);
     expect(words.filter((word) => word === '???').length).toBe(KIND_IDS.length - 2 + 1);
   });
 

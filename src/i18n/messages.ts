@@ -1539,6 +1539,10 @@ export const enGB = {
   'zombie.kind.teal': 'Teal Medic',
   'zombie.kind.gold': 'Gold Looter',
   'zombie.kind.rainbow': 'Rainbow Mega Zombie',
+  'zombie.kind.white': 'White Hopper',
+  'zombie.kind.brown': 'Brown Stinker',
+  'zombie.kind.navy': 'Navy Dodger',
+  'zombie.kind.magenta': 'Magenta Caller',
   'zombie.about.green': 'The plain one. Slow and steady: one headshot or two body shots pop it.',
   'zombie.about.blue': 'Runs twice as fast as a Shambler, but any hit at all pops it.',
   'zombie.about.yellow': 'Sways from side to side as it comes. Wait for the turn, then shoot.',
@@ -1551,6 +1555,14 @@ export const enGB = {
   'zombie.about.black': 'Crawls low and fast: a small target that is easy to miss. One hit pops it.',
   'zombie.about.teal': 'Patches up every other zombie while it is around. Pop it first!',
   'zombie.about.gold': 'Very fast and worth a lot. Pop it and it drops a power-up balloon.',
+  'zombie.about.white':
+    'Stands still, then leaps forward. Shoot it while it waits.',
+  'zombie.about.brown':
+    'Bursts in a stink cloud that hurts every zombie close by. Pop it in a crowd!',
+  'zombie.about.navy':
+    'Jumps aside every time a hit does not pop it. A headshot stops it cold.',
+  'zombie.about.magenta':
+    'Keeps calling Green Shamblers onto the field. Pop it before the crowd grows.',
   'zombie.about.rainbow': 'The giant. Slow, enormous and it smashes the fence. Save your power-ups for it.',
   'zombie.power.rapid': 'Rapid Fire',
   'zombie.power.blast': 'Blast Rounds',
@@ -1558,6 +1570,9 @@ export const enGB = {
   'zombie.power.double': 'Double Points',
   'zombie.power.repair': 'Repair Kit',
   'zombie.power.shove': 'Big Gust',
+  'zombie.power.zap': 'Lightning',
+  'zombie.power.heavy': 'Heavy Rounds',
+  'zombie.power.shield': 'Fence Shield',
   'zombie.fx.head': 'HEADSHOT!',
   'zombie.fx.bullseye': 'BULLSEYE!',
   'zombie.fx.miss': 'miss',
@@ -3143,6 +3158,10 @@ export const ptBR = {
   'zombie.kind.teal': 'Médico Turquesa',
   'zombie.kind.gold': 'Saqueador Dourado',
   'zombie.kind.rainbow': 'Mega Zumbi Arco-íris',
+  'zombie.kind.white': 'Saltador Branco',
+  'zombie.kind.brown': 'Fedorento Marrom',
+  'zombie.kind.navy': 'Esquivo Azul-marinho',
+  'zombie.kind.magenta': 'Chamador Magenta',
   'zombie.about.green': 'O comum. Lento e constante: um tiro na cabeça ou dois no corpo o estouram.',
   'zombie.about.blue': 'Corre duas vezes mais rápido que um Trôpego, mas qualquer tiro o estoura.',
   'zombie.about.yellow': 'Balança de um lado para o outro enquanto vem. Espere a virada e atire.',
@@ -3155,6 +3174,14 @@ export const ptBR = {
   'zombie.about.black': 'Rasteja baixo e rápido: um alvo pequeno e fácil de errar. Um tiro o estoura.',
   'zombie.about.teal': 'Cura todos os outros zumbis enquanto está por perto. Estoure-o primeiro!',
   'zombie.about.gold': 'Muito rápido e vale muito. Estoure-o e ele solta um balão de poder.',
+  'zombie.about.white':
+    'Fica parado e depois salta para a frente. Atire enquanto ele espera.',
+  'zombie.about.brown':
+    'Estoura numa nuvem de fedor que machuca todos os zumbis por perto. Estoure-o no meio da turma!',
+  'zombie.about.navy':
+    'Pula para o lado cada vez que um tiro não o estoura. Um tiro na cabeça resolve.',
+  'zombie.about.magenta':
+    'Fica chamando Trôpegos Verdes para o campo. Estoure-o antes que a turma cresça.',
   'zombie.about.rainbow': 'O gigante. Lento, enorme e destrói a cerca. Guarde seus poderes para ele.',
   'zombie.power.rapid': 'Tiro Rápido',
   'zombie.power.blast': 'Balas Explosivas',
@@ -3162,6 +3189,9 @@ export const ptBR = {
   'zombie.power.double': 'Pontos em Dobro',
   'zombie.power.repair': 'Kit de Reparo',
   'zombie.power.shove': 'Ventania',
+  'zombie.power.zap': 'Relâmpago',
+  'zombie.power.heavy': 'Balas Pesadas',
+  'zombie.power.shield': 'Escudo da Cerca',
   'zombie.fx.head': 'NA CABEÇA!',
   'zombie.fx.bullseye': 'NA MOSCA!',
   'zombie.fx.miss': 'errou',
@@ -4742,6 +4772,10 @@ export const es = {
   'zombie.kind.teal': 'Médico Turquesa',
   'zombie.kind.gold': 'Saqueador Dorado',
   'zombie.kind.rainbow': 'Mega Zombi Arcoíris',
+  'zombie.kind.white': 'Saltarín Blanco',
+  'zombie.kind.brown': 'Apestoso Marrón',
+  'zombie.kind.navy': 'Esquivo Azul Marino',
+  'zombie.kind.magenta': 'Llamador Magenta',
   'zombie.about.green': 'El común. Lento y constante: un tiro a la cabeza o dos al cuerpo lo revientan.',
   'zombie.about.blue': 'Corre el doble de rápido que un Tambaleante, pero cualquier tiro lo revienta.',
   'zombie.about.yellow': 'Se balancea de un lado a otro al venir. Espera el giro y dispara.',
@@ -4755,6 +4789,14 @@ export const es = {
   'zombie.about.black': 'Repta bajo y rápido: un blanco pequeño y fácil de fallar. Un tiro lo revienta.',
   'zombie.about.teal': 'Cura a todos los demás zombis mientras anda cerca. ¡Reviéntalo primero!',
   'zombie.about.gold': 'Muy rápido y vale mucho. Reviéntalo y suelta un globo de poder.',
+  'zombie.about.white':
+    'Se queda quieto y luego salta hacia delante. Dispárale mientras espera.',
+  'zombie.about.brown':
+    'Revienta en una nube apestosa que daña a todos los zombis cercanos. ¡Reviéntalo entre la multitud!',
+  'zombie.about.navy':
+    'Salta a un lado cada vez que un tiro no lo revienta. Un tiro a la cabeza lo detiene.',
+  'zombie.about.magenta':
+    'No para de llamar a Tambaleantes Verdes al campo. Reviéntalo antes de que crezca la multitud.',
   'zombie.about.rainbow': 'El gigante. Lento, enorme y destroza la valla. Guarda tus poderes para él.',
   'zombie.power.rapid': 'Fuego Rápido',
   'zombie.power.blast': 'Balas Explosivas',
@@ -4762,6 +4804,9 @@ export const es = {
   'zombie.power.double': 'Puntos Dobles',
   'zombie.power.repair': 'Kit de Reparación',
   'zombie.power.shove': 'Vendaval',
+  'zombie.power.zap': 'Rayo',
+  'zombie.power.heavy': 'Balas Pesadas',
+  'zombie.power.shield': 'Escudo de la Valla',
   'zombie.fx.head': '¡A LA CABEZA!',
   'zombie.fx.bullseye': '¡DIANA!',
   'zombie.fx.miss': 'fallo',

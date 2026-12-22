@@ -12,13 +12,17 @@ export const KIND_IDS = [
   'green',
   'blue',
   'yellow',
+  'white',
   'orange',
   'purple',
+  'brown',
   'red',
   'pink',
+  'navy',
   'grey',
   'black',
   'teal',
+  'magenta',
   'gold',
   'rainbow',
 ] as const;
@@ -42,6 +46,14 @@ export type Trick =
   | 'crawl'
   /** Patches up the other zombies while it lives. */
   | 'heal'
+  /** Waits, then leaps forward. */
+  | 'hop'
+  /** Pops in a cloud that hurts the zombies close by. */
+  | 'burst'
+  /** Jumps aside when a hit does not pop it. */
+  | 'dodge'
+  /** Calls green zombies onto the field while it lives. */
+  | 'call'
   /** Drops a power-up when popped. */
   | 'loot'
   /** The giant. */
@@ -77,13 +89,17 @@ const SPECS: Record<KindId, KindSpec> = {
   green: { hp: 100, speed: 0.05, size: 1, bite: 5, points: 10, trick: 'none', weight: 6, cap: 99, debut: 6, skin: '#7ed957', dark: '#3f8f2b', shirt: '#6b5b4a' },
   blue: { hp: 50, speed: 0.095, size: 0.92, bite: 4, points: 15, trick: 'none', weight: 4, cap: 99, debut: 3, skin: '#62b6ff', dark: '#2a6fc0', shirt: '#f2f2f2' },
   yellow: { hp: 100, speed: 0.06, size: 1, bite: 5, points: 20, trick: 'weave', weight: 3, cap: 99, debut: 3, skin: '#ffe14d', dark: '#b8930f', shirt: '#7a4fd0' },
+  white: { hp: 100, speed: 0.06, size: 0.95, bite: 5, points: 25, trick: 'hop', weight: 2.5, cap: 99, debut: 3, skin: '#f1f3f7', dark: '#9aa3b5', shirt: '#e2574c' },
   orange: { hp: 400, speed: 0.032, size: 1.45, bite: 12, points: 40, trick: 'none', weight: 1.5, cap: 6, debut: 2, skin: '#ff9a3d', dark: '#b85a0e', shirt: '#3d4a5c' },
   purple: { hp: 100, speed: 0.055, size: 1, bite: 6, points: 30, trick: 'fade', weight: 2.5, cap: 99, debut: 3, skin: '#b48cff', dark: '#6a3fc4', shirt: '#2c2350' },
+  brown: { hp: 150, speed: 0.045, size: 1.1, bite: 6, points: 25, trick: 'burst', weight: 2, cap: 99, debut: 3, skin: '#b98557', dark: '#6e4526', shirt: '#5d7a3a' },
   red: { hp: 250, speed: 0.045, size: 1.05, bite: 8, points: 30, trick: 'rage', weight: 2, cap: 99, debut: 3, skin: '#ff5d5d', dark: '#b01f2a', shirt: '#2b2b33' },
   pink: { hp: 150, speed: 0.045, size: 1.12, bite: 6, points: 25, trick: 'split', weight: 2, cap: 8, debut: 3, skin: '#ff8fd0', dark: '#c2408f', shirt: '#4a7a8c' },
+  navy: { hp: 150, speed: 0.055, size: 1, bite: 6, points: 35, trick: 'dodge', weight: 2, cap: 99, debut: 3, skin: '#4c63c9', dark: '#24317a', shirt: '#1d2240' },
   grey: { hp: 200, speed: 0.045, size: 1, bite: 7, points: 35, trick: 'helmet', weight: 2, cap: 99, debut: 3, skin: '#b9c2cc', dark: '#6b7783', shirt: '#8a4b2a' },
   black: { hp: 50, speed: 0.085, size: 0.85, bite: 5, points: 30, trick: 'crawl', weight: 2.5, cap: 99, debut: 3, skin: '#4a4f5e', dark: '#1d2029', shirt: '#30343f' },
   teal: { hp: 150, speed: 0.04, size: 1, bite: 4, points: 40, trick: 'heal', weight: 1, cap: 3, debut: 2, skin: '#3fd6c4', dark: '#14897b', shirt: '#ffffff' },
+  magenta: { hp: 200, speed: 0.035, size: 1.05, bite: 5, points: 45, trick: 'call', weight: 1, cap: 2, debut: 1, skin: '#e85ad8', dark: '#8f2485', shirt: '#2e1a3d' },
   gold: { hp: 100, speed: 0.1, size: 0.95, bite: 2, points: 60, trick: 'loot', weight: 0.5, cap: 2, debut: 1, skin: '#ffd23f', dark: '#b8860b', shirt: '#7a1f1f' },
   rainbow: { hp: 2400, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'boss', weight: 0, cap: 1, debut: 1, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
 };

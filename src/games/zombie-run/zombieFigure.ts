@@ -26,6 +26,8 @@ export interface FigureLook {
   readonly raging?: boolean;
   /** One flat colour: an undiscovered kind in the index. */
   readonly silhouette?: string;
+  /** Units off the ground. The canvas stays lifted afterwards, so a health bar drawn next goes up with it. */
+  readonly lift?: number;
   /** Stands still: frozen, or on a card. */
   readonly still?: boolean;
 }
@@ -111,6 +113,32 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.lineTo(3, headY - 22);
     ctx.lineTo(10, headY - 34);
     ctx.stroke();
+  } else if (type === 'white') {
+    // Long ears: it hops.
+    ctx.fillStyle = '#f1f3f7';
+    box(ctx, -13, headY - 46, 8, 30, 4);
+    box(ctx, 5, headY - 46, 8, 30, 4);
+    ctx.fillStyle = '#ffb3c7';
+    box(ctx, -11, headY - 42, 4, 20, 2);
+    box(ctx, 7, headY - 42, 4, 20, 2);
+  } else if (type === 'brown') {
+    ctx.fillStyle = 'rgba(170,220,90,0.8)';
+    const rise = (look.time * 1.5) % 1;
+    disc(ctx, -24, headY - 10 - rise * 16, 3 + rise * 2);
+    disc(ctx, 25, headY - 2 - rise * 16, 2.5 + rise * 2);
+  } else if (type === 'navy') {
+    ctx.fillStyle = '#ffd23f';
+    box(ctx, -15, -83, 30, 8, 4);
+    box(ctx, 9, -81, 7, 20, 3);
+  } else if (type === 'magenta') {
+    ctx.fillStyle = '#2e1a3d';
+    ctx.beginPath();
+    ctx.moveTo(-15, headY - 15);
+    ctx.lineTo(0, headY - 46);
+    ctx.lineTo(15, headY - 15);
+    ctx.closePath();
+    ctx.fill();
+    box(ctx, -24, headY - 19, 48, 6, 3);
   } else if (type === 'orange') {
     ctx.fillStyle = '#566579';
     box(ctx, -31, -80, 18, 12, 6);
@@ -205,6 +233,7 @@ export function drawZombie(ctx: Ctx, type: ZombieType, look: FigureLook): void {
     ctx.ellipse(0, 0, build.trick === 'crawl' ? 40 : 27, 7, 0, 0, TAU);
     ctx.fill();
   }
+  if (look.lift) ctx.translate(0, -look.lift);
   if (build.trick === 'crawl') {
     drawCrawler(ctx, skin, dark, shirt, plain, step * 5);
     return;
