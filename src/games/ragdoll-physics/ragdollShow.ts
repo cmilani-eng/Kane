@@ -94,6 +94,14 @@ export class RagdollShow {
     } else if (event.type === 'wave') {
       this.sounds.wave();
       this.effects.shake(12);
+    } else if (event.type === 'erupt') {
+      this.sounds.rumble();
+      this.effects.shake(14);
+      this.effects.word(add(event.at, { x: 0, y: -170 }), t('ragdoll.fx.erupt'), '#ffb04a', 46);
+    } else if (event.type === 'spout') {
+      this.sounds.spout();
+      this.effects.shake(8);
+      this.effects.smoke(event.at, 5);
     } else if (event.type === 'splash') {
       this.sounds.splash();
       this.effects.confetti(event.at, 16, 0x9fe4ff);

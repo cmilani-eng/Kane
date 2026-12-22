@@ -278,6 +278,7 @@ export const HUD_ICON_IDS = [
   'muted',
   'clear',
   'wave',
+  'erupt',
   'star',
   'lock',
 ] as const;
@@ -425,6 +426,22 @@ export const HUD_ICONS: Record<HudIcon, Painter> = {
     ctx.quadraticCurveTo(1, 8, 20, 17);
     ctx.closePath();
     filled(ctx, '#4fb8ff', LIGHT, 3);
+  },
+  erupt: (ctx) => {
+    // A volcano going off.
+    stroke(ctx, '#ff8a3d', 4.4, () => {
+      for (const side of [-1, 0, 1]) {
+        ctx.moveTo(side * 3, -4);
+        ctx.quadraticCurveTo(side * 5, -18, side * 14, side === 0 ? -20 : -13);
+      }
+    });
+    ctx.beginPath();
+    ctx.moveTo(-7, -3);
+    ctx.lineTo(7, -3);
+    ctx.lineTo(20, 18);
+    ctx.lineTo(-20, 18);
+    ctx.closePath();
+    filled(ctx, '#8a5a44', LIGHT, 3);
   },
   star: (ctx) => paintStar(ctx, 20),
   lock: (ctx) => {

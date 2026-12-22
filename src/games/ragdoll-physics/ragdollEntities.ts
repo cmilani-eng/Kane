@@ -30,7 +30,7 @@ export interface FigureEntity {
   /** When its latest tumble began, in simulated time, and the worst knock in it. */
   hurtAt: number;
   blow: number;
-  /** Until this simulated time knocks do it no harm: the tsunami has already had its share. */
+  /** Until this simulated time knocks do it no harm: a tsunami or an eruption has already had its share. */
   sparedUntil: number;
 }
 
@@ -112,6 +112,9 @@ export type SimEvent =
   /** A tsunami has set off, and has reached something. */
   | { type: 'wave'; at: Vec }
   | { type: 'splash'; at: Vec }
+  /** An eruption has begun, and lava has spouted up somewhere. */
+  | { type: 'erupt'; at: Vec }
+  | { type: 'spout'; at: Vec }
   /** The white dummy has thrown another. */
   | { type: 'hurled'; at: Vec; thrower: number; target: number }
   /** The soldier or the boss has landed a punch; the boss has swallowed a dummy. */
