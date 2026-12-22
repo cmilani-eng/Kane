@@ -40,8 +40,8 @@ export interface IndexView {
   readonly time: number;
 }
 
-const COLUMNS = 8;
-const CARD_W = 108;
+const COLUMNS = 9;
+const CARD_W = 95;
 const CARD_H = 140;
 const GAP = 10;
 const GRID_X = (VIEW_W - (COLUMNS * CARD_W + (COLUMNS - 1) * GAP)) / 2;

@@ -7,24 +7,29 @@
  * Tested by: ./zombieKinds.test.ts
  */
 
-/** Index order is wave order: the kind at position n first appears in wave n + 1. */
+/**
+ * Index order is wave order: the kind at position n first appears in wave n + 1.
+ * Every fifth place is a boss, so every fifth wave brings one (see zombieWaves.ts).
+ */
 export const KIND_IDS = [
   'green',
   'blue',
   'yellow',
   'white',
+  'rainbow',
   'orange',
   'purple',
   'brown',
   'red',
+  'frost',
   'pink',
   'navy',
   'grey',
   'black',
+  'shadow',
   'teal',
   'magenta',
   'gold',
-  'rainbow',
 ] as const;
 export type KindId = (typeof KIND_IDS)[number];
 
@@ -55,9 +60,7 @@ export type Trick =
   /** Calls green zombies onto the field while it lives. */
   | 'call'
   /** Drops a power-up when popped. */
-  | 'loot'
-  /** The giant. */
-  | 'boss';
+  | 'loot';
 
 export interface Kind {
   readonly id: KindId;
@@ -78,6 +81,8 @@ export interface Kind {
   readonly cap: number;
   /** How many arrive in the wave that introduces it. */
   readonly debut: number;
+  /** A giant that comes alone on a boss wave, tougher each time round, and drops a power-up. */
+  readonly boss?: true;
   readonly skin: string;
   readonly dark: string;
   readonly shirt: string;
@@ -94,14 +99,16 @@ const SPECS: Record<KindId, KindSpec> = {
   purple: { hp: 100, speed: 0.055, size: 1, bite: 6, points: 30, trick: 'fade', weight: 2.5, cap: 99, debut: 3, skin: '#b48cff', dark: '#6a3fc4', shirt: '#2c2350' },
   brown: { hp: 150, speed: 0.045, size: 1.1, bite: 6, points: 25, trick: 'burst', weight: 2, cap: 99, debut: 3, skin: '#b98557', dark: '#6e4526', shirt: '#5d7a3a' },
   red: { hp: 250, speed: 0.045, size: 1.05, bite: 8, points: 30, trick: 'rage', weight: 2, cap: 99, debut: 3, skin: '#ff5d5d', dark: '#b01f2a', shirt: '#2b2b33' },
+  frost: { hp: 1000, speed: 0.02, size: 2.1, bite: 30, points: 350, trick: 'hop', weight: 0, cap: 1, debut: 1, boss: true, skin: '#dff3ff', dark: '#8fb8d6', shirt: '#3d6fb8' },
   pink: { hp: 150, speed: 0.045, size: 1.12, bite: 6, points: 25, trick: 'split', weight: 2, cap: 8, debut: 3, skin: '#ff8fd0', dark: '#c2408f', shirt: '#4a7a8c' },
   navy: { hp: 150, speed: 0.055, size: 1, bite: 6, points: 35, trick: 'dodge', weight: 2, cap: 99, debut: 3, skin: '#4c63c9', dark: '#24317a', shirt: '#1d2240' },
   grey: { hp: 200, speed: 0.045, size: 1, bite: 7, points: 35, trick: 'helmet', weight: 2, cap: 99, debut: 3, skin: '#b9c2cc', dark: '#6b7783', shirt: '#8a4b2a' },
   black: { hp: 50, speed: 0.085, size: 0.85, bite: 5, points: 30, trick: 'crawl', weight: 2.5, cap: 99, debut: 3, skin: '#4a4f5e', dark: '#1d2029', shirt: '#30343f' },
+  shadow: { hp: 1000, speed: 0.016, size: 2.2, bite: 30, points: 400, trick: 'call', weight: 0, cap: 1, debut: 1, boss: true, skin: '#8d7ab8', dark: '#3a2f5c', shirt: '#15101f' },
   teal: { hp: 150, speed: 0.04, size: 1, bite: 4, points: 40, trick: 'heal', weight: 1, cap: 3, debut: 2, skin: '#3fd6c4', dark: '#14897b', shirt: '#ffffff' },
   magenta: { hp: 200, speed: 0.035, size: 1.05, bite: 5, points: 45, trick: 'call', weight: 1, cap: 2, debut: 1, skin: '#e85ad8', dark: '#8f2485', shirt: '#2e1a3d' },
   gold: { hp: 100, speed: 0.1, size: 0.95, bite: 2, points: 60, trick: 'loot', weight: 0.5, cap: 2, debut: 1, skin: '#ffd23f', dark: '#b8860b', shirt: '#7a1f1f' },
-  rainbow: { hp: 2400, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'boss', weight: 0, cap: 1, debut: 1, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
+  rainbow: { hp: 1000, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'none', weight: 0, cap: 1, debut: 1, boss: true, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
 };
 
 export const KINDS: Readonly<Record<KindId, Kind>> = Object.fromEntries(
@@ -118,6 +125,7 @@ export interface Build {
   readonly bite: number;
   readonly points: number;
   readonly trick: Trick;
+  readonly boss?: true;
   readonly skin: string;
   readonly dark: string;
   readonly shirt: string;
