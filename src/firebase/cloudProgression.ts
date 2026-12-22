@@ -105,7 +105,6 @@ export async function maybeWriteCloudMatch(opts: {
       applyMatchToOverview(user!.uid, {
         species: opts.species,
         won: opts.won,
-        bumpStarted: false,
       }),
     ]);
     return true;
