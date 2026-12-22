@@ -5,6 +5,7 @@
  */
 import { t } from '../../i18n';
 import { getCurrentAuthUser } from '../../firebase/auth';
+import { prewarmIceServers } from '../../networking/iceServers';
 import { getLobbySession } from '../../networking/lobbySingleton';
 import { joinAsGuest, startAsHost, type PvpLaunch } from '../../networking/matchStart';
 import { playSfx } from '../audio/sfx';
@@ -121,8 +122,14 @@ export function showLobbyCard(
   card.append(close, tag, code, status, subtitle, setup, tips, quiet, joinRow, row);
   overlay.append(card);
 
+  /** Once a friend is seated a match is likely: fetch relay credentials before it starts. */
+  let relayAsked = false;
   const refresh = (): void => {
     const st = lobby.peek();
+    if (!relayAsked && (st.status === 'hosted' || st.status === 'joined')) {
+      relayAsked = true;
+      prewarmIceServers();
+    }
     code.textContent = st.code ?? '————';
     code.style.color =
       st.status === 'hosting' || st.status === 'hosted'

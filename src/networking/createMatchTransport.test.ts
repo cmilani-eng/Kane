@@ -39,6 +39,7 @@ vi.mock('./matchSignal', () => ({
 
 vi.mock('./iceServers', () => ({
   loadIceServers: () => [{ urls: 'stun:test' }],
+  resolveIceServers: async () => [{ urls: 'stun:test' }],
 }));
 
 vi.mock('./matchMetrics', () => ({
