@@ -32,12 +32,18 @@ interface Outfit {
   readonly deep: number;
   readonly limb: number;
   readonly tall: number;
+  /** The whole figure against a grown-up's size. */
+  readonly size?: number;
 }
 
 const OUTFITS: Record<BodyType, Outfit> = {
   strong: { skin: 0xc98a5a, shirt: 0xff5a3c, trim: 0xffd23f, pants: 0x2a3a78, shoes: 0xf4f6fb, hair: 0x2b1a12, wide: 1.3, deep: 1.15, limb: 1.3, tall: 1.02 },
   fat: { skin: 0xf2c9a0, shirt: 0xffc21f, trim: 0xff5d9e, pants: 0x2f9e5b, shoes: 0xe23d4a, hair: 0x8e44d6, wide: 1.55, deep: 1.7, limb: 1.15, tall: 0.92 },
   normal: { skin: 0xe8b48c, shirt: 0x3aa0ff, trim: 0xffffff, pants: 0x33415c, shoes: 0xffd23f, hair: 0x6b3d1e, wide: 1, deep: 1, limb: 1, tall: 1 },
+  kid: { skin: 0xf0c39a, shirt: 0x35d07f, trim: 0xffffff, pants: 0x3a6fd0, shoes: 0xff5d5d, hair: 0xe2a13a, wide: 0.95, deep: 1, limb: 1, tall: 0.92, size: 0.72 },
+  robot: { skin: 0xb8c4d6, shirt: 0x7f8da6, trim: 0x35e0ff, pants: 0x5a667d, shoes: 0x33415c, hair: 0xff5d5d, wide: 1.25, deep: 1.2, limb: 1.2, tall: 1 },
+  ninja: { skin: 0xe8b48c, shirt: 0x232a3d, trim: 0xe23d4a, pants: 0x1a2030, shoes: 0x10141f, hair: 0x232a3d, wide: 0.95, deep: 0.95, limb: 0.95, tall: 1 },
+  royal: { skin: 0xd9a070, shirt: 0x8e44d6, trim: 0xffd23f, pants: 0x4a2a80, shoes: 0xffd23f, hair: 0x3a2412, wide: 1.1, deep: 1.1, limb: 1.05, tall: 1.02 },
   skinny: { skin: 0x8d5a3b, shirt: 0xc77dff, trim: 0x7be0ff, pants: 0x1f2a44, shoes: 0x35e0d0, hair: 0x1a1210, wide: 0.72, deep: 0.8, limb: 0.78, tall: 1.06 },
 };
 
@@ -121,6 +127,61 @@ function hairFor(type: BodyType, look: Outfit, r: number): THREE.Object3D[] {
       }
       return out;
     }
+    case 'kid': {
+      // A propeller cap.
+      const dome = mesh(new THREE.SphereGeometry(r * 1.06, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45), toon(0x3aa0ff), 0, r * 0.08, 0);
+      const peak = mesh(new THREE.BoxGeometry(r * 1.0, 0.04, r * 0.7), toon(0xff5d5d), 0, r * 0.45, r * 1.0);
+      const stalk = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 6), toon(0xffd23f), 0, r * 1.25, 0);
+      const blade = mesh(new THREE.BoxGeometry(0.4, 0.02, 0.07), toon(0xffd23f), 0, r * 1.42, 0);
+      blade.rotation.y = 0.6;
+      const fringe = mesh(new THREE.SphereGeometry(r * 0.3, 10, 8), hair, 0, r * 0.5, r * 0.82);
+      fringe.scale.set(2, 0.6, 0.6);
+      return [dome, peak, stalk, blade, fringe];
+    }
+    case 'robot': {
+      // An aerial with a light on top, bolts for ears and a visor across the eyes.
+      const out: THREE.Object3D[] = [
+        mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 6), toon(0x5a667d), 0, r + 0.12, 0),
+        mesh(new THREE.SphereGeometry(0.07, 10, 8), toon(look.hair, { emissive: look.hair, emissiveIntensity: 0.7 }), 0, r + 0.28, 0),
+      ];
+      for (const side of [-1, 1]) {
+        const bolt = mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 10), toon(0x5a667d), side * (r + 0.03), 0, 0);
+        bolt.rotation.z = Math.PI / 2;
+        out.push(bolt);
+      }
+      const visor = mesh(new THREE.BoxGeometry(r * 1.5, 0.05, 0.05), toon(look.trim, { emissive: look.trim, emissiveIntensity: 0.6 }), 0, 0.2, r * 0.9);
+      out.push(visor);
+      return out;
+    }
+    case 'ninja': {
+      // A hood over the head, a mask over the mouth and a red headband with trailing ties.
+      const cloth = toon(look.hair);
+      const hood = mesh(new THREE.SphereGeometry(r * 1.07, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), cloth, 0, r * 0.1, -r * 0.02);
+      const mask = mesh(new THREE.SphereGeometry(r * 1.05, 20, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48), cloth);
+      const band = mesh(new THREE.TorusGeometry(r * 1.03, 0.04, 8, 24), toon(look.trim), 0, r * 0.36, 0);
+      band.rotation.x = Math.PI / 2;
+      const out: THREE.Object3D[] = [hood, mask, band];
+      for (const side of [-1, 1]) {
+        const tie = mesh(new THREE.BoxGeometry(0.07, 0.34, 0.02), toon(look.trim), side * 0.06, r * 0.2, -r * 1.08);
+        tie.rotation.set(-0.5, 0, side * 0.25);
+        out.push(tie);
+      }
+      return out;
+    }
+    case 'royal': {
+      // A gold crown with jewels, on neat dark hair.
+      const gold = toon(look.trim, { emissive: 0x8a6400, emissiveIntensity: 0.3 });
+      const cap = mesh(new THREE.SphereGeometry(r * 1.05, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), hair, 0, r * 0.05, -r * 0.05);
+      const band = mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.72, 0.14, 16, 1, true), gold, 0, r * 0.95, 0);
+      (band.material as THREE.Material).side = THREE.DoubleSide;
+      const out: THREE.Object3D[] = [cap, band];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        out.push(mesh(new THREE.ConeGeometry(0.06, 0.16, 6), gold, Math.sin(a) * r * 0.76, r * 0.95 + 0.14, Math.cos(a) * r * 0.76));
+        out.push(mesh(new THREE.SphereGeometry(0.035, 8, 6), toon(i % 2 ? 0xe23d4a : 0x35e0ff), Math.sin(a) * r * 0.8, r * 0.95, Math.cos(a) * r * 0.8));
+      }
+      return out;
+    }
     case 'normal':
     default: {
       // A swept-up quiff.
@@ -172,7 +233,11 @@ export function makeCharacter(type: BodyType): THREE.Group {
   const rig = pivot('rig', 0, CORE, 0);
   const inner = pivot('inner', 0, -CORE, 0);
   rig.add(inner);
-  group.add(rig);
+  // A smaller figure shrinks towards its feet, inside the group the stage squashes and stretches.
+  const body = new THREE.Group();
+  body.scale.setScalar(look.size ?? 1);
+  body.add(rig);
+  group.add(body);
 
   // The upper body tips from the hips, so a bow keeps both feet planted.
   const upper = pivot('upper', 0, HIP, 0);
@@ -609,6 +674,118 @@ export function makeObject(kind: ObjectKind): THREE.Group {
         group.add(mesh(new THREE.BoxGeometry(0.07, 0.94, 0.07), iron, x, 0.47, -0.22));
         group.add(mesh(new THREE.BoxGeometry(0.07, 0.06, 0.46), iron, x, 0.6, -0.02));
       }
+      break;
+    }
+    case 'house': {
+      group.add(mesh(new THREE.BoxGeometry(1.3, 0.9, 1.0), toon(0xffe9c4), 0, 0.45, 0));
+      const roof = mesh(new THREE.ConeGeometry(1.05, 0.65, 4), toon(0xe2504a), 0, 1.22, 0);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1, 1, 0.82);
+      group.add(roof);
+      group.add(mesh(new THREE.BoxGeometry(0.16, 0.4, 0.16), toon(0x9a4a3a), 0.36, 1.3, -0.1));
+      group.add(mesh(new THREE.BoxGeometry(0.26, 0.5, 0.04), toon(0x8a5a2b), 0, 0.25, 0.51));
+      group.add(mesh(new THREE.SphereGeometry(0.025, 8, 6), toon(0xffd23f), 0.08, 0.26, 0.54));
+      for (const x of [-0.4, 0.4]) {
+        group.add(mesh(new THREE.BoxGeometry(0.26, 0.26, 0.04), toon(0x9fdcff, { emissive: 0x9fdcff, emissiveIntensity: 0.25 }), x, 0.52, 0.51));
+        group.add(mesh(new THREE.BoxGeometry(0.3, 0.03, 0.05), toon(0xffffff), x, 0.52, 0.52));
+        group.add(mesh(new THREE.BoxGeometry(0.03, 0.3, 0.05), toon(0xffffff), x, 0.52, 0.52));
+      }
+      break;
+    }
+    case 'rocket': {
+      group.add(mesh(new THREE.CapsuleGeometry(0.28, 0.75, 6, 16), toon(0xf4f6fb), 0, 0.9, 0));
+      group.add(mesh(new THREE.ConeGeometry(0.24, 0.5, 16), toon(0xe23d4a), 0, 1.72, 0));
+      const stripe = mesh(new THREE.TorusGeometry(0.285, 0.03, 8, 24), toon(0x3aa0ff), 0, 0.62, 0);
+      stripe.rotation.x = Math.PI / 2;
+      group.add(stripe);
+      group.add(mesh(new THREE.SphereGeometry(0.12, 14, 10), toon(0x7be0ff, { emissive: 0x35a0ff, emissiveIntensity: 0.3 }), 0, 1.1, 0.22));
+      const rim = mesh(new THREE.TorusGeometry(0.12, 0.025, 8, 18), toon(0x33415c), 0, 1.1, 0.25);
+      group.add(rim);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+        const fin = mesh(new THREE.BoxGeometry(0.05, 0.4, 0.26), toon(0xe23d4a), Math.sin(a) * 0.34, 0.22, Math.cos(a) * 0.34);
+        fin.rotation.y = a;
+        group.add(fin);
+      }
+      group.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.14, 12), toon(0x7a8598), 0, 0.3, 0));
+      const flame = mesh(new THREE.ConeGeometry(0.13, 0.26, 10), toon(0xff9d3c, { emissive: 0xff7a1a, emissiveIntensity: 0.8 }), 0, 0.11, 0);
+      flame.rotation.x = Math.PI;
+      group.add(flame);
+      break;
+    }
+    case 'cake': {
+      group.add(mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.04, 24), toon(0xe6ecf5), 0, 0.02, 0));
+      group.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.32, 24), toon(0xff9ec4), 0, 0.2, 0));
+      group.add(mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.06, 24), toon(0xffffff), 0, 0.37, 0));
+      group.add(mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.26, 24), toon(0xfff1d6), 0, 0.52, 0));
+      group.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.05, 24), toon(0xffffff), 0, 0.66, 0));
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        group.add(mesh(new THREE.SphereGeometry(0.05, 8, 6), toon(0xe23d4a), Math.sin(a) * 0.43, 0.43, Math.cos(a) * 0.43));
+      }
+      [0x3aa0ff, 0xffd23f, 0x35d07f].forEach((color, i) => {
+        const a = (i / 3) * Math.PI * 2;
+        const x = Math.sin(a) * 0.15;
+        const z = Math.cos(a) * 0.15;
+        group.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 6), toon(color), x, 0.79, z));
+        group.add(mesh(new THREE.SphereGeometry(0.035, 8, 6), toon(0xffe98a, { emissive: 0xffb300, emissiveIntensity: 0.9 }), x, 0.93, z));
+      });
+      break;
+    }
+    case 'balloon': {
+      const ball = mesh(new THREE.SphereGeometry(0.38, 20, 16), toon(0xe23d4a), 0, 1.55, 0);
+      ball.scale.set(1, 1.15, 1);
+      group.add(ball);
+      const knot = mesh(new THREE.ConeGeometry(0.06, 0.1, 8), toon(0xc22a38), 0, 1.08, 0);
+      group.add(knot);
+      group.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.05, 4), toon(0xe6ecf5), 0, 0.53, 0));
+      break;
+    }
+    case 'guitar': {
+      // Stood upright and leant back a little, face to the camera.
+      const lean = new THREE.Group();
+      const wood = toon(0xd98a3a);
+      for (const [y, r] of [[0.36, 0.32], [0.72, 0.24]] as const) {
+        const part = mesh(new THREE.CylinderGeometry(r, r, 0.12, 20), wood, 0, y, 0);
+        part.rotation.x = Math.PI / 2;
+        lean.add(part);
+      }
+      const hole = mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.13, 14), toon(0x2a1a0c), 0, 0.56, 0);
+      hole.rotation.x = Math.PI / 2;
+      lean.add(hole);
+      lean.add(mesh(new THREE.BoxGeometry(0.09, 0.75, 0.05), toon(0x5a3a20), 0, 1.25, 0.03));
+      lean.add(mesh(new THREE.BoxGeometry(0.15, 0.18, 0.05), toon(0x3a2412), 0, 1.7, 0.03));
+      lean.add(mesh(new THREE.BoxGeometry(0.2, 0.05, 0.03), toon(0x3a2412), 0, 0.28, 0.07));
+      for (const x of [-0.025, 0, 0.025]) lean.add(mesh(new THREE.BoxGeometry(0.006, 1.4, 0.006), toon(0xf4f6fb), x, 0.98, 0.07));
+      lean.rotation.x = -0.14;
+      group.add(lean);
+      break;
+    }
+    case 'dog': {
+      const fur = toon(0xc98a52);
+      const dark = toon(0x8a5a30);
+      const body = mesh(new THREE.CapsuleGeometry(0.2, 0.5, 6, 14), fur, 0, 0.42, 0);
+      body.rotation.z = Math.PI / 2;
+      group.add(body);
+      group.add(mesh(new THREE.SphereGeometry(0.21, 16, 12), fur, 0.46, 0.68, 0));
+      const snout = mesh(new THREE.SphereGeometry(0.11, 12, 10), toon(0xfff1d6), 0.64, 0.63, 0);
+      snout.scale.set(1.3, 0.8, 0.9);
+      group.add(snout);
+      group.add(mesh(new THREE.SphereGeometry(0.04, 8, 6), toon(0x16202f), 0.78, 0.66, 0));
+      for (const z of [-0.14, 0.14]) {
+        const ear = mesh(new THREE.BoxGeometry(0.1, 0.22, 0.05), dark, 0.38, 0.72, z * 1.35);
+        ear.rotation.x = z > 0 ? 0.35 : -0.35;
+        group.add(ear);
+        group.add(mesh(new THREE.SphereGeometry(0.03, 8, 6), toon(0x16202f), 0.6, 0.74, z * 0.6));
+        for (const x of [-0.26, 0.24]) group.add(mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.3, 8), x < 0 ? dark : fur, x, 0.15, z));
+      }
+      const tail = mesh(new THREE.ConeGeometry(0.05, 0.3, 8), fur, -0.52, 0.62, 0);
+      tail.rotation.z = 0.7;
+      group.add(tail);
+      const collar = mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 16), toon(0xe23d4a), 0.32, 0.56, 0);
+      collar.rotation.y = Math.PI / 2;
+      collar.rotation.z = 0.5;
+      group.add(collar);
       break;
     }
   }

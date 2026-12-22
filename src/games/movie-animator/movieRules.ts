@@ -9,13 +9,16 @@
 export const MODES = ['2d', '3d'] as const;
 export type MovieMode = (typeof MODES)[number];
 
-export const STICK_COLORS = ['ink', 'blue', 'red', 'green'] as const;
+export const STICK_COLORS = ['ink', 'blue', 'red', 'green', 'yellow', 'purple', 'orange', 'pink'] as const;
 export type StickColor = (typeof STICK_COLORS)[number];
 
-export const BODY_TYPES = ['strong', 'fat', 'normal', 'skinny'] as const;
+export const BODY_TYPES = ['strong', 'fat', 'normal', 'skinny', 'kid', 'robot', 'ninja', 'royal'] as const;
 export type BodyType = (typeof BODY_TYPES)[number];
 
-export const OBJECT_KINDS = ['ball', 'crate', 'tree', 'car', 'star', 'bench'] as const;
+export const OBJECT_KINDS = [
+  'ball', 'crate', 'tree', 'car', 'star', 'bench',
+  'house', 'rocket', 'cake', 'balloon', 'guitar', 'dog',
+] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle'] as const;
