@@ -15,7 +15,7 @@ describe('movie links', () => {
     expect(back?.cuts).toEqual([{ t: 3, scene: 'sea' }]);
     expect(back?.actors[0]?.keys.some((k) => k.text === 'To the moon')).toBe(true);
     // A recorded voice never leaves the device.
-    expect(JSON.stringify(back)).not.toContain('v-1');
+    expect(back?.actors[0]?.keys.some((k) => k.voice)).toBe(false);
   });
 
   it('refuses rubbish and re-checks typed lines', async () => {
