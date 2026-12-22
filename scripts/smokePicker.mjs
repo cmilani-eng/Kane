@@ -29,6 +29,7 @@ const PATHS = [
   { game: 'movie-animator', scenes: ['MovieAnimator'] },
   { game: 'skate-rush', scenes: ['SkateRush'] },
   { game: 'ragdoll-physics', scenes: ['RagdollPhysics'] },
+  { game: 'zombie-run', scenes: ['ZombieRun'] },
   { game: 'sats-quest', scenes: ['SatsQuest'] },
   { game: 'kane', scenes: ['KaneBoot', 'KaneMenu'], kaneBattlefieldHop: true },
 ];

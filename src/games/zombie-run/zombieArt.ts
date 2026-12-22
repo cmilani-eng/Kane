@@ -1,0 +1,623 @@
+/**
+ * Zombie Run — the picture: the field at night (or the practice range by day), the zombies on
+ * it, the balloons, the fence, the rifle scope and the readouts. Drawn on a 2D canvas that the
+ * scene shows as a texture. All wording comes in through `ZombieLabels`, so this file knows no
+ * language. Where things stand comes from zombieField.ts, the same numbers the rules shoot at.
+ *
+ * Called by: ./ZombieRunScene.ts
+ * Tested by: ./zombieArt.test.ts
+ */
+import {
+  BULLSEYE,
+  FENCE_Y,
+  HORIZON_Y,
+  PAUSE_BUTTON,
+  RELOAD_BUTTON,
+  VIEW_H,
+  VIEW_W,
+  boardOf,
+  project,
+} from './zombieField';
+import { drawZombie } from './zombieFigure';
+import { buildOf, type KindId } from './zombieKinds';
+import {
+  BALLOON_RADIUS,
+  CLEAR_SECONDS,
+  FENCE_MAX,
+  FX_SECONDS,
+  INTRO_SECONDS,
+  MAG_SIZE,
+  POWER_SECONDS,
+  RELOAD_TIME,
+  TIMED_POWERS,
+  accuracy,
+  isFaded,
+  waveBonus,
+  type Fx,
+  type FxLabel,
+  type PowerId,
+  type Run,
+  type Zombie,
+} from './zombieRules';
+
+type Ctx = CanvasRenderingContext2D;
+
+export const ART_FONT = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const TAU = Math.PI * 2;
+
+export interface ZombieLabels {
+  readonly kind: Readonly<Record<KindId, string>>;
+  readonly power: Readonly<Record<PowerId, string>>;
+  readonly fx: Readonly<Record<FxLabel, string>>;
+  readonly score: string;
+  readonly fence: string;
+  readonly reload: string;
+  readonly reloading: string;
+  readonly practice: string;
+  wave(n: number): string;
+  zombiesLeft(n: number): string;
+  newKind(name: string): string;
+  cleared(bonus: number): string;
+  hits(hits: number, shots: number, percent: number): string;
+  streak(now: number, best: number): string;
+}
+
+export interface FrameView {
+  readonly labels: ZombieLabels;
+  /** Where the rifle points on the picture, or null when there is no pointer to follow. */
+  readonly aim: { readonly x: number; readonly y: number } | null;
+  /** Show the magnifying scope round the aim point (a mouse), not just a crosshair (a finger). */
+  readonly scope: boolean;
+}
+
+/** The little picture each power-up is known by. */
+export const POWER_ICONS: Readonly<Record<PowerId, string>> = {
+  rapid: '⚡',
+  blast: '💥',
+  freeze: '❄️',
+  double: '✖️2',
+  repair: '🔧',
+  shove: '💨',
+};
+const POWER_COLOURS: Readonly<Record<PowerId, string>> = {
+  rapid: '#ffd23f',
+  blast: '#ff7a3d',
+  freeze: '#8fdcff',
+  double: '#c59bff',
+  repair: '#7ed957',
+  shove: '#e8f1ff',
+};
+
+export const SCOPE_RADIUS = 76;
+export const SCOPE_ZOOM = 1.7;
+
+function say(ctx: Ctx, text: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'left', weight = 800): void {
+  ctx.font = `${weight} ${size}px ${ART_FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = colour;
+  ctx.fillText(text, x, y);
+}
+
+/** The same words with a dark edge, to read over anything. */
+function shout(ctx: Ctx, text: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'center'): void {
+  ctx.font = `900 ${size}px ${ART_FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3, size * 0.22);
+  ctx.strokeStyle = 'rgba(8,14,28,0.85)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = colour;
+  ctx.fillText(text, x, y);
+}
+
+function panel(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, fill: string): void {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+// ---------------------------------------------------------------- the place
+
+const STARS: readonly (readonly [number, number, number])[] = Array.from({ length: 46 }, (_, i) => {
+  const x = (i * 197.3 + 31) % VIEW_W;
+  const y = (i * 71.9 + 13) % (HORIZON_Y - 26);
+  return [x, y, 0.6 + ((i * 37) % 10) / 9] as const;
+});
+
+function drawNight(ctx: Ctx, time: number): void {
+  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
+  sky.addColorStop(0, '#0a0f2c');
+  sky.addColorStop(1, '#3b2a63');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, VIEW_W, HORIZON_Y + 2);
+  for (const [x, y, r] of STARS) {
+    ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.3 * Math.sin(time * 1.3 + x)})`;
+    ctx.fillRect(x, y, r * 1.6, r * 1.6);
+  }
+  ctx.fillStyle = 'rgba(255,244,200,0.14)';
+  ctx.beginPath();
+  ctx.arc(790, 62, 54, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#fff3c4';
+  ctx.beginPath();
+  ctx.arc(790, 62, 32, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(214,196,140,0.6)';
+  for (const [x, y, r] of [[780, 52, 6], [802, 70, 8], [786, 78, 4]] as const) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+
+  // Hills, then the things that stand on them.
+  ctx.fillStyle = '#1c1a3a';
+  ctx.beginPath();
+  ctx.moveTo(0, HORIZON_Y + 2);
+  ctx.lineTo(0, 132);
+  ctx.quadraticCurveTo(170, 96, 330, 140);
+  ctx.quadraticCurveTo(480, 110, 640, 138);
+  ctx.quadraticCurveTo(800, 104, VIEW_W, 130);
+  ctx.lineTo(VIEW_W, HORIZON_Y + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#12112a';
+  for (const [x, h] of [[120, 26], [262, 20], [410, 24], [566, 18], [700, 26], [868, 22]] as const) {
+    ctx.beginPath();
+    ctx.roundRect(x - 9, HORIZON_Y - h, 18, h + 2, [9, 9, 0, 0]);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#12112a';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(40, HORIZON_Y);
+  ctx.lineTo(44, 110);
+  ctx.moveTo(44, 132);
+  ctx.lineTo(22, 108);
+  ctx.moveTo(44, 124);
+  ctx.lineTo(66, 98);
+  ctx.moveTo(930, HORIZON_Y);
+  ctx.lineTo(926, 116);
+  ctx.moveTo(926, 136);
+  ctx.lineTo(946, 112);
+  ctx.stroke();
+
+  const ground = ctx.createLinearGradient(0, HORIZON_Y, 0, VIEW_H);
+  ground.addColorStop(0, '#233b2c');
+  ground.addColorStop(1, '#3f6a35');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, HORIZON_Y, VIEW_W, VIEW_H - HORIZON_Y);
+}
+
+function drawDay(ctx: Ctx): void {
+  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
+  sky.addColorStop(0, '#6ec3ff');
+  sky.addColorStop(1, '#d6f0ff');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, VIEW_W, HORIZON_Y + 2);
+  ctx.fillStyle = '#fff1a8';
+  ctx.beginPath();
+  ctx.arc(150, 60, 30, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const [x, y, w] of [[420, 50, 70], [700, 82, 90], [880, 38, 60]] as const) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, 15, 0, 0, TAU);
+    ctx.ellipse(x - w * 0.3, y - 10, w * 0.45, 15, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#6fb86a';
+  ctx.beginPath();
+  ctx.moveTo(0, HORIZON_Y + 2);
+  ctx.lineTo(0, 138);
+  ctx.quadraticCurveTo(240, 104, 480, 142);
+  ctx.quadraticCurveTo(720, 108, VIEW_W, 136);
+  ctx.lineTo(VIEW_W, HORIZON_Y + 2);
+  ctx.closePath();
+  ctx.fill();
+  const ground = ctx.createLinearGradient(0, HORIZON_Y, 0, VIEW_H);
+  ground.addColorStop(0, '#8ccf6c');
+  ground.addColorStop(1, '#5fae4a');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, HORIZON_Y, VIEW_W, VIEW_H - HORIZON_Y);
+}
+
+/** The strip the zombies walk down, and faint lines across it to judge distance by. */
+function drawLane(ctx: Ctx, day: boolean): void {
+  const farL = project(-1, 1);
+  const farR = project(1, 1);
+  const nearL = project(-1, 0);
+  const nearR = project(1, 0);
+  ctx.fillStyle = day ? 'rgba(214,190,130,0.55)' : 'rgba(120,104,84,0.42)';
+  ctx.beginPath();
+  ctx.moveTo(farL.x - 14, farL.y);
+  ctx.lineTo(farR.x + 14, farR.y);
+  ctx.lineTo(nearR.x + 40, VIEW_H);
+  ctx.lineTo(nearL.x - 40, VIEW_H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = day ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.09)';
+  ctx.lineWidth = 2;
+  for (const d of [0.8, 0.6, 0.4, 0.2]) {
+    const a = project(-1.05, d);
+    const b = project(1.05, d);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+}
+
+/** Planks along the bottom, in front of everything on the field. They crack as the fence weakens. */
+function drawFence(ctx: Ctx, run: Run): void {
+  const top = FENCE_Y - 8;
+  const health = run.mode === 'practice' ? 1 : run.fence / FENCE_MAX;
+  for (let i = 0; i < 20; i++) {
+    const x = i * 48;
+    const lean = health < 0.35 && i % 3 === 0 ? 5 : 0;
+    ctx.fillStyle = i % 2 === 0 ? '#9a6b3c' : '#8a5d32';
+    ctx.beginPath();
+    ctx.moveTo(x + 2, VIEW_H);
+    ctx.lineTo(x + 2 + lean, top + 8);
+    ctx.lineTo(x + 24 + lean, top - (i % 2 === 0 ? 4 : 0));
+    ctx.lineTo(x + 46 + lean, top + 8);
+    ctx.lineTo(x + 46, VIEW_H);
+    ctx.closePath();
+    ctx.fill();
+    if (health < 0.7 && i % 4 === 1) {
+      ctx.strokeStyle = '#3a2412';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 14, top + 12);
+      ctx.lineTo(x + 24, top + 30);
+      ctx.lineTo(x + 18, top + 46);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#6e4826';
+  ctx.fillRect(0, top + 22, VIEW_W, 9);
+  ctx.fillRect(0, top + 52, VIEW_W, 9);
+}
+
+// ---------------------------------------------------------------- what stands on it
+
+function drawBoard(ctx: Ctx, x: number, d: number): void {
+  const board = boardOf(x, d);
+  const foot = project(x, d);
+  ctx.strokeStyle = '#7a5530';
+  ctx.lineWidth = Math.max(2, board.r * 0.16);
+  ctx.beginPath();
+  ctx.moveTo(board.x, board.y);
+  ctx.lineTo(foot.x, foot.y);
+  ctx.stroke();
+  const rings: readonly (readonly [number, string])[] = [[1, '#f4f4f4'], [0.78, '#e2483d'], [0.58, '#f4f4f4'], [BULLSEYE, '#ffd23f']];
+  for (const [share, colour] of rings) {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(board.x, board.y, board.r * share, 0, TAU);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#3a2412';
+  ctx.lineWidth = Math.max(1.5, board.r * 0.07);
+  ctx.beginPath();
+  ctx.arc(board.x, board.y, board.r, 0, TAU);
+  ctx.stroke();
+}
+
+function drawOneZombie(ctx: Ctx, run: Run, zombie: Zombie): void {
+  const build = buildOf(zombie.type);
+  const spot = project(zombie.x, zombie.d);
+  const s = spot.scale * build.size;
+  const frozen = run.powers.freeze > 0;
+  ctx.save();
+  ctx.translate(spot.x, spot.y);
+  ctx.scale(s, s);
+  if (zombie.cardboard) {
+    // A cut-out on a stick: the practice range's stand-in for the real thing.
+    ctx.fillStyle = '#7a5530';
+    ctx.fillRect(-3, -20, 6, 24);
+    ctx.fillStyle = '#c99a62';
+    ctx.beginPath();
+    if (build.trick === 'crawl') ctx.roundRect(-48, -48, 96, 52, 12);
+    else ctx.roundRect(-36, -130, 72, 132, 16);
+    ctx.fill();
+  }
+  if (isFaded(zombie)) ctx.globalAlpha = 0.25;
+  drawZombie(ctx, zombie.type, {
+    time: run.time,
+    seed: zombie.id,
+    hurt: zombie.hurt > 0,
+    helmet: zombie.helmet,
+    raging: zombie.haste > 1,
+    still: frozen || zombie.cardboard,
+  });
+  ctx.globalAlpha = 1;
+  const tall = build.trick === 'crawl' ? 46 : 128;
+  if (frozen) {
+    ctx.fillStyle = 'rgba(170,225,255,0.4)';
+    ctx.beginPath();
+    ctx.roundRect(-32, -tall, 64, tall + 2, 10);
+    ctx.fill();
+  }
+  if (zombie.hp < zombie.maxHp) {
+    // Thicker for a far-off zombie, so the bar is the same on the picture at any distance.
+    const h = 5 / Math.max(0.5, s);
+    const w = 44;
+    ctx.fillStyle = 'rgba(8,14,28,0.75)';
+    ctx.fillRect(-w / 2 - 1, -tall - h - 5, w + 2, h + 2);
+    ctx.fillStyle = '#ff6b5e';
+    ctx.fillRect(-w / 2, -tall - h - 4, w * Math.max(0, zombie.hp / zombie.maxHp), h);
+  }
+  ctx.restore();
+}
+
+function drawBalloons(ctx: Ctx, run: Run): void {
+  for (const balloon of run.balloons) {
+    const sway = Math.sin(run.time * 2 + balloon.id) * 3;
+    const x = balloon.x + sway;
+    const y = balloon.y;
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y + BALLOON_RADIUS);
+    ctx.quadraticCurveTo(x + 6, y + BALLOON_RADIUS + 12, x - 2, y + BALLOON_RADIUS + 24);
+    ctx.stroke();
+    ctx.fillStyle = POWER_COLOURS[balloon.power];
+    ctx.beginPath();
+    ctx.ellipse(x, y, BALLOON_RADIUS * 0.9, BALLOON_RADIUS, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(x - 8, y - 9, 5, 8, 0.5, 0, TAU);
+    ctx.fill();
+    say(ctx, POWER_ICONS[balloon.power], x, y + 1, 18, '#1b2233', 'center', 900);
+  }
+}
+
+/** Smoke, sparks and blasts: part of the world, so the scope magnifies them too. */
+function drawBurst(ctx: Ctx, fx: Fx): void {
+  const life = Math.min(1, fx.age / FX_SECONDS[fx.type]);
+  if (fx.type === 'puff') {
+    ctx.globalAlpha = 1 - life;
+    for (let i = 0; i < 7; i++) {
+      const angle = (i / 7) * TAU;
+      const reach = (16 + life * 46) * fx.size;
+      ctx.fillStyle = i % 2 === 0 ? fx.color : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(fx.x + Math.cos(angle) * reach, fx.y + Math.sin(angle) * reach * 0.8, (13 - life * 6) * fx.size, 0, TAU);
+      ctx.fill();
+    }
+  } else if (fx.type === 'spark') {
+    ctx.globalAlpha = 1 - life;
+    ctx.strokeStyle = '#fff6c4';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const angle = Math.PI / 4 + (i * Math.PI) / 2;
+      ctx.moveTo(fx.x + Math.cos(angle) * 4, fx.y + Math.sin(angle) * 4);
+      ctx.lineTo(fx.x + Math.cos(angle) * (9 + life * 8), fx.y + Math.sin(angle) * (9 + life * 8));
+    }
+    ctx.stroke();
+  } else if (fx.type === 'blast') {
+    ctx.globalAlpha = 0.6 * (1 - life);
+    ctx.fillStyle = '#ffb347';
+    ctx.beginPath();
+    ctx.arc(fx.x, fx.y, fx.r * (0.4 + life * 0.6), 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * The words a shot throws up ("HEADSHOT!", "+15", a power-up's name). Drawn over the scope at
+ * their plain size: magnified inside it they would cover the very thing being aimed at.
+ */
+function drawWords(ctx: Ctx, fx: Fx, labels: ZombieLabels): void {
+  const life = Math.min(1, fx.age / FX_SECONDS[fx.type]);
+  ctx.globalAlpha = 1 - life * life;
+  if (fx.type === 'label') {
+    const colour = fx.label === 'miss' || fx.label === 'through' ? '#c9d4e6' : fx.label === 'heal' ? '#7dffb0' : '#ffe14d';
+    shout(ctx, labels.fx[fx.label], fx.x, fx.y - 22 - life * 26, fx.label === 'miss' ? 13 : 17, colour);
+  } else if (fx.type === 'points') {
+    shout(ctx, `+${fx.points}`, fx.x, fx.y - life * 30, 16, '#ffffff');
+  } else if (fx.type === 'power') {
+    shout(ctx, `${POWER_ICONS[fx.power]} ${labels.power[fx.power]}`, Math.min(VIEW_W - 110, Math.max(110, fx.x)), fx.y + 34 - life * 16, 20, POWER_COLOURS[fx.power]);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Everything that is part of the world, which is also what the scope magnifies. */
+function drawWorld(ctx: Ctx, run: Run): void {
+  const day = run.mode === 'practice';
+  if (day) drawDay(ctx);
+  else drawNight(ctx, run.time);
+  drawLane(ctx, day);
+
+  // Furthest first, so whatever stands nearer is drawn over it.
+  const standing: { d: number; draw: () => void }[] = [
+    ...run.targets.map((target) => ({ d: target.d, draw: () => drawBoard(ctx, target.x, target.d) })),
+    ...run.zombies.map((zombie) => ({ d: zombie.d, draw: () => drawOneZombie(ctx, run, zombie) })),
+  ];
+  standing.sort((a, b) => b.d - a.d);
+  for (const thing of standing) thing.draw();
+
+  drawFence(ctx, run);
+  drawBalloons(ctx, run);
+  for (const fx of run.fx) drawBurst(ctx, fx);
+}
+
+// ---------------------------------------------------------------- the rifle
+
+function drawCrosshair(ctx: Ctx, x: number, y: number, r: number): void {
+  ctx.strokeStyle = 'rgba(10,14,24,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x - r, y);
+  ctx.lineTo(x - 6, y);
+  ctx.moveTo(x + 6, y);
+  ctx.lineTo(x + r, y);
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x, y - 6);
+  ctx.moveTo(x, y + 6);
+  ctx.lineTo(x, y + r);
+  ctx.stroke();
+  ctx.fillStyle = '#ff3b3b';
+  ctx.beginPath();
+  ctx.arc(x, y, 2.2, 0, TAU);
+  ctx.fill();
+}
+
+/** The scope: the world again, twice the size, inside a ring round the aim point. */
+function drawScope(ctx: Ctx, run: Run, x: number, y: number): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, SCOPE_RADIUS, 0, TAU);
+  ctx.clip();
+  ctx.translate(x, y);
+  ctx.scale(SCOPE_ZOOM, SCOPE_ZOOM);
+  ctx.translate(-x, -y);
+  drawWorld(ctx, run);
+  ctx.restore();
+
+  ctx.strokeStyle = '#10141f';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(x, y, SCOPE_RADIUS, 0, TAU);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, y, SCOPE_RADIUS - 5, 0, TAU);
+  ctx.stroke();
+  drawCrosshair(ctx, x, y, SCOPE_RADIUS - 6);
+}
+
+// ---------------------------------------------------------------- readouts
+
+function drawAmmo(ctx: Ctx, run: Run, labels: ZombieLabels): void {
+  const x = 14;
+  const y = VIEW_H - 56;
+  panel(ctx, x, y, 176, 44, 12, 'rgba(8,14,28,0.72)');
+  if (run.powers.rapid > 0) {
+    say(ctx, `${POWER_ICONS.rapid} ∞`, x + 88, y + 23, 22, '#ffd23f', 'center', 900);
+  } else if (run.reload > 0) {
+    say(ctx, labels.reloading, x + 88, y + 15, 13, '#ffe28a', 'center', 800);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(x + 14, y + 28, 148, 7);
+    ctx.fillStyle = '#ffe28a';
+    ctx.fillRect(x + 14, y + 28, 148 * (1 - run.reload / RELOAD_TIME), 7);
+  } else {
+    for (let i = 0; i < MAG_SIZE; i++) {
+      // A round: brass case, pointed tip. Spent ones are left as outlines.
+      const bx = x + 18 + i * 30;
+      ctx.fillStyle = i < run.ammo ? '#f2c14e' : 'rgba(255,255,255,0.16)';
+      ctx.beginPath();
+      ctx.moveTo(bx, y + 36);
+      ctx.lineTo(bx, y + 18);
+      ctx.quadraticCurveTo(bx + 8, y + 2, bx + 16, y + 18);
+      ctx.lineTo(bx + 16, y + 36);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const key = RELOAD_BUTTON;
+  const ready = run.ammo < MAG_SIZE && run.reload <= 0 && run.powers.rapid <= 0;
+  panel(ctx, key.x, key.y + 4, key.w, key.h - 4, 12, 'rgba(0,0,0,0.35)');
+  panel(ctx, key.x, key.y, key.w, key.h - 4, 12, ready ? '#7be0ff' : 'rgba(123,224,255,0.35)');
+  say(ctx, labels.reload, key.x + key.w / 2, key.y + (key.h - 4) / 2, 15, '#06121f', 'center', 900);
+}
+
+function drawPowers(ctx: Ctx, run: Run, labels: ZombieLabels): void {
+  const active = TIMED_POWERS.filter((id) => run.powers[id] > 0);
+  const w = 132;
+  let x = VIEW_W / 2 - (active.length * (w + 8) - 8) / 2;
+  for (const id of active) {
+    panel(ctx, x, VIEW_H - 50, w, 36, 10, 'rgba(8,14,28,0.78)');
+    say(ctx, `${POWER_ICONS[id]} ${labels.power[id]}`, x + w / 2, VIEW_H - 37, 12, POWER_COLOURS[id], 'center', 800);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(x + 10, VIEW_H - 24, w - 20, 4);
+    ctx.fillStyle = POWER_COLOURS[id];
+    ctx.fillRect(x + 10, VIEW_H - 24, (w - 20) * (run.powers[id] / POWER_SECONDS[id]), 4);
+    x += w + 8;
+  }
+}
+
+function drawHud(ctx: Ctx, run: Run, labels: ZombieLabels): void {
+  panel(ctx, 10, 10, 206, 44, 12, 'rgba(8,14,28,0.72)');
+  if (run.mode === 'practice') {
+    say(ctx, labels.practice, 22, 32, 15, '#9be7ff');
+    panel(ctx, VIEW_W / 2 - 170, 10, 340, 44, 12, 'rgba(8,14,28,0.72)');
+    say(ctx, labels.hits(run.hits, run.shots, accuracy(run)), VIEW_W / 2, 23, 14, '#f5f8ff', 'center');
+    say(ctx, labels.streak(run.streak, run.bestStreak), VIEW_W / 2, 42, 12, '#ffe28a', 'center', 700);
+  } else {
+    say(ctx, labels.wave(run.wave), 22, 24, 17, '#f5f8ff', 'left', 900);
+    say(ctx, labels.zombiesLeft(run.queue.length + run.zombies.length), 22, 43, 11, '#bdcce0', 'left', 700);
+
+    const bw = 250;
+    const bx = VIEW_W / 2 - bw / 2;
+    const share = Math.max(0, run.fence / FENCE_MAX);
+    panel(ctx, bx - 12, 10, bw + 24, 44, 12, 'rgba(8,14,28,0.72)');
+    say(ctx, `${labels.fence} ${Math.ceil(run.fence)}`, VIEW_W / 2, 23, 12, '#f5f8ff', 'center');
+    panel(ctx, bx, 34, bw, 11, 5.5, 'rgba(255,255,255,0.16)');
+    if (share > 0) panel(ctx, bx, 34, Math.max(11, bw * share), 11, 5.5, share > 0.5 ? '#7ed957' : share > 0.25 ? '#ffd23f' : '#ff5d5d');
+  }
+
+  panel(ctx, PAUSE_BUTTON.x - 178, 10, 168, 44, 12, 'rgba(8,14,28,0.72)');
+  say(ctx, `${labels.score} ${run.score}`, PAUSE_BUTTON.x - 94, 32, 15, '#ffe28a', 'center', 900);
+  panel(ctx, PAUSE_BUTTON.x, PAUSE_BUTTON.y, PAUSE_BUTTON.w, PAUSE_BUTTON.h, 12, 'rgba(8,14,28,0.72)');
+  ctx.fillStyle = '#f5f8ff';
+  ctx.fillRect(PAUSE_BUTTON.x + 16, PAUSE_BUTTON.y + 13, 5, 18);
+  ctx.fillRect(PAUSE_BUTTON.x + 27, PAUSE_BUTTON.y + 13, 5, 18);
+
+  drawAmmo(ctx, run, labels);
+  drawPowers(ctx, run, labels);
+}
+
+/** The wave's name as it starts, with a picture of the zombie it brings in; and "cleared" when it ends. */
+function drawBanner(ctx: Ctx, run: Run, labels: ZombieLabels): void {
+  if (run.mode !== 'waves') return;
+  const total = run.stage === 'intro' ? INTRO_SECONDS : run.stage === 'clear' ? CLEAR_SECONDS : 0;
+  if (total === 0) return;
+  const fade = Math.min(1, run.stageTime / 0.25, (total - run.stageTime) / 0.4);
+  if (fade <= 0) return;
+  ctx.globalAlpha = fade;
+  const cy = 236;
+  if (run.stage === 'clear') {
+    shout(ctx, labels.cleared(waveBonus(run.wave)), VIEW_W / 2, cy, 38, '#7dffb0');
+  } else {
+    const kind = run.newKind;
+    panel(ctx, VIEW_W / 2 - 260, cy - 62, 520, kind ? 124 : 84, 20, 'rgba(8,14,28,0.72)');
+    shout(ctx, labels.wave(run.wave), VIEW_W / 2 + (kind ? 44 : 0), cy - (kind ? 26 : 20), 44, '#ffffff');
+    if (kind) {
+      shout(ctx, labels.newKind(labels.kind[kind]), VIEW_W / 2 + 44, cy + 26, 19, '#ffe28a');
+      // On the field the giant is 2.3 times a plain zombie; here it is only a little bigger, so it fits.
+      const s = 0.6 * Math.min(1.3, Math.max(0.85, buildOf(kind).size));
+      ctx.save();
+      ctx.translate(VIEW_W / 2 - 196, cy + 50);
+      ctx.scale(s, s);
+      drawZombie(ctx, kind, { time: run.time, helmet: 2 });
+      ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** One whole frame of a run. */
+export function drawFrame(ctx: Ctx, run: Run, view: FrameView): void {
+  ctx.save();
+  if (run.shake > 0) ctx.translate(Math.sin(run.time * 90) * 5 * (run.shake / 0.25), Math.cos(run.time * 70) * 3 * (run.shake / 0.25));
+  drawWorld(ctx, run);
+  ctx.restore();
+  drawHud(ctx, run, view.labels);
+  drawBanner(ctx, run, view.labels);
+  // After the readouts, so none of them ever sits between the player and what they are aiming at.
+  if (view.aim) {
+    if (view.scope) drawScope(ctx, run, view.aim.x, view.aim.y);
+    else drawCrosshair(ctx, view.aim.x, view.aim.y, 16);
+  }
+  for (const fx of run.fx) drawWords(ctx, fx, view.labels);
+}

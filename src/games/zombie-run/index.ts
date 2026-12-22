@@ -1,0 +1,12 @@
+/**
+ * Zombie Run entry — exports and registers the scene for lazy load.
+ */
+import type Phaser from 'phaser';
+import { ensureScenes } from '../registerScenes';
+import { ZombieRunScene } from './ZombieRunScene';
+
+export { ZombieRunScene };
+
+export function registerScenes(game: Phaser.Game): void {
+  ensureScenes(game, [['ZombieRun', ZombieRunScene]]);
+}
