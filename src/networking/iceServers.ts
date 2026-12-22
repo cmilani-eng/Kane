@@ -2,8 +2,9 @@
  * ICE server list for WebRTC lockstep. Always includes public STUN; optional TURN
  * from Vite env so restrictive NATs can still open a data channel.
  *
- * `resolveIceServers()` adds short-lived relay credentials from the `turnCredentials`
- * Cloud Function, which is the normal way to get a relay. The `VITE_TURN_*` values are
+ * With `VITE_TURN_FUNCTION=true`, `resolveIceServers()` adds short-lived relay credentials
+ * from the `turnCredentials` Cloud Function. Off by default, so a build without a deployed
+ * function makes no failing request. The other `VITE_TURN_*` values are
  * for a relay of your own: they are visible in the client bundle, so use short-lived /
  * rotateable values there.
  */
@@ -40,6 +41,11 @@ export function loadIceServers(): RTCIceServer[] {
   return servers;
 }
 
+/** Asks the `turnCredentials` function only when the build turns it on. */
+function lookupRelay(): Promise<RTCIceServer[] | null> {
+  return env('VITE_TURN_FUNCTION') === 'true' ? fetchTurnIceServers() : Promise.resolve(null);
+}
+
 /** How long a match start waits for relay credentials before going on without them. */
 export const TURN_WAIT_MS = 2500;
 
@@ -49,7 +55,7 @@ export const TURN_WAIT_MS = 2500;
  * longer than `waitMs`: without a relay the match still has STUN and the database path.
  */
 export async function resolveIceServers(
-  fetchRelay: () => Promise<RTCIceServer[] | null> = fetchTurnIceServers,
+  fetchRelay: () => Promise<RTCIceServer[] | null> = lookupRelay,
   waitMs = TURN_WAIT_MS,
 ): Promise<RTCIceServer[]> {
   const servers = loadIceServers();
@@ -64,5 +70,5 @@ export async function resolveIceServers(
 
 /** Asks for relay credentials ahead of the match, so starting it does not wait for them. */
 export function prewarmIceServers(): void {
-  void fetchTurnIceServers().catch(() => null);
+  void lookupRelay().catch(() => null);
 }

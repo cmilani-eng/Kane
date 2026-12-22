@@ -47,7 +47,10 @@ The relay is Cloudflare Realtime TURN. Its key stays in Secret Manager. The
 credentials that last three hours and hands them to a signed-in browser
 (`src/networking/turnCredentials.ts`). The browser asks when a friend is seated in the
 lobby, re-uses the answer for 30 minutes, and waits at most 2.5 seconds for it at match
-start. If the function is missing or fails, the match starts with STUN only, as before.
+start. If the function fails, the match starts with STUN only, as before.
+
+The lookup is off by default: the browser asks only in a build made with
+`VITE_TURN_FUNCTION=true`.
 
 One-time setup:
 
@@ -59,8 +62,10 @@ One-time setup:
    firebase functions:secrets:set TURN_KEY_API_TOKEN
    firebase deploy --only functions:turnCredentials
    ```
+3. Add a repository secret `VITE_TURN_FUNCTION` with the value `true` (the dev hosting
+   workflow passes it to the build) and redeploy hosting.
 
-No client build setting is needed. Relayed traffic is billed by Cloudflare per GB past
+Relayed traffic is billed by Cloudflare per GB past
 its free allowance; lockstep sends a few kilobytes a minute. Anyone who can sign in
 (guest sign-in included) can ask for credentials, so watch the TURN usage graph and
 replace the key if it is misused.
