@@ -13,14 +13,14 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
-import { THROWER_SKIN, type DummyChoice } from './ragdollDummies';
+import { BOSS_SKIN, SOLDIER_SKIN, THROWER_SKIN, type DummyChoice } from './ragdollDummies';
 import { RagdollEffects } from './ragdollEffects';
 import type { SimEvent } from './ragdollEntities';
 import { Hands, type Told } from './ragdollHands';
 import { RagdollHud, type HudState } from './ragdollHud';
 import { inBox, ragdollLayout, toRoom, type HudButton, type RagdollLayout } from './ragdollLayout';
-import type { MatterLib } from './ragdollMatter';
-import { goalsPanel, startPanel, unlockPanel } from './ragdollPanels';
+import type { MatterLib, Vec } from './ragdollMatter';
+import { bossPanel, goalsPanel, startPanel, unlockPanel } from './ragdollPanels';
 import { Referee, type Award } from './ragdollReferee';
 import {
   GOALS,
@@ -58,7 +58,7 @@ const SAVE_EVERY_MS = 1500;
 /** Finger and mouse are allowed to miss by this many screen pixels. */
 const REACH = { touch: 16, mouse: 5 };
 
-type Phase = 'start' | 'play' | 'goals' | 'unlock';
+type Phase = 'start' | 'play' | 'goals' | 'unlock' | 'boss';
 
 /** The Matter.js that ships inside Phaser. */
 const matter = (): MatterLib => (Phaser.Physics.Matter as unknown as { Matter: MatterLib }).Matter;
@@ -292,6 +292,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     this.sounds.click();
     this.dummy = choice;
     if (choice === THROWER_SKIN) this.hud?.toast(t('ragdoll.toast.thrower'), true);
+    else if (choice === SOLDIER_SKIN) this.hud?.toast(t('ragdoll.toast.soldier'), true);
+    else if (choice === BOSS_SKIN) this.hud?.toast(t('ragdoll.toast.boss'), true);
   }
 
   private pressButton(button: HudButton): void {
@@ -374,6 +376,9 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       case 'full':
         this.sounds.refuse();
         this.hud?.toast(t(told.figures ? 'ragdoll.toast.fullDummies' : 'ragdoll.toast.full'), true);
+        break;
+      case 'boss':
+        this.showBoss(told.at);
         break;
       case 'need-target':
         this.hud?.toast(t('ragdoll.toast.needTarget'), true);
@@ -506,6 +511,15 @@ export class RagdollPhysicsScene extends Phaser.Scene {
   private showUnlock(item: PricedItem): void {
     this.phase = 'unlock';
     this.openPanel(unlockPanel(item, this.progress, { buy: () => this.buy(item), back: () => this.resume() }));
+  }
+
+  private showBoss(at: Vec): void {
+    this.phase = 'boss';
+    const spawn = (): void => {
+      this.resume();
+      if (this.room().addFigure(at.x, at.y, BOSS_SKIN)) this.answer({ kind: 'placed', at });
+    };
+    this.openPanel(bossPanel({ spawn, back: () => this.resume() }));
   }
 
   private buy(item: PricedItem): void {

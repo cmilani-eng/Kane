@@ -143,10 +143,10 @@ function toolbox(width: number, height: number): { tools: Box[]; toolbar: Box } 
   return { tools, toolbar: { x: 0, y: top, w: width, h: barH } };
 }
 
-/** One row, or two where eight in a row would be too small for a finger. */
+/** One row, or two where they would all be too small for a finger in one. */
 function dummyRow(width: number, top: number): { dummies: Box[]; dummyBar: Box } {
   const count = DUMMY_CHOICES.length;
-  const cols = width >= 360 ? count : count / 2;
+  const cols = width >= 440 ? count : Math.ceil(count / 2);
   const w = Math.min(52, Math.floor((width - SIDE * 4 - GAP * (cols - 1)) / cols));
   const h = 46;
   const barW = cols * w + (cols - 1) * GAP + SIDE * 2;

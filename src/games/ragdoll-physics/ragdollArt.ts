@@ -6,7 +6,7 @@
  *
  * Called by: ragdollView.ts, ragdollIcons.ts
  */
-import { PARTS, type PartName } from './ragdollFigure';
+import { FIGURE_BOTTOM, FIGURE_TOP, PARTS, type PartName } from './ragdollFigure';
 import type { LooseId } from './ragdollThings';
 
 export interface Sprite {
@@ -17,10 +17,13 @@ export interface Sprite {
 }
 
 export interface Skin {
-  main: string;
-  shade: string;
+  main: string | CanvasGradient;
+  shade: string | CanvasGradient;
   edge: string;
   headband?: string;
+  helmet?: string;
+  /** Every colour from head to toe, and a crown. */
+  rainbow?: boolean;
 }
 
 export const SKINS: readonly Skin[] = [
@@ -30,8 +33,10 @@ export const SKINS: readonly Skin[] = [
   { main: '#6ee6b0', shade: '#3cc78d', edge: '#146a47' },
   { main: '#c0a8ff', shade: '#9b7ff0', edge: '#4b3592' },
   { main: '#ffa955', shade: '#ee8a2a', edge: '#8c4a0c' },
-  // The thrower: THROWER_SKIN in ragdollDummies.ts.
+  // The characters, numbered in ragdollDummies.ts: the thrower, the soldier and the boss.
   { main: '#ffffff', shade: '#dfe5f0', edge: '#5b6680', headband: '#e3263a' },
+  { main: '#8fae62', shade: '#6d8a45', edge: '#33451c', helmet: '#4f6b30' },
+  { main: '#ff5d73', shade: '#ffffff', edge: '#4a2a6b', rainbow: true },
 ];
 
 export const BALLOON_COLORS: readonly string[] = ['#ff5d73', '#ffcf3f', '#4fd1ff', '#7ee081', '#c59bff', '#ff8fd0'];
@@ -45,7 +50,7 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
 }
 
-export function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, edge?: string, line = 1.4): void {
+export function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string | CanvasGradient, edge?: string, line = 1.4): void {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = fill;
@@ -108,10 +113,52 @@ function paintHeadband(ctx: CanvasRenderingContext2D, color: string): void {
   disc(ctx, -13, -7, 2.5, color, dark, 1);
 }
 
+function paintHelmet(ctx: CanvasRenderingContext2D, color: string): void {
+  const dark = '#24330f';
+  ctx.beginPath();
+  ctx.arc(0, -3.5, 15.4, Math.PI, 0);
+  ctx.closePath();
+  filled(ctx, color, dark, 1.5);
+  roundRect(ctx, -17.5, -6, 35, 4, 2);
+  filled(ctx, color, dark, 1.3);
+  disc(ctx, -5, -12, 3, 'rgba(255,255,255,0.22)');
+}
+
+function paintCrown(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(-10.5, -8);
+  for (const [x, y] of [
+    [-11.5, -18],
+    [-5.5, -13],
+    [0, -19.4],
+    [5.5, -13],
+    [11.5, -18],
+    [10.5, -8],
+  ]) {
+    ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  filled(ctx, '#ffd23f', '#8a5d0c', 1.4);
+  disc(ctx, 0, -11, 1.8, '#ff5d73', '#8a5d0c', 0.7);
+}
+
+/** The slice of the rainbow that falls on this part of a standing dummy. */
+function rainbowOn(ctx: CanvasRenderingContext2D, part: PartName): CanvasGradient {
+  const { h, y } = PARTS[part];
+  const fill = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const down = (y + (t - 0.5) * h + FIGURE_TOP) / (FIGURE_TOP + FIGURE_BOTTOM);
+    fill.addColorStop(t, `hsl(${Math.round(300 * down)}, 95%, 64%)`);
+  }
+  return fill;
+}
+
 function paintHead(ctx: CanvasRenderingContext2D, skin: Skin, face: Face): void {
   disc(ctx, 0, 0, 14, skin.main, skin.edge, 1.7);
   disc(ctx, -3, -5, 6.5, 'rgba(255,255,255,0.22)');
   if (skin.headband) paintHeadband(ctx, skin.headband);
+  else if (skin.helmet) paintHelmet(ctx, skin.helmet);
+  else if (skin.rainbow) paintCrown(ctx);
   else marker(ctx, 7.6, -7.4, 4);
   ctx.strokeStyle = INK;
   ctx.lineCap = 'round';
@@ -170,7 +217,13 @@ function paintLimb(ctx: CanvasRenderingContext2D, w: number, h: number, skin: Sk
   disc(ctx, 0, -h / 2 + 4, w * 0.3, skin.shade, skin.edge, 1.1);
 }
 
-function paintPart(ctx: CanvasRenderingContext2D, part: PartName, skin: Skin, face: Face): void {
+function paintPart(ctx: CanvasRenderingContext2D, part: PartName, wearing: Skin, face: Face): void {
+  let skin = wearing;
+  if (wearing.rainbow) {
+    const main = rainbowOn(ctx, part);
+    // Its joints and hands stay white; the hips are part of the rainbow.
+    skin = { ...wearing, main, shade: part === 'hips' ? main : wearing.shade };
+  }
   const { w, h } = PARTS[part];
   if (part === 'head') {
     paintHead(ctx, skin, face);
@@ -207,6 +260,16 @@ export function dummyPart(part: PartName, skin: number, face: Face = 'smile'): S
   const colors = SKINS[skin % SKINS.length];
   return { w: spec.w + 12, h: spec.h + 12, paint: (ctx) => paintPart(ctx, part, colors, face) };
 }
+
+/** The same drawing, bigger. */
+export const grown = ({ w, h, paint }: Sprite, by: number): Sprite => ({
+  w: w * by,
+  h: h * by,
+  paint: (ctx) => {
+    ctx.scale(by, by);
+    paint(ctx);
+  },
+});
 
 const ball: Sprite = {
   w: 48,

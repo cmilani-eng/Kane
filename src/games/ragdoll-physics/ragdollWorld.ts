@@ -9,6 +9,7 @@
  */
 import { boom, fireCannon } from './ragdollActions';
 import { Balance } from './ragdollBalance';
+import { Characters } from './ragdollCharacters';
 import { Contacts } from './ragdollContacts';
 import {
   CAPS,
@@ -32,13 +33,13 @@ import {
   type Surface,
   type ThingEntity,
 } from './ragdollEntities';
-import { CATEGORY, buildFigure, tendJoints } from './ragdollFigure';
+import { FULL_HEALTH, SIZE, roleOf } from './ragdollDummies';
+import { CATEGORY, FIGURE_BOTTOM, FIGURE_TOP, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
 import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
 import { groundAt } from './ragdollGround';
 import { CRUMPLE_MS, HEALTH, crumple, damageFrom, harm, isDead } from './ragdollHealth';
 import { pickAt, type Pick } from './ragdollPick';
-import { Throwers } from './ragdollThrower';
 import { TSUNAMI, Tsunami } from './ragdollTsunami';
 import {
   add,
@@ -100,8 +101,8 @@ export class RagdollWorld implements Room {
   readonly balance: Balance = new Balance(this);
   /** The wave, if there is one. */
   readonly tsunami: Tsunami = new Tsunami(this);
-  /** What the white dummies are up to. */
-  private readonly throwers: Throwers = new Throwers(this);
+  /** What the white dummies, soldiers and bosses are up to. */
+  private readonly characters: Characters = new Characters(this);
   private readonly contacts = new Contacts(this, (figure, by, speed, closing) => this.struck(figure, by, speed, closing));
   private readonly inWind = new Set<number>();
   private readonly onCollision: (event: { pairs: MPair[] }) => void;
@@ -194,11 +195,17 @@ export class RagdollWorld implements Room {
     if (this.isHeld(figure) || this.time < figure.sparedUntil) return;
     // Nor does being bumped by one the tsunami has just flung: the wave costs each of them half, no more.
     if (by.kind === 'figure' && this.time < by.sparedUntil) return;
-    this.hurt(figure, damageFrom(by, closing));
+    this.wear(figure, damageFrom(by, closing));
   }
 
-  /** Takes `damage` from a dummy, and sees to it if that was the end. */
+  /** Takes all of `damage` from a dummy, even in the middle of another tumble. */
   hurt(figure: FigureEntity, damage: number): void {
+    figure.hurtAt = -HEALTH.againMs;
+    this.wear(figure, damage);
+  }
+
+  /** Takes a knock from a dummy, and sees to it if that was the end. */
+  private wear(figure: FigureEntity, damage: number): void {
     if (!harm(figure, damage, this.time)) return;
     this.balance.topple(figure.id);
     crumple(this.M, figure);
@@ -211,13 +218,11 @@ export class RagdollWorld implements Room {
     return false;
   }
 
-  /** The tsunami has reached a dummy: it goes floppy and loses half of a full dummy's health. */
+  /** The tsunami has reached a dummy: it goes floppy and loses half of what it had when new. */
   soak(figure: FigureEntity): void {
     this.balance.topple(figure.id);
     figure.sparedUntil = this.time + TSUNAMI.spareMs;
-    // Always the whole half, even in the middle of another tumble.
-    figure.hurtAt = -HEALTH.againMs;
-    this.hurt(figure, TSUNAMI.damage);
+    this.hurt(figure, figure.full * TSUNAMI.share);
   }
 
   /** Whether dummies get back on their feet by themselves. Turned off, they all go limp. */
@@ -272,8 +277,14 @@ export class RagdollWorld implements Room {
 
   addFigure(x: number, y: number, skin = 0): FigureEntity | null {
     if (this.full('figure')) return null;
-    const at = this.fit({ x, y }, 22, 22, 44, 78);
-    const rig = buildFigure(this.M, at.x, at.y);
+    const role = roleOf(skin);
+    // In a low room (a phone on its side) even the boss has to be able to stand up.
+    const size = Math.max(1, Math.min(SIZE[role], (this.height - 16) / (FIGURE_TOP + FIGURE_BOTTOM)));
+    const at = this.fit({ x, y }, 22 * size, 22 * size, 44 * size, 78 * size);
+    const rig = buildFigure(this.M, at.x, at.y, size);
+    // A soldier walks past bystanders to get to the hostile ones, so dummies do not collide with it.
+    const passes = role === 'soldier';
+    if (passes) for (const body of rig.list) body.collisionFilter.mask &= ~CATEGORY.figure;
     const mass = rig.list.reduce((sum, body) => sum + body.mass, 0);
     const figure: FigureEntity = {
       kind: 'figure',
@@ -281,7 +292,10 @@ export class RagdollWorld implements Room {
       skin,
       rig,
       mass,
-      health: HEALTH.full,
+      health: FULL_HEALTH[role],
+      full: FULL_HEALTH[role],
+      passes,
+      swallowed: 0,
       hurtAt: -HEALTH.againMs,
       blow: 0,
       sparedUntil: 0,
@@ -488,7 +502,7 @@ export class RagdollWorld implements Room {
     for (const [pointer, grab] of this.grabs) if (grab.entity === entity) this.grabs.delete(pointer);
     this.contacts.forget(entity.id);
     this.balance.forget(entity.id);
-    this.throwers.forget(entity.id);
+    this.characters.forget(entity.id);
     this.inWind.delete(entity.id);
   }
 
@@ -505,7 +519,7 @@ export class RagdollWorld implements Room {
     this.events = [];
     this.contacts.clear();
     this.balance.clear();
-    this.throwers.clear();
+    this.characters.clear();
     this.tsunami.clear();
   }
 
@@ -594,7 +608,7 @@ export class RagdollWorld implements Room {
         this.balance.topple(id);
       });
       this.tsunami.step(STEP_MS);
-      this.throwers.step(STEP_MS);
+      this.characters.step(STEP_MS);
       this.balance.step(STEP_MS);
       this.limitSpeeds();
       for (const rope of this.ropes.values()) {

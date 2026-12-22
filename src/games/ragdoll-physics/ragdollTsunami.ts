@@ -1,13 +1,12 @@
 /**
  * Ragdoll Physics — the tsunami: a wall of water that sweeps the room from left to right. As its
- * front reaches a dummy it takes half of a full dummy's health and sends it flying; loose objects
+ * front reaches a dummy it takes half of what the dummy had when new and sends it flying; loose objects
  * are swept along too. Each is hit once per wave. A dummy in the player's hand is spared.
  *
  * Called by: ragdollWorld.ts, ragdollView.ts (reads where the water is)
  * Tested by: ragdollTsunami.test.ts
  */
 import { bodiesOf, massOf, movable, type FigureEntity, type Room, type SolidEntity } from './ragdollEntities';
-import { HEALTH } from './ragdollHealth';
 import { clamp } from './ragdollMatter';
 
 export const TSUNAMI = {
@@ -17,7 +16,8 @@ export const TSUNAMI = {
   length: 620,
   /** How much of the room's height the crest reaches. */
   height: 0.72,
-  damage: HEALTH.full / 2,
+  /** The share of a dummy's full health it takes. */
+  share: 0.5,
   fling: { x: 20, y: 11 },
   /** Its landing after the wave does no more harm, so that a wave costs exactly half. */
   spareMs: 3000,

@@ -1,15 +1,16 @@
-/** The white dummy with the headband, on the real Matter.js. */
+/** The white dummy, the soldier and the rainbow boss, on the real Matter.js. */
 import { describe, expect, it } from 'vitest';
 import { SKINS } from './ragdollArt';
-import { DUMMY_CHOICES, THROWER_SKIN } from './ragdollDummies';
+import { WORN_DOWN } from './ragdollCharacters';
+import { BOSS_SKIN, SOLDIER_SKIN, THROWER_SKIN } from './ragdollDummies';
+import { isDead } from './ragdollHealth';
 import { makeStandingWorld, pinGap, run } from './ragdollTestkit.testkit';
 import type { RagdollWorld } from './ragdollWorld';
 
 const hurls = (world: RagdollWorld) => world.drain().filter((event) => event.type === 'hurled');
 
 describe('the white dummy', () => {
-  it('is the last to choose from, and the only one with a headband', () => {
-    expect(DUMMY_CHOICES[DUMMY_CHOICES.length - 1]).toBe(THROWER_SKIN);
+  it('is the only one with a headband', () => {
     expect(SKINS.map((skin) => !!skin.headband)).toEqual(SKINS.map((_, i) => i === THROWER_SKIN));
   });
 
@@ -99,10 +100,85 @@ describe('the white dummy', () => {
     for (let i = 0; i < 8; i++) world.addFigure(100 + i * 155, 520, i % 4 === 0 ? THROWER_SKIN : i % 6);
     let thrown = 0;
     run(world, 900, (frame) => {
-      if (frame === 400) world.tsunami.start();
+      // Late on: the wave leaves a heap by the wall that takes a while to sort itself out.
+      if (frame === 700) world.tsunami.start();
       thrown += hurls(world).length;
     });
     expect(thrown).toBeGreaterThan(3);
     expect(world.figures.size).toBe(8);
   }, 30_000);
+});
+
+const chestX = (figure: { rig: { parts: { chest: { position: { x: number } } } } }) => figure.rig.parts.chest.position.x;
+
+describe('the rainbow boss', () => {
+  it('has five times the bulk and ten times the health of a plain dummy, and stands up', () => {
+    const world = makeStandingWorld(1300, 600);
+    const plain = world.addFigure(1200, 520, 0)!;
+    const boss = world.addFigure(300, 400, BOSS_SKIN)!;
+    expect(boss.mass / plain.mass).toBeCloseTo(5, 0);
+    expect(boss.health).toBe(plain.health * 10);
+    run(world, 120);
+    expect(world.balance.stance(boss.id)).toBe('up');
+    expect(pinGap(boss)).toBeLessThan(6);
+  });
+
+  it('can stand in the low room of a phone on its side', () => {
+    const world = makeStandingWorld(1200, 245);
+    const boss = world.addFigure(500, 120, BOSS_SKIN)!;
+    run(world, 200);
+    expect(world.balance.stance(boss.id)).toBe('up');
+  });
+
+  it('walks up to the others and eats them all, the white one too', () => {
+    const world = makeStandingWorld(1300, 600);
+    const boss = world.addFigure(250, 400, BOSS_SKIN)!;
+    world.addFigure(520, 520, 0);
+    world.addFigure(800, 520, THROWER_SKIN);
+    let eaten = 0;
+    run(world, 1200, () => {
+      eaten += world.drain().filter((event) => event.type === 'eaten').length;
+    });
+    expect(eaten).toBe(2);
+    expect([...world.figures.keys()]).toEqual([boss.id]);
+  }, 30_000);
+});
+
+describe('the soldier', () => {
+  it('beats the white dummy, walking past a bystander it leaves alone', () => {
+    const world = makeStandingWorld(1300, 600);
+    const soldier = world.addFigure(200, 520, SOLDIER_SKIN)!;
+    const plain = world.addFigure(350, 520, 0)!;
+    const white = world.addFigure(1000, 520, THROWER_SKIN)!;
+    const targets = new Set<number>();
+    run(world, 1500, () => {
+      for (const event of world.drain()) if (event.type === 'punch') targets.add(event.target);
+    });
+    expect(targets).toEqual(new Set([white.id]));
+    expect(isDead(white)).toBe(true);
+    expect(isDead(soldier)).toBe(false);
+    expect(world.figures.has(plain.id)).toBe(true);
+  }, 30_000);
+
+  it('hurts the boss but loses to it alone, and is only eaten once worn down', () => {
+    const world = makeStandingWorld(1300, 600);
+    const boss = world.addFigure(400, 400, BOSS_SKIN)!;
+    const soldier = world.addFigure(700, 520, SOLDIER_SKIN)!;
+    let healthWhenEaten = Infinity;
+    run(world, 1800, () => {
+      if (world.drain().some((event) => event.type === 'eaten')) healthWhenEaten = soldier.health;
+    });
+    expect(boss.health).toBeLessThan(boss.full);
+    expect(boss.health).toBeGreaterThan(boss.full / 4);
+    expect(healthWhenEaten).toBeLessThanOrEqual(WORN_DOWN);
+  }, 30_000);
+
+  it('stands about when nobody is hostile', () => {
+    const world = makeStandingWorld();
+    const soldier = world.addFigure(300, 520, SOLDIER_SKIN)!;
+    world.addFigure(600, 520, 0);
+    run(world, 240);
+    expect(chestX(soldier)).toBeGreaterThan(280);
+    expect(chestX(soldier)).toBeLessThan(320);
+  });
 });

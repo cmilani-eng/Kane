@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, translate, type MessageKey } from '../../i18n';
-import { goalPages, goalsPanel, startPanel, unlockPanel } from './ragdollPanels';
+import { bossPanel, goalPages, goalsPanel, startPanel, unlockPanel } from './ragdollPanels';
 import { GOALS, GRAVITIES, ITEM_IDS, PRICES, TOOLS, emptyProgress } from './ragdollRules';
 import { aboutKey, goalNameKey, goalWhatKey, gravityKey, hintKey, toolKey, type PricedItem } from './ragdollText';
 
@@ -53,6 +53,17 @@ describe('the unlock box', () => {
     const enough = unlockPanel('fan', { ...emptyProgress(), stars: 150 }, { buy: nothing, back: nothing });
     expect(enough.buttons.map((button) => !!button.primary)).toEqual([true, false]);
     expect(enough.note).toBeUndefined();
+  });
+});
+
+describe('the boss warning', () => {
+  it('asks if you are sure, and Enter does not let it in', () => {
+    const spawn = (): void => {};
+    const back = (): void => {};
+    const box = bossPanel({ spawn, back });
+    expect(box.copy).toBe('This is the big boss dummy. Are you sure you want to spawn it?');
+    expect(box.buttons.map((button) => button.onClick)).toEqual([spawn, back]);
+    expect(box.buttons.find((button) => button.primary)?.onClick).toBe(back);
   });
 });
 
