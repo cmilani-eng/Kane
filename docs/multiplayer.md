@@ -29,12 +29,37 @@ The label under the match clock says which path is in use: `Direct link · 42 ms
 - If a browser's orders arrive late the other waits ("Waiting for your friend…"). A
   hidden tab stops its battle, so the friend waits until it is shown again.
 
-## TURN (not set up yet)
+## TURN relay
 
-Public STUN is enough for most home networks. Some mobile and office networks need a
-relay (TURN) for a direct link; without one those matches use the database path. To add
-one, set `VITE_TURN_URLS`, `VITE_TURN_USERNAME` and `VITE_TURN_CREDENTIAL` at build time
-(see `.env.example`). The values are visible in the bundle, so use short-lived ones.
+Public STUN is enough for most home networks. Some mobile and office networks will not
+let two browsers reach each other; a TURN relay passes the data channel through a server
+so those matches still get a fast link instead of the database path.
+
+The relay is Cloudflare Realtime TURN. Its key stays in Secret Manager. The
+`turnCredentials` Cloud Function (`functions/src/turn/turnCore.ts`) trades it for
+credentials that last three hours and hands them to a signed-in browser
+(`src/networking/turnCredentials.ts`). The browser asks when a friend is seated in the
+lobby, re-uses the answer for 30 minutes, and waits at most 2.5 seconds for it at match
+start. If the function is missing or fails, the match starts with STUN only, as before.
+
+One-time setup:
+
+1. In the Cloudflare dashboard open **Realtime → TURN Server** and create a TURN key.
+   Copy the key ID and the secret (the secret is shown once).
+2. Store both and deploy the function:
+   ```bash
+   firebase functions:secrets:set TURN_KEY_ID
+   firebase functions:secrets:set TURN_KEY_API_TOKEN
+   firebase deploy --only functions:turnCredentials
+   ```
+
+No client build setting is needed. Relayed traffic is billed by Cloudflare per GB past
+its free allowance; lockstep sends a few kilobytes a minute. Anyone who can sign in
+(guest sign-in included) can ask for credentials, so watch the TURN usage graph and
+replace the key if it is misused.
+
+`VITE_TURN_URLS`, `VITE_TURN_USERNAME` and `VITE_TURN_CREDENTIAL` remain for a relay of
+your own (and for local testing). Those values are visible in the bundle.
 
 ## Testing with two browsers
 
@@ -42,7 +67,9 @@ one, set `VITE_TURN_URLS`, `VITE_TURN_USERNAME` and `VITE_TURN_CREDENTIAL` at bu
 lobby, plays a match and reports the tick rate, the stalls, the delay and whether the two
 sides stayed in sync. It needs the Auth and Database emulators and a dev server; the
 header of the script lists the commands and the options for added lag, no WebRTC, a
-direct link that drops mid-match, and a rematch.
+direct link that drops mid-match, and a rematch. With `VITE_TURN_*` pointing at a local
+TURN server, `MP_NO_WEBRTC=relay` allows only relayed candidates, which checks the relay
+path.
 
 Playtest lines in the console start with `[KANE] mp` (`transport`, `rtt`, `delay`,
 `stall`, `failover`, `desync`).

@@ -10,6 +10,14 @@
  * the game and answers chat. Same OpenRouter key and the same sign-in, daily-cap and validation
  * approach as satsTutor, with its own counters (chessLlmUsage). See chessBot/chessBotCore.ts.
  *
+ * turnCredentials — short-lived TURN relay credentials for Kane's two-player matches, so two
+ * browsers that cannot reach each other directly still get a fast link. The Cloudflare TURN
+ * key lives only in Secret Manager (TURN_KEY_ID, TURN_KEY_API_TOKEN). Sign-in required
+ * (the lobby's guest sign-in is enough). See turn/turnCore.ts and docs/multiplayer.md.
+ *   firebase functions:secrets:set TURN_KEY_ID
+ *   firebase functions:secrets:set TURN_KEY_API_TOKEN
+ *   firebase deploy --only functions:turnCredentials
+ *
  * Deploy (needs the Blaze plan):
  *   firebase functions:secrets:set OPENROUTER_API_KEY
  *   firebase deploy --only functions:satsTutor,functions:chessBot
@@ -42,11 +50,16 @@ import {
   validateTutorRequest,
 } from './satsTutor/tutorCore.js';
 
+import { requestIceServers, TURN_TTL_SECONDS } from './turn/turnCore.js';
+
 initializeApp();
 
 const OPENROUTER_API_KEY = defineSecret('OPENROUTER_API_KEY');
 const SATS_TUTOR_MODEL = defineString('SATS_TUTOR_MODEL', { default: DEFAULT_MODEL });
 const CHESS_BOT_MODEL = defineString('CHESS_BOT_MODEL', { default: DEFAULT_MODEL });
+
+const TURN_KEY_ID = defineSecret('TURN_KEY_ID');
+const TURN_KEY_API_TOKEN = defineSecret('TURN_KEY_API_TOKEN');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CACHE_DAYS = 30;
@@ -175,5 +188,26 @@ export const chessBot = onCall(
       throw new HttpsError('unavailable', 'The bot lost its words.');
     }
     return { line: reply.value };
+  },
+);
+
+export const turnCredentials = onCall(
+  {
+    region: 'europe-west2',
+    secrets: [TURN_KEY_ID, TURN_KEY_API_TOKEN],
+    timeoutSeconds: 10,
+    memory: '256MiB',
+    maxInstances: 3,
+  },
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Sign in to play with a friend.');
+    try {
+      const iceServers = await requestIceServers(TURN_KEY_ID.value().trim(), TURN_KEY_API_TOKEN.value().trim(), fetch);
+      return { iceServers, ttlSeconds: TURN_TTL_SECONDS };
+    } catch (error) {
+      // The reason never contains the key; the browser falls back to a link without a relay.
+      console.warn('turnCredentials failed:', error instanceof Error ? error.message : 'unknown');
+      throw new HttpsError('unavailable', 'The relay is not available right now.');
+    }
   },
 );

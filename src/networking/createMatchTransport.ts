@@ -13,7 +13,7 @@ import { flags } from '../config/flags';
 import { createChannelPing, type ChannelPing } from './channelPing';
 import { createDataChannelTransport, type DataChannelLike } from './dataChannelTransport';
 import { createFailoverTransport } from './failoverTransport';
-import { loadIceServers } from './iceServers';
+import { resolveIceServers } from './iceServers';
 import { createMatchChannel } from './matchChannel';
 import {
   delayTicksFromRttMs,
@@ -231,6 +231,8 @@ async function openOwnDataChannel(
   options: MatchTransportOptions,
   openTimeoutMs: number,
 ): Promise<{ channel: RTCDataChannel | null; peer: WebrtcPeerHandle | null }> {
+  // Relay credentials were asked for when the lobby opened, so this is usually instant.
+  const iceServers = await resolveIceServers();
   let peer: WebrtcPeerHandle;
   try {
     peer = startWebrtcPeer({
@@ -240,7 +242,7 @@ async function openOwnDataChannel(
       uid: options.uid,
       peerUid: options.peerUid,
       sessionId: options.sessionId,
-      iceServers: loadIceServers(),
+      iceServers,
     });
   } catch (error) {
     // No WebRTC in this browser (or it is blocked): the database carries the match.
