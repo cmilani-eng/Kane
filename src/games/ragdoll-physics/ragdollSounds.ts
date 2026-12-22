@@ -166,6 +166,18 @@ export class RagdollSounds {
     this.tone({ from: 70, to: 38, seconds: 1.6, gain: 0.16 });
   }
 
+  /** The eruption: a deep growl for as long as it goes on. */
+  rumble(): void {
+    for (const after of [0, 1.6, 3.2]) {
+      this.hiss({ seconds: 2, gain: 0.18, from: 420, to: 120, after });
+      this.tone({ from: 58, to: 34, seconds: 2, gain: 0.15, after });
+    }
+  }
+
+  spout(): void {
+    this.hiss({ seconds: 0.35, gain: 0.1, from: 300, to: 1700 });
+  }
+
   punch(): void {
     this.hiss({ seconds: 0.09, gain: 0.2, from: 1500, to: 300 });
     this.tone({ from: 210, to: 80, seconds: 0.12, gain: 0.13 });

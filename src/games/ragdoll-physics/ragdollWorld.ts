@@ -34,6 +34,7 @@ import {
   type Surface,
   type ThingEntity,
 } from './ragdollEntities';
+import { Eruption } from './ragdollEruption';
 import { FULL_HEALTH, roleOf, sizeOf } from './ragdollDummies';
 import { CATEGORY, FIGURE_BOTTOM, FIGURE_TOP, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
@@ -41,7 +42,7 @@ import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
 import { groundAt } from './ragdollGround';
 import { CRUMPLE_MS, HEALTH, crumple, damageFrom, harm, isDead } from './ragdollHealth';
 import { pickAt, type Pick } from './ragdollPick';
-import { TSUNAMI, Tsunami } from './ragdollTsunami';
+import { Tsunami } from './ragdollTsunami';
 import {
   add,
   clamp,
@@ -104,6 +105,7 @@ export class RagdollWorld implements Room {
   readonly balance: Balance = new Balance(this);
   /** The wave, if there is one. */
   readonly tsunami: Tsunami = new Tsunami(this);
+  readonly eruption: Eruption = new Eruption(this);
   /** What the characters are up to. */
   private readonly characters: Characters = new Characters(this);
   private readonly contacts = new Contacts(this, (figure, by, speed, closing) => this.struck(figure, by, speed, closing));
@@ -198,7 +200,7 @@ export class RagdollWorld implements Room {
     this.balance.hit(figure, by, theirSpeed);
     // Nothing harms a dummy while it is in your hand.
     if (this.isHeld(figure) || this.time < figure.sparedUntil) return;
-    // Nor does being bumped by one the tsunami has just flung: the wave costs each of them half, no more.
+    // Nor does being bumped by one that a tsunami or an eruption has flung: those cost each of them a set share, no more.
     if (by.kind === 'figure' && this.time < by.sparedUntil) return;
     this.wear(figure, damageFrom(by, closing));
   }
@@ -223,11 +225,11 @@ export class RagdollWorld implements Room {
     return false;
   }
 
-  /** The tsunami has reached a dummy: it goes floppy and loses half of what it had when new. */
-  soak(figure: FigureEntity): void {
+  /** A tsunami or an eruption has caught a dummy: it goes floppy and loses this share of what it had when new. */
+  soak(figure: FigureEntity, share: number, spareMs: number): void {
     this.balance.topple(figure.id);
-    figure.sparedUntil = this.time + TSUNAMI.spareMs;
-    this.hurt(figure, figure.full * TSUNAMI.share);
+    figure.sparedUntil = Math.max(figure.sparedUntil, this.time + spareMs);
+    this.hurt(figure, figure.full * share);
   }
 
   /** Whether dummies get back on their feet by themselves. Turned off, they all go limp. */
@@ -530,6 +532,7 @@ export class RagdollWorld implements Room {
     this.balance.clear();
     this.characters.clear();
     this.tsunami.clear();
+    this.eruption.clear();
   }
 
   // ---------------------------------------------------------------- picking and holding
@@ -655,6 +658,7 @@ export class RagdollWorld implements Room {
         this.balance.topple(id);
       });
       this.tsunami.step(STEP_MS);
+      this.eruption.step(STEP_MS);
       this.characters.step(STEP_MS);
       this.warp();
       this.balance.step(STEP_MS);
