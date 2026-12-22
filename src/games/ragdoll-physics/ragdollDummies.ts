@@ -1,47 +1,16 @@
 /**
- * Ragdoll Physics — which dummies there are to choose from: six plain colours and seven characters.
- * What the characters do is in ragdollCharacters.ts. Pure.
+ * Ragdoll Physics — which dummies there are to choose from, in three sections: the normal ones in
+ * plain colours, the hostile ones and the heroes. What they do is in ragdollCharacters.ts. Pure.
  *
  * Called by: ragdollCharacters.ts, ragdollWorld.ts, ragdollView.ts, ragdollIcons.ts, ragdollHands.ts,
  * ragdollLayout.ts, ragdollHud.ts, RagdollPhysicsScene.ts
  * Tested by: ragdollCharacters.test.ts, ragdollHands.test.ts
  */
-/** The plain colours are skins 0 to 5; the characters come after them. */
-export const COLOURS = 6;
-export const THROWER_SKIN = 6;
-export const SOLDIER_SKIN = 7;
-export const BOSS_SKIN = 8;
-export const MEDIC_SKIN = 9;
-export const CLOWN_SKIN = 10;
-export const FOOTBALLER_SKIN = 11;
-export const DJ_SKIN = 12;
+/** The plain colours are skins 0 to 8; the characters come after them. */
+export const COLOURS = 9;
 
-/** `mix` gives each new dummy the next plain colour; a number is always that skin. */
-export type DummyChoice = 'mix' | number;
-
-export const DUMMY_CHOICES: readonly DummyChoice[] = [
-  'mix',
-  ...Array.from({ length: COLOURS }, (_, i) => i),
-  THROWER_SKIN,
-  SOLDIER_SKIN,
-  BOSS_SKIN,
-  MEDIC_SKIN,
-  CLOWN_SKIN,
-  FOOTBALLER_SKIN,
-  DJ_SKIN,
-];
-
-/** The characters in the order of their skins, from THROWER_SKIN on. */
-const CHARACTERS = ['thrower', 'soldier', 'boss', 'medic', 'clown', 'footballer', 'dj'] as const;
-export type Role = 'plain' | (typeof CHARACTERS)[number];
-
-export const roleOf = (skin: number): Role => CHARACTERS[skin - COLOURS] ?? 'plain';
-
-export const isHostile = (skin: number): boolean => skin === THROWER_SKIN || skin === BOSS_SKIN;
-
-/** Health to begin with. A plain dummy's 100 is HEALTH.full. */
-export const FULL_HEALTH: Record<Role, number> = {
-  plain: 100,
+/** The characters in the order of their skins, with the health they begin with. A plain dummy has 100. */
+const CHARACTERS = {
   thrower: 100,
   soldier: 300,
   boss: 1000,
@@ -49,7 +18,50 @@ export const FULL_HEALTH: Record<Role, number> = {
   clown: 100,
   footballer: 100,
   dj: 100,
+  ninja: 120,
+  zombie: 100,
+  wizard: 100,
+  robot: 300,
+  vampire: 150,
+  knight: 500,
+  superhero: 250,
+  ice: 100,
+  firefighter: 100,
+  scientist: 100,
+  cowboy: 100,
+  wrestler: 250,
 };
+export type Character = keyof typeof CHARACTERS;
+export type Role = 'plain' | Character;
+const NAMES = Object.keys(CHARACTERS) as Character[];
+
+export const roleOf = (skin: number): Role => NAMES[skin - COLOURS] ?? 'plain';
+export const skinOf = (role: Character): number => COLOURS + NAMES.indexOf(role);
+export const fullHealth = (role: Role): number => (role === 'plain' ? 100 : CHARACTERS[role]);
+
+export const THROWER_SKIN = skinOf('thrower');
+export const SOLDIER_SKIN = skinOf('soldier');
+export const BOSS_SKIN = skinOf('boss');
+export const MEDIC_SKIN = skinOf('medic');
+export const CLOWN_SKIN = skinOf('clown');
+export const FOOTBALLER_SKIN = skinOf('footballer');
+export const DJ_SKIN = skinOf('dj');
+
+/** `mix` gives each new dummy the next plain colour; a number is always that skin. */
+export type DummyChoice = 'mix' | number;
+
+const HOSTILE: readonly Character[] = ['thrower', 'boss', 'ninja', 'zombie', 'wizard', 'robot', 'vampire'];
+
+/** What there is to choose from, section by section. */
+export const SECTIONS = {
+  hostile: HOSTILE.map(skinOf),
+  heroes: NAMES.filter((name) => !HOSTILE.includes(name)).map(skinOf),
+  normal: ['mix', ...Array.from({ length: COLOURS }, (_, i) => i)],
+} satisfies Record<string, readonly DummyChoice[]>;
+export type Section = keyof typeof SECTIONS;
+export const SECTION_IDS = Object.keys(SECTIONS) as Section[];
+
+export const isHostile = (skin: number): boolean => SECTIONS.hostile.includes(skin);
 
 /**
  * How many times as tall as a plain dummy. The boss has five times the bulk (its width times its

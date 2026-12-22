@@ -69,7 +69,7 @@ describe('taps', () => {
     expect(world.figures.size).toBe(8);
     const skins = [...world.figures.values()].map((figure) => figure.skin);
     expect(Math.max(...skins)).toBeLessThan(COLOURS);
-    expect(skins.slice(0, COLOURS)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(skins.slice(0, COLOURS)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
   it('put down the chosen dummy every time, and go on round the colours afterwards', () => {

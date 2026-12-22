@@ -7,7 +7,7 @@ import { t } from '../../i18n';
 import { BALLOON_COLORS } from './ragdollArt';
 import type { RagdollEffects } from './ragdollEffects';
 import type { Ref, SimEvent } from './ragdollEntities';
-import { add, fromAngle, rotate, scale, toWorld } from './ragdollMatter';
+import { add, fromAngle, rotate, scale, sub, toWorld } from './ragdollMatter';
 import type { RagdollSounds } from './ragdollSounds';
 import type { RagdollWorld } from './ragdollWorld';
 
@@ -17,6 +17,13 @@ const TRAIL_EVERY_MS = 45;
 const HEAVY = 10;
 
 const isFigure = (ref: Ref): boolean => ref.kind === 'figure';
+
+const ZAPS = {
+  bolt: { color: 0xd58bff, css: '#e3b8ff' },
+  ice: { color: 0x9fe8ff, css: '#c9f3ff' },
+  water: { color: 0x4fb0ff, css: '#9fe4ff' },
+  lasso: { color: 0xe0a860, css: '#ffdca0' },
+};
 
 export class RagdollShow {
   private readonly effects: RagdollEffects;
@@ -136,10 +143,30 @@ export class RagdollShow {
         this.effects.word(over, t('ragdoll.fx.kick'), '#ffe06a', 28);
       } else if (event.what === 'balloon') {
         this.sounds.tie();
+      } else if (event.what === 'turn') {
+        this.sounds.vanish();
+        this.effects.smoke(event.at, 10);
+        this.effects.word(over, t('ragdoll.fx.turn'), '#b6f07a', 30);
+      } else if (event.what === 'stomp') {
+        this.sounds.thud(14, 8);
+        this.effects.dust(event.at, 14);
+        this.effects.ring(event.at, 130, 0xffb04a);
+        this.effects.shake(7);
+        this.effects.word(over, t('ragdoll.fx.stomp'), '#ffb04a', 32);
+      } else if (event.what === 'steal') {
+        this.effects.ring(event.at, 44, 0xff5d73);
       } else {
         this.sounds.beat();
         this.effects.word(event.at, '♪', '#ff8fd0', 30);
       }
+    } else if (event.type === 'zap') {
+      const { color, css } = ZAPS[event.what];
+      if (event.what === 'water') this.sounds.splash();
+      else if (event.what === 'lasso') this.sounds.whoosh();
+      else this.sounds.ding();
+      for (let i = 0; i <= 10; i++) this.effects.confetti(add(event.from, scale(sub(event.at, event.from), i / 10)), 2, color);
+      this.effects.ring(event.at, 44, color);
+      this.effects.word(add(event.at, { x: 0, y: -44 }), t(`ragdoll.fx.${event.what}`), css, 28);
     } else if (event.type === 'warp') {
       this.sounds.vanish();
       this.effects.ring(event.at, 70, 0xc59bff);

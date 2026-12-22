@@ -1,6 +1,6 @@
 /** Everything fits and can be tapped on the screens the game is meant for. */
 import { describe, expect, it } from 'vitest';
-import { DUMMY_CHOICES } from './ragdollDummies';
+import { SECTIONS, SECTION_IDS } from './ragdollDummies';
 import { HUD_ICONS, HUD_ICON_IDS, TOOL_ICONS } from './ragdollIcons';
 import { BACK_PILL_W, HUD_BUTTONS, inBox, ragdollLayout, toRoom, type Box } from './ragdollLayout';
 import { TOOLS } from './ragdollRules';
@@ -50,9 +50,11 @@ describe.each(SCREENS)('on %s', (_name, width, height) => {
   });
 
   it('has every dummy to choose from over the room, clear of the buttons and big enough to tap', () => {
-    const { dummies, dummyBar, stage } = layout;
-    expect(dummies).toHaveLength(DUMMY_CHOICES.length);
-    dummies.forEach((a, i) => dummies.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false)));
+    const { sections, dummies, dummyBar, stage } = layout;
+    expect(sections).toHaveLength(SECTION_IDS.length);
+    for (const id of SECTION_IDS) expect(dummies.length).toBeGreaterThanOrEqual(SECTIONS[id].length);
+    const chooser = [...sections, ...dummies];
+    chooser.forEach((a, i) => chooser.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false)));
     for (const box of dummies) {
       expect(box.w).toBeGreaterThanOrEqual(38);
       expect(box.h).toBeGreaterThanOrEqual(44);

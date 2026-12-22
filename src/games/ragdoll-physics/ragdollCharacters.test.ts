@@ -1,8 +1,8 @@
-/** The white dummy, the soldier and the rainbow boss, on the real Matter.js. */
+/** The characters, hostile ones and heroes, on the real Matter.js. */
 import { describe, expect, it } from 'vitest';
 import { SKINS } from './ragdollArt';
 import { HEAL, WORN_DOWN } from './ragdollCharacters';
-import { BOSS_SKIN, CLOWN_SKIN, DJ_SKIN, FOOTBALLER_SKIN, MEDIC_SKIN, SOLDIER_SKIN, THROWER_SKIN } from './ragdollDummies';
+import { BOSS_SKIN, CLOWN_SKIN, DJ_SKIN, FOOTBALLER_SKIN, MEDIC_SKIN, SECTIONS, SOLDIER_SKIN, THROWER_SKIN, skinOf } from './ragdollDummies';
 import { isDead } from './ragdollHealth';
 import { makeStandingWorld, pinGap, run } from './ragdollTestkit.testkit';
 import type { RagdollWorld } from './ragdollWorld';
@@ -252,5 +252,96 @@ describe('the DJ', () => {
       thrown += hurls(world).length;
     });
     expect(thrown).toBeGreaterThan(0);
+  }, 30_000);
+});
+
+describe('the sections', () => {
+  it('have every dummy once: 7 hostile, 12 heroes and 9 plain colours besides the mix', () => {
+    expect([SECTIONS.hostile.length, SECTIONS.heroes.length, SECTIONS.normal.length]).toEqual([7, 12, 10]);
+    const skins = Object.values(SECTIONS).flat().filter((choice) => choice !== 'mix') as number[];
+    expect(skins.sort((a, b) => a - b)).toEqual(SKINS.map((_, i) => i));
+  });
+});
+
+describe('the fighters', () => {
+  const HOSTILE = ['ninja', 'wizard', 'robot', 'vampire'] as const;
+  const HEROES = ['knight', 'superhero', 'ice', 'firefighter', 'cowboy', 'wrestler'] as const;
+
+  it.each(HOSTILE)('the %s goes for a plain dummy but not for another hostile one', (role) => {
+    const world = makeStandingWorld(1300, 600);
+    world.addFigure(300, 520, skinOf(role));
+    const mate = world.addFigure(180, 520, skinOf(role === 'robot' ? 'wizard' : 'robot'))!;
+    mate.chillMs = Infinity;
+    const plain = world.addFigure(700, 520, 0)!;
+    run(world, 600);
+    expect(plain.health).toBeLessThan(100);
+    expect(mate.health).toBe(mate.full);
+  }, 30_000);
+
+  it.each(HEROES)('the %s walks past a bystander and wears a hostile dummy down', (role) => {
+    const world = makeStandingWorld(1300, 600);
+    const hero = world.addFigure(200, 520, skinOf(role))!;
+    const plain = world.addFigure(330, 520, 0)!;
+    const foe = world.addFigure(900, 520, skinOf('zombie'))!;
+    foe.chillMs = 4000;
+    let tumbles = 0;
+    run(world, 900, () => {
+      tumbles = Math.max(tumbles, pinGap(foe));
+    });
+    expect(foe.health).toBeLessThanOrEqual(60);
+    expect(hero.health).toBeGreaterThan(0);
+    expect(plain.health).toBe(100);
+    expect(tumbles).toBeLessThan(14);
+  }, 30_000);
+
+  it('the zombie turns plain dummies into zombies, one after another, and no more dummies come of it', () => {
+    const world = makeStandingWorld(1000, 600);
+    world.addFigure(200, 520, skinOf('zombie'));
+    world.addFigure(400, 520, 0);
+    world.addFigure(650, 520, 3);
+    run(world, 1200);
+    expect([...world.figures.values()].map((figure) => figure.skin)).toEqual([1, 2, 3].map(() => skinOf('zombie')));
+  }, 30_000);
+
+  it('the vampire keeps the health it takes', () => {
+    const world = makeStandingWorld(1000, 600);
+    const vampire = world.addFigure(300, 520, skinOf('vampire'))!;
+    world.addFigure(400, 520, 0);
+    vampire.health = 50;
+    run(world, 200);
+    expect(vampire.health).toBeGreaterThan(50);
+  });
+
+  it('one that is frozen stands still, and carries on afterwards', () => {
+    const world = makeStandingWorld(1300, 600);
+    const ninja = world.addFigure(200, 520, skinOf('ninja'))!;
+    world.addFigure(900, 520, 0);
+    ninja.chillMs = 3000;
+    run(world, 170);
+    expect(Math.abs(chestX(ninja) - 200)).toBeLessThan(15);
+    run(world, 200);
+    expect(chestX(ninja)).toBeGreaterThan(400);
+  });
+
+  it('the scientist cures several at once', () => {
+    const world = makeStandingWorld(1000, 600);
+    world.addFigure(500, 520, skinOf('scientist'));
+    const friends = [420, 580].map((x) => world.addFigure(x, 520, 0)!);
+    run(world, 30);
+    for (const friend of friends) world.hurt(friend, 100);
+    run(world, 900);
+    for (const friend of friends) expect(friend.health).toBe(100);
+  }, 30_000);
+
+  it('a full room of all sorts stays in one piece', () => {
+    const world = makeStandingWorld(1300, 600);
+    (['robot', 'wizard', 'ninja', 'vampire', 'knight', 'superhero', 'cowboy', 'wrestler'] as const).forEach((role, i) => world.addFigure(100 + i * 155, 520, skinOf(role)));
+    run(world, 900, () => {
+      for (const figure of world.figures.values()) {
+        const { x, y } = figure.rig.parts.chest.position;
+        expect(x > 0 && x < 1300 && y > 0 && y < 600).toBe(true);
+      }
+    });
+    expect(world.figures.size).toBe(8);
   }, 30_000);
 });
