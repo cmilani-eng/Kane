@@ -48,18 +48,27 @@ describe('On the Run modes', () => {
   });
 
   it('gets busier and stingier from Shop to Crown Jewels', () => {
-    const per100m = MODE_IDS.map((id) => {
+    // Counted for each second of running at the starting speed: that is what the player meets.
+    const perSecond = MODE_IDS.map((id) => {
       const made = rows(id, 2000);
-      const count = (test: (item: Item) => boolean) => made.flat().filter(test).length / ((2000 * MODES[id].gap) / 100);
+      const count = (test: (item: Item) => boolean) => made.flat().filter(test).length / ((2000 * MODES[id].gap) / MODES[id].speed);
       return { obstacles: count(isObstacle), powers: count(isPower) };
     });
-    expect(per100m[0].obstacles).toBeLessThan(per100m[1].obstacles);
-    expect(per100m[1].obstacles).toBeLessThan(per100m[2].obstacles);
-    expect(per100m[0].powers).toBeGreaterThan(per100m[1].powers);
-    expect(per100m[1].powers).toBeGreaterThan(per100m[2].powers);
+    expect(perSecond[0].obstacles).toBeLessThan(perSecond[1].obstacles);
+    expect(perSecond[1].obstacles).toBeLessThan(perSecond[2].obstacles);
+    expect(perSecond[0].powers).toBeGreaterThan(perSecond[1].powers);
+    expect(perSecond[1].powers).toBeGreaterThan(perSecond[2].powers);
     // "A truckload" and "very few": Crown Jewels against Shop.
-    expect(per100m[2].obstacles).toBeGreaterThan(per100m[0].obstacles * 2.5);
-    expect(per100m[2].powers).toBeLessThan(per100m[0].powers / 3);
+    expect(perSecond[2].obstacles).toBeGreaterThan(perSecond[0].obstacles * 2.5);
+    expect(perSecond[2].powers).toBeLessThan(perSecond[0].powers / 3);
+  });
+
+  it('runs fastest in Crown Jewels, then Electronics, and slowest in Shop', () => {
+    for (const key of ['speed', 'maxSpeed'] as const) {
+      const [shop, electronics, jewels] = MODE_IDS.map((id) => MODES[id][key]);
+      expect(shop).toBeLessThan(electronics);
+      expect(electronics).toBeLessThan(jewels);
+    }
   });
 
   it('keeps every getaway playable: rows come into sight early and far enough apart to react to', () => {
