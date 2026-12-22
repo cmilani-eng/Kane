@@ -8,7 +8,7 @@
  * Tested by: movieSounds.test.ts
  */
 import { effectiveMasterGain, getAudioContext } from '../../presentation/audio/audioContext';
-import { MUSIC_BPM, cuesBetween, type EffectId, type Movie, type MusicId } from './movieRules';
+import { MUSIC_BPM, cuesBetween, voicesBetween, type EffectId, type Movie, type MusicId } from './movieRules';
 
 export type Voice = 'kick' | 'snare' | 'hat' | 'bass' | 'lead';
 
@@ -148,6 +148,37 @@ export class MovieSounds {
   private tap: MediaStreamAudioDestinationNode | null = null;
   /** Movie time up to which the backing track has been scheduled. */
   private musicUntil = -1;
+  /** Recorded voice clips by id, ready to play. */
+  private voices = new Map<string, AudioBuffer>();
+
+  /** Makes a recorded clip playable under `id`. False when it could not be read. */
+  async addVoice(id: string, clip: Blob): Promise<boolean> {
+    const out = this.out();
+    if (!out) return false;
+    try {
+      this.voices.set(id, await out.ac.decodeAudioData(await clip.arrayBuffer()));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  playVoice(id: string): void {
+    const out = this.out();
+    const clip = this.voices.get(id);
+    if (!out || !clip) return;
+    try {
+      const source = out.ac.createBufferSource();
+      source.buffer = clip;
+      const gain = out.ac.createGain();
+      // A voice sits well above the backing track.
+      gain.gain.value = 1.3;
+      source.connect(gain).connect(out.master);
+      source.start();
+    } catch {
+      // Sound must never break the studio.
+    }
+  }
 
   /** The mixer everything plays through, or null when sound is off or unavailable. */
   private out(): { ac: AudioContext; master: GainNode } | null {
@@ -358,6 +389,7 @@ export class MovieSounds {
       const { ac, master } = out;
       const now = ac.currentTime;
       for (const cue of cuesBetween(movie, from, to)) this.effect(ac, master, now, cue.fx);
+      for (const id of voicesBetween(movie, from, to)) this.playVoice(id);
       if (!movie.music) return;
       // A fresh start or a jump: begin the tune from where the playhead is.
       if (this.musicUntil < from || this.musicUntil > to + LOOKAHEAD * 2) this.musicUntil = from;
