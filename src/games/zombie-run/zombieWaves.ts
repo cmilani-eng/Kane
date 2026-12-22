@@ -6,7 +6,9 @@
  * Called by: ./zombieRules.ts, ./ZombieRunScene.ts
  * Tested by: ./zombieWaves.test.ts
  */
-import { KINDS, NORMAL_IDS, SPECIAL_IDS, type KindId } from './zombieKinds';
+import { BOSS_EVERY, BOSS_IDS, KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, type KindId } from './zombieKinds';
+
+export { BOSS_EVERY, BOSS_IDS };
 
 export interface Spawn {
   /** Seconds after the wave begins. */
@@ -19,21 +21,21 @@ export interface Spawn {
 type Rng = () => number;
 
 /** A boss comes every `BOSS_EVERY` waves, starting on wave `BOSS_WAVE`: a different one each time, in index order, then round again. */
-export const BOSS_EVERY = 5;
 export const BOSS_WAVE = BOSS_EVERY;
-export const BOSS_IDS: readonly KindId[] = NORMAL_IDS.filter((id) => KINDS[id].boss);
+/** The wave that brings in the last normal kind. Past it, zombies toughen instead. */
+const LAST_NEW_WAVE = KINDS[NORMAL_IDS[NORMAL_IDS.length - 1]].wave;
 const MAX_WAVE_SIZE = 46;
 /** Every wave has this chance of one special zombie, on top of its usual line-up. */
 export const SPECIAL_CHANCE = 0.5;
 
 /** Every normal kind that can turn up in this wave. */
 export function kindsInWave(wave: number): KindId[] {
-  return NORMAL_IDS.slice(0, Math.max(1, Math.min(wave, NORMAL_IDS.length)));
+  return NORMAL_IDS.filter((id) => KINDS[id].wave <= Math.max(1, wave));
 }
 
-/** The kind this wave introduces, or null once all of them are in. */
+/** The kind this wave introduces (a normal one, or a boss on its first visit), or null if none. */
 export function newKindInWave(wave: number): KindId | null {
-  return wave >= 1 && wave <= NORMAL_IDS.length ? NORMAL_IDS[wave - 1] : null;
+  return KIND_IDS.find((id) => !KINDS[id].special && KINDS[id].wave === wave) ?? null;
 }
 
 export function isBossWave(wave: number): boolean {
@@ -64,9 +66,9 @@ export function waveGap(wave: number): number {
   return Math.max(0.85, 2.7 - 0.13 * wave);
 }
 
-/** Past the last new kind, zombies toughen instead: 8% more health a wave. */
+/** Past the last new normal kind, zombies toughen instead: 8% more health a wave. */
 export function waveToughness(wave: number): number {
-  return 1 + 0.08 * Math.max(0, wave - NORMAL_IDS.length);
+  return 1 + 0.08 * Math.max(0, wave - LAST_NEW_WAVE);
 }
 
 function pickWeighted(kinds: readonly KindId[], counts: ReadonlyMap<KindId, number>, rng: Rng): KindId {

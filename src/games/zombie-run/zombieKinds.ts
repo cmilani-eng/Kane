@@ -1,7 +1,8 @@
 /**
  * Zombie Run — the Zombie Index: every kind of zombie. The normal ones come in wave order: wave 1
- * has only the first kind, wave 2 adds the second, and so on. The special ones come by chance
- * (see zombieWaves.ts). Every kind has a class: tricky, tough or weird.
+ * has only the first kind, wave 2 adds the second, and so on. Every fifth wave brings a boss
+ * instead. The special ones come by chance (see zombieWaves.ts). Every kind has a class: tricky,
+ * tough or weird.
  * No browser or Phaser code here, so the rules, the pictures and the index page all read one table.
  *
  * Called by: ./zombieWaves.ts, ./zombieRules.ts, ./zombieArt.ts, ./zombieIndexArt.ts, ./zombieStore.ts
@@ -9,29 +10,30 @@
  */
 
 /**
- * The normal zombies, in wave order: the kind at position n first appears in wave n + 1.
- * Every fifth place is a boss, so every fifth wave brings one (see zombieWaves.ts).
+ * The normal zombies, in the order the waves bring them in: one new kind a wave, except on a
+ * boss wave (see zombieWaves.ts).
  */
 export const NORMAL_IDS = [
   'green',
   'blue',
   'yellow',
   'white',
-  'rainbow',
   'orange',
   'purple',
   'brown',
   'red',
-  'frost',
   'pink',
   'navy',
   'grey',
   'black',
-  'shadow',
   'teal',
   'magenta',
   'gold',
 ] as const;
+
+/** A boss comes every `BOSS_EVERY` waves: these, in this order, then round again. */
+export const BOSS_EVERY = 5;
+export const BOSS_IDS = ['rainbow', 'frost', 'shadow', 'magma', 'ghost', 'surgeon'] as const;
 
 /**
  * The special zombies. They are in no wave's line-up: every wave has an even chance of sending
@@ -39,8 +41,8 @@ export const NORMAL_IDS = [
  */
 export const SPECIAL_IDS = ['ninja', 'vampire', 'knight', 'robot', 'clown', 'pinata'] as const;
 
-/** Every kind, in index order: the normal ones, then the special ones. */
-export const KIND_IDS = [...NORMAL_IDS, ...SPECIAL_IDS] as const;
+/** Every kind, in index order: the normal ones, then the bosses, then the special ones. */
+export const KIND_IDS = [...NORMAL_IDS, ...BOSS_IDS, ...SPECIAL_IDS] as const;
 export type KindId = (typeof KIND_IDS)[number];
 
 /** What sort of trouble a kind is. The index tells it even before the kind has been met. */
@@ -126,6 +128,9 @@ const SPECS: Record<KindId, KindSpec> = {
   magenta: { class: 'weird', hp: 200, speed: 0.035, size: 1.05, bite: 5, points: 45, trick: 'call', weight: 1, cap: 2, debut: 1, skin: '#e85ad8', dark: '#8f2485', shirt: '#2e1a3d' },
   gold: { class: 'weird', hp: 100, speed: 0.1, size: 0.95, bite: 2, points: 60, trick: 'loot', weight: 0.5, cap: 2, debut: 1, skin: '#ffd23f', dark: '#b8860b', shirt: '#7a1f1f' },
   rainbow: { class: 'tough', hp: 1000, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'none', weight: 0, cap: 1, debut: 1, boss: true, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
+  magma: { class: 'tough', hp: 1000, speed: 0.014, size: 2.2, bite: 30, points: 450, trick: 'rage', weight: 0, cap: 1, debut: 1, boss: true, skin: '#ff7043', dark: '#8a2a12', shirt: '#33201c' },
+  ghost: { class: 'tricky', hp: 1000, speed: 0.018, size: 2.1, bite: 30, points: 500, trick: 'fade', weight: 0, cap: 1, debut: 1, boss: true, skin: '#e8e4ff', dark: '#8f86c9', shirt: '#5a4fa3' },
+  surgeon: { class: 'weird', hp: 1000, speed: 0.016, size: 2.2, bite: 30, points: 550, trick: 'heal', weight: 0, cap: 1, debut: 1, boss: true, skin: '#a8f0c6', dark: '#2f9a6a', shirt: '#f4fbff' },
   ninja: { class: 'tricky', special: true, hp: 150, speed: 0.085, size: 0.95, bite: 6, points: 80, trick: 'dodge', weight: 0, cap: 1, debut: 1, skin: '#e3cfa4', dark: '#14151c', shirt: '#14151c' },
   vampire: { class: 'tricky', special: true, hp: 200, speed: 0.06, size: 1.05, bite: 8, points: 80, trick: 'fade', weight: 0, cap: 1, debut: 1, skin: '#c9d6c2', dark: '#5b6b57', shirt: '#8f1d2c' },
   knight: { class: 'tough', special: true, hp: 400, speed: 0.035, size: 1.2, bite: 10, points: 100, trick: 'helmet', weight: 0, cap: 1, debut: 1, skin: '#a8c28a', dark: '#5f7a45', shirt: '#7f8fa3' },
@@ -134,8 +139,25 @@ const SPECS: Record<KindId, KindSpec> = {
   pinata: { class: 'weird', special: true, hp: 250, speed: 0.045, size: 1.05, bite: 4, points: 120, trick: 'loot', weight: 0, cap: 1, debut: 1, skin: '#c6f24e', dark: '#7a9a1f', shirt: '#ff4f8b' },
 };
 
+/** The wave each kind first appears in: every `BOSS_EVERY`th wave brings the next boss, every other wave the next normal kind. */
+function firstWaves(): Record<KindId, number> {
+  // A special zombie can turn up from wave 1.
+  const waves = Object.fromEntries(SPECIAL_IDS.map((id) => [id, 1])) as Record<KindId, number>;
+  BOSS_IDS.forEach((id, index) => {
+    waves[id] = BOSS_EVERY * (index + 1);
+  });
+  let wave = 0;
+  for (const id of NORMAL_IDS) {
+    wave += (wave + 1) % BOSS_EVERY === 0 ? 2 : 1;
+    waves[id] = wave;
+  }
+  return waves;
+}
+
+const FIRST_WAVES = firstWaves();
+
 export const KINDS: Readonly<Record<KindId, Kind>> = Object.fromEntries(
-  KIND_IDS.map((id, index) => [id, { id, wave: index < NORMAL_IDS.length ? index + 1 : 1, ...SPECS[id] }]),
+  KIND_IDS.map((id) => [id, { id, wave: FIRST_WAVES[id], ...SPECS[id] }]),
 ) as Record<KindId, Kind>;
 
 /** A Pink Splitter's two halves. Not a kind of its own: it has no page in the index. */

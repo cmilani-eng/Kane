@@ -83,7 +83,7 @@ function drawFace(ctx: Ctx, type: ZombieType, raging: boolean): void {
   ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(-5, headY + 6.4, 3.6, 3.6);
-  if (type === 'red') {
+  if (type === 'red' || type === 'magma') {
     // Cross brows, crosser once hit.
     ctx.strokeStyle = INK;
     ctx.lineWidth = raging ? 3.4 : 2.6;
@@ -180,7 +180,7 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
       ctx.lineTo(0, headY - 10);
       ctx.stroke();
     }
-  } else if (type === 'teal') {
+  } else if (type === 'teal' || type === 'surgeon') {
     ctx.fillStyle = '#ffffff';
     box(ctx, -17, headY - 29, 34, 15, 6);
     ctx.fillStyle = '#19b36b';
@@ -202,7 +202,7 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
       ctx.closePath();
       ctx.fill();
     }
-  } else if (type === 'rainbow') {
+  } else if (type === 'rainbow' || type === 'ghost') {
     ctx.fillStyle = '#ffd23f';
     ctx.beginPath();
     ctx.moveTo(-16, headY - 17);
@@ -282,6 +282,23 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.fill();
     ctx.fillStyle = '#ffe14d';
     disc(ctx, 0, headY - 47, 4.5);
+  } else if (type === 'magma') {
+    // Two horns, and steam once it has been hit.
+    ctx.fillStyle = dark;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * 9, headY - 18);
+      ctx.lineTo(side * 21, headY - 36);
+      ctx.lineTo(side * 19, headY - 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (look.raging) {
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      const puff = (look.time * 2) % 1;
+      disc(ctx, -27, headY - 8 - puff * 14, 3 + puff * 3);
+      disc(ctx, 27, headY - 8 - puff * 14, 3 + puff * 3);
+    }
   } else if (type === 'red' && look.raging) {
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     const puff = (look.time * 2) % 1;

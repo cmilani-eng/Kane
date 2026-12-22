@@ -193,7 +193,7 @@ export class ZombieRunScene extends Phaser.Scene {
       specialChance: t('zombie.index.specialChance'),
       specialHint: t('zombie.index.specialHint'),
       klass: { tricky: t('zombie.class.tricky'), tough: t('zombie.class.tough'), weird: t('zombie.class.weird') },
-      tabs: { normal: t('zombie.index.tab.normal'), special: t('zombie.index.tab.special') },
+      tabs: { normal: t('zombie.index.tab.normal'), boss: t('zombie.index.tab.boss'), special: t('zombie.index.tab.special') },
       health: t('zombie.index.health'),
       speed: t('zombie.index.speed'),
       bite: t('zombie.index.bite'),

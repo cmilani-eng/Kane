@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLASS_IDS, KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, bitePips, buildOf, hpPips, indexKindOf, isKindId, speedPips } from './zombieKinds';
+import { BOSS_EVERY, BOSS_IDS, CLASS_IDS, KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, bitePips, buildOf, hpPips, indexKindOf, isKindId, speedPips } from './zombieKinds';
 
 describe('the Zombie Index', () => {
   it('starts with green, then blue, and has lots of kinds', () => {
@@ -8,12 +8,20 @@ describe('the Zombie Index', () => {
     expect(KIND_IDS.length).toBeGreaterThanOrEqual(10);
   });
 
-  it('brings in one normal kind a wave, in index order', () => {
-    expect(NORMAL_IDS.map((id) => KINDS[id].wave)).toEqual(NORMAL_IDS.map((_, index) => index + 1));
+  it('brings in one normal kind a wave, in index order, and a boss on every fifth wave instead', () => {
+    const waves = NORMAL_IDS.map((id) => KINDS[id].wave);
+    expect(waves.slice(0, 6)).toEqual([1, 2, 3, 4, 6, 7]);
+    waves.forEach((wave, index) => {
+      expect(wave % BOSS_EVERY).not.toBe(0);
+      if (index > 0) expect(wave - waves[index - 1]).toBe(waves[index - 1] % BOSS_EVERY === BOSS_EVERY - 1 ? 2 : 1);
+    });
+    expect(BOSS_IDS.map((id) => KINDS[id].wave)).toEqual(BOSS_IDS.map((_, index) => BOSS_EVERY * (index + 1)));
+    expect(BOSS_IDS.length).toBeGreaterThanOrEqual(6);
+    for (const id of KIND_IDS) expect(KINDS[id].boss === true).toBe((BOSS_IDS as readonly string[]).includes(id));
   });
 
   it('keeps the special kinds apart: after the normal ones, and never picked for a wave\'s line-up', () => {
-    expect(KIND_IDS).toEqual([...NORMAL_IDS, ...SPECIAL_IDS]);
+    expect(KIND_IDS).toEqual([...NORMAL_IDS, ...BOSS_IDS, ...SPECIAL_IDS]);
     expect(SPECIAL_IDS.length).toBeGreaterThanOrEqual(3);
     for (const id of NORMAL_IDS) expect(KINDS[id].special).toBeUndefined();
     for (const id of SPECIAL_IDS) {
@@ -23,8 +31,8 @@ describe('the Zombie Index', () => {
     }
   });
 
-  it('gives every kind a class, and has all three classes among the normal and the special ones', () => {
-    for (const ids of [NORMAL_IDS, SPECIAL_IDS]) {
+  it('gives every kind a class, and has all three classes among the normal ones, the bosses and the special ones', () => {
+    for (const ids of [NORMAL_IDS, BOSS_IDS, SPECIAL_IDS]) {
       expect(new Set(ids.map((id) => KINDS[id].class))).toEqual(new Set(CLASS_IDS));
     }
   });
