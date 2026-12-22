@@ -6,7 +6,7 @@ import { applyMatchToOverview } from './firestore/stats';
 
 vi.mock('./auth', () => ({ getCurrentAuthUser: () => ({ uid: 'alice' }), isCloudAccount: () => true }));
 vi.mock('./firestore/matches', () => ({ writeUserMatch: vi.fn(async () => undefined) }));
-vi.mock('./firestore/stats', () => ({ applyMatchToOverview: vi.fn(async () => null), recordCloudGameStarted: vi.fn() }));
+vi.mock('./firestore/stats', () => ({ applyMatchToOverview: vi.fn(async () => undefined), recordCloudGameStarted: vi.fn() }));
 vi.mock('./firestore/users', () => ({}));
 
 const match = {
