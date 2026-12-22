@@ -1,0 +1,131 @@
+/**
+ * Zombie Run — the Zombie Index: every kind of zombie, in the order the waves bring them in.
+ * Wave 1 has only the first kind, wave 2 adds the second, and so on (see zombieWaves.ts).
+ * No browser or Phaser code here, so the rules, the pictures and the index page all read one table.
+ *
+ * Called by: ./zombieWaves.ts, ./zombieRules.ts, ./zombieArt.ts, ./zombieIndexArt.ts, ./zombieStore.ts
+ * Tested by: ./zombieKinds.test.ts
+ */
+
+/** Index order is wave order: the kind at position n first appears in wave n + 1. */
+export const KIND_IDS = [
+  'green',
+  'blue',
+  'yellow',
+  'orange',
+  'purple',
+  'red',
+  'pink',
+  'grey',
+  'black',
+  'teal',
+  'gold',
+  'rainbow',
+] as const;
+export type KindId = (typeof KIND_IDS)[number];
+
+/** What a kind does that the others do not. */
+export type Trick =
+  /** Nothing special: its numbers are what set it apart. */
+  | 'none'
+  /** Sways from side to side as it comes. */
+  | 'weave'
+  /** Turns see-through now and then; shots pass through it while it is. */
+  | 'fade'
+  /** Speeds up every time it is hit. */
+  | 'rage'
+  /** Pops into two small fast ones. */
+  | 'split'
+  /** A bucket on its head soaks up the first headshots. */
+  | 'helmet'
+  /** Crawls: a low, small target. */
+  | 'crawl'
+  /** Patches up the other zombies while it lives. */
+  | 'heal'
+  /** Drops a power-up when popped. */
+  | 'loot'
+  /** The giant. */
+  | 'boss';
+
+export interface Kind {
+  readonly id: KindId;
+  /** The wave this kind first appears in. */
+  readonly wave: number;
+  readonly hp: number;
+  /** Field lengths per second: 0.05 crosses the field in 20 seconds. */
+  readonly speed: number;
+  /** Height against a plain zombie. */
+  readonly size: number;
+  /** Fence damage per bite. */
+  readonly bite: number;
+  readonly points: number;
+  readonly trick: Trick;
+  /** Share of an ordinary wave, against the others. 0 means it only comes when the wave sends for it. */
+  readonly weight: number;
+  /** The most of this kind one wave may hold. */
+  readonly cap: number;
+  /** How many arrive in the wave that introduces it. */
+  readonly debut: number;
+  readonly skin: string;
+  readonly dark: string;
+  readonly shirt: string;
+}
+
+type KindSpec = Omit<Kind, 'id' | 'wave'>;
+
+const SPECS: Record<KindId, KindSpec> = {
+  green: { hp: 100, speed: 0.05, size: 1, bite: 5, points: 10, trick: 'none', weight: 6, cap: 99, debut: 6, skin: '#7ed957', dark: '#3f8f2b', shirt: '#6b5b4a' },
+  blue: { hp: 50, speed: 0.095, size: 0.92, bite: 4, points: 15, trick: 'none', weight: 4, cap: 99, debut: 3, skin: '#62b6ff', dark: '#2a6fc0', shirt: '#f2f2f2' },
+  yellow: { hp: 100, speed: 0.06, size: 1, bite: 5, points: 20, trick: 'weave', weight: 3, cap: 99, debut: 3, skin: '#ffe14d', dark: '#b8930f', shirt: '#7a4fd0' },
+  orange: { hp: 400, speed: 0.032, size: 1.45, bite: 12, points: 40, trick: 'none', weight: 1.5, cap: 6, debut: 2, skin: '#ff9a3d', dark: '#b85a0e', shirt: '#3d4a5c' },
+  purple: { hp: 100, speed: 0.055, size: 1, bite: 6, points: 30, trick: 'fade', weight: 2.5, cap: 99, debut: 3, skin: '#b48cff', dark: '#6a3fc4', shirt: '#2c2350' },
+  red: { hp: 250, speed: 0.045, size: 1.05, bite: 8, points: 30, trick: 'rage', weight: 2, cap: 99, debut: 3, skin: '#ff5d5d', dark: '#b01f2a', shirt: '#2b2b33' },
+  pink: { hp: 150, speed: 0.045, size: 1.12, bite: 6, points: 25, trick: 'split', weight: 2, cap: 8, debut: 3, skin: '#ff8fd0', dark: '#c2408f', shirt: '#4a7a8c' },
+  grey: { hp: 200, speed: 0.045, size: 1, bite: 7, points: 35, trick: 'helmet', weight: 2, cap: 99, debut: 3, skin: '#b9c2cc', dark: '#6b7783', shirt: '#8a4b2a' },
+  black: { hp: 50, speed: 0.085, size: 0.85, bite: 5, points: 30, trick: 'crawl', weight: 2.5, cap: 99, debut: 3, skin: '#4a4f5e', dark: '#1d2029', shirt: '#30343f' },
+  teal: { hp: 150, speed: 0.04, size: 1, bite: 4, points: 40, trick: 'heal', weight: 1, cap: 3, debut: 2, skin: '#3fd6c4', dark: '#14897b', shirt: '#ffffff' },
+  gold: { hp: 100, speed: 0.1, size: 0.95, bite: 2, points: 60, trick: 'loot', weight: 0.5, cap: 2, debut: 1, skin: '#ffd23f', dark: '#b8860b', shirt: '#7a1f1f' },
+  rainbow: { hp: 2400, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'boss', weight: 0, cap: 1, debut: 1, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
+};
+
+export const KINDS: Readonly<Record<KindId, Kind>> = Object.fromEntries(
+  KIND_IDS.map((id, index) => [id, { id, wave: index + 1, ...SPECS[id] }]),
+) as Record<KindId, Kind>;
+
+/** A Pink Splitter's two halves. Not a kind of its own: it has no page in the index. */
+export type ZombieType = KindId | 'mini';
+
+export interface Build {
+  readonly hp: number;
+  readonly speed: number;
+  readonly size: number;
+  readonly bite: number;
+  readonly points: number;
+  readonly trick: Trick;
+  readonly skin: string;
+  readonly dark: string;
+  readonly shirt: string;
+}
+
+const MINI: Build = { hp: 50, speed: 0.085, size: 0.62, bite: 3, points: 10, trick: 'none', skin: '#ffb3e0', dark: '#c2408f', shirt: '#4a7a8c' };
+
+export function buildOf(type: ZombieType): Build {
+  return type === 'mini' ? MINI : KINDS[type];
+}
+
+/** The kind a zombie is filed under in the index: a mini belongs to the Splitter. */
+export function indexKindOf(type: ZombieType): KindId {
+  return type === 'mini' ? 'pink' : type;
+}
+
+export function isKindId(value: unknown): value is KindId {
+  return typeof value === 'string' && (KIND_IDS as readonly string[]).includes(value);
+}
+
+/** 1 to 5 pips for the index page, from the slowest / weakest kind to the fastest / toughest. */
+export function pips(value: number, steps: readonly [number, number, number, number]): number {
+  return 1 + steps.filter((step) => value >= step).length;
+}
+export const hpPips = (kind: Kind): number => pips(kind.hp, [100, 200, 400, 1000]);
+export const speedPips = (kind: Kind): number => pips(kind.speed, [0.04, 0.055, 0.08, 0.095]);
+export const bitePips = (kind: Kind): number => pips(kind.bite, [4, 6, 10, 20]);

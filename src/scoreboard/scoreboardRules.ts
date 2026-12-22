@@ -74,6 +74,8 @@ export const SCORES = {
   'chess-masters': { kind: 'none', why: 'board.why.chess' },
   // Free play: stars only grow with time spent.
   'ragdoll-physics': { kind: 'none', why: 'board.why.ragdoll' },
+  // Furthest wave and best score stay on the device; a site-wide top score would need a rules change.
+  'zombie-run': { kind: 'none', why: 'board.why.zombie' },
   // Creative studio: posting is local, not a score.
   'movie-animator': { kind: 'none', why: 'board.why.movie' },
 } as const satisfies Record<string, GameScore>;

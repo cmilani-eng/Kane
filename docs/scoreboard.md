@@ -24,6 +24,7 @@ Counted: only the live site (`kane-rts-game.web.app`, `kane-rts-game.firebaseapp
 | SATs Quest | A trial, chapter battle or Grand Exam that is begun. Opening a card and choosing "Not now" does not count. | **Not shown, on purpose** | It is practice for 10 and 11 year olds. A public mark invites comparison, stars stop at 3 (a top score would be full at once) and realms and timer settings are not comparable. |
 | Chess Masters | A game that starts, against the computer or two players on one device. | None | A game ends in a win, draw or loss. Upgrade points are money for the Workshop. |
 | Ragdoll Physics | Going into the lab, once per visit to the game. | None | Free play. Stars grow with time spent. |
+| Zombie Run | A wave run that starts. The practice range does not count. | None | The furthest wave and best score are kept on the device. A site-wide top score would need new rules. |
 | Movie Animator | Starting the studio once per visit to the game. | None | Free creation. Shelf and gallery stay on the device. |
 
 Measures that could be added later, if the owner wants them (each needs new code and a rules change): fastest KANE victory for each difficulty, fastest Angel on each Blob map, fewest moves to checkmate the Hard computer.

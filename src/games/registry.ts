@@ -102,6 +102,16 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     dynamicImport: () => import('./ragdoll-physics/index.ts'),
   },
   {
+    id: 'zombie-run',
+    title: 'Zombie Run',
+    tagline: 'Aim. Pop. Survive.',
+    description: 'Hold the fence with your sniper rifle as a new kind of zombie joins every wave. Grab power-ups and train on the practice range.',
+    status: 'experimental',
+    cover: 'covers/zombie-run.svg',
+    sceneKey: 'ZombieRun',
+    dynamicImport: () => import('./zombie-run/index.ts'),
+  },
+  {
     id: 'movie-animator',
     title: 'Movie Animator',
     tagline: 'Direct. Animate. Share.',
