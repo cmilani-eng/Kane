@@ -67,6 +67,8 @@ export class ChatInputBar {
   private bar: HTMLDivElement | null = null;
   private input: HTMLInputElement | HTMLTextAreaElement | null = null;
   private send: HTMLButtonElement | null = null;
+  /** How much of the limit is used, shown beside a box that grows. */
+  private count: HTMLSpanElement | null = null;
   private opened = false;
 
   constructor(
@@ -110,6 +112,7 @@ export class ChatInputBar {
     this.bar = null;
     this.input = null;
     this.send = null;
+    this.count = null;
   }
 
   private ensure(): { bar: HTMLDivElement; input: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement } {
@@ -192,7 +195,19 @@ export class ChatInputBar {
     send.addEventListener('mousedown', (event) => event.preventDefault());
     send.addEventListener('click', () => this.submit());
 
-    bar.append(input, send);
+    if (this.rows > 1) {
+      // The counter sits over the Send button, where the eye already goes.
+      const side = document.createElement('div');
+      Object.assign(side.style, { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' });
+      const count = document.createElement('span');
+      count.setAttribute('aria-live', 'polite');
+      count.style.font = `700 12px ${HUB_FONT}`;
+      side.append(count, send);
+      bar.append(input, side);
+      this.count = count;
+    } else {
+      bar.append(input, send);
+    }
     document.body.append(bar);
     this.bar = bar;
     this.input = input;
@@ -207,6 +222,12 @@ export class ChatInputBar {
       input.style.height = 'auto';
       // Padding and border, 22px in all, sit outside the rows of text.
       input.style.height = `${Math.min(input.scrollHeight + 2, this.rows * LINE_PX + 22)}px`;
+    }
+    if (this.count && input) {
+      const used = input.value.length;
+      this.count.textContent = `${used}/${this.maxLength}`;
+      // Amber for the last tenth, red at the limit.
+      this.count.style.color = used >= this.maxLength ? '#ff6b6b' : used >= this.maxLength * 0.9 ? '#ffd23f' : '#9fb6d4';
     }
     this.place();
   }
