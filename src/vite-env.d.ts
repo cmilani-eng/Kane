@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_TURN_URLS?: string;
   readonly VITE_TURN_USERNAME?: string;
   readonly VITE_TURN_CREDENTIAL?: string;
+  /** `true` asks the `turnCredentials` Cloud Function for relay credentials. Off by default. */
+  readonly VITE_TURN_FUNCTION?: string;
 }
 
 interface ImportMeta {
