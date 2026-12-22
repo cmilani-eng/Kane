@@ -23,7 +23,6 @@ import { getUserProfile } from '../../firebase/firestore/users';
 import {
   emptyStatsOverview,
   type StatsOverviewDoc,
-  type UserMatchDoc,
 } from '../../firebase/types';
 import { setPhaserMenuOverlayCloser } from './menuOverlays';
 import type { SkirmishMapId } from '../../data/skirmishMaps';
@@ -37,14 +36,9 @@ import {
 } from '../../i18n';
 import { playSfx } from '../audio/sfx';
 import { showAuthPanel } from './authPanel';
-import { formatMatchClock } from './matchClock';
+import { matchLineText, type MatchLineRow } from './matchLine';
 
 const ENGLISH_NAME_FALLBACK = new Set(['Guest', 'Commander']);
-
-type AccountMatch = Pick<
-  UserMatchDoc,
-  'won' | 'species' | 'difficulty' | 'durationMs'
->;
 
 export function accountShownName(
   name: string | null | undefined,
@@ -87,18 +81,11 @@ export function accountOverviewText(stats: StatsOverviewDoc): string {
   return lines.join('\n');
 }
 
-export function accountMatchesText(rows: AccountMatch[]): string {
+export function accountMatchesText(rows: MatchLineRow[]): string {
   if (rows.length === 0) return t('account.recentEmpty');
   const lines = [t('stats.recentHead', { n: rows.length })];
   for (const row of rows) {
-    lines.push(
-      t('stats.matchLine', {
-        result: row.won ? t('stats.win') : t('stats.loss'),
-        species: speciesName(row.species),
-        difficulty: difficultyCopy(row.difficulty).label,
-        clock: formatMatchClock(row.durationMs),
-      }),
-    );
+    lines.push(matchLineText(row));
   }
   return lines.join('\n');
 }

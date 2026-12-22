@@ -9,6 +9,9 @@ import type { MatchResult } from '../gameplay/battlefield/battlefieldVictory';
 const KEY = 'kane.matchSummaries.v1';
 const MAX = 24;
 
+/** Who the opponent was: the computer (`sp_ai`) or a friend (`pvp`). */
+export type MatchMode = 'sp_ai' | 'pvp';
+
 export interface MatchSummaryPayload {
   id: string;
   version: 1;
@@ -22,6 +25,8 @@ export interface MatchSummaryPayload {
   enemyUnitsLeft: number;
   playerBuildingsLeft: number;
   enemyBuildingsLeft: number;
+  /** Missing on summaries saved before friend matches were told apart. */
+  mode?: MatchMode;
   /** Always local until Functions deploy. */
   sink: 'localStorage' | 'function-stub';
 }

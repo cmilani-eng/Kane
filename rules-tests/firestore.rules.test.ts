@@ -116,6 +116,12 @@ describe('signed in as alice', () => {
     await assertFails(match.delete());
   });
 
+  it('accepts a match against the computer or a friend, and no other kind', async () => {
+    await assertSucceeds(as('alice').doc('users/alice/matches/m1').set({ ...validMatch(), mode: 'sp_ai' }));
+    await assertSucceeds(as('alice').doc('users/alice/matches/m2').set({ ...validMatch(), mode: 'pvp' }));
+    await assertFails(as('alice').doc('users/alice/matches/m3').set({ ...validMatch(), mode: 'other' }));
+  });
+
   it('rejects a match whose won flag disagrees with the result', async () => {
     await assertFails(as('alice').doc('users/alice/matches/m1').set({ ...validMatch(), won: false }));
   });

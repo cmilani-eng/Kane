@@ -140,8 +140,10 @@ export function rebuildDailyRollupFromSummaries(
     if (s.won) sp.wins += 1;
     else sp.losses += 1;
 
-    day.byDifficulty[s.difficulty] =
-      (day.byDifficulty[s.difficulty] ?? 0) + 1;
+    if (s.mode !== 'pvp') {
+      day.byDifficulty[s.difficulty] =
+        (day.byDifficulty[s.difficulty] ?? 0) + 1;
+    }
   }
 
   const days = [...byDay.values()].sort((a, b) =>
