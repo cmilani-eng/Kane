@@ -13,7 +13,7 @@ Production project target: **`kane-rts-game`** (repo retargeted from `kane-rts-s
 | Path | Client |
 |------|--------|
 | `users/{uid}` | Self read/create/update (profile, prefs, cosmetics allowlist) |
-| `users/{uid}/matches/{matchId}` | Self read/create; **no update/delete** |
+| `users/{uid}/matches/{matchId}` | Self read/create; **no update/delete**. `mode` is `sp_ai` (computer) or `pvp` (friend) |
 | `users/{uid}/statistics/overview` | Self read/create/update (counter shapes) |
 | `profiles/{uid}` | Legacy draft — self read/write (tight allowlist) |
 | `matchSummaries/{id}` | Read if `uid` in `playerUids`; **no client write** |

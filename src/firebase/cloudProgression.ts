@@ -6,6 +6,7 @@
 import type { SpeciesId } from '../data/speciesStub';
 import type { AiDifficultyId } from '../gameplay/battlefield/aiDifficulty';
 import type { MatchResult } from '../gameplay/battlefield/battlefieldVictory';
+import type { MatchMode } from '../database/matchSummary';
 import { loadCosmeticsLoadout } from '../database/cosmeticsLoadout';
 import { getCurrentAuthUser, isCloudAccount } from './auth';
 import { writeUserMatch } from './firestore/matches';
@@ -80,6 +81,7 @@ export async function maybeWriteCloudMatch(opts: {
   enemyUnitsLeft: number;
   playerBuildingsLeft: number;
   enemyBuildingsLeft: number;
+  mode: MatchMode;
 }): Promise<boolean> {
   const user = getCurrentAuthUser();
   if (!isCloudAccount(user)) return false;
@@ -94,15 +96,18 @@ export async function maybeWriteCloudMatch(opts: {
     enemyUnitsLeft: opts.enemyUnitsLeft,
     playerBuildingsLeft: opts.playerBuildingsLeft,
     enemyBuildingsLeft: opts.enemyBuildingsLeft,
-    mode: 'sp_ai',
+    mode: opts.mode,
   };
   try {
-    await writeUserMatch(user!.uid, opts.id, payload);
-    await applyMatchToOverview(user!.uid, {
-      species: opts.species,
-      won: opts.won,
-      bumpStarted: false,
-    });
+    // Independent writes: a refused match record must not cost the player their win total.
+    await Promise.all([
+      writeUserMatch(user!.uid, opts.id, payload),
+      applyMatchToOverview(user!.uid, {
+        species: opts.species,
+        won: opts.won,
+        bumpStarted: false,
+      }),
+    ]);
     return true;
   } catch (err) {
     console.warn('[KANE] cloud match write failed', err);

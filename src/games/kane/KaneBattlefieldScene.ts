@@ -2049,6 +2049,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     // Prefer the viewer's faction so a PvP guest's abandon/finish is not credited to the host.
     const species = this.viewerSpecies();
     const difficulty = this.world.aiDifficulty;
+    const mode = this.pvp ? 'pvp' : 'sp_ai';
     rememberMatchPrefs(
       species,
       difficulty,
@@ -2070,6 +2071,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       enemyUnitsLeft,
       playerBuildingsLeft,
       enemyBuildingsLeft,
+      mode,
     });
     void maybeWriteCloudMatch({
       id,
@@ -2083,6 +2085,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       enemyUnitsLeft,
       playerBuildingsLeft,
       enemyBuildingsLeft,
+      mode,
     });
   }
 

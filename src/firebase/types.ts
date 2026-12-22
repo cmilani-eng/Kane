@@ -3,6 +3,7 @@
  */
 
 import type { SpeciesId } from '../data/speciesStub';
+import type { MatchMode } from '../database/matchSummary';
 import type { AiDifficultyId } from '../gameplay/battlefield/aiDifficulty';
 import type { MatchResult } from '../gameplay/battlefield/battlefieldVictory';
 
@@ -89,7 +90,7 @@ export interface UserMatchDoc {
   enemyUnitsLeft: number;
   playerBuildingsLeft: number;
   enemyBuildingsLeft: number;
-  mode: 'sp_ai';
+  mode: MatchMode;
 }
 
 export function emptyStatsOverview(now = Date.now()): StatsOverviewDoc {

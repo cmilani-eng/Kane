@@ -5,8 +5,8 @@
 import { loadLocalStats } from '../../database/localStats';
 import { loadMatchSummaries } from '../../database/matchSummary';
 import type { SpeciesId } from '../../data/speciesStub';
-import { difficultyCopy, speciesName, t } from '../../i18n';
-import { formatMatchClock } from './matchClock';
+import { speciesName, t } from '../../i18n';
+import { matchLineText } from './matchLine';
 import { markMenuOverlay, registerMenuOverlayCloser } from './menuOverlays';
 import {
   PICKER_CARD_CLASSES,
@@ -88,12 +88,7 @@ export function showStatsCard(onClose: () => void): void {
   for (const s of matches.summaries.slice(0, 4)) {
     const line = document.createElement('p');
     line.className = ROW;
-    line.textContent = t('stats.matchLine', {
-      result: s.won ? t('stats.win') : t('stats.loss'),
-      species: speciesName(s.species),
-      difficulty: difficultyCopy(s.difficulty).label,
-      clock: formatMatchClock(s.durationMs),
-    });
+    line.textContent = matchLineText(s);
     recent.append(line);
   }
 

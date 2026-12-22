@@ -65,6 +65,16 @@ describe('account copy', () => {
     expect(played).not.toContain('Win');
   });
 
+  it('names a friend match instead of a computer level', () => {
+    const row = { won: true, species: 'nobles', difficulty: 'normal', durationMs: 60_000 } as const;
+    for (const [locale, label] of [['en-GB', 'Friend match'], ['pt-BR', 'Partida com amigo'], ['es', 'Partida con amigo']] as const) {
+      setLocale(locale);
+      expect(accountMatchesText([{ ...row, mode: 'pvp' }])).toContain(label);
+      expect(accountMatchesText([{ ...row, mode: 'sp_ai' }])).not.toContain(label);
+      expect(accountMatchesText([row])).not.toContain(label); // saved before the mode existed
+    }
+  });
+
   it('formats recent match duration as mm:ss', () => {
     setLocale('en-GB');
     const played = accountMatchesText([
