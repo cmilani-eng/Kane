@@ -1,6 +1,6 @@
 /**
- * Zombie Run — the Zombie Index page: two tabs at the top, the normal zombies (in the order the
- * waves bring them in) and the special ones, a card for every kind on the open tab, and a panel
+ * Zombie Run — the Zombie Index page: three tabs at the top, the normal zombies (in the order the
+ * waves bring them in), the bosses and the special ones, a card for every kind on the open tab, and a panel
  * below with everything known about the one picked. A kind the player has not met yet is a dark
  * shape with its class and the wave it first appears in.
  *
@@ -10,13 +10,13 @@
 import { ART_FONT } from './zombieArt';
 import { VIEW_H, VIEW_W, inRect, type Rect } from './zombieField';
 import { drawZombie } from './zombieFigure';
-import { KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, bitePips, hpPips, speedPips, type KindId, type ZombieClass } from './zombieKinds';
+import { BOSS_IDS, KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, bitePips, hpPips, speedPips, type KindId, type ZombieClass } from './zombieKinds';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 
-export type IndexTab = 'normal' | 'special';
-const TAB_KINDS: Readonly<Record<IndexTab, readonly KindId[]>> = { normal: NORMAL_IDS, special: SPECIAL_IDS };
+export type IndexTab = 'normal' | 'boss' | 'special';
+const TAB_KINDS: Readonly<Record<IndexTab, readonly KindId[]>> = { normal: NORMAL_IDS, boss: BOSS_IDS, special: SPECIAL_IDS };
 const TAB_IDS = Object.keys(TAB_KINDS) as IndexTab[];
 const CLASS_COLOURS: Readonly<Record<ZombieClass, string>> = { tricky: '#c3a3ff', tough: '#ff8a7a', weird: '#5fe0cf' };
 
@@ -76,7 +76,7 @@ export function indexCardRect(index: number): Rect {
 
 /** The tab a kind's card is on. The page shows the tab of the kind picked. */
 export function indexTabOf(kind: KindId): IndexTab {
-  return KINDS[kind].special ? 'special' : 'normal';
+  return KINDS[kind].special ? 'special' : KINDS[kind].boss ? 'boss' : 'normal';
 }
 
 export function indexKindsOf(tab: IndexTab): readonly KindId[] {
@@ -85,7 +85,7 @@ export function indexKindsOf(tab: IndexTab): readonly KindId[] {
 
 /** Between the title and the count, on the top line. */
 export function indexTabRect(tab: IndexTab): Rect {
-  return { x: 270 + TAB_IDS.indexOf(tab) * 132, y: 12, w: 124, h: 36 };
+  return { x: 262 + TAB_IDS.indexOf(tab) * 116, y: 12, w: 110, h: 36 };
 }
 
 export function indexTabAt(px: number, py: number): IndexTab | null {

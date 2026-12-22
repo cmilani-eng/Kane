@@ -1577,6 +1577,15 @@ export const enGB = {
   'zombie.kind.rainbow': 'Rainbow Mega Zombie',
   'zombie.kind.frost': 'Frost Mega Hopper',
   'zombie.kind.shadow': 'Shadow Queen',
+  'zombie.kind.magma': 'Magma Mega Rager',
+  'zombie.kind.ghost': 'Ghost King',
+  'zombie.kind.surgeon': 'Mega Medic',
+  'zombie.about.magma':
+    'A boss that gets faster every time it is hit. Once you start shooting, do not stop.',
+  'zombie.about.ghost':
+    'A boss that turns see-through now and then: shots pass through it. Fire while it is solid.',
+  'zombie.about.surgeon':
+    'A boss that keeps patching up the other zombies. Pop it first, or the wave never ends.',
   'zombie.kind.white': 'White Hopper',
   'zombie.kind.brown': 'Brown Stinker',
   'zombie.kind.navy': 'Navy Dodger',
@@ -1666,6 +1675,7 @@ export const enGB = {
   'zombie.index.specialHint':
     'You have not met this special zombie yet. Every wave has a 50% chance of sending one, picked at random.',
   'zombie.index.tab.normal': 'NORMAL',
+  'zombie.index.tab.boss': 'BOSSES',
   'zombie.index.tab.special': 'SPECIAL',
   'zombie.class.tricky': 'TRICKY',
   'zombie.class.tough': 'TOUGH',
@@ -3263,6 +3273,15 @@ export const ptBR = {
   'zombie.kind.rainbow': 'Mega Zumbi Arco-íris',
   'zombie.kind.frost': 'Mega Saltador de Gelo',
   'zombie.kind.shadow': 'Rainha das Sombras',
+  'zombie.kind.magma': 'Mega Furioso de Magma',
+  'zombie.kind.ghost': 'Rei Fantasma',
+  'zombie.kind.surgeon': 'Mega Médico',
+  'zombie.about.magma':
+    'Um chefão que fica mais rápido a cada tiro que leva. Quando começar a atirar, não pare.',
+  'zombie.about.ghost':
+    'Um chefão que fica transparente de vez em quando: os tiros passam direto. Atire enquanto ele está sólido.',
+  'zombie.about.surgeon':
+    'Um chefão que não para de curar os outros zumbis. Estoure-o primeiro, ou a onda não acaba.',
   'zombie.kind.white': 'Saltador Branco',
   'zombie.kind.brown': 'Fedorento Marrom',
   'zombie.kind.navy': 'Esquivo Azul-marinho',
@@ -3352,6 +3371,7 @@ export const ptBR = {
   'zombie.index.specialHint':
     'Você ainda não encontrou este zumbi especial. Cada onda tem 50% de chance de trazer um, escolhido ao acaso.',
   'zombie.index.tab.normal': 'NORMAIS',
+  'zombie.index.tab.boss': 'CHEFÕES',
   'zombie.index.tab.special': 'ESPECIAIS',
   'zombie.class.tricky': 'ESPERTO',
   'zombie.class.tough': 'FORTE',
@@ -4944,6 +4964,15 @@ export const es = {
   'zombie.kind.rainbow': 'Mega Zombi Arcoíris',
   'zombie.kind.frost': 'Mega Saltarín de Hielo',
   'zombie.kind.shadow': 'Reina de las Sombras',
+  'zombie.kind.magma': 'Mega Furioso de Magma',
+  'zombie.kind.ghost': 'Rey Fantasma',
+  'zombie.kind.surgeon': 'Mega Médico',
+  'zombie.about.magma':
+    'Un jefe que se vuelve más rápido con cada disparo que recibe. Cuando empieces a disparar, no pares.',
+  'zombie.about.ghost':
+    'Un jefe que se vuelve transparente de vez en cuando: los disparos lo atraviesan. Dispara mientras es sólido.',
+  'zombie.about.surgeon':
+    'Un jefe que no deja de curar a los otros zombis. Reviéntalo primero, o la oleada no termina.',
   'zombie.kind.white': 'Saltarín Blanco',
   'zombie.kind.brown': 'Apestoso Marrón',
   'zombie.kind.navy': 'Esquivo Azul Marino',
@@ -5034,6 +5063,7 @@ export const es = {
   'zombie.index.specialHint':
     'Aún no has encontrado a este zombi especial. Cada oleada tiene un 50% de probabilidad de traer uno, elegido al azar.',
   'zombie.index.tab.normal': 'NORMALES',
+  'zombie.index.tab.boss': 'JEFES',
   'zombie.index.tab.special': 'ESPECIALES',
   'zombie.class.tricky': 'ASTUTO',
   'zombie.class.tough': 'DURO',

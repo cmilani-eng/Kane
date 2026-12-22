@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { standInCanvas } from './zombieArt.testkit';
 import { VIEW_H, VIEW_W, inRect } from './zombieField';
 import { INDEX_BACK, drawIndex, indexCardRect, indexKindAt, indexKindsOf, indexTabAt, indexTabOf, indexTabRect, wrapLines, type IndexLabels, type IndexView } from './zombieIndexArt';
-import { KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, type KindId } from './zombieKinds';
+import { BOSS_IDS, KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS, type KindId } from './zombieKinds';
 
 const byKind = (prefix: string): Record<KindId, string> =>
   Object.fromEntries(KIND_IDS.map((id) => [id, `${prefix} ${id}`])) as Record<KindId, string>;
+
+const TABS = ['normal', 'boss', 'special'] as const;
 
 const labels: IndexLabels = {
   title: 'ZOMBIE INDEX',
@@ -16,7 +18,7 @@ const labels: IndexLabels = {
   specialChance: 'Comes by chance',
   specialHint: 'Special, not met yet.',
   klass: { tricky: 'TRICKY', tough: 'TOUGH', weird: 'WEIRD' },
-  tabs: { normal: 'NORMAL', special: 'SPECIAL' },
+  tabs: { normal: 'NORMAL', boss: 'BOSSES', special: 'SPECIAL' },
   health: 'Health',
   speed: 'Speed',
   bite: 'Bite',
@@ -54,7 +56,7 @@ describe('the index page layout', () => {
   });
 
   it('finds the kind under a tap', () => {
-    for (const tab of ['normal', 'special'] as const) {
+    for (const tab of TABS) {
       indexKindsOf(tab).forEach((id, index) => {
         const card = indexCardRect(index);
         expect(indexKindAt(card.x + card.w / 2, card.y + card.h / 2, tab)).toBe(id);
@@ -68,9 +70,10 @@ describe('the index page layout', () => {
     expect(indexKindAt(last.x + 5, last.y + 5, 'special')).toBeNull();
   });
 
-  it('files every kind under one of two tabs, each with its own button', () => {
-    expect([...indexKindsOf('normal'), ...indexKindsOf('special')]).toEqual([...KIND_IDS]);
-    for (const tab of ['normal', 'special'] as const) {
+  it('files every kind under one of three tabs, each with its own button', () => {
+    expect(TABS.flatMap((tab) => indexKindsOf(tab))).toEqual([...KIND_IDS]);
+    expect(indexKindsOf('boss')).toEqual([...BOSS_IDS]);
+    for (const tab of TABS) {
       const rect = indexTabRect(tab);
       expect(indexTabAt(rect.x + rect.w / 2, rect.y + rect.h / 2)).toBe(tab);
       expect(inRect(INDEX_BACK, rect.x + rect.w / 2, rect.y + rect.h / 2)).toBe(false);
@@ -82,26 +85,35 @@ describe('the index page layout', () => {
 describe('the index page', () => {
   it('lists every normal kind with the wave it first appears in', () => {
     const words = wordsOf({ found: [...KIND_IDS] });
-    NORMAL_IDS.forEach((id, index) => {
+    for (const id of NORMAL_IDS) {
       expect(words).toContain(`name ${id}`);
-      expect(words).toContain(`Wave ${index + 1}`);
-    });
-    for (const id of SPECIAL_IDS) expect(words).not.toContain(`name ${id}`);
+      expect(words).toContain(`Wave ${KINDS[id].wave}`);
+    }
+    for (const id of [...BOSS_IDS, ...SPECIAL_IDS]) expect(words).not.toContain(`name ${id}`);
     expect(words).toContain(`${KIND_IDS.length} of ${KIND_IDS.length}`);
-    expect(words).toEqual(expect.arrayContaining(['NORMAL', 'SPECIAL']));
+    expect(words).toEqual(expect.arrayContaining(['NORMAL', 'BOSSES', 'SPECIAL']));
+  });
+
+  it('lists the bosses on their own tab, with the wave each first comes in', () => {
+    const words = wordsOf({ found: [...KIND_IDS], selected: BOSS_IDS[0] });
+    for (const id of BOSS_IDS) {
+      expect(words).toContain(`name ${id}`);
+      expect(words).toContain(`Wave ${KINDS[id].wave}`);
+    }
+    for (const id of [...NORMAL_IDS, ...SPECIAL_IDS]) expect(words).not.toContain(`name ${id}`);
   });
 
   it('lists the special kinds on their own tab, with how they turn up', () => {
     const words = wordsOf({ found: [...KIND_IDS], selected: SPECIAL_IDS[0] });
     for (const id of SPECIAL_IDS) expect(words).toContain(`name ${id}`);
-    for (const id of NORMAL_IDS) expect(words).not.toContain(`name ${id}`);
+    for (const id of [...NORMAL_IDS, ...BOSS_IDS]) expect(words).not.toContain(`name ${id}`);
     expect(words.filter((word) => word === 'Special').length).toBe(SPECIAL_IDS.length);
     expect(words).toContain('Comes by chance');
   });
 
   it('tells the class of every zombie, met or not', () => {
     const count = (words: string[], klass: string): number => words.filter((word) => word === klass).length;
-    for (const [selected, ids] of [['green', NORMAL_IDS], [SPECIAL_IDS[0], SPECIAL_IDS]] as const) {
+    for (const [selected, ids] of [['green', NORMAL_IDS], [BOSS_IDS[0], BOSS_IDS], [SPECIAL_IDS[0], SPECIAL_IDS]] as const) {
       const words = wordsOf({ found: ['green'], selected });
       for (const klass of ['tricky', 'tough', 'weird'] as const) {
         const cards = ids.filter((id) => KINDS[id].class === klass).length;
