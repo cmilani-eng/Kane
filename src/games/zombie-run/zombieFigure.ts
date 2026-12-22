@@ -26,6 +26,8 @@ export interface FigureLook {
   readonly raging?: boolean;
   /** One flat colour: an undiscovered kind in the index. */
   readonly silhouette?: string;
+  /** Units off the ground. The canvas stays lifted afterwards, so a health bar drawn next goes up with it. */
+  readonly lift?: number;
   /** Stands still: frozen, or on a card. */
   readonly still?: boolean;
 }
@@ -231,6 +233,7 @@ export function drawZombie(ctx: Ctx, type: ZombieType, look: FigureLook): void {
     ctx.ellipse(0, 0, build.trick === 'crawl' ? 40 : 27, 7, 0, 0, TAU);
     ctx.fill();
   }
+  if (look.lift) ctx.translate(0, -look.lift);
   if (build.trick === 'crawl') {
     drawCrawler(ctx, skin, dark, shirt, plain, step * 5);
     return;

@@ -59,6 +59,10 @@ export const ZAP_DAMAGE = 100;
 /** A Stinker's cloud: how far it reaches on the picture at arm's length, and what it takes off. */
 export const BURST_RADIUS = 120;
 export const BURST_DAMAGE = 100;
+/** A Hopper leaps for the first `HOP_LEAP` seconds of every `HOP_EVERY`, this high in its own units. */
+export const HOP_EVERY = 2;
+export const HOP_LEAP = 0.5;
+export const HOP_HEIGHT = 45;
 /** Seconds between two green zombies a Caller brings in. */
 export const CALL_EVERY = 5;
 /** How far back a Big Gust throws every zombie, in field lengths. */
@@ -297,6 +301,13 @@ export function isFaded(zombie: Zombie): boolean {
   return buildOf(zombie.type).trick === 'fade' && zombie.d > 0.06 && zombie.age % 3.2 > 2;
 }
 
+/** How far off the ground a Hopper is in mid-leap, in its own units. 0 for anything standing, and for cardboard. */
+export function liftOf(zombie: Zombie): number {
+  if (buildOf(zombie.type).trick !== 'hop' || zombie.cardboard || zombie.d <= 0) return 0;
+  const leap = (zombie.age % HOP_EVERY) / HOP_LEAP;
+  return leap < 1 ? Math.sin(leap * Math.PI) * HOP_HEIGHT : 0;
+}
+
 export function isReloading(run: Run): boolean {
   return run.reload > 0;
 }
@@ -430,7 +441,7 @@ export function shoot(run: Run, px: number, py: number, rng: Rng, slop = 0): Run
     run.fx.push({ type: 'blast', x: px, y: py, r: reach, age: 0 });
     for (const zombie of [...run.zombies]) {
       if (isFaded(zombie) || !run.zombies.includes(zombie)) continue;
-      const figure = figureOf(zombie.type, zombie.x, zombie.d);
+      const figure = figureOf(zombie.type, zombie.x, zombie.d, liftOf(zombie));
       const cx = (figure.left + figure.right) / 2;
       const cy = (figure.top + figure.bottom) / 2;
       if (Math.hypot(px - cx, py - cy) > reach) continue;
@@ -460,7 +471,7 @@ function strike(run: Run, px: number, py: number, rng: Rng, slop: number, events
   let through = false;
 
   for (const zombie of zombies) {
-    const zone = zoneAt(figureOf(zombie.type, zombie.x, zombie.d), px, py, slop);
+    const zone = zoneAt(figureOf(zombie.type, zombie.x, zombie.d, liftOf(zombie)), px, py, slop);
     if (!zone) continue;
     if (isFaded(zombie)) {
       through = true;
@@ -545,7 +556,7 @@ function stepZombies(run: Run, dt: number, events: RunEvent[]): void {
 
     if (zombie.d > 0) {
       // A Hopper waits, then leaps: over two seconds it covers the ground of a steady walk.
-      const pace = build.trick === 'hop' ? (zombie.age % 2 < 0.5 ? 3.4 : 0.2) : 1;
+      const pace = build.trick === 'hop' ? (zombie.age % HOP_EVERY < HOP_LEAP ? 3.4 : 0.2) : 1;
       zombie.d = Math.max(0, zombie.d - build.speed * zombie.haste * pace * dt);
       continue;
     }

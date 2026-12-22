@@ -19,6 +19,7 @@ import {
   ZAP_DAMAGE,
   createRun,
   isFaded,
+  liftOf,
   reload,
   shoot,
   stepRun,
@@ -255,6 +256,19 @@ describe('shooting zombies', () => {
     pass(run, 0.5);
     const crept = 0.9 - leapt - hopper.d;
     expect(leapt).toBeGreaterThan(crept * 5);
+  });
+
+  it('lifts a Hopper off the ground in mid-leap, and its hit marks go up with it', () => {
+    const run = emptyRun();
+    const hopper = place(run, 'white', 0, 0.5);
+    pass(run, 0.25);
+    expect(liftOf(hopper)).toBeGreaterThan(30);
+    const inAir = figureOf('white', hopper.x, hopper.d, liftOf(hopper));
+    expect(shoot(run, inAir.headX, inAir.headY, rng)).toContain('head');
+
+    const next = place(run, 'white', 0, 0.5);
+    pass(run, 1);
+    expect(liftOf(next)).toBe(0);
   });
 
   it('pops a Stinker in a cloud that hurts the zombies beside it, not the far ones', () => {

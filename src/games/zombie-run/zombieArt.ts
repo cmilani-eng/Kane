@@ -32,6 +32,7 @@ import {
   TIMED_POWERS,
   accuracy,
   isFaded,
+  liftOf,
   waveBonus,
   type Fx,
   type FxLabel,
@@ -338,6 +339,7 @@ function drawOneZombie(ctx: Ctx, run: Run, zombie: Zombie): void {
     hurt: zombie.hurt > 0,
     helmet: zombie.helmet,
     raging: zombie.haste > 1,
+    lift: liftOf(zombie),
     still: frozen || zombie.cardboard,
   });
   ctx.globalAlpha = 1;
