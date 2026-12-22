@@ -26,7 +26,7 @@ export const TSUNAMI = {
 type Lab = Room & {
   isHeld(entity: SolidEntity): boolean;
   /** The wave has reached this dummy. */
-  soak(figure: FigureEntity): void;
+  soak(figure: FigureEntity, share: number, spareMs: number): void;
 };
 
 export class Tsunami {
@@ -81,7 +81,7 @@ export class Tsunami {
     if (entity.kind === 'figure') {
       at.x = entity.rig.parts.chest.position.x;
       at.y = entity.rig.parts.chest.position.y;
-      this.room.soak(entity);
+      this.room.soak(entity, TSUNAMI.share, TSUNAMI.spareMs);
     }
     for (const body of bodiesOf(entity)) {
       // Lower parts are swept hardest, so a dummy goes head over heels.

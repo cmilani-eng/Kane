@@ -14,6 +14,7 @@ import { isDead } from './ragdollHealth';
 import { FAN, MAGNET, TORNADO } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
+import { ERUPTION } from './ragdollEruption';
 import { TSUNAMI } from './ragdollTsunami';
 import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
 import { ART_SCALE, textureFor } from './ragdollTextures';
@@ -152,6 +153,7 @@ export class RagdollView {
     this.syncRockets(world);
     this.drawRopes(world, ropeStart);
     this.drawWave(world);
+    this.drawLava(world);
   }
 
   // ---------------------------------------------------------------- dummies, objects, balloons
@@ -520,6 +522,38 @@ export class RagdollView {
       const size = 7 + 4 * Math.sin(this.clock / 90 + i * 2);
       const at = curl[i * 4];
       this.water.fillPoints(circlePoints(at.x + Math.sin(i * 5) * 9, at.y + Math.cos(i * 3) * 8, size, 12) as Phaser.Math.Vector2[], true);
+    }
+  }
+
+  /** Lava spouting from the floor, which glows while the eruption lasts. */
+  private drawLava(world: RagdollWorld): void {
+    const { left, spouts } = world.eruption;
+    const floor = world.height;
+    if (left > 0) {
+      const glow = 0.5 + 0.15 * Math.sin(this.clock / 90);
+      this.water.fillGradientStyle(0xff7a1f, 0xff7a1f, 0xff3b1f, 0xff3b1f, 0, 0, glow, glow);
+      this.water.fillRect(0, floor - 70, world.width, 70);
+    }
+    for (const { x, age } of spouts) {
+      const u = age / ERUPTION.spoutMs;
+      const tall = Math.sin(Math.PI * Math.min(1, u * 1.1)) * Math.min(260, floor * 0.5);
+      for (const [color, wide] of [
+        [0xff4a1f, 26],
+        [0xff9a2f, 17],
+        [0xffe06a, 8],
+      ]) {
+        const sway = Math.sin(this.clock / 60 + x) * 5;
+        const edge = [-1, -0.45, 0, 0.45, 1].map((s) => ({ x: x + s * wide + sway * (1 - Math.abs(s)), y: floor - tall * (1 - s * s) * (wide / 40 + 0.35) }));
+        this.water.fillStyle(color, 0.92).fillPoints(edge as Phaser.Math.Vector2[], true);
+      }
+      // Drops thrown out to either side.
+      const t = age / 1000;
+      for (let i = 0; i < 9; i++) {
+        const drop = { x: x + (i - 4) * 62 * t, y: floor - (430 + ((i * 53) % 170)) * t + 700 * t * t };
+        if (drop.y > floor) continue;
+        this.water.fillStyle(i % 2 === 0 ? 0xff7a1f : 0xffd23f, 1 - u * 0.5);
+        this.water.fillPoints(circlePoints(drop.x, drop.y, 4 + (i % 3) * 2, 10) as Phaser.Math.Vector2[], true);
+      }
     }
   }
 

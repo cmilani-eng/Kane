@@ -260,6 +260,7 @@ export class RagdollHud {
         !state.standing,
       ],
       wave: ['wave', t('ragdoll.hud.wave'), false],
+      erupt: ['erupt', t('ragdoll.hud.erupt'), false],
       sound: [state.sound ? 'sound' : 'muted', t(state.sound ? 'ragdoll.hud.sound' : 'ragdoll.hud.muted'), false],
       clear: ['clear', t('ragdoll.hud.clear'), false],
     };
