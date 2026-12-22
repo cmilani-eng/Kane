@@ -15,6 +15,10 @@ export const STICK_HEX: Record<StickColor, number> = {
   blue: 0x2f6dff,
   red: 0xe23d4a,
   green: 0x24b368,
+  yellow: 0xf2b705,
+  purple: 0x8e44d6,
+  orange: 0xff8a1f,
+  pink: 0xff5fa8,
 };
 
 export interface FigureLook {
@@ -132,6 +136,54 @@ function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
         { k: 'poly', p: arc(188, 352, 1.12), c: color },
         { k: 'line', p: [...at(-1.02, -0.22), ...at(1.02, -0.22)], w: r * 0.34, c: shade(color, 0.55) },
         { k: 'disc', x: px, y: py, r: r * 0.36, c: shade(color, 0.6) },
+      ];
+    }
+    case 'yellow': {
+      // A top hat with a red band.
+      const hat = 0x1b2233;
+      return [
+        { k: 'poly', p: [...at(-0.75, -0.7), ...at(-0.75, -1.95), ...at(0.75, -1.95), ...at(0.75, -0.7)], c: hat },
+        { k: 'line', p: [...at(-0.75, -1.0), ...at(0.75, -1.0)], w: r * 0.3, c: 0xe23d4a },
+        { k: 'line', p: [...at(-1.3, -0.66), ...at(1.3, -0.66)], w: r * 0.26, c: hat },
+      ];
+    }
+    case 'purple': {
+      // A wizard's hat with a star on it.
+      const [sx, sy] = at(0.1, -1.25);
+      return [
+        { k: 'poly', p: [...at(-1.0, -0.5), ...at(-0.25, -2.6), ...at(1.0, -0.5)], c: shade(color, -0.25) },
+        { k: 'line', p: [...at(-1.45, -0.5), ...at(1.45, -0.5)], w: r * 0.3, c: shade(color, -0.4) },
+        { k: 'poly', p: starPoints(sx, sy, r * 0.34, r * 0.15), c: 0xffd23f },
+      ];
+    }
+    case 'orange': {
+      // Curly hair under a pair of headphones.
+      const curls: Shape[] = [];
+      for (let a = 195; a <= 345; a += 25) {
+        const rad = (a * Math.PI) / 180;
+        const [x, y] = at(Math.cos(rad) * 1.02, Math.sin(rad) * 1.02);
+        curls.push({ k: 'disc', x, y, r: r * 0.4, c: 0x6b3d1e });
+      }
+      const [ex, ey] = at(-0.3, 0.08);
+      return [
+        ...curls,
+        { k: 'line', p: arc(215, 325, 1.5, 6), w: r * 0.18, c: 0x1b2233 },
+        { k: 'disc', x: ex, y: ey, r: r * 0.42, c: 0x1b2233 },
+        { k: 'disc', x: ex, y: ey, r: r * 0.26, c: 0x35e0d0 },
+      ];
+    }
+    case 'pink': {
+      // A long plait down the back, tied with a bow.
+      const [ax, ay] = at(-1.3, 0.3);
+      const [bx, by] = at(-1.5, 0.95);
+      const [cx2, cy2] = at(-1.45, 1.5);
+      const [kx, ky] = at(-1.05, -0.2);
+      return [
+        { k: 'disc', x: ax, y: ay, r: r * 0.46, c: color },
+        { k: 'disc', x: bx, y: by, r: r * 0.36, c: color },
+        { k: 'disc', x: cx2, y: cy2, r: r * 0.26, c: color },
+        { k: 'poly', p: arc(175, 340, 1.1), c: color },
+        { k: 'disc', x: kx, y: ky, r: r * 0.28, c: 0x7be0ff },
       ];
     }
     case 'ink':
@@ -290,7 +342,8 @@ export function objectShapes(
   const W = (w: number): number => w * s * squeeze;
   const H = (h: number): number => h * s * stretch;
   const R = (r: number): number => r * s * Math.min(squeeze, stretch);
-  const out: Shape[] = noShadow ? [] : [ground(cx, base, scale, 0, kind === 'car' || kind === 'bench' ? 0.5 : 0.3)];
+  const wide = kind === 'car' || kind === 'bench' || kind === 'house' ? 0.5 : kind === 'balloon' ? 0.14 : 0.3;
+  const out: Shape[] = noShadow ? [] : [ground(cx, base, scale, 0, wide)];
   const edge = 0x0a1422;
 
   switch (kind) {
@@ -410,6 +463,104 @@ export function objectShapes(
       out.push({ k: 'box', x: X(-0.84) - 2, y: Y(0.06) - 2, w: W(1.68) + 4, h: H(0.14) + 4, r: 4, c: edge, a: 0.5 });
       out.push({ k: 'box', x: X(-0.84), y: Y(0.06), w: W(1.68), h: H(0.14), r: 3, c: shade(wood, 0.2) });
       out.push({ k: 'line', p: [X(-0.8), Y(0.1), X(0.8), Y(0.1)], w: 1.5, c: 0xffffff, a: 0.3 });
+      break;
+    }
+    case 'house': {
+      const roof = [X(-0.82), Y(-0.28), X(0), Y(-0.98), X(0.82), Y(-0.28)];
+      out.push({ k: 'box', x: X(-0.64) - 2.5, y: Y(-0.3) - 2.5, w: W(1.28) + 5, h: H(0.8) + 5, r: 5, c: edge, a: 0.6 });
+      out.push({ k: 'box', x: X(0.3), y: Y(-0.86), w: W(0.18), h: H(0.4), r: 2, c: 0x9a4a3a });
+      out.push({ k: 'box', x: X(-0.64), y: Y(-0.3), w: W(1.28), h: H(0.8), r: 3, c: 0xffe9c4 });
+      out.push({ k: 'box', x: X(-0.64), y: Y(0.36), w: W(1.28), h: H(0.14), r: 2, c: 0xd9b98a });
+      out.push({ k: 'poly', p: [X(-0.88), Y(-0.25), X(0), Y(-1.04), X(0.88), Y(-0.25)], c: edge, a: 0.6 });
+      out.push({ k: 'poly', p: roof, c: 0xe2504a });
+      out.push({ k: 'line', p: [X(-0.8), Y(-0.29), X(0.8), Y(-0.29)], w: Math.max(2, H(0.05)), c: 0xb93a36 });
+      out.push({ k: 'box', x: X(-0.13), y: Y(0.02), w: W(0.26), h: H(0.48), r: 3, c: 0x8a5a2b });
+      out.push({ k: 'disc', x: X(0.07), y: Y(0.28), r: R(0.03), c: 0xffd23f });
+      for (const wx of [-0.5, 0.26]) {
+        out.push({ k: 'box', x: X(wx), y: Y(-0.14), w: W(0.24), h: H(0.24), r: 2, c: 0x9fdcff });
+        out.push({ k: 'line', p: [X(wx + 0.12), Y(-0.14), X(wx + 0.12), Y(0.1)], w: 1.5, c: 0xffffff });
+        out.push({ k: 'line', p: [X(wx), Y(-0.02), X(wx + 0.24), Y(-0.02)], w: 1.5, c: 0xffffff });
+      }
+      out.push({ k: 'disc', x: X(0), y: Y(-0.56), r: R(0.09), c: 0x9fdcff });
+      break;
+    }
+    case 'rocket': {
+      const hull = 0xf4f6fb;
+      for (const side of [-1, 1]) {
+        out.push({ k: 'poly', p: [X(side * 0.2), Y(0.05), X(side * 0.52), Y(0.5), X(side * 0.2), Y(0.36)], c: 0xe23d4a });
+      }
+      out.push({ k: 'poly', p: [X(-0.14), Y(0.34), X(0), Y(0.62), X(0.14), Y(0.34)], c: 0xff9d3c });
+      out.push({ k: 'poly', p: [X(-0.07), Y(0.34), X(0), Y(0.5), X(0.07), Y(0.34)], c: 0xffe98a });
+      out.push({ k: 'oval', x: X(0), y: Y(-0.24), rx: W(0.29) + 2.5, ry: H(0.66) + 2.5, c: edge, a: 0.6 });
+      out.push({ k: 'oval', x: X(0), y: Y(-0.24), rx: W(0.29), ry: H(0.66), c: hull });
+      out.push({ k: 'poly', p: [X(-0.22), Y(-0.66), X(0), Y(-0.98), X(0.22), Y(-0.66), X(0.12), Y(-0.6), X(-0.12), Y(-0.6)], c: 0xe23d4a });
+      out.push({ k: 'box', x: X(-0.2), y: Y(0.26), w: W(0.4), h: H(0.1), r: 2, c: 0x7a8598 });
+      out.push({ k: 'disc', x: X(0), y: Y(-0.3), r: R(0.15), c: 0x33415c });
+      out.push({ k: 'disc', x: X(0), y: Y(-0.3), r: R(0.11), c: 0x7be0ff });
+      out.push({ k: 'disc', x: X(-0.03), y: Y(-0.33), r: R(0.035), c: 0xffffff, a: 0.9 });
+      out.push({ k: 'line', p: [X(-0.26), Y(0.04), X(0.26), Y(0.04)], w: Math.max(2, H(0.05)), c: 0x3aa0ff });
+      break;
+    }
+    case 'cake': {
+      out.push({ k: 'oval', x: X(0), y: Y(0.44), rx: W(0.74), ry: H(0.09), c: 0xe6ecf5 });
+      const tiers: [number, number, number, number, number][] = [
+        [-0.6, 0.08, 1.2, 0.36, 0xff9ec4],
+        [-0.4, -0.22, 0.8, 0.32, 0xfff1d6],
+      ];
+      for (const [tx, ty, tw, th] of tiers) out.push({ k: 'box', x: X(tx) - 2.5, y: Y(ty) - 2.5, w: W(tw) + 5, h: H(th) + 5, r: 7, c: edge, a: 0.6 });
+      for (const [tx, ty, tw, th, c] of tiers) {
+        out.push({ k: 'box', x: X(tx), y: Y(ty), w: W(tw), h: H(th), r: 5, c });
+        // Icing running down from the top edge.
+        out.push({ k: 'box', x: X(tx), y: Y(ty), w: W(tw), h: H(0.09), r: 4, c: 0xffffff });
+        for (let i = 0; i < 4; i++) out.push({ k: 'disc', x: X(tx + tw * (0.14 + i * 0.24)), y: Y(ty + 0.1), r: R(0.065), c: 0xffffff });
+      }
+      for (const dx of [-0.42, -0.14, 0.14, 0.42]) out.push({ k: 'disc', x: X(dx), y: Y(0.32), r: R(0.045), c: 0xe23d4a });
+      for (const [dx, c] of [[-0.2, 0x3aa0ff], [0, 0xffd23f], [0.2, 0x35d07f]] as const) {
+        out.push({ k: 'line', p: [X(dx), Y(-0.22), X(dx), Y(-0.46)], w: Math.max(2, W(0.05)), c });
+        out.push({ k: 'oval', x: X(dx), y: Y(-0.54), rx: R(0.05), ry: R(0.08), c: 0xff9d3c });
+        out.push({ k: 'oval', x: X(dx), y: Y(-0.52), rx: R(0.025), ry: R(0.045), c: 0xffe98a });
+      }
+      break;
+    }
+    case 'balloon': {
+      const y = Y(-0.5);
+      const r = R(0.42);
+      out.push({ k: 'line', p: [X(0), Y(-0.02), X(0.06), Y(0.16), X(-0.05), Y(0.32), X(0), Y(0.5)], w: 1.5, c: 0xe6ecf5 });
+      out.push({ k: 'oval', x: cx, y, rx: r + 2.5, ry: r * 1.14 + 2.5, c: edge, a: 0.6 });
+      out.push({ k: 'oval', x: cx, y, rx: r, ry: r * 1.14, c: 0xe23d4a });
+      out.push({ k: 'poly', p: [cx - r * 0.14, y + r * 1.24, cx, y + r * 1.08, cx + r * 0.14, y + r * 1.24], c: 0xc22a38 });
+      out.push({ k: 'oval', x: cx - r * 0.34, y: y - r * 0.42, rx: r * 0.16, ry: r * 0.28, c: 0xffffff, a: 0.6 });
+      break;
+    }
+    case 'guitar': {
+      const wood = 0xd98a3a;
+      out.push({ k: 'line', p: [X(0), Y(-0.1), X(0), Y(-0.86)], w: Math.max(3, W(0.1)), c: 0x5a3a20 });
+      out.push({ k: 'box', x: X(-0.09), y: Y(-0.98), w: W(0.18), h: H(0.16), r: 3, c: 0x3a2412 });
+      for (const [dy, r] of [[0.2, 0.34], [-0.14, 0.25]] as const) out.push({ k: 'disc', x: X(0), y: Y(dy), r: R(r) + 2.5, c: edge, a: 0.6 });
+      out.push({ k: 'disc', x: X(0), y: Y(0.2), r: R(0.34), c: wood });
+      out.push({ k: 'disc', x: X(0), y: Y(-0.14), r: R(0.25), c: wood });
+      out.push({ k: 'disc', x: X(-0.1), y: Y(0.1), r: R(0.12), c: shade(wood, 0.35), a: 0.6 });
+      out.push({ k: 'disc', x: X(0), y: Y(0.04), r: R(0.1), c: 0x2a1a0c });
+      out.push({ k: 'box', x: X(-0.12), y: Y(0.28), w: W(0.24), h: H(0.06), r: 2, c: 0x3a2412 });
+      for (const dx of [-0.03, 0, 0.03]) out.push({ k: 'line', p: [X(dx), Y(0.3), X(dx), Y(-0.9)], w: 1, c: 0xf4f6fb, a: 0.85 });
+      break;
+    }
+    case 'dog': {
+      const fur = 0xc98a52;
+      const dark = 0x8a5a30;
+      out.push({ k: 'line', p: [X(-0.5), Y(0.02), X(-0.72), Y(-0.28)], w: Math.max(3, W(0.09)), c: fur });
+      for (const lx of [-0.34, -0.18, 0.2, 0.36]) out.push({ k: 'line', p: [X(lx), Y(0.2), X(lx), Y(0.48)], w: Math.max(3, W(0.1)), c: lx === -0.18 || lx === 0.2 ? dark : fur });
+      out.push({ k: 'oval', x: X(0), y: Y(0.1), rx: W(0.52) + 2.5, ry: H(0.25) + 2.5, c: edge, a: 0.6 });
+      out.push({ k: 'disc', x: X(0.5), y: Y(-0.2), r: R(0.27) + 2.5, c: edge, a: 0.6 });
+      out.push({ k: 'oval', x: X(0), y: Y(0.1), rx: W(0.52), ry: H(0.25), c: fur });
+      out.push({ k: 'oval', x: X(-0.1), y: Y(0.04), rx: W(0.2), ry: H(0.12), c: 0xfff1d6, a: 0.5 });
+      out.push({ k: 'disc', x: X(0.5), y: Y(-0.2), r: R(0.27), c: fur });
+      out.push({ k: 'oval', x: X(0.72), y: Y(-0.12), rx: W(0.16), ry: H(0.12), c: 0xfff1d6 });
+      out.push({ k: 'disc', x: X(0.85), y: Y(-0.16), r: R(0.05), c: 0x16202f });
+      out.push({ k: 'poly', p: [X(0.3), Y(-0.4), X(0.24), Y(0.02), X(0.46), Y(-0.3)], c: dark });
+      out.push({ k: 'disc', x: X(0.56), y: Y(-0.27), r: R(0.04), c: 0x16202f });
+      out.push({ k: 'line', p: [X(0.66), Y(-0.04), X(0.74), Y(0), X(0.82), Y(-0.05)], w: 1.5, c: 0x16202f });
+      out.push({ k: 'line', p: [X(0.3), Y(-0.02), X(0.52), Y(0.04)], w: Math.max(2, H(0.05)), c: 0xe23d4a });
       break;
     }
   }
