@@ -1,7 +1,6 @@
-/** The hurricane, on the real Matter.js: round and round, and three quarters of the health, once. */
+/** The hurricane and the black hole, on the real Matter.js: each takes its share of the health, once. */
 import { describe, expect, it } from 'vitest';
 import { BOSS_SKIN } from './ragdollDummies';
-import { HURRICANE } from './ragdollHurricane';
 import { makeStandingWorld, pinGap, run } from './ragdollTestkit.testkit';
 
 describe('the hurricane', () => {
@@ -43,10 +42,34 @@ describe('the hurricane', () => {
     world.grab(1, held, chest, { ...chest.position }, 0);
     world.hurricane.start();
     run(world, 60);
-    expect(boss.health).toBe(boss.full * (1 - HURRICANE.share));
+    expect(boss.health).toBe(250);
     expect(held.health).toBe(100);
     expect(fan.body.position.x).toBe(x);
     world.clear();
     expect(world.hurricane.left).toBe(0);
   });
+});
+
+describe('the black hole', () => {
+  it('sucks everything into the middle, takes five sixths of the health and spits everyone out alive', () => {
+    const world = makeStandingWorld(1300, 600);
+    const figures = [60, 250, 500, 800, 1000, 1240].map((x) => world.addFigure(x, 520)!);
+    const weight = world.addThing('weight', 150, 560)!;
+    const seesaw = world.addThing('seesaw', 1100, 560)!;
+    run(world, 60);
+    const pin = { ...seesaw.body.position };
+    const far = (at: { x: number; y: number }): number => Math.hypot(at.x - 650, at.y - 300);
+    expect(world.hole.start()).toBe(true);
+    expect(world.hole.start()).toBe(false);
+    run(world, 280, () => figures.forEach((figure) => expect(pinGap(figure)).toBeLessThan(12)));
+    for (const figure of figures) expect(far(figure.rig.parts.chest.position)).toBeLessThan(170);
+    expect(far(weight.body.position)).toBeLessThan(200);
+    expect(Math.hypot(seesaw.body.position.x - pin.x, seesaw.body.position.y - pin.y)).toBeLessThan(12);
+    run(world, 200);
+    expect(world.hole.left).toBe(0);
+    for (const figure of figures) {
+      expect(figure.health).toBeCloseTo(100 / 6, 6);
+      expect(figure.rig.parts.chest.position.y).toBeGreaterThan(300);
+    }
+  }, 30_000);
 });

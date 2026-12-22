@@ -19,7 +19,7 @@ export interface Box {
   h: number;
 }
 
-export const HUD_BUTTONS = ['goals', 'pause', 'slow', 'gravity', 'stand', 'wave', 'erupt', 'hurricane', 'sound', 'clear'] as const;
+export const HUD_BUTTONS = ['goals', 'pause', 'slow', 'gravity', 'stand', 'wave', 'erupt', 'hurricane', 'hole', 'sound', 'clear'] as const;
 export type HudButton = (typeof HUD_BUTTONS)[number];
 
 /** How a top-bar button shows itself: picture and words side by side, picture only, or words below. */
@@ -80,46 +80,49 @@ const looks = (look: ButtonLook, goals: ButtonLook = look): Record<HudButton, Bu
   wave: look,
   erupt: look,
   hurricane: look,
+  hole: look,
   sound: look,
   clear: look,
 });
 
 function topBar(width: number): Bar {
-  if (width >= 1240) {
-    const [stars, goals, pause, slow, gravity, stand, wave, erupt, hurricane, sound, clear] = fromRight(
-      [92, 104, 90, 104, 108, 112, 100, 98, 112, 84, 80],
+  if (width >= 1400) {
+    const [stars, goals, pause, slow, gravity, stand, wave, erupt, hurricane, hole, sound, clear] = fromRight(
+      [92, 104, 90, 104, 108, 112, 100, 98, 112, 108, 84, 80],
       width - 12,
       8,
       38,
       6,
     );
-    return { height: 54, stars, buttons: { goals, pause, slow, gravity, stand, wave, erupt, hurricane, sound, clear }, looks: looks('labelled') };
+    return { height: 54, stars, buttons: { goals, pause, slow, gravity, stand, wave, erupt, hurricane, hole, sound, clear }, looks: looks('labelled') };
   }
   if (width >= 640) {
-    const w = Math.min(40, Math.floor((width - 8 - BACK_PILL_W - 78 - 66 - 3 * 10) / 9));
-    const [stars, goals, pause, slow, gravity, stand, wave, erupt, hurricane, sound, clear] = fromRight(
-      [78, 66, w, w, w, w, w, w, w, w, w],
+    // Room for the words too, under the pictures?
+    const wide = width >= 1010;
+    const w = Math.min(wide ? 74 : 40, Math.floor((width - 8 - BACK_PILL_W - 78 - 66 - 3 * 11) / 10));
+    const [stars, goals, pause, slow, gravity, stand, wave, erupt, hurricane, hole, sound, clear] = fromRight(
+      [78, 66, w, w, w, w, w, w, w, w, w, w],
       width - 8,
-      7,
-      38,
+      wide ? 5 : 7,
+      wide ? 44 : 38,
       3,
     );
     return {
-      height: 50,
+      height: wide ? 54 : 50,
       stars,
-      buttons: { goals, pause, slow, gravity, stand, wave, erupt, hurricane, sound, clear },
-      looks: looks('icon', 'labelled'),
+      buttons: { goals, pause, slow, gravity, stand, wave, erupt, hurricane, hole, sound, clear },
+      looks: looks(wide ? 'captioned' : 'icon', 'labelled'),
     };
   }
   // A narrow phone: the counts and the sound sit beside the back pill and the controls get a row of their own.
   const [stars, goals, sound] = fromRight([78, 66, 36], width - SIDE, 6, 36, 5);
-  const w = Math.floor((width - SIDE * 2 - GAP * 7) / 8);
-  const row = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
-  const [pause, slow, gravity, stand, wave, erupt, hurricane, clear] = row;
+  const w = Math.floor((width - SIDE * 2 - GAP * 8) / 9);
+  const row = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
+  const [pause, slow, gravity, stand, wave, erupt, hurricane, hole, clear] = row;
   return {
     height: 98,
     stars,
-    buttons: { goals, pause, slow, gravity, stand, wave, erupt, hurricane, sound, clear },
+    buttons: { goals, pause, slow, gravity, stand, wave, erupt, hurricane, hole, sound, clear },
     looks: { ...looks('captioned', 'labelled'), sound: 'icon' },
   };
 }

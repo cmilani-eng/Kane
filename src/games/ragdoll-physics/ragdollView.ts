@@ -15,7 +15,7 @@ import { FAN, MAGNET, TORNADO } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
 import { ERUPTION } from './ragdollEruption';
-import type { Hurricane } from './ragdollHurricane';
+import type { Storm } from './ragdollStorm';
 import { TSUNAMI } from './ragdollTsunami';
 import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
 import { ART_SCALE, textureFor } from './ragdollTextures';
@@ -156,6 +156,7 @@ export class RagdollView {
     this.drawWave(world);
     this.drawLava(world);
     this.drawStorm(world.hurricane, world.width, world.height);
+    this.drawHole(world.hole, world.width, world.height);
   }
 
   // ---------------------------------------------------------------- dummies, objects, balloons
@@ -528,7 +529,7 @@ export class RagdollView {
   }
 
   /** The hurricane: arms of cloud winding out from the eye and turning with the wind. */
-  private drawStorm({ strength }: Hurricane, width: number, height: number): void {
+  private drawStorm({ strength }: Storm, width: number, height: number): void {
     if (strength <= 0) return;
     this.water.fillStyle(0x0c1830, 0.35 * strength).fillRect(0, 0, width, height);
     const turn = this.clock / 260;
@@ -543,6 +544,22 @@ export class RagdollView {
       this.water.lineStyle(cloud ? 20 : 4, cloud ? 0x9fc4e6 : 0xffffff, (cloud ? 0.24 : 0.5) * strength);
       this.water.strokePoints(line as Phaser.Math.Vector2[], false);
     }
+  }
+
+  /** The black hole: glowing rings falling in towards a dark middle that hides whatever is inside. */
+  private drawHole({ strength }: Storm, width: number, height: number): void {
+    if (strength <= 0) return;
+    const x = width / 2;
+    const y = height / 2;
+    const size = (95 + 4 * Math.sin(this.clock / 110)) * strength;
+    this.water.fillStyle(0x05030c, 0.4 * strength).fillRect(0, 0, width, height);
+    for (let i = 0; i < 6; i++) {
+      const fall = (this.clock / 1400 + i / 6) % 1;
+      this.water.lineStyle(3 + 5 * fall, i % 2 === 0 ? 0xc59bff : 0xff9a4a, 0.7 * fall * strength);
+      this.water.strokePoints(circlePoints(x, y, size + (1 - fall) * 230, 40) as Phaser.Math.Vector2[], true, true);
+    }
+    this.water.fillStyle(0xffb04a, 0.9).fillPoints(circlePoints(x, y, size + 7, 40) as Phaser.Math.Vector2[], true);
+    this.water.fillStyle(0x05030c, 1).fillPoints(circlePoints(x, y, size, 40) as Phaser.Math.Vector2[], true);
   }
 
   /** Lava spouting from the floor, which glows while the eruption lasts. */

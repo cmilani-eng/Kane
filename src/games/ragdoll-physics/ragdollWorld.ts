@@ -35,7 +35,7 @@ import {
   type ThingEntity,
 } from './ragdollEntities';
 import { Eruption } from './ragdollEruption';
-import { Hurricane } from './ragdollHurricane';
+import { Storm } from './ragdollStorm';
 import { FULL_HEALTH, roleOf, sizeOf } from './ragdollDummies';
 import { CATEGORY, FIGURE_BOTTOM, FIGURE_TOP, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
@@ -107,7 +107,8 @@ export class RagdollWorld implements Room {
   /** The wave, if there is one. */
   readonly tsunami: Tsunami = new Tsunami(this);
   readonly eruption: Eruption = new Eruption(this);
-  readonly hurricane: Hurricane = new Hurricane(this);
+  readonly hurricane: Storm = new Storm(this, 'hurricane');
+  readonly hole: Storm = new Storm(this, 'hole');
   /** What the characters are up to. */
   private readonly characters: Characters = new Characters(this);
   private readonly contacts = new Contacts(this, (figure, by, speed, closing) => this.struck(figure, by, speed, closing));
@@ -202,7 +203,7 @@ export class RagdollWorld implements Room {
     this.balance.hit(figure, by, theirSpeed);
     // Nothing harms a dummy while it is in your hand.
     if (this.isHeld(figure) || this.time < figure.sparedUntil) return;
-    // Nor does being bumped by one that a tsunami, an eruption or a hurricane has flung: those cost each of them a set share, no more.
+    // Nor does being bumped by one that a tsunami, an eruption or a storm has flung: those cost each of them a set share, no more.
     if (by.kind === 'figure' && this.time < by.sparedUntil) return;
     this.wear(figure, damageFrom(by, closing));
   }
@@ -227,7 +228,7 @@ export class RagdollWorld implements Room {
     return false;
   }
 
-  /** A tsunami, an eruption or a hurricane has caught a dummy: it goes floppy and loses this share of what it had when new. */
+  /** A tsunami, an eruption or a storm has caught a dummy: it goes floppy and loses this share of what it had when new. */
   soak(figure: FigureEntity, share: number, spareMs: number): void {
     this.balance.topple(figure.id);
     figure.sparedUntil = Math.max(figure.sparedUntil, this.time + spareMs);
@@ -536,6 +537,7 @@ export class RagdollWorld implements Room {
     this.tsunami.clear();
     this.eruption.clear();
     this.hurricane.clear();
+    this.hole.clear();
   }
 
   // ---------------------------------------------------------------- picking and holding
@@ -663,6 +665,7 @@ export class RagdollWorld implements Room {
       this.tsunami.step(STEP_MS);
       this.eruption.step(STEP_MS);
       this.hurricane.step(STEP_MS);
+      this.hole.step(STEP_MS);
       this.characters.step(STEP_MS);
       this.warp();
       this.balance.step(STEP_MS);
