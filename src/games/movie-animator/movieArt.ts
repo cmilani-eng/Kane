@@ -101,7 +101,7 @@ export function drawActors2d(
       }
     } else {
       if (sample.id === selectedId) drawSelection(g, px, py, scale * 0.5);
-      drawShapes(g, objectShapes(sample.variant as ObjectKind, px, py, scale, sample.stretch));
+      drawShapes(g, objectShapes(sample.variant as ObjectKind, px, py, scale, sample.stretch, false, sample.phase));
     }
   }
   return marks;

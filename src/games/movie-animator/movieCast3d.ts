@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { objectShapes } from './movieFigure';
+import { propMotion } from './moviePose';
 import type { ActorSample, BodyType, ObjectKind, PoseId } from './movieRules';
 import { paintShapes } from './movieShapes';
 
@@ -710,6 +711,7 @@ export function makeObject(kind: ObjectKind): THREE.Group {
       group.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.14, 12), toon(0x7a8598), 0, 0.3, 0));
       const flame = mesh(new THREE.ConeGeometry(0.13, 0.26, 10), toon(0xff9d3c, { emissive: 0xff7a1a, emissiveIntensity: 0.8 }), 0, 0.11, 0);
       flame.rotation.x = Math.PI;
+      flame.name = 'flame';
       group.add(flame);
       break;
     }
@@ -781,6 +783,7 @@ export function makeObject(kind: ObjectKind): THREE.Group {
       }
       const tail = mesh(new THREE.ConeGeometry(0.05, 0.3, 8), fur, -0.52, 0.62, 0);
       tail.rotation.z = 0.7;
+      tail.name = 'tail';
       group.add(tail);
       const collar = mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 16), toon(0xe23d4a), 0.32, 0.56, 0);
       collar.rotation.y = Math.PI / 2;
@@ -790,4 +793,15 @@ export function makeObject(kind: ObjectKind): THREE.Group {
     }
   }
   return group;
+}
+
+/** Moves a prop through its own little cycle; returns how much it stretches, for the stage to apply. */
+export function animateProp(group: THREE.Group, kind: ObjectKind, phase: number): number {
+  const motion = propMotion(kind, phase);
+  group.position.y = motion.lift * 0.9;
+  group.rotation.set(0, motion.spin * Math.PI * 2, -motion.sway);
+  const tail = group.getObjectByName('tail');
+  if (tail) tail.rotation.x = motion.wiggle * 0.6;
+  group.getObjectByName('flame')?.scale.setScalar(1 + motion.wiggle * 0.2);
+  return motion.stretch;
 }
