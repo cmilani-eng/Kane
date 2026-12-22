@@ -1755,7 +1755,7 @@ export const enGB = {
   'board.why.run': 'No score here yet: your best runs stay on your device',
   'run.pill': 'Getaway runner',
   'run.copy':
-    'You have the loot. Now run! Switch lanes to dodge the crates, jump the low barriers and grab power-ups. Pick your getaway: the hearts are your lives.',
+    'You have the loot. Now run! Switch lanes to dodge the crates, jump the low barriers and grab power-ups. Pick your getaway: Shop is the easiest and slowest, Electronics is medium, and Crown Jewels is the hardest and fastest. The hearts are your lives.',
   'run.controls':
     'Keys: ← → switch lanes · ↑ or Space jumps · Esc pauses. Touch: swipe left, right or up, or tap a side of the screen.',
   'run.mode.shop': 'Shop',
@@ -3538,7 +3538,7 @@ export const ptBR = {
   'board.why.run': 'Ainda sem pontos aqui: suas melhores fugas ficam no seu aparelho',
   'run.pill': 'Corrida de fuga',
   'run.copy':
-    'Você está com o tesouro. Agora corra! Troque de pista para desviar das caixas, pule as barreiras baixas e pegue poderes. Escolha sua fuga: os corações são suas vidas.',
+    'Você está com o tesouro. Agora corra! Troque de pista para desviar das caixas, pule as barreiras baixas e pegue poderes. Escolha sua fuga: a Loja é a mais fácil e lenta, Eletrônicos é a média, e Joias da Coroa é a mais difícil e rápida. Os corações são suas vidas.',
   'run.controls':
     'Teclas: ← → trocam de pista · ↑ ou Espaço pula · Esc pausa. Toque: deslize para a esquerda, direita ou para cima, ou toque em um lado da tela.',
   'run.mode.shop': 'Loja',
@@ -5317,7 +5317,7 @@ export const es = {
   'board.why.run': 'Aún sin puntos aquí: tus mejores huidas se quedan en tu dispositivo',
   'run.pill': 'Carrera de huida',
   'run.copy':
-    'Tienes el botín. ¡Ahora corre! Cambia de carril para esquivar las cajas, salta las barreras bajas y atrapa poderes. Elige tu huida: los corazones son tus vidas.',
+    'Tienes el botín. ¡Ahora corre! Cambia de carril para esquivar las cajas, salta las barreras bajas y atrapa poderes. Elige tu huida: la Tienda es la más fácil y lenta, Electrónica es la intermedia, y las Joyas de la Corona es la más difícil y rápida. Los corazones son tus vidas.',
   'run.controls':
     'Teclas: ← → cambian de carril · ↑ o Espacio salta · Esc pausa. Táctil: desliza a la izquierda, a la derecha o hacia arriba, o toca un lado de la pantalla.',
   'run.mode.shop': 'Tienda',
