@@ -31,12 +31,12 @@ export interface ModeSpec {
 }
 
 export const MODES: Record<ModeId, ModeSpec> = {
-  // Shop runs at the first version's speed times 4, as the owner asked. Electronics and Crown
-  // Jewels were tried at times 10 and 30, which nobody could play; they now keep Shop's rhythm
-  // of rows (0.44 s apart at the start) and are harder by what is in the rows, not by speed.
-  shop: { lives: 3, gap: 28, twoBlocked: 0.15, power: 0.25, speed: 64, maxSpeed: 96 },
-  electronics: { lives: 2, gap: 20, twoBlocked: 0.4, power: 0.15, speed: 45, maxSpeed: 68 },
-  jewels: { lives: 1, gap: 14, twoBlocked: 0.75, power: 0.03, speed: 32, maxSpeed: 48 },
+  // The owner's order of speeds: Crown Jewels fastest, Electronics second, Shop slowest. The gap
+  // grows with the speed so that rows never come too quickly to react to (see the pace test):
+  // at the start they are 0.94 s apart in Shop, 0.62 s in Electronics and 0.55 s in Crown Jewels.
+  shop: { lives: 3, gap: 30, twoBlocked: 0.15, power: 0.25, speed: 32, maxSpeed: 48 },
+  electronics: { lives: 2, gap: 28, twoBlocked: 0.4, power: 0.15, speed: 45, maxSpeed: 68 },
+  jewels: { lives: 1, gap: 33, twoBlocked: 0.75, power: 0.03, speed: 60, maxSpeed: 80 },
 };
 
 export const LANES = 3;
