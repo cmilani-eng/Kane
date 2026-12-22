@@ -145,7 +145,7 @@ export interface BattlefieldWorld {
   /** Hero runtime + ability VFX (see battlefieldHeroes). */
   heroRuntime: import('./battlefieldHeroes').HeroRuntime | null;
   enemyHeroRuntime: import('./battlefieldHeroes').HeroRuntime | null;
-  /** True after the player hero dies until re-recruited (minimap Down tip). */
+  /** True after the viewer's hero dies until re-recruited (minimap Down tip). */
   playerHeroDown: boolean;
   vfx: import('./battlefieldHeroes').HeroVfx[];
   /** Short combat hit / death pops (presentation). */
@@ -178,6 +178,7 @@ export interface BattlefieldWorld {
   enemyCoreHoldMs: number;
   /** Player under-attack edge alert (enemy damage on friendlies). */
   underAttackAlert: import('./battlefieldUnderAttack').UnderAttackAlert;
+  // The tallies below are the viewer's own (`controlTeam`): each client keeps its own, for display only.
   /** Enemy units removed this match (player kills). */
   playerUnitKills: number;
   /** Player units removed this match (losses). */
@@ -562,9 +563,14 @@ export function selectAt(
   return false;
 }
 
-/** A living unit on the player's team. */
-export function isLivingPlayerUnit(u: BattlefieldUnit): boolean {
-  return u.team === 'player' && u.hp > 0;
+/** The side playing against this client's player. */
+export function rivalTeam(world: BattlefieldWorld): BattlefieldTeam {
+  return world.controlTeam === 'player' ? 'enemy' : 'player';
+}
+
+/** A living unit on the viewer's own team. */
+export function isLivingPlayerUnit(world: BattlefieldWorld, u: BattlefieldUnit): boolean {
+  return u.team === world.controlTeam && u.hp > 0;
 }
 
 /** Nearest player unit under a world point (for click / double-tap). */
@@ -665,7 +671,7 @@ export function moveUnitsForTeam(
 ): void {
   const selected = units;
   if (selected.length === 0) return;
-  if (team === 'player') recordPlayerAction(world);
+  if (team === world.controlTeam) recordPlayerAction(world);
   selected.forEach((u, i) => {
     u.attackTargetId = null;
     u.gatherNodeId = null;

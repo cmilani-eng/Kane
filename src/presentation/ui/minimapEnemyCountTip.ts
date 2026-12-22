@@ -8,14 +8,14 @@
  * sight reach / structure count).
  */
 import { enemyRevealed } from '../../gameplay/battlefield/battlefieldFog';
-import type { BattlefieldWorld } from '../../gameplay/battlefield/battlefieldWorld';
+import { rivalTeam, type BattlefieldWorld } from '../../gameplay/battlefield/battlefieldWorld';
 import { t } from '../../i18n';
 
 /** Living enemy units currently visible through fog (minimap threat count). */
 export function countVisibleEnemies(world: BattlefieldWorld): number {
   let n = 0;
   for (const u of world.units) {
-    if (u.team !== 'enemy' || u.hp <= 0) continue;
+    if (u.team !== rivalTeam(world) || u.hp <= 0) continue;
     if (!enemyRevealed(world.fog, u.x, u.y)) continue;
     n++;
   }

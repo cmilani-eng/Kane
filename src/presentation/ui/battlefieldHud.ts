@@ -11,10 +11,12 @@ import { livingByTeam } from '../../gameplay/battlefield/battlefieldCombat';
 import {
   castHeroAbility,
   heroHudState,
+  heroRuntimeOf,
   recruitHero,
 } from '../../gameplay/battlefield/battlefieldHeroes';
 import {
   countIdleWorkers,
+  isLivingWorker,
   nearestIdleGatherResource,
   selectOrCycleIdleWorkers,
   type IdleChipResult,
@@ -154,7 +156,7 @@ export class BattlefieldHud {
   constructor(scene: Phaser.Scene, world: BattlefieldWorld) {
     this.scene = scene;
     this.world = world;
-    this.speciesId = world.speciesId;
+    this.speciesId = world.controlTeam === 'player' ? world.speciesId : world.enemySpeciesId;
 
     const accent =
       this.speciesId === 'weirdos'
@@ -624,8 +626,8 @@ export class BattlefieldHud {
           return;
         }
         if (e.slot === 'recruit') {
-          if (recruitHero(this.world, 'player')) playSfx('hero');
-        } else if (castHeroAbility(this.world, e.slot, 'player')) {
+          if (recruitHero(this.world, this.world.controlTeam)) playSfx('hero');
+        } else if (castHeroAbility(this.world, e.slot, this.world.controlTeam)) {
           playSfx('ability');
         }
       });
@@ -992,12 +994,12 @@ export class BattlefieldHud {
   }
 
   refresh(statusText: string, hintText: string, dtMs = 16): void {
-    const w = this.world.wallet;
+    const w = walletOf(this.world, this.world.controlTeam);
     this.goldText.setText(t('hud.gold', { n: Math.floor(w.gold) }));
     this.crystalText.setText(
       t('hud.crystals', { n: Math.floor(w.magic_crystals) }),
     );
-    const pop = livingByTeam(this.world, 'player');
+    const pop = livingByTeam(this.world, this.world.controlTeam);
     const cap = flags.unitCap;
     this.supplyText.setText(formatSupplyLine(pop, cap));
     this.fitResourceStrip();
@@ -1039,7 +1041,7 @@ export class BattlefieldHud {
       const pulse = 0.72 + 0.28 * Math.sin(this.idlePulseMs / 900);
       const holding = this.world.units.some(
         (u) =>
-          u.team === 'player' &&
+          u.team === this.world.controlTeam &&
           u.canGather &&
           u.carrying > 0 &&
           !u.moveTarget &&
@@ -1047,7 +1049,7 @@ export class BattlefieldHud {
           u.gatherNodeId == null,
       );
       const cycling = this.world.units.some(
-        (u) => u.selected && u.team === 'player' && u.canGather && u.hp > 0,
+        (u) => u.selected && isLivingWorker(this.world, u),
       );
       const action = t(cycling ? 'hud.idleCycle' : 'hud.idleTap');
       const gatherTip = holding
@@ -1078,7 +1080,7 @@ export class BattlefieldHud {
     if (idleMilN > 0) {
       const pulse = 0.72 + 0.28 * Math.sin(this.idleMilPulseMs / 900);
       const cycling = this.world.units.some(
-        (u) => u.selected && isIdleMilitary(u),
+        (u) => u.selected && isIdleMilitary(this.world, u),
       );
       const action = t(cycling ? 'hud.idleCycle' : 'hud.idleTap');
       const threat = nearestIdleArmyThreatArrow(this.world);
@@ -1154,7 +1156,7 @@ export class BattlefieldHud {
     // Brutes: live Rage count on match line
     this.matchLine.setText(this.matchupLine());
 
-    const rt = this.world.heroRuntime;
+    const rt = heroRuntimeOf(this.world, this.world.controlTeam);
     for (const b of this.abilityBtns) {
       if (b.slot === 'recruit') {
         const ready = !rt;
@@ -1183,7 +1185,7 @@ export class BattlefieldHud {
         continue;
       }
       const charges = abilityChargesLeft(
-        walletOf(this.world, 'player').magic_crystals,
+        walletOf(this.world, this.world.controlTeam).magic_crystals,
         ab?.costCrystals ?? 0,
       );
       if (charges == null) {
@@ -1264,7 +1266,9 @@ export class BattlefieldHud {
   }
 
   private matchupLine(): string {
-    const enemy = speciesName(this.world.enemySpeciesId);
+    const enemy = speciesName(
+      this.world.controlTeam === 'player' ? this.world.enemySpeciesId : this.world.speciesId,
+    );
     const difficulty = difficultyCopy(this.world.aiDifficulty).label;
     const letter =
       this.speciesId === 'nobles' ? 'F' : this.speciesId === 'weirdos' ? 'M' : 'R';
@@ -1273,10 +1277,10 @@ export class BattlefieldHud {
       return t('hud.vs', { enemy, difficulty, mechanic });
     }
     const hot = this.world.units.filter(
-      (u) => u.team === 'player' && u.enraged && u.hp > 0,
+      (u) => u.team === this.world.controlTeam && u.enraged && u.hp > 0,
     ).length;
     const locked = this.world.units.filter(
-      (u) => u.team === 'player' && u.rageLocked && u.hp > 0,
+      (u) => u.team === this.world.controlTeam && u.rageLocked && u.hp > 0,
     ).length;
     return t('hud.vsRage', {
       enemy,

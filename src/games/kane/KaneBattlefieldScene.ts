@@ -107,7 +107,7 @@ import { touchLongPressAction } from '../../gameplay/battlefield/touchLongPress'
 import { spawnControlGroupAssignFx, spawnControlGroupRecallFx } from '../../gameplay/battlefield/battlefieldControlGroupFx';
 import { spawnStopPulses } from '../../gameplay/battlefield/battlefieldStopFx';
 import { findPlayerBasePoint } from '../../gameplay/battlefield/playerBase';
-import { clearSelection, createBattlefieldWorld, findUnitAtForTeam, issueMoveSelected, recordPlayerAction, selectAllVisibleSameType, selectAt, selectInRect, selectedCount, selectedUnits, type BattlefieldBuilding, type BattlefieldWorld, type ResourceNode } from '../../gameplay/battlefield/battlefieldWorld';
+import { clearSelection, createBattlefieldWorld, findUnitAtForTeam, issueMoveSelected, recordPlayerAction, rivalTeam, selectAllVisibleSameType, selectAt, selectInRect, selectedCount, selectedUnits, type BattlefieldBuilding, type BattlefieldWorld, type ResourceNode } from '../../gameplay/battlefield/battlefieldWorld';
 import {
   enemyRevealed,
   isExplored,
@@ -859,7 +859,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       stockGold: walletOf(this.world, this.me).gold,
       stockCrystals: walletOf(this.world, this.me).magic_crystals,
       playerActions: this.world.playerActions,
-      armyCount: this.world.units.filter((u) => isMilitaryUnit(u)).length,
+      armyCount: this.world.units.filter((u) => isMilitaryUnit(this.world, u)).length,
       buildingCount: this.world.buildings.filter(
         (b) => b.team === this.me && b.hp > 0,
       ).length,
@@ -1895,9 +1895,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       durationMs: Math.max(0, Math.floor(this.matchElapsedMs)),
       playerUnitsLeft,
       playerBuildingsLeft,
-      // The simulation counts from the host's side; the guest's kills are the host's losses.
-      playerUnitKills: this.me === 'player' ? this.world.playerUnitKills : this.world.playerUnitLosses,
-      playerUnitLosses: this.me === 'player' ? this.world.playerUnitLosses : this.world.playerUnitKills,
+      playerUnitKills: this.world.playerUnitKills,
+      playerUnitLosses: this.world.playerUnitLosses,
       playerUnitsTrained: this.world.playerUnitsTrained,
       playerBuildingsLost: this.world.playerBuildingsLost,
       playerGoldGathered: this.world.playerGoldGathered,
@@ -2038,12 +2037,12 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     const endedAtMs = Date.now();
     const id = makeMatchSummaryId(endedAtMs);
     const playerUnitsLeft = livingByTeam(this.world, this.me);
-    const enemyUnitsLeft = livingByTeam(this.world, 'enemy');
+    const enemyUnitsLeft = livingByTeam(this.world, rivalTeam(this.world));
     const playerBuildingsLeft = this.world.buildings.filter(
       (b) => b.team === this.me && b.hp > 0,
     ).length;
     const enemyBuildingsLeft = this.world.buildings.filter(
-      (b) => b.team === 'enemy' && b.hp > 0,
+      (b) => b.team === rivalTeam(this.world) && b.hp > 0,
     ).length;
     const durationMs = Math.max(0, Math.floor(this.matchElapsedMs));
     const won = result === 'victory';
@@ -2094,7 +2093,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     const n = selectedCount(this.world);
     const sel = selectedUnits(this.world);
     const friends = livingByTeam(this.world, this.me);
-    const foes = livingByTeam(this.world, 'enemy');
+    const foes = livingByTeam(this.world, rivalTeam(this.world));
     const b = this.selectedBuilding;
     const node =
       n > 0 || b ? null : this.selectedNode;
@@ -2228,7 +2227,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     for (const b of this.world.buildings) {
       livingBuildingIds.add(b.id);
       if (view && !inView(view, b.x, b.y)) continue;
-      if (b.team === 'enemy') {
+      if (b.team !== this.me) {
         const revealed = enemyRevealed(this.world.fog, b.x, b.y);
         if (revealed) {
           noteEnemyBuildingVisible(
@@ -2269,7 +2268,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         selected: !!b.selected,
         timeMs: this.animTimeMs,
       });
-      drawProductionQueueFeedback(g, b, this.animTimeMs);
+      drawProductionQueueFeedback(g, b, b.team === this.me, this.animTimeMs);
       if (!b.complete) {
         const bw = b.radius * 2;
         g.fillStyle(0x222222, 0.8);
@@ -2288,7 +2287,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
 
     for (const s of this.world.stockpiles) {
       if (view && !inView(view, s.x, s.y)) continue;
-      if (s.team === 'enemy' && !enemyRevealed(this.world.fog, s.x, s.y)) {
+      if (s.team !== this.me && !enemyRevealed(this.world.fog, s.x, s.y)) {
         continue;
       }
       g.lineStyle(1, s.team === this.me ? 0xf0c75e : 0xc4a0e0, 0.35);
@@ -2315,7 +2314,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
 
     for (const u of this.world.units) {
       if (view && !inView(view, u.x, u.y)) continue;
-      if (u.team === 'enemy' && !enemyRevealed(this.world.fog, u.x, u.y)) {
+      if (u.team !== this.me && !enemyRevealed(this.world.fog, u.x, u.y)) {
         continue;
       }
       if (u.selected) {

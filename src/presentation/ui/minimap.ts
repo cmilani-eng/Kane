@@ -32,9 +32,10 @@ import {
   TOUCH_LONG_PRESS_SLOP_PX,
   touchLongPressAction,
 } from '../../gameplay/battlefield/touchLongPress';
-import type {
-  BattlefieldBuilding,
-  BattlefieldWorld,
+import {
+  rivalTeam,
+  type BattlefieldBuilding,
+  type BattlefieldWorld,
 } from '../../gameplay/battlefield/battlefieldWorld';
 import type { RtsCamera } from '../camera/rtsCamera';
 import { playSfx } from '../audio/sfx';
@@ -692,9 +693,9 @@ export class Minimap {
       const x = this.mapX + f.x * sx;
       const y = this.mapY + f.y * sy;
       const col =
-        f.owner === 'player'
+        f.owner === this.world.controlTeam
           ? 0x7ec8ff
-          : f.owner === 'enemy'
+          : f.owner === rivalTeam(this.world)
             ? 0xe87aa8
             : 0xb8c9d9;
       g.fillStyle(col, 1);
@@ -704,10 +705,10 @@ export class Minimap {
     // Buildings
     for (const b of this.world.buildings) {
       if (b.hp <= 0) continue;
-      if (b.team === 'enemy' && !enemyRevealed(fog, b.x, b.y)) continue;
+      if (b.team === rivalTeam(this.world) && !enemyRevealed(fog, b.x, b.y)) continue;
       const x = this.mapX + b.x * sx;
       const y = this.mapY + b.y * sy;
-      const player = b.team === 'player';
+      const player = b.team === this.world.controlTeam;
       const selected = !!b.selected;
       if (selected) {
         g.lineStyle(2, 0xfff8e8, selPulse);
@@ -733,11 +734,11 @@ export class Minimap {
     const idlePulse = 0.35 + 0.25 * Math.sin(this.pulseMs / 850);
     for (const u of this.world.units) {
       if (u.hp <= 0 || u.selected) continue;
-      if (u.team === 'enemy' && !enemyRevealed(fog, u.x, u.y)) continue;
+      if (u.team === rivalTeam(this.world) && !enemyRevealed(fog, u.x, u.y)) continue;
       const x = this.mapX + u.x * sx;
       const y = this.mapY + u.y * sy;
-      const player = u.team === 'player';
-      if (isIdleWorker(u)) {
+      const player = u.team === this.world.controlTeam;
+      if (isIdleWorker(this.world, u)) {
         g.lineStyle(1.5, u.carrying > 0 ? 0xffc857 : 0xf0c75e, idlePulse);
         g.strokeCircle(x, y, 5.5);
       }
@@ -884,7 +885,7 @@ export class Minimap {
       .setVisible(true);
 
     // Supply · used/cap under clock
-    const pop = livingByTeam(this.world, 'player');
+    const pop = livingByTeam(this.world, this.world.controlTeam);
     this.supplyLabel
       .setText(minimapSupplyTipText(pop, flags.unitCap))
       .setPosition(this.mapX + this.mapW / 2, this.mapY + this.mapH + 16)
@@ -899,7 +900,7 @@ export class Minimap {
     // Army · n under pop (living player combat units)
     let armyN = 0;
     for (const u of this.world.units) {
-      if (isMilitaryUnit(u)) armyN++;
+      if (isMilitaryUnit(this.world, u)) armyN++;
     }
     this.armyLabel
       .setText(minimapArmyCountTipText(armyN))
@@ -915,7 +916,7 @@ export class Minimap {
     // Buildings · n under workers (living player buildings)
     let bldN = 0;
     for (const b of this.world.buildings) {
-      if (b.team === 'player' && b.hp > 0) bldN++;
+      if (b.team === this.world.controlTeam && b.hp > 0) bldN++;
     }
     this.buildingsLabel
       .setText(minimapBuildingCountTipText(bldN))
@@ -940,7 +941,7 @@ export class Minimap {
     // Selected · n under fog (living player units currently selected)
     let selN = 0;
     for (const u of this.world.units) {
-      if (u.selected && u.team === 'player' && u.hp > 0) selN++;
+      if (u.selected && u.team === this.world.controlTeam && u.hp > 0) selN++;
     }
     this.selectedLabel
       .setText(minimapSelectedCountTipText(selN))
@@ -948,7 +949,7 @@ export class Minimap {
       .setVisible(true);
 
     // Gold · n under selected (player gold wallet; pairs with Crystal)
-    const wallet = walletOf(this.world, 'player');
+    const wallet = walletOf(this.world, this.world.controlTeam);
     this.goldLabel
       .setText(minimapGoldStockTipText(wallet.gold))
       .setPosition(this.mapX + this.mapW / 2, this.mapY + this.mapH + 112)
@@ -992,11 +993,11 @@ export class Minimap {
     // Selected unit blips — on top of camera/order so selection never hides
     for (const u of this.world.units) {
       if (u.hp <= 0 || !u.selected) continue;
-      if (u.team === 'enemy' && !enemyRevealed(fog, u.x, u.y)) continue;
+      if (u.team === rivalTeam(this.world) && !enemyRevealed(fog, u.x, u.y)) continue;
       const x = this.mapX + u.x * sx;
       const y = this.mapY + u.y * sy;
-      const blip = minimapSelectedUnitBlip(u.team === 'player');
-      if (isIdleWorker(u)) {
+      const blip = minimapSelectedUnitBlip(u.team === this.world.controlTeam);
+      if (isIdleWorker(this.world, u)) {
         g.lineStyle(1.5, u.carrying > 0 ? 0xffc857 : 0xf0c75e, idlePulse);
         g.strokeCircle(x, y, 5.5);
       }

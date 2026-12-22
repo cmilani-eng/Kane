@@ -6,7 +6,7 @@ import { MAP } from '../../config/balance';
 import { dist } from '../math';
 import { pushCombatFx } from './battlefieldCombatFx';
 import { walletOf } from './battlefieldEconomy';
-import type { BattlefieldTeam, BattlefieldWorld } from './battlefieldWorld';
+import { rivalTeam, type BattlefieldTeam, type BattlefieldWorld } from './battlefieldWorld';
 
 export const CORE_FRAGMENT = {
   captureRange: 78,
@@ -97,8 +97,8 @@ export function tickCoreHoldTimers(world: BattlefieldWorld, dtMs: number): void 
 
 export type CoreHoldBannerState = {
   visible: boolean;
-  /** Whose hold clock is the threat/win being shown. */
-  side: 'player' | 'enemy' | null;
+  /** Whose hold clock is shown: the viewer's own, or their rival's. */
+  side: 'mine' | 'rival' | null;
   owned: number;
   needed: number;
   /** ms remaining until that side wins. */
@@ -110,28 +110,29 @@ export type CoreHoldBannerState = {
 export function coreHoldBannerState(world: BattlefieldWorld): CoreHoldBannerState {
   const needed = CORE_FRAGMENT.holdNeeded;
   const totalMs = CORE_FRAGMENT.holdWinMs;
-  const playerOwned = countOwnedCores(world, 'player');
-  const enemyOwned = countOwnedCores(world, 'enemy');
-  const playerMs = world.playerCoreHoldMs ?? 0;
-  const enemyMs = world.enemyCoreHoldMs ?? 0;
+  const mineOwned = countOwnedCores(world, world.controlTeam);
+  const rivalOwned = countOwnedCores(world, rivalTeam(world));
+  const host = world.controlTeam === 'player';
+  const mineMs = (host ? world.playerCoreHoldMs : world.enemyCoreHoldMs) ?? 0;
+  const rivalMs = (host ? world.enemyCoreHoldMs : world.playerCoreHoldMs) ?? 0;
 
-  if (playerOwned >= needed) {
+  if (mineOwned >= needed) {
     return {
       visible: true,
-      side: 'player',
-      owned: playerOwned,
+      side: 'mine',
+      owned: mineOwned,
       needed,
-      remainMs: Math.max(0, totalMs - playerMs),
+      remainMs: Math.max(0, totalMs - mineMs),
       totalMs,
     };
   }
-  if (enemyOwned >= needed) {
+  if (rivalOwned >= needed) {
     return {
       visible: true,
-      side: 'enemy',
-      owned: enemyOwned,
+      side: 'rival',
+      owned: rivalOwned,
       needed,
-      remainMs: Math.max(0, totalMs - enemyMs),
+      remainMs: Math.max(0, totalMs - rivalMs),
       totalMs,
     };
   }
@@ -177,14 +178,16 @@ export function coreHudModel(world: BattlefieldWorld): CoreHudModel | null {
   const list = world.coreFragments ?? [];
   if (list.length === 0) return null;
 
+  const mine = world.controlTeam;
+  const rival = rivalTeam(world);
   let ours = 0;
   let theirs = 0;
   let open = 0;
   let best: CoreHudEvent | null = null;
 
   for (const f of list) {
-    if (f.owner === 'player') ours++;
-    else if (f.owner === 'enemy') theirs++;
+    if (f.owner === mine) ours++;
+    else if (f.owner === rival) theirs++;
     else open++;
 
     const { player, enemy } = teamPresent(world, f);
@@ -192,7 +195,7 @@ export function coreHudModel(world: BattlefieldWorld): CoreHudModel | null {
       best = preferCoreEvent(best, 3, { tone: 'contest', pct: 0, owned: 0, needed: 0, clock: '' });
       continue;
     }
-    if (f.captureTeam === 'player' && f.captureProgress > 0.02) {
+    if (f.captureTeam === mine && f.captureProgress > 0.02) {
       best = preferCoreEvent(best, 2, {
         tone: 'capture',
         pct: Math.floor(f.captureProgress * 100),
@@ -202,7 +205,7 @@ export function coreHudModel(world: BattlefieldWorld): CoreHudModel | null {
       });
       continue;
     }
-    if (f.captureTeam === 'enemy' && f.captureProgress > 0.02) {
+    if (f.captureTeam === rival && f.captureProgress > 0.02) {
       best = preferCoreEvent(best, 1, {
         tone: 'enemyCapture',
         pct: Math.floor(f.captureProgress * 100),
@@ -214,7 +217,7 @@ export function coreHudModel(world: BattlefieldWorld): CoreHudModel | null {
   }
 
   const banner = coreHoldBannerState(world);
-  if (banner.visible && banner.side === 'player') {
+  if (banner.visible && banner.side === 'mine') {
     best = preferCoreEvent(best, 4, {
       tone: 'win',
       pct: 0,
@@ -222,7 +225,7 @@ export function coreHudModel(world: BattlefieldWorld): CoreHudModel | null {
       needed: banner.needed,
       clock: formatHoldClock(banner.remainMs),
     });
-  } else if (banner.visible && banner.side === 'enemy') {
+  } else if (banner.visible && banner.side === 'rival') {
     best = preferCoreEvent(best, 4, {
       tone: 'lose',
       pct: 0,
@@ -261,7 +264,7 @@ function claimBurst(
   f: CoreFragment,
   team: BattlefieldTeam,
 ): void {
-  const color = team === 'player' ? 0x7ec8ff : 0xe87aa8;
+  const color = team === world.controlTeam ? 0x7ec8ff : 0xe87aa8;
   pushCombatFx(world, 'core_burst', f.x, f.y, color, f.radius * 2.2, 520);
   // Extra spark rings
   pushCombatFx(world, 'core_pulse', f.x, f.y, 0xfff8e8, f.radius * 1.4, 280);
@@ -293,7 +296,7 @@ export function tickCoreFragments(world: BattlefieldWorld, dtMs: number): void {
       );
       // Soft pulse while contesting (throttle via progress notches)
       if (Math.floor(prev * 4) !== Math.floor(f.captureProgress * 4)) {
-        const c = contester === 'player' ? 0x7ec8ff : 0xe87aa8;
+        const c = contester === world.controlTeam ? 0x7ec8ff : 0xe87aa8;
         pushCombatFx(
           world,
           'core_pulse',

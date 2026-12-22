@@ -24,6 +24,7 @@ import { notifyUnderAttack, tickUnderAttackAlert } from './battlefieldUnderAttac
 import { setUnitPath } from './battlefieldPathfinding';
 import {
   recordPlayerAction,
+  rivalTeam,
   type BattlefieldBuilding,
   type BattlefieldUnit,
   type BattlefieldWorld,
@@ -153,8 +154,8 @@ function removeDead(world: BattlefieldWorld): void {
   for (let i = world.units.length - 1; i >= 0; i--) {
     const u = world.units[i]!;
     if (u.hp > 0) continue;
-    if (u.team === 'enemy') world.playerUnitKills += 1;
-    else if (u.team === 'player') world.playerUnitLosses += 1;
+    if (u.team === world.controlTeam) world.playerUnitLosses += 1;
+    else if (u.team !== 'neutral') world.playerUnitKills += 1;
     spawnDeathFx(world, u.x, u.y, u.radius, u.color);
     world.units.splice(i, 1);
   }
@@ -238,7 +239,7 @@ export function tickBattlefieldCombat(
         const b = t as BattlefieldBuilding;
         damageBuilding(world, b, raw);
         spawnBuildingHitFx(world, b.x, b.y, b.radius);
-        if (b.team === 'player' && u.team === 'enemy') {
+        if (b.team === world.controlTeam && u.team === rivalTeam(world)) {
           const keep = !!getBuildingType(b.typeId).isMainHall;
           notifyUnderAttack(world, b.x, b.y, {
             severity: keep ? 'critical' : 'normal',
@@ -254,7 +255,7 @@ export function tickBattlefieldCombat(
           rageIncomingMult(victim);
         if (victim.hp <= 0) victim.hp = 0;
         spawnHitFx(world, victim.x, victim.y, victim.radius, victim.color);
-        if (victim.team === 'player' && u.team === 'enemy') {
+        if (victim.team === world.controlTeam && u.team === rivalTeam(world)) {
           const hero = !!getUnitType(victim.typeId).isHero;
           notifyUnderAttack(world, victim.x, victim.y, {
             severity: hero ? 'critical' : 'normal',

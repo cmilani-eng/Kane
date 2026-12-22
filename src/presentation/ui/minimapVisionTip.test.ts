@@ -114,6 +114,7 @@ describe('minimapVisionTipText', () => {
 describe('maxPlayerVisionTiles', () => {
   it('takes the max living player vision in tiles', () => {
     const world = {
+      controlTeam: 'player',
       units: [
         { team: 'player', hp: 10, vision: 160 },
         { team: 'player', hp: 10, vision: 320 },

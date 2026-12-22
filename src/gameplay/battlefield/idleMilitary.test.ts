@@ -10,23 +10,23 @@ import { isMilitaryUnit } from './selectMilitary';
 describe('idle military', () => {
   it('treats standing combat units as idle and ignores workers', () => {
     const world = createBattlefieldWorld('brutes', 'normal');
-    const mil = world.units.filter(isMilitaryUnit);
+    const mil = world.units.filter((u) => isMilitaryUnit(world, u));
     expect(mil.length).toBeGreaterThan(0);
     for (const u of mil) {
       u.moveTarget = null;
       u.path = [];
       u.attackTargetId = null;
-      expect(isIdleMilitary(u)).toBe(true);
+      expect(isIdleMilitary(world, u)).toBe(true);
     }
     const workers = world.units.filter((u) => u.canGather && u.hp > 0);
     expect(workers.length).toBeGreaterThan(0);
-    expect(workers.every((u) => !isIdleMilitary(u))).toBe(true);
+    expect(workers.every((u) => !isIdleMilitary(world, u))).toBe(true);
     expect(countIdleMilitary(world)).toBe(mil.length);
   });
 
   it('first tap selects all idle; further taps cycle one and focus', () => {
     const world = createBattlefieldWorld('brutes', 'normal');
-    const mil = world.units.filter(isMilitaryUnit);
+    const mil = world.units.filter((u) => isMilitaryUnit(world, u));
     for (const u of mil) {
       u.moveTarget = null;
       u.path = [];
@@ -51,13 +51,13 @@ describe('idle military', () => {
 
   it('excludes units that are moving or attacking', () => {
     const world = createBattlefieldWorld('brutes', 'normal');
-    const u = world.units.find(isMilitaryUnit)!;
+    const u = world.units.find((u) => isMilitaryUnit(world, u))!;
     u.moveTarget = { x: 10, y: 10 };
     u.path = [];
     u.attackTargetId = null;
-    expect(isIdleMilitary(u)).toBe(false);
+    expect(isIdleMilitary(world, u)).toBe(false);
     u.moveTarget = null;
     u.attackTargetId = 99;
-    expect(isIdleMilitary(u)).toBe(false);
+    expect(isIdleMilitary(world, u)).toBe(false);
   });
 });

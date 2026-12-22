@@ -4,9 +4,10 @@
  */
 import Phaser from 'phaser';
 import { enemyRevealed } from '../../gameplay/battlefield/battlefieldFog';
-import type {
-  BattlefieldBuilding,
-  BattlefieldWorld,
+import {
+  rivalTeam,
+  type BattlefieldBuilding,
+  type BattlefieldWorld,
 } from '../../gameplay/battlefield/battlefieldWorld';
 import { t } from '../../i18n';
 import { inView, type ViewBounds } from '../perf/mobileBudget';
@@ -31,7 +32,7 @@ export class BuildingGhostAgeLabels {
   ): void {
     const keep = new Set<number>();
     for (const b of world.buildings) {
-      if (b.team !== 'enemy' || b.hp <= 0) continue;
+      if (b.team !== rivalTeam(world) || b.hp <= 0) continue;
       if (enemyRevealed(world.fog, b.x, b.y)) continue;
       if (view && !inView(view, b.x, b.y)) continue;
       const ageSec = enemyBuildingGhostAgeSec(lastSeen, b.id, nowMs);

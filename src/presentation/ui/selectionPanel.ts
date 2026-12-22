@@ -117,6 +117,7 @@ import {
   unitTrainGoldLabel,
 } from './unitTrainGold';
 import { sharedUnitVisionLabel, unitVisionLabel } from './unitVision';
+import { heroRuntimeOf } from '../../gameplay/battlefield/battlefieldHeroes';
 import type {
   BattlefieldBuilding,
   BattlefieldUnit,
@@ -592,7 +593,7 @@ export function buildSelectionView(
     const b = selectedBuilding;
     const bdef = getBuildingType(b.typeId);
     const species = speciesCopy(bdef.speciesId);
-    const wallet = walletOf(world, 'player');
+    const wallet = walletOf(world, world.controlTeam);
     const ready = b.complete;
     const trains = bdef.trains.map((typeId) => {
       const u = getUnitType(typeId);
@@ -609,7 +610,7 @@ export function buildSelectionView(
       };
     });
     const places: SelectionPlaceOption[] =
-      b.team === 'player' && bdef.isMainHall
+      b.team === world.controlTeam && bdef.isMainHall
         ? placeableBuildings(bdef.speciesId).map((typeId) => {
             const pdef = getBuildingType(typeId);
             const costGold = pdef.cost.gold ?? 0;
@@ -693,7 +694,7 @@ export function buildSelectionView(
     const def = RESOURCES[selectedNode.resourceId];
     const gathering = world.units.filter(
       (u) =>
-        u.team === 'player' &&
+        u.team === world.controlTeam &&
         u.hp > 0 &&
         u.canGather &&
         u.gatherNodeId === selectedNode.id,
@@ -773,9 +774,9 @@ export function buildSelectionView(
       tags,
       attackMoveArmed,
       abilities: heroAbilityViews(world, u),
-      formation: formationViewFor(alive),
-      rage: rageViewFor(alive),
-      mutation: mutationViewFor(alive),
+      formation: formationViewFor(world, alive),
+      rage: rageViewFor(world, alive),
+      mutation: mutationViewFor(world, alive),
       controlHint: controlHintFor(world, alive),
       carryLine: carry.line,
       carryCrystal: carry.crystal,
@@ -852,9 +853,9 @@ export function buildSelectionView(
     tags,
     attackMoveArmed,
     abilities: null,
-    formation: formationViewFor(alive),
-    rage: rageViewFor(alive),
-    mutation: mutationViewFor(alive),
+    formation: formationViewFor(world, alive),
+    rage: rageViewFor(world, alive),
+    mutation: mutationViewFor(world, alive),
     controlHint: controlHintFor(world, alive),
     carryLine: carry.line,
     carryCrystal: carry.crystal,
@@ -945,10 +946,10 @@ function controlHintFor(
   world: BattlefieldWorld,
   units: BattlefieldUnit[],
 ): string | null {
-  const player = units.filter((u) => u.team === 'player' && u.hp > 0);
+  const player = units.filter((u) => u.team === world.controlTeam && u.hp > 0);
   if (player.length === 0) return null;
   const hasGrabber = player.some((u) => u.typeId === 'grabber');
-  const formation = formationViewFor(units);
+  const formation = formationViewFor(world, units);
   const hero = player.find((u) => !!getUnitType(u.typeId).isHero);
   if (hero) {
     const def = heroForSpecies(hero.speciesId);
@@ -992,10 +993,11 @@ function controlHintFor(
 }
 
 function formationViewFor(
+  world: BattlefieldWorld,
   units: BattlefieldUnit[],
 ): SelectionFormationView | null {
   const eligible = units.filter((u) => {
-    if (u.team !== 'player' || u.hp <= 0 || u.speciesId !== 'nobles') {
+    if (u.team !== world.controlTeam || u.hp <= 0 || u.speciesId !== 'nobles') {
       return false;
     }
     return !!getUnitType(u.typeId).usesFormation;
@@ -1011,9 +1013,12 @@ function formationViewFor(
   };
 }
 
-function rageViewFor(units: BattlefieldUnit[]): SelectionRageView | null {
+function rageViewFor(
+  world: BattlefieldWorld,
+  units: BattlefieldUnit[],
+): SelectionRageView | null {
   const eligible = units.filter((u) => {
-    if (u.team !== 'player' || u.hp <= 0 || u.speciesId !== 'brutes') {
+    if (u.team !== world.controlTeam || u.hp <= 0 || u.speciesId !== 'brutes') {
       return false;
     }
     return !!getUnitType(u.typeId).canRage;
@@ -1038,10 +1043,11 @@ function rageViewFor(units: BattlefieldUnit[]): SelectionRageView | null {
 }
 
 function mutationViewFor(
+  world: BattlefieldWorld,
   units: BattlefieldUnit[],
 ): SelectionMutationView | null {
   const eligible = units.filter((u) => {
-    if (u.team !== 'player' || u.hp <= 0 || u.speciesId !== 'weirdos') {
+    if (u.team !== world.controlTeam || u.hp <= 0 || u.speciesId !== 'weirdos') {
       return false;
     }
     return !!getUnitType(u.typeId).canMutate;
@@ -1061,11 +1067,11 @@ function heroAbilityViews(
   world: BattlefieldWorld,
   u: BattlefieldUnit,
 ): SelectionAbilityView[] | null {
-  if (u.team !== 'player' || !getUnitType(u.typeId).isHero) return null;
+  if (u.team !== world.controlTeam || !getUnitType(u.typeId).isHero) return null;
   const def = heroForSpecies(u.speciesId);
   if (!def) return null;
-  const rt = world.heroRuntime;
-  const wallet = walletOf(world, 'player');
+  const rt = heroRuntimeOf(world, world.controlTeam);
+  const wallet = walletOf(world, world.controlTeam);
   const slots: HeroAbilitySlot[] = ['ability1', 'ability2', 'ultimate'];
   return slots.map((slot) => {
     const ab = def.abilities[slot];

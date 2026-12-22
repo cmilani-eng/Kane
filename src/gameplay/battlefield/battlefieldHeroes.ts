@@ -130,10 +130,15 @@ function kindForAbility(abilityId: string): HeroVfxKind {
   }
 }
 
+/** The hero state of `team`, or null while it has no hero. */
+export function heroRuntimeOf(world: BattlefieldWorld, team: BattlefieldTeam): HeroRuntime | null {
+  return team === 'player' ? world.heroRuntime : world.enemyHeroRuntime;
+}
+
 export function findPlayerHero(world: BattlefieldWorld): BattlefieldUnit | null {
   return (
     world.units.find(
-      (u) => u.team === 'player' && getUnitType(u.typeId).isHero,
+      (u) => u.team === world.controlTeam && getUnitType(u.typeId).isHero,
     ) ?? null
   );
 }
@@ -202,10 +207,9 @@ export function recruitHero(
   }
 
   const runtime = emptyRuntime(def.id, hero.id);
-  if (team === 'player') {
-    world.heroRuntime = runtime;
-    world.playerHeroDown = false;
-  } else world.enemyHeroRuntime = runtime;
+  if (team === 'player') world.heroRuntime = runtime;
+  else world.enemyHeroRuntime = runtime;
+  if (team === world.controlTeam) world.playerHeroDown = false;
 
   pushVfx(world, hero.x, hero.y, 60, pal.accent, 700, {
     label: 'HERO',
@@ -221,7 +225,7 @@ export function castHeroAbility(
   team: BattlefieldTeam = 'player',
 ): boolean {
   ensureHeroFields(world);
-  const rt = team === 'player' ? world.heroRuntime : world.enemyHeroRuntime;
+  const rt = heroRuntimeOf(world, team);
   if (!rt || rt.cds[slot] > 0) return false;
   const hero = world.units.find((u) => u.id === rt.unitId);
   if (!hero || hero.hp <= 0) return false;
@@ -257,7 +261,7 @@ export function castHeroAbility(
     abilityId: ab.id,
     kind: kindForAbility(ab.id),
   });
-  if (team === 'player') recordPlayerAction(world);
+  if (team === world.controlTeam) recordPlayerAction(world);
   return true;
 }
 
@@ -411,10 +415,9 @@ export function tickHeroes(world: BattlefieldWorld, dtMs: number): void {
     if (!rt) continue;
     const hero = world.units.find((u) => u.id === rt.unitId);
     if (!hero || hero.hp <= 0) {
-      if (rt === world.heroRuntime) {
-        world.heroRuntime = null;
-        world.playerHeroDown = true;
-      } else world.enemyHeroRuntime = null;
+      if (rt === heroRuntimeOf(world, world.controlTeam)) world.playerHeroDown = true;
+      if (rt === world.heroRuntime) world.heroRuntime = null;
+      else world.enemyHeroRuntime = null;
       continue;
     }
     for (const k of ['ability1', 'ability2', 'ultimate'] as HeroAbilitySlot[]) {
@@ -548,7 +551,7 @@ export function heroHudState(world: BattlefieldWorld): HeroHudState {
   ensureHeroFields(world);
   // The bar shows the viewer's own hero: the guest of a two-player match plays the enemy seat.
   const guest = world.controlTeam === 'enemy';
-  const rt = guest ? world.enemyHeroRuntime : world.heroRuntime;
+  const rt = heroRuntimeOf(world, world.controlTeam);
   const def = heroForSpecies(guest ? world.enemySpeciesId : world.speciesId);
   if (!def) return { kind: 'none' };
   if (!rt) {

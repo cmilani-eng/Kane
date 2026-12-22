@@ -7,16 +7,16 @@ import type {
   BattlefieldUnit,
   BattlefieldWorld,
 } from './battlefieldWorld';
-import { clearSelection } from './battlefieldWorld';
+import { clearSelection, isLivingPlayerUnit } from './battlefieldWorld';
 
 /** Living player gatherer (busy or idle). */
-export function isLivingWorker(u: BattlefieldUnit): boolean {
-  return u.team === 'player' && u.canGather && u.hp > 0;
+export function isLivingWorker(world: BattlefieldWorld, u: BattlefieldUnit): boolean {
+  return isLivingPlayerUnit(world, u) && u.canGather;
 }
 
 /** Player gatherer with nothing to do right now. */
-export function isIdleWorker(u: BattlefieldUnit): boolean {
-  if (!isLivingWorker(u)) return false;
+export function isIdleWorker(world: BattlefieldWorld, u: BattlefieldUnit): boolean {
+  if (!isLivingWorker(world, u)) return false;
   if (u.attackTargetId != null) return false;
   if (u.gatherNodeId != null) return false;
   if (u.moveTarget != null || u.path.length > 0) return false;
@@ -25,13 +25,13 @@ export function isIdleWorker(u: BattlefieldUnit): boolean {
 }
 
 export function listIdleWorkers(world: BattlefieldWorld): BattlefieldUnit[] {
-  return world.units.filter(isIdleWorker).sort((a, b) => a.id - b.id);
+  return world.units.filter((u) => isIdleWorker(world, u)).sort((a, b) => a.id - b.id);
 }
 
 export function countLivingWorkers(world: BattlefieldWorld): number {
   let n = 0;
   for (const u of world.units) {
-    if (isLivingWorker(u)) n++;
+    if (isLivingWorker(world, u)) n++;
   }
   return n;
 }
@@ -39,7 +39,7 @@ export function countLivingWorkers(world: BattlefieldWorld): number {
 export function countIdleWorkers(world: BattlefieldWorld): number {
   let n = 0;
   for (const u of world.units) {
-    if (isIdleWorker(u)) n++;
+    if (isIdleWorker(world, u)) n++;
   }
   return n;
 }

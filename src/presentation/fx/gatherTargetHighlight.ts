@@ -33,12 +33,12 @@ export function drawGatherTargetHighlights(
     [];
 
   for (const u of world.units) {
-    if (!u.selected || u.team !== 'player' || u.hp <= 0 || !u.canGather) {
+    if (!u.selected || u.team !== world.controlTeam || u.hp <= 0 || !u.canGather) {
       continue;
     }
 
     if (u.carrying > 0) {
-      const pile = stockpileOf(world, 'player');
+      const pile = stockpileOf(world, world.controlTeam);
       if (!pile) continue;
       const key = `pile:${pile.id}`;
       if (!targets.has(key)) {

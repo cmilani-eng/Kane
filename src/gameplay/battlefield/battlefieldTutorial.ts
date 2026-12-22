@@ -6,6 +6,7 @@
 import type { SkirmishMapId } from '../../data/skirmishMaps';
 import type { AiDifficultyId } from './aiDifficulty';
 import type { BattlefieldWorld } from './battlefieldWorld';
+import { heroRuntimeOf } from './battlefieldHeroes';
 import { selectedCount } from './battlefieldWorld';
 import { getBuildingType } from '../../data/buildings';
 import { getUnitType } from '../../data/units';
@@ -144,7 +145,7 @@ export function tickTutorial(
   if (selectedCount(world) > 0) t.seenSelect = true;
   if (
     world.units.some(
-      (u) => u.team === 'player' && (u.gatherNodeId != null || u.carrying > 0),
+      (u) => u.team === world.controlTeam && (u.gatherNodeId != null || u.carrying > 0),
     )
   ) {
     t.seenGather = true;
@@ -152,7 +153,7 @@ export function tickTutorial(
   if (
     world.buildings.some(
       (b) =>
-        b.team === 'player' &&
+        b.team === world.controlTeam &&
         !getBuildingType(b.typeId).isMainHall &&
         (b.complete || b.buildProgress > 0),
     )
@@ -161,15 +162,15 @@ export function tickTutorial(
   }
   if (
     world.units.some(
-      (u) => u.team === 'player' && u.attackTargetId != null,
+      (u) => u.team === world.controlTeam && u.attackTargetId != null,
     )
   ) {
     t.seenAttack = true;
   }
   if (
-    world.heroRuntime != null ||
+    heroRuntimeOf(world, world.controlTeam) != null ||
     world.units.some(
-      (u) => u.team === 'player' && getUnitType(u.typeId).isHero,
+      (u) => u.team === world.controlTeam && getUnitType(u.typeId).isHero,
     )
   ) {
     t.seenHero = true;
