@@ -65,7 +65,7 @@ describe('GroupTapTracker', () => {
 describe('groupCenter', () => {
   it('is the middle of the living members', () => {
     const w = createBattlefieldWorld('brutes');
-    const [a, b, dead] = w.units.filter(isMilitaryUnit);
+    const [a, b, dead] = w.units.filter((u) => isMilitaryUnit(w, u));
     a!.x = 100;
     a!.y = 200;
     b!.x = 300;
@@ -88,7 +88,7 @@ describe('control group round trip', () => {
   it('recalls the saved units and centres on them', () => {
     const w = createBattlefieldWorld('brutes');
     const groups = createControlGroups();
-    const saved = w.units.filter(isMilitaryUnit).slice(0, 2);
+    const saved = w.units.filter((u) => isMilitaryUnit(w, u)).slice(0, 2);
     saved[0]!.x = 500;
     saved[0]!.y = 600;
     saved[1]!.x = 700;
@@ -111,7 +111,7 @@ describe('control group round trip', () => {
   it('keeps a saved group when assigning with nothing selected', () => {
     const w = createBattlefieldWorld('brutes');
     const groups = createControlGroups();
-    const saved = w.units.filter(isMilitaryUnit).slice(0, 2);
+    const saved = w.units.filter((u) => isMilitaryUnit(w, u)).slice(0, 2);
 
     clearSelection(w);
     saved.forEach((u) => (u.selected = true));
@@ -125,7 +125,7 @@ describe('control group round trip', () => {
 
 describe('addToControlGroup', () => {
   const pick = (w: ReturnType<typeof createBattlefieldWorld>, from: number, n: number) =>
-    w.units.filter(isMilitaryUnit).slice(from, from + n);
+    w.units.filter((u) => isMilitaryUnit(w, u)).slice(from, from + n);
   const select = (w: ReturnType<typeof createBattlefieldWorld>, units: { selected: boolean }[]) => {
     clearSelection(w);
     units.forEach((u) => (u.selected = true));

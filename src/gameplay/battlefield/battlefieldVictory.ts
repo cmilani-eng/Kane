@@ -31,20 +31,13 @@ export function evaluateMatch(world: BattlefieldWorld): MatchResult {
   return 'ongoing';
 }
 
-/** Why the match ended (for end-screen copy). */
+/** Why the match ended (for end-screen copy). `result` is the viewer's own. */
 export function matchEndReason(
   world: BattlefieldWorld,
   result: Exclude<MatchResult, 'ongoing'>,
 ): MatchEndReason {
-  const winMs = CORE_FRAGMENT.holdWinMs;
-  if (result === 'victory' && (world.playerCoreHoldMs ?? 0) >= winMs) {
-    return 'core_hold';
-  }
-  if (result === 'defeat' && (world.enemyCoreHoldMs ?? 0) >= winMs) {
-    return 'core_hold';
-  }
-  if (result === 'victory' && !keepAlive(world, 'enemy')) return 'keep';
-  if (result === 'defeat' && !keepAlive(world, 'player')) return 'keep';
-  // Older code paths could report wipe; live matches only end on keep or CORE hold.
-  return 'keep';
+  const hostWon = (result === 'victory') === (world.controlTeam === 'player');
+  const winnerHoldMs = (hostWon ? world.playerCoreHoldMs : world.enemyCoreHoldMs) ?? 0;
+  // Live matches only end on keep or CORE hold.
+  return winnerHoldMs >= CORE_FRAGMENT.holdWinMs ? 'core_hold' : 'keep';
 }

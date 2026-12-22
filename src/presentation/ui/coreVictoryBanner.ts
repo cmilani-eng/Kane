@@ -232,7 +232,7 @@ export class CoreVictoryBanner {
       ? 0.82 + 0.18 * Math.sin(this.pulseMs / 180)
       : 0.92 + 0.08 * Math.sin(this.pulseMs / 420);
 
-    const player = state.side === 'player';
+    const player = state.side === 'mine';
     const stroke = player ? 0xf0c75e : 0xe87aa8;
     const fill = player ? 0xf0c75e : 0xe87aa8;
     const labelColor = player ? '#f0c75e' : '#e87aa8';

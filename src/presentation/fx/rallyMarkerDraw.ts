@@ -1,5 +1,5 @@
 /**
- * Production rally flag marker — shown for selected player producers.
+ * Production rally flag marker — shown for the viewer's selected producer.
  */
 import type Phaser from 'phaser';
 import type { BattlefieldBuilding } from '../../gameplay/battlefield/battlefieldWorld';
@@ -19,7 +19,7 @@ export function drawBuildingRallyMarkers(
   view?: ViewBounds | null,
 ): void {
   for (const b of buildings) {
-    if (b.team !== 'player' || b.hp <= 0) continue;
+    if (b.hp <= 0) continue;
     if (!buildingCanRally(b)) continue;
     // Always show for the focused production building; skip others to reduce clutter.
     if (!selectedBuilding || selectedBuilding.id !== b.id) continue;

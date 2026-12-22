@@ -27,7 +27,7 @@ export class ControlGroupBadgeLayer {
     const alive = new Set<number>();
 
     for (const u of world.units) {
-      if (u.team !== 'player' || u.hp <= 0) continue;
+      if (u.team !== world.controlTeam || u.hp <= 0) continue;
       const slot = index.get(u.id);
       if (slot == null) continue;
       if (view && !inView(view, u.x, u.y)) continue;

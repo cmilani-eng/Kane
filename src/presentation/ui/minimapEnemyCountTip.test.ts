@@ -113,6 +113,7 @@ describe('countVisibleEnemies', () => {
   it('counts living fog-revealed enemies only', () => {
     const fog = createFogState();
     const world = {
+      controlTeam: 'player',
       fog,
       units: [
         { team: 'enemy', hp: 10, x: 40, y: 40 },

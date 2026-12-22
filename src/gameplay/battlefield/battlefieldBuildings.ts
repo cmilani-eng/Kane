@@ -129,8 +129,8 @@ export function placeBuilding(
     ...defaultRallyFor({ x, y, radius: def.radius }),
   };
   world.buildings.push(b);
-  if (complete && team === 'player') world.playerBuildingsRaised += 1;
-  if (team === 'player') recordPlayerAction(world);
+  if (complete && team === world.controlTeam) world.playerBuildingsRaised += 1;
+  if (team === world.controlTeam) recordPlayerAction(world);
   syncStockpilesFromBuildings(world);
   return b;
 }
@@ -167,13 +167,13 @@ export function tickBuildings(world: BattlefieldWorld, dtMs: number): void {
     if (b.buildMs <= 0) {
       b.complete = true;
       b.buildProgress = 1;
-      if (b.team === 'player') world.playerBuildingsRaised += 1;
+      if (b.team === world.controlTeam) world.playerBuildingsRaised += 1;
       continue;
     }
     b.buildProgress = Math.min(1, b.buildProgress + dtMs / b.buildMs);
     if (b.buildProgress >= 1) {
       b.complete = true;
-      if (b.team === 'player') world.playerBuildingsRaised += 1;
+      if (b.team === world.controlTeam) world.playerBuildingsRaised += 1;
       syncStockpilesFromBuildings(world);
     }
   }
@@ -206,7 +206,7 @@ export function damageBuilding(
   b.hp -= amount;
   if (b.hp <= 0) {
     spawnDeathFx(world, b.x, b.y, b.radius, b.color);
-    if (b.team === 'player') world.playerBuildingsLost += 1;
+    if (b.team === world.controlTeam) world.playerBuildingsLost += 1;
     const i = world.buildings.findIndex((x) => x.id === b.id);
     if (i >= 0) world.buildings.splice(i, 1);
     syncStockpilesFromBuildings(world);

@@ -7,7 +7,7 @@ import {
   type CoreFragment,
 } from '../../gameplay/battlefield/battlefieldCoreFragments';
 import { isExplored } from '../../gameplay/battlefield/battlefieldFog';
-import type { BattlefieldWorld } from '../../gameplay/battlefield/battlefieldWorld';
+import type { BattlefieldTeam, BattlefieldWorld } from '../../gameplay/battlefield/battlefieldWorld';
 import { inView, type ViewBounds } from '../perf/mobileBudget';
 
 type G = Phaser.GameObjects.Graphics;
@@ -23,18 +23,17 @@ export function drawCoreFragments(
   for (const f of list) {
     if (view && !inView(view, f.x, f.y)) continue;
     if (!isExplored(world.fog, f.x, f.y)) continue;
-    drawOne(g, f, pulse, timeMs);
+    drawOne(g, f, world.controlTeam, pulse, timeMs);
   }
 }
 
-function ownerColor(f: CoreFragment): number {
-  if (f.owner === 'player') return 0x7ec8ff;
-  if (f.owner === 'enemy') return 0xe87aa8;
-  return 0xb8c9d9;
+function ownerColor(f: CoreFragment, mine: BattlefieldTeam): number {
+  if (f.owner === 'neutral') return 0xb8c9d9;
+  return f.owner === mine ? 0x7ec8ff : 0xe87aa8;
 }
 
-function drawOne(g: G, f: CoreFragment, pulse: number, timeMs: number): void {
-  const col = ownerColor(f);
+function drawOne(g: G, f: CoreFragment, mine: BattlefieldTeam, pulse: number, timeMs: number): void {
+  const col = ownerColor(f, mine);
   // Soft aura
   g.fillStyle(col, 0.12 + pulse * 0.08);
   g.fillCircle(f.x, f.y, f.radius * 1.8);
@@ -64,7 +63,7 @@ function drawOne(g: G, f: CoreFragment, pulse: number, timeMs: number): void {
 
   // Capture / hold progress arc — denser ticks for glanceable %
   if (f.captureTeam && f.captureProgress > 0.02) {
-    const c = f.captureTeam === 'player' ? 0x7ec8ff : 0xe87aa8;
+    const c = f.captureTeam === mine ? 0x7ec8ff : 0xe87aa8;
     const r = CORE_FRAGMENT.captureRange * 0.55;
     g.lineStyle(2.5, c, 0.28);
     g.strokeCircle(f.x, f.y, r);

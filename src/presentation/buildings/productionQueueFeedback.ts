@@ -14,6 +14,7 @@ const MAX_ICONS = 5;
 export function drawProductionQueueFeedback(
   g: G,
   b: BattlefieldBuilding,
+  mine: boolean,
   timeMs = 0,
 ): void {
   if (!b.complete || b.hp <= 0 || b.trainQueue.length === 0) return;
@@ -25,7 +26,7 @@ export function drawProductionQueueFeedback(
   const barH = 6;
   const barX = b.x - barW / 2;
   const barY = b.y + b.radius + 8;
-  const accent = b.team === 'player' ? 0x7ec8ff : 0xe87aa8;
+  const accent = mine ? 0x7ec8ff : 0xe87aa8;
   const pulse = 0.85 + 0.15 * Math.sin(timeMs / 180);
 
   // Progress track
