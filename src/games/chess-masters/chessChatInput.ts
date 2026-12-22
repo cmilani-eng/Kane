@@ -59,17 +59,21 @@ export interface ChatBarText {
 }
 
 const INK = '#f5f8ff';
+/** The height of one row of text in a box that grows. */
+const LINE_PX = 22;
 const EDGE = 'rgba(123,224,255,0.45)';
 
 export class ChatInputBar {
   private bar: HTMLDivElement | null = null;
-  private input: HTMLInputElement | null = null;
+  private input: HTMLInputElement | HTMLTextAreaElement | null = null;
   private send: HTMLButtonElement | null = null;
   private opened = false;
 
   constructor(
     private readonly callbacks: ChatBarCallbacks,
     private readonly maxLength: number,
+    /** More than 1 makes the box grow, up to this many rows, as a long line is typed. */
+    private readonly rows = 1,
   ) {}
 
   get isOpen(): boolean {
@@ -84,9 +88,10 @@ export class ChatInputBar {
     input.setAttribute('aria-label', text.placeholder);
     send.textContent = text.sendLabel;
     if (!this.opened) input.value = value;
+    bar.style.alignItems = this.rows > 1 ? 'flex-end' : 'center';
     bar.style.display = 'flex';
     this.opened = true;
-    this.place();
+    this.fit();
     this.watch(true);
     input.focus({ preventScroll: true });
   }
@@ -107,7 +112,7 @@ export class ChatInputBar {
     this.send = null;
   }
 
-  private ensure(): { bar: HTMLDivElement; input: HTMLInputElement; send: HTMLButtonElement } {
+  private ensure(): { bar: HTMLDivElement; input: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement } {
     if (this.bar && this.input && this.send) return { bar: this.bar, input: this.input, send: this.send };
 
     const bar = document.createElement('div');
@@ -127,8 +132,10 @@ export class ChatInputBar {
       zIndex: '2147483000',
     } satisfies Partial<CSSStyleDeclaration>);
 
-    const input = document.createElement('input');
-    input.type = 'text';
+    const input = document.createElement(this.rows > 1 ? 'textarea' : 'input');
+    if (input instanceof HTMLInputElement) input.type = 'text';
+    else Object.assign(input.style, { resize: 'none', lineHeight: `${LINE_PX}px` });
+    if (input instanceof HTMLTextAreaElement) input.rows = 1;
     input.maxLength = this.maxLength;
     input.autocomplete = 'off';
     input.autocapitalize = 'sentences';
@@ -160,11 +167,15 @@ export class ChatInputBar {
       textTransform: 'uppercase',
     } satisfies Partial<CSSStyleDeclaration>);
 
-    input.addEventListener('input', () => this.callbacks.onType(input.value));
+    input.addEventListener('input', () => {
+      this.fit();
+      this.callbacks.onType(input.value);
+    });
     // Keys typed here are for this box: the game's own key handling (Esc to pause, Phaser's key
     // captures) must not see them.
     for (const type of ['keydown', 'keyup', 'keypress'] as const) {
-      input.addEventListener(type, (event) => {
+      input.addEventListener(type, (raw: Event) => {
+        const event = raw as KeyboardEvent;
         event.stopPropagation();
         if (type !== 'keydown') return;
         if (event.key === 'Enter') {
@@ -187,6 +198,17 @@ export class ChatInputBar {
     this.input = input;
     this.send = send;
     return { bar, input, send };
+  }
+
+  /** Grows a many-row box to fit what is typed, then keeps the bar on the keyboard's top edge. */
+  private fit(): void {
+    const input = this.input;
+    if (input instanceof HTMLTextAreaElement) {
+      input.style.height = 'auto';
+      // Padding and border, 22px in all, sit outside the rows of text.
+      input.style.height = `${Math.min(input.scrollHeight + 2, this.rows * LINE_PX + 22)}px`;
+    }
+    this.place();
   }
 
   private submit(): void {

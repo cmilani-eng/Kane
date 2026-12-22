@@ -194,6 +194,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.lineBar = new ChatInputBar(
       { onType: () => undefined, onSend: (value) => this.sayTyped(value) },
       SPEECH_TEXT_MAX,
+      5,
     );
     // A phone only shows its keyboard when the text box takes focus inside the tap itself, and
     // Phaser delivers pointer events a frame later, so the Type cell listens to the raw presses.
