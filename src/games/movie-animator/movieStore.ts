@@ -150,7 +150,8 @@ export function cleanMovie(raw: unknown): Movie | null {
     typeof m.music === 'string' && (MUSIC_IDS as readonly string[]).includes(m.music) ? (m.music as MusicId) : null;
   return {
     id,
-    title: typeof m.title === 'string' ? m.title.trim().slice(0, 40) : '',
+    // A title can arrive from a link or the shared board, so it meets the word filter too.
+    title: cleanLine(m.title)?.slice(0, 40) ?? '',
     mode,
     scene,
     duration,

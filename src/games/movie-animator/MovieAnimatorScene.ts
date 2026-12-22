@@ -8,7 +8,9 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { loadFirebasePublicConfig } from '../../firebase/publicConfig';
 import { reportPlay } from '../../scoreboard/scoreboard';
+import { isLoopbackUrl } from '../../scoreboard/scoreboardRules';
 import { ChatInputBar, pointInBox, toGamePoint } from '../chess-masters/chessChatInput';
 import {
   actorScale,
@@ -66,6 +68,7 @@ import {
   type SceneId,
   type SpeechId,
 } from './movieRules';
+import { boardToken, postToBoard, readBoard } from './movieBoard';
 import { decodeMovie, linkCode } from './movieLink';
 import { MovieSounds } from './movieSounds';
 import { recordVoice } from './movieVoice';
@@ -74,7 +77,6 @@ import {
   keepPrivate,
   loadLibrary,
   postMovie,
-  privateOnly,
   saveLibrary,
   type MovieLibrary,
 } from './movieStore';
@@ -87,7 +89,7 @@ const PAGE = 0x0a1628;
 /** How long a one-off message holds the advice line. */
 const FLASH_MS = 2400;
 
-type Phase = 'start' | 'studio' | 'finish' | 'done' | 'gallery';
+type Phase = 'start' | 'studio' | 'finish' | 'done' | 'gallery' | 'others';
 
 /** What a tap on the stage does: place this, or nothing while only poses are being set. */
 type Brush = { kind: 'character' | 'object'; variant: string } | null;
@@ -98,6 +100,23 @@ type SpeechBrush = SpeechId | typeof SPEECH_MUTE | typeof SPEECH_TYPE;
 const VIDEO_W = 640;
 const VIDEO_H = 360;
 
+/** How many movies a board shows at a time. */
+const BOARD_PAGE = 4;
+
+/** Where the Others' movies board lives. A script-driven browser never touches a live one. */
+function boardDatabase(): string {
+  const url = loadFirebasePublicConfig().databaseURL;
+  if (!url) return '';
+  return isLoopbackUrl(url) || navigator.webdriver !== true ? url : '';
+}
+
+/** What a movie is called on a board: its title, and the start of its first typed line. */
+function boardLabel(movie: Movie): string {
+  const line = movie.actors.flatMap((actor) => actor.keys).find((key) => key.text)?.text;
+  const title = defaultTitle(movie);
+  return line ? `${title} “${line.length > 14 ? `${line.slice(0, 13)}…` : line}”` : title;
+}
+
 /** A long line cut down to fit the advice strip. */
 function brief(line: string): string {
   return line.length > 32 ? `${line.slice(0, 30)}…` : line;
@@ -107,6 +126,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private phase: Phase = 'start';
   private movie: Movie = emptyMovie('2d');
   private library: MovieLibrary = loadLibrary();
+  /** The database that holds the Others' movies board; empty when there is none to use. */
+  private boardDb = boardDatabase();
   private tab: DockTab = 'cast';
   private brush: Brush = null;
   private pose: PoseId = 'walk';
@@ -305,6 +326,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
         { label: t('movie.mode.2d'), onClick: () => this.beginStudio('2d'), primary: true },
         { label: t('movie.mode.3d'), onClick: () => this.beginStudio('3d') },
         { label: t('movie.gallery'), onClick: () => this.showGallery(), newRow: true },
+        { label: t('movie.others'), onClick: () => void this.showOthers() },
       ],
     });
   }
@@ -390,7 +412,23 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.library = next;
     this.movie = saved;
     this.phase = 'done';
-    this.showDone(visibility === 'posted');
+    if (visibility === 'posted' && this.boardDb) {
+      this.showDone(true, t('movie.board.sending'));
+      void this.sendToBoard(this.boardDb);
+    } else {
+      this.showDone(visibility === 'posted', visibility === 'posted' ? t('movie.board.failed') : undefined);
+    }
+  }
+
+  /** Puts the finished movie on the Others' movies board and says how that went. */
+  private async sendToBoard(database: string): Promise<void> {
+    const run = this.run;
+    const movie = this.movie;
+    const token = await boardToken();
+    const result = token ? await postToBoard(database, token, movie) : 'failed';
+    if (run !== this.run || this.phase !== 'done' || this.movie !== movie) return;
+    const note = { posted: 'movie.board.sent', tooBig: 'movie.board.tooBig', failed: 'movie.board.failed' } as const;
+    this.showDone(true, t(note[result]));
   }
 
   private showDone(posted: boolean, note?: string): void {
@@ -407,6 +445,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
         { label: t('movie.export.share'), onClick: () => void this.exportShare(), newRow: true },
         { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
         { label: t('movie.gallery'), onClick: () => this.showGallery() },
+        { label: t('movie.others'), onClick: () => void this.showOthers() },
       ],
     });
   }
@@ -503,34 +542,78 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
   }
 
-  private showGallery(): void {
-    this.phase = 'gallery';
+  /** A board: a few movies as keys that open them, a key for the next few, and the ways out. */
+  private showBoard(
+    phase: 'gallery' | 'others',
+    movies: readonly Movie[],
+    copy: string,
+    page: number,
+    open: (movie: Movie) => void,
+    turn: (page: number) => void,
+  ): void {
+    this.phase = phase;
     this.pausePlayback();
     this.hideStudioChrome();
     this.teardown3d();
     this.cameras.main.setBackgroundColor(PAGE);
-    const posted = this.library.postedMovies;
-    const priv = privateOnly(this.library);
-    const lines: string[] = [];
-    if (posted.length === 0 && priv.length === 0) {
-      lines.push(t('movie.gallery.empty'));
-    } else {
-      if (posted.length) {
-        lines.push(t('movie.gallery.postedHeader'));
-        for (const m of posted.slice(0, 5)) lines.push(`· ${defaultTitle(m)} (${m.mode.toUpperCase()})`);
-      }
-      if (priv.length) {
-        lines.push(t('movie.gallery.privateHeader'));
-        for (const m of priv.slice(0, 5)) lines.push(`· ${defaultTitle(m)} (${m.mode.toUpperCase()})`);
-      }
-    }
+    const pages = Math.max(1, Math.ceil(movies.length / BOARD_PAGE));
+    const shown = movies.slice(page * BOARD_PAGE, (page + 1) * BOARD_PAGE);
+    const yours = phase === 'gallery';
     this.openPanel({
-      pill: t('movie.gallery.pill'),
-      title: t('movie.gallery.title'),
-      copy: lines.join('\n'),
-      note: t('movie.gallery.note'),
-      buttons: [{ label: t('movie.new'), onClick: () => this.showStart(), primary: true }],
+      pill: t(yours ? 'movie.gallery.pill' : 'movie.others.pill'),
+      title: t(yours ? 'movie.gallery.title' : 'movie.others.title'),
+      copy: movies.length ? undefined : copy,
+      note: movies.length ? t(yours ? 'movie.gallery.note' : 'movie.others.note') : undefined,
+      buttons: [
+        ...shown.map((movie) => ({ label: boardLabel(movie), onClick: () => open(movie), newRow: true })),
+        ...(pages > 1 ? [{ label: t('movie.more'), onClick: () => turn((page + 1) % pages), newRow: true }] : []),
+        { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
+        yours
+          ? { label: t('movie.others'), onClick: () => void this.showOthers() }
+          : { label: t('movie.gallery'), onClick: () => this.showGallery() },
+      ],
     });
+  }
+
+  /** Your movies: everything saved on this device, newest first. */
+  private showGallery(page = 0): void {
+    const movies = [...this.library.privateMovies, ...this.library.postedMovies].filter(
+      (movie, n, all) => all.findIndex((other) => other.id === movie.id) === n,
+    );
+    this.showBoard('gallery', movies, t('movie.gallery.empty'), page, (movie) => this.openMovie(movie, true), (next) =>
+      this.showGallery(next),
+    );
+  }
+
+  /** Others' movies: the newest ones posted by anyone. */
+  private async showOthers(): Promise<void> {
+    const run = this.run;
+    const show = (movies: readonly Movie[], copy: string, page = 0): void =>
+      this.showBoard('others', movies, copy, page, (movie) => this.openMovie(movie, false), (next) =>
+        show(movies, copy, next),
+      );
+    if (!this.boardDb) return show([], t('movie.others.failed'));
+    show([], t('movie.others.loading'));
+    const token = await boardToken();
+    const entries = token ? await readBoard(this.boardDb, token) : null;
+    if (run !== this.run || this.phase !== 'others') return;
+    if (!entries) show([], t('movie.others.failed'));
+    else show(entries.map((entry) => entry.movie), t('movie.others.empty'));
+  }
+
+  /** Opens a saved or shared movie in the studio. Another person's movie becomes a new draft of your own. */
+  private openMovie(movie: Movie, own: boolean): boolean {
+    this.beginStudio(movie.mode);
+    // A blocked 3D stage falls back to 2D, where the 3D cast would not fit.
+    if (this.movie.mode !== movie.mode) return false;
+    this.movie = own
+      ? { ...movie, visibility: 'draft' }
+      : { ...movie, id: this.movie.id, visibility: 'draft', createdAt: this.movie.createdAt };
+    this.brush = null;
+    this.tab = 'scene';
+    this.buildStudio();
+    this.flash(t('movie.tip.linkOpened'));
+    return true;
   }
 
   // ---------------------------------------------------------------- studio chrome
@@ -820,14 +903,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (run !== this.run || this.phase !== 'start') return;
     history.replaceState(null, '', location.href.split('#')[0]);
     if (!shared) return;
-    this.beginStudio(shared.mode);
-    // A blocked 3D stage falls back to 2D, where the 3D cast would not fit.
-    if (this.movie.mode !== shared.mode) return;
-    this.movie = { ...shared, id: this.movie.id, visibility: 'draft', createdAt: this.movie.createdAt };
-    this.brush = null;
-    this.tab = 'scene';
-    this.buildStudio();
-    this.flash(t('movie.tip.linkOpened'));
+    this.openMovie(shared, false);
   }
 
   /** The player sent a line from the typing bar. */
