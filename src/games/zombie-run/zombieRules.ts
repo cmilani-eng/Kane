@@ -20,8 +20,8 @@ import {
   project,
   zoneAt,
 } from './zombieField';
-import { buildOf, indexKindOf, type KindId, type ZombieType } from './zombieKinds';
-import { bossGrowth, buildWave, newKindInWave, waveToughness, type Spawn } from './zombieWaves';
+import { KINDS, buildOf, indexKindOf, type KindId, type ZombieType } from './zombieKinds';
+import { bossGrowth, buildWave, newKindInWave, specialGrowth, waveToughness, type Spawn } from './zombieWaves';
 
 type Rng = () => number;
 
@@ -146,7 +146,7 @@ export interface Target {
   vx: number;
 }
 
-export type FxLabel = 'head' | 'bullseye' | 'miss' | 'clank' | 'heal' | 'through';
+export type FxLabel = 'head' | 'bullseye' | 'miss' | 'clank' | 'heal' | 'through' | 'special';
 
 export type Fx =
   | { readonly type: 'puff'; readonly x: number; readonly y: number; readonly size: number; readonly color: string; age: number }
@@ -285,7 +285,7 @@ function meet(run: Run, type: ZombieType): void {
 
 function addZombie(run: Run, type: ZombieType, x: number, d: number, cardboard: boolean): Zombie {
   const build = buildOf(type);
-  const growth = build.boss ? bossGrowth(run.wave) : 1;
+  const growth = build.boss ? bossGrowth(run.wave) : build.special ? specialGrowth(run.wave) : 1;
   const hp = Math.round(build.hp * (cardboard ? 1 : waveToughness(run.wave) * growth));
   const zombie: Zombie = {
     id: run.nextId++,
@@ -670,7 +670,13 @@ function stepWaves(run: Run, dt: number, rng: Rng, events: RunEvent[]): void {
   if (run.powers.freeze <= 0) run.waveTime += dt;
   while (run.queue.length > 0 && run.queue[0].at <= run.waveTime) {
     const spawn = run.queue.shift();
-    if (spawn) addZombie(run, spawn.type, spawn.x, 1, false);
+    if (!spawn) break;
+    addZombie(run, spawn.type, spawn.x, 1, false);
+    if (KINDS[spawn.type].special) {
+      // Called out as it steps on, so the player knows this one is not part of the usual wave.
+      const spot = project(spawn.x, 1);
+      run.fx.push({ type: 'label', x: spot.x, y: spot.y, label: 'special', age: 0 });
+    }
   }
 
   if (run.fence <= 0) {

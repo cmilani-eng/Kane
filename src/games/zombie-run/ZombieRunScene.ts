@@ -15,7 +15,7 @@ import { GamePanel, type GamePanelSpec, createBackPill } from '../../presentatio
 import { reportPlay } from '../../scoreboard/scoreboard';
 import { MAP_IDS, drawFrame, type MapId, type ZombieLabels } from './zombieArt';
 import { PAUSE_BUTTON, RELOAD_BUTTON, VIEW_H, VIEW_W, WEAPON_BUTTON, inRect } from './zombieField';
-import { INDEX_BACK, drawIndex, indexKindAt, type IndexLabels } from './zombieIndexArt';
+import { INDEX_BACK, drawIndex, indexKindAt, indexKindsOf, indexTabAt, indexTabOf, type IndexLabels } from './zombieIndexArt';
 import { KIND_IDS, type KindId } from './zombieKinds';
 import {
   POWER_IDS,
@@ -66,6 +66,7 @@ const FX_KEYS: Record<FxLabel, MessageKey> = {
   clank: 'zombie.fx.clank',
   heal: 'zombie.fx.heal',
   through: 'zombie.fx.through',
+  special: 'zombie.fx.special',
 };
 
 /** The one sound a shot makes besides the bang: the most telling thing that came of it. */
@@ -188,6 +189,11 @@ export class ZombieRunScene extends Phaser.Scene {
       back: t('zombie.index.back'),
       unknown: t('zombie.index.unknown'),
       unknownHint: t('zombie.index.unknownHint'),
+      special: t('zombie.index.special'),
+      specialChance: t('zombie.index.specialChance'),
+      specialHint: t('zombie.index.specialHint'),
+      klass: { tricky: t('zombie.class.tricky'), tough: t('zombie.class.tough'), weird: t('zombie.class.weird') },
+      tabs: { normal: t('zombie.index.tab.normal'), special: t('zombie.index.tab.special') },
       health: t('zombie.index.health'),
       speed: t('zombie.index.speed'),
       bite: t('zombie.index.bite'),
@@ -306,7 +312,13 @@ export class ZombieRunScene extends Phaser.Scene {
     const at = this.toView(pointer);
     if (this.phase === 'index') {
       if (inRect(INDEX_BACK, at.x, at.y)) this.leaveIndex();
-      else this.pickIndexKind(indexKindAt(at.x, at.y));
+      else {
+        const open = indexTabOf(this.indexKind);
+        const tab = indexTabAt(at.x, at.y);
+        // The other tab opens on its first zombie; the open one keeps the zombie picked.
+        if (tab) this.pickIndexKind(tab === open ? null : indexKindsOf(tab)[0]);
+        else this.pickIndexKind(indexKindAt(at.x, at.y, open));
+      }
       return;
     }
     const run = this.run;

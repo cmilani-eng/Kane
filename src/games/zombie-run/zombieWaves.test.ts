@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from './zombieBot.testkit';
-import { KINDS, KIND_IDS } from './zombieKinds';
-import { BOSS_EVERY, BOSS_IDS, BOSS_WAVE, bossGrowth, bossOfWave, buildWave, isBossWave, kindsInWave, newKindInWave, waveGap, waveSize, waveToughness } from './zombieWaves';
+import { KINDS, KIND_IDS, NORMAL_IDS, SPECIAL_IDS } from './zombieKinds';
+import { BOSS_EVERY, BOSS_IDS, BOSS_WAVE, SPECIAL_CHANCE, bossGrowth, bossOfWave, buildWave, isBossWave, kindsInWave, newKindInWave, specialGrowth, waveGap, waveSize, waveToughness } from './zombieWaves';
 
-const kindsOf = (wave: number, seed = 1): Set<string> => new Set(buildWave(wave, seeded(seed)).map((spawn) => spawn.type));
+/** The wave's usual line-up: the special zombie that may join it is told apart below. */
+const usualOf = (wave: number, seed: number): ReturnType<typeof buildWave> => buildWave(wave, seeded(seed)).filter((spawn) => !KINDS[spawn.type].special);
+const kindsOf = (wave: number, seed = 1): Set<string> => new Set(usualOf(wave, seed).map((spawn) => spawn.type));
 
 describe('waves', () => {
   it('send only green zombies in wave 1', () => {
@@ -14,7 +16,7 @@ describe('waves', () => {
     for (const seed of [1, 2, 3]) expect([...kindsOf(2, seed)].sort()).toEqual(['blue', 'green']);
   });
 
-  it.each(KIND_IDS.map((id, index) => [index + 1, id] as const))('wave %i brings in the %s zombie', (wave, id) => {
+  it.each(NORMAL_IDS.map((id, index) => [index + 1, id] as const))('wave %i brings in the %s zombie', (wave, id) => {
     expect(newKindInWave(wave)).toBe(id);
     for (const seed of [1, 2, 3, 4]) {
       const present = kindsOf(wave, seed);
@@ -25,25 +27,25 @@ describe('waves', () => {
   });
 
   it('shows a new kind early in its wave, not only at the end', () => {
-    for (let wave = 2; wave <= KIND_IDS.length; wave++) {
+    for (let wave = 2; wave <= NORMAL_IDS.length; wave++) {
       if (isBossWave(wave)) continue; // A boss comes mid-wave.
-      const first = buildWave(wave, seeded(wave)).findIndex((spawn) => spawn.type === KIND_IDS[wave - 1]);
+      const first = usualOf(wave, wave).findIndex((spawn) => spawn.type === NORMAL_IDS[wave - 1]);
       expect(first).toBeLessThanOrEqual(2);
     }
   });
 
   it('have no new kind left once the index is full, and toughen instead', () => {
-    const past = KIND_IDS.length + 1;
+    const past = NORMAL_IDS.length + 1;
     expect(newKindInWave(past)).toBeNull();
-    expect(kindsInWave(past)).toEqual([...KIND_IDS]);
-    expect(waveToughness(KIND_IDS.length)).toBe(1);
+    expect(kindsInWave(past)).toEqual([...NORMAL_IDS]);
+    expect(waveToughness(NORMAL_IDS.length)).toBe(1);
     expect(waveToughness(past + 4)).toBeGreaterThan(waveToughness(past));
   });
 
   it('send one boss every fifth wave, a different one each time', () => {
     const bossesIn = (wave: number): string[] => buildWave(wave, seeded(7)).map((spawn) => spawn.type).filter((type) => KINDS[type].boss);
     // Every fifth place in the index is a boss, and no other place is.
-    KIND_IDS.forEach((id, index) => expect(KINDS[id].boss === true).toBe((index + 1) % BOSS_EVERY === 0));
+    NORMAL_IDS.forEach((id, index) => expect(KINDS[id].boss === true).toBe((index + 1) % BOSS_EVERY === 0));
     expect(BOSS_IDS.length).toBeGreaterThanOrEqual(3);
     for (let wave = 1; wave <= 40; wave++) {
       expect(isBossWave(wave)).toBe(wave % BOSS_EVERY === 0);
@@ -60,12 +62,44 @@ describe('waves', () => {
     for (let wave = 1; wave < 30; wave++) {
       expect(waveSize(wave + 1)).toBeGreaterThanOrEqual(waveSize(wave));
       expect(waveGap(wave + 1)).toBeLessThanOrEqual(waveGap(wave));
-      const spawns = buildWave(wave, seeded(wave));
+      const spawns = usualOf(wave, wave);
       expect(spawns).toHaveLength(waveSize(wave));
-      for (const id of KIND_IDS) {
+      for (const id of NORMAL_IDS) {
         expect(spawns.filter((spawn) => spawn.type === id).length).toBeLessThanOrEqual(Math.max(KINDS[id].cap, KINDS[id].debut));
       }
     }
+  });
+
+  it('have an even chance of one special zombie each, from wave 1, on top of the usual line-up', () => {
+    const met = new Set<string>();
+    let withOne = 0;
+    const waves = 600;
+    for (let i = 0; i < waves; i++) {
+      const wave = 1 + (i % 30);
+      const spawns = buildWave(wave, seeded(i + 1));
+      const specials = spawns.filter((spawn) => KINDS[spawn.type].special);
+      expect(specials.length).toBeLessThanOrEqual(1);
+      expect(spawns).toHaveLength(waveSize(wave) + specials.length);
+      spawns.forEach((spawn, index) => {
+        if (index > 0) expect(spawn.at).toBeGreaterThan(spawns[index - 1].at);
+      });
+      for (const special of specials) {
+        met.add(special.type);
+        withOne++;
+        if (wave === 1) expect(Math.abs(special.x)).toBeLessThanOrEqual(0.9);
+      }
+    }
+    expect(SPECIAL_CHANCE).toBe(0.5);
+    // It is weaker in the first waves, and at full strength from wave 6 on.
+    expect(specialGrowth(1)).toBeLessThan(0.5);
+    expect(specialGrowth(3)).toBeGreaterThan(specialGrowth(1));
+    expect(specialGrowth(6)).toBe(1);
+    expect(specialGrowth(40)).toBe(1);
+    expect(withOne / waves).toBeGreaterThan(0.42);
+    expect(withOne / waves).toBeLessThan(0.58);
+    // Every special zombie turns up sooner or later, and none of them is in the wave ladder.
+    expect([...met].sort()).toEqual([...SPECIAL_IDS].sort());
+    expect(KIND_IDS).toEqual([...NORMAL_IDS, ...SPECIAL_IDS]);
   });
 
   it('arrive in order, somewhere across the field', () => {
