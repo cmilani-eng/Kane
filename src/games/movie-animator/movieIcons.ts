@@ -23,6 +23,10 @@ export const STICK_CSS: Record<StickColor, string> = {
   blue: '#5a95ff',
   red: '#ff6b76',
   green: '#4bd68a',
+  yellow: '#ffd23f',
+  purple: '#b07cff',
+  orange: '#ffa24a',
+  pink: '#ff8fc0',
 };
 
 export const BODY_CSS: Record<BodyType, string> = {
@@ -30,6 +34,10 @@ export const BODY_CSS: Record<BodyType, string> = {
   fat: '#ffc247',
   normal: '#6cc9ff',
   skinny: '#c59bff',
+  kid: '#4bd68a',
+  robot: '#b8c4d6',
+  ninja: '#4a5570',
+  royal: '#a05cff',
 };
 
 /** Body width and height as fractions of a normal build, shared by the cells and the 3D stage. */
@@ -38,6 +46,10 @@ export const BODY_BUILD: Record<BodyType, { wide: number; tall: number }> = {
   fat: { wide: 1.6, tall: 0.92 },
   normal: { wide: 1, tall: 1 },
   skinny: { wide: 0.68, tall: 1.06 },
+  kid: { wide: 0.85, tall: 0.7 },
+  robot: { wide: 1.25, tall: 1 },
+  ninja: { wide: 0.9, tall: 1 },
+  royal: { wide: 1.1, tall: 1 },
 };
 
 function path(ctx: CanvasRenderingContext2D, draw: Painter, fill?: string, edge?: string, width = 2): void {
@@ -176,6 +188,9 @@ export function bodyCellIcon(body: BodyType): Painter {
   const color = BODY_CSS[body];
   return (ctx) => {
     disc(ctx, 0, 16, 12, 'rgba(0,0,0,0.22)');
+    // Drawn a little smaller and lower, so the head is not cut off by the top of the cell.
+    ctx.translate(0, 4);
+    ctx.scale(0.88, 0.88);
     const torsoW = 13 * wide;
     const torsoH = 17 * tall;
     const top = 2 - torsoH;
@@ -276,6 +291,12 @@ export const OBJECT_ICONS: Record<ObjectKind, Painter> = {
   car: propIcon('car', 36, 2),
   star: propIcon('star', 50, 2),
   bench: propIcon('bench', 38, 2),
+  house: propIcon('house', 40, 8),
+  rocket: propIcon('rocket', 44, 6),
+  cake: propIcon('cake', 46, 4),
+  balloon: propIcon('balloon', 44, 4),
+  guitar: propIcon('guitar', 44, 6),
+  dog: propIcon('dog', 40, 2),
 };
 
 const ICON_FRAME: Frame = { x: -24, y: -24, w: 48, h: 48 };
