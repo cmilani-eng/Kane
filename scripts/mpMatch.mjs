@@ -18,6 +18,9 @@
  *   MP_NO_WEBRTC `relay` = WebRTC never connects, `none` = the browser has no WebRTC.
  *                Both force the database channel.
  *   MP_DROP_AT   ms into the match at which the guest's direct link is closed
+ *   MP_HIDE_AT   ms into the match at which the guest's tab is hidden (no more frames)
+ *   MP_LEAVE_AT  ms into the match at which the guest closes the browser; the host should
+ *                be given the win about 20 s later
  *   MP_REMATCH   `1` = after the match, both press Rematch and a second match is measured
  *
  * Exits 1 if the match never starts, goes out of sync, or runs slower than 18 ticks a
@@ -174,11 +177,42 @@ try {
     }, dropAt);
   }
 
+  if (process.env.MP_HIDE_AT) {
+    setTimeout(() => {
+      console.log("mpMatch: hiding the guest's tab");
+      void guest.page.evaluate(() => {
+        // What a browser does to a hidden tab: it reports hidden and stops giving frames.
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        globalThis.__KANE_GAME.loop.sleep();
+      });
+    }, Number(process.env.MP_HIDE_AT));
+  }
+
+  if (process.env.MP_LEAVE_AT) {
+    await host.page.waitForTimeout(Number(process.env.MP_LEAVE_AT));
+    clearInterval(orders);
+    console.log('mpMatch: the guest closes the browser');
+    await guest.browser.close();
+    const leftAt = Date.now();
+    await host.page.waitForFunction(
+      () => globalThis.__KANE_GAME.scene.getScene('KaneBattlefield').matchResult === 'victory',
+      null,
+      { timeout: 60_000 },
+    );
+    console.log(`mpMatch: the host was given the win ${((Date.now() - leftAt) / 1000).toFixed(1)} s after the guest left`);
+    for (const line of logs.filter((l) => !/ mp stall /.test(l))) console.log(line);
+    await host.browser.close();
+    process.exit(0);
+  }
+
   const measure = async (label) => {
     const first = [await snapshot(host), await snapshot(guest)];
     const measuredFrom = Date.now();
     await host.page.waitForTimeout(runMs);
-    const last = [await snapshot(host), await snapshot(guest)];
+    // A hidden tab answers slowly, so do not let its snapshot hold up the other's.
+    const last = await Promise.all([snapshot(host), snapshot(guest)]);
     const seconds = (Date.now() - measuredFrom) / 1000;
     [host, guest].forEach((player, i) => {
       const rate = (last[i].tick - first[i].tick) / seconds;
