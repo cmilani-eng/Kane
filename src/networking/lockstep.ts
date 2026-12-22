@@ -45,6 +45,9 @@ export function delayTicksFromRttMs(rttMs: number, stepMs = SIM_STEP_MS): number
  * every tick, which buys one more tick of slack against jitter.
  */
 export const LOCKSTEP_READY_HEARTBEAT_TICKS = 2;
+/** This many waits within the window raise the delay by a tick (see `noteStall`). */
+const STALLS_TO_RAISE = 3;
+const STALL_WINDOW_TICKS = 200;
 
 /** Ready frontier payload: highest published tick, plus ticks that carry commands. */
 export interface LockstepReady {
@@ -87,6 +90,8 @@ export function createLockstep(
 ) {
   /** The delay both sides started with: no order from either side exists before this tick. */
   const startDelay = delay;
+  let stallWindowTick = 0;
+  let stallsInWindow = 0;
   /** Orders given here, keyed by the tick they take effect on, until that tick is sent. */
   const outbox = new Map<number, BattleCommand[]>();
   /** Orders this player sent for a tick, kept until the tick runs. */
@@ -197,6 +202,24 @@ export function createLockstep(
     raiseDelay(ticks: number): void {
       const next = Math.min(LOCKSTEP_DELAY_MAX_TICKS, Math.floor(ticks));
       if (next > delay) delay = next;
+    },
+
+    /**
+     * Tells lockstep the battle had to wait at `tick`. Three waits within ten seconds mean
+     * the link is slower or less steady than measured, so this side's delay goes up a tick:
+     * a little more input lag for a battle that stops stuttering. Returns the delay now.
+     */
+    noteStall(tick: number): number {
+      if (tick - stallWindowTick > STALL_WINDOW_TICKS) {
+        stallWindowTick = tick;
+        stallsInWindow = 0;
+      }
+      if (++stallsInWindow >= STALLS_TO_RAISE) {
+        stallsInWindow = 0;
+        stallWindowTick = tick;
+        delay = Math.min(LOCKSTEP_DELAY_MAX_TICKS, delay + 1);
+      }
+      return delay;
     },
 
     /** Records and sends this player's state hash for `tick`. */
