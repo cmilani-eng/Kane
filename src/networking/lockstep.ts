@@ -21,19 +21,28 @@ export const LOCKSTEP_DELAY_MIN_TICKS = 4;
 export const LOCKSTEP_DELAY_MAX_TICKS = 12;
 
 /**
- * Maps a measured round-trip into lockstep delay ticks. Needs ~1 RTT of slack so
- * orders issued at `t` arrive before the peer runs `t + delay`, plus one tick of
- * safety. Clamped so a LAN match stays snappy and a bad link does not explode.
+ * Slack on top of the one-way trip: a frame on the sending side before the order
+ * leaves, a frame on the receiving side before it is read, and some network jitter.
+ */
+export const LOCKSTEP_JITTER_SLACK_MS = 60;
+
+/**
+ * Maps a measured round-trip into lockstep delay ticks. An order issued at `t` has to
+ * cross the link once (half the round-trip) and survive frame and network jitter
+ * before the peer runs `t + delay`, plus one tick of safety. Clamped so a LAN match
+ * stays snappy and a bad link does not explode.
  */
 export function delayTicksFromRttMs(rttMs: number, stepMs = SIM_STEP_MS): number {
   if (!Number.isFinite(rttMs) || rttMs < 0) return LOCKSTEP_DELAY_TICKS;
-  const ticks = Math.ceil(rttMs / stepMs) + 1;
+  const ticks = Math.ceil((rttMs / 2 + LOCKSTEP_JITTER_SLACK_MS) / stepMs) + 1;
   return Math.min(LOCKSTEP_DELAY_MAX_TICKS, Math.max(LOCKSTEP_DELAY_MIN_TICKS, ticks));
 }
 
 /**
  * How often an idle side refreshes its ready frontier (in ticks). Real orders
- * always bump ready immediately after their command write lands.
+ * always bump ready immediately after their command write lands. A database
+ * transport uses this to keep its write count down; a data channel can afford
+ * every tick, which buys one more tick of slack against jitter.
  */
 export const LOCKSTEP_READY_HEARTBEAT_TICKS = 2;
 
@@ -71,7 +80,13 @@ export interface LockstepTransport {
   pruneThrough?(tick: number): void;
 }
 
-export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DELAY_TICKS) {
+export function createLockstep(
+  transport: LockstepTransport,
+  delay = LOCKSTEP_DELAY_TICKS,
+  readyEveryTicks = LOCKSTEP_READY_HEARTBEAT_TICKS,
+) {
+  /** The delay both sides started with: no order from either side exists before this tick. */
+  const startDelay = delay;
   /** Orders given here, keyed by the tick they take effect on, until that tick is sent. */
   const outbox = new Map<number, BattleCommand[]>();
   /** Orders this player sent for a tick, kept until the tick runs. */
@@ -88,6 +103,10 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
   const peerExpectCmd = new Set<number>();
   /** First tick with a corrupt peer payload — sticky until read by desyncTick. */
   let poisonTick: number | null = null;
+  /** Highest tick already run here. Anything the peer repeats for it or earlier is ignored. */
+  let ranThrough = -1;
+  /** Ticks at or below this are already known from the peer (orders or declared empty). */
+  let filledThrough = -1;
 
   const stopOrders = transport.onPeerOrders((tick, commands) => {
     if (commands === null) {
@@ -95,23 +114,29 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
       return;
     }
     peerExpectCmd.delete(tick);
+    // A repeat for a tick that already ran (a second transport replaying it) is not news.
+    if (tick <= ranThrough) return;
     peer.set(tick, commands);
   });
   const stopReady = transport.onPeerReady((ready) => {
     if (ready.t > peerReadyT) peerReadyT = ready.t;
     // Cap how many command ticks we wait on from one ready message (stall griefing).
-    const listed = ready.c.filter((tick) => tick <= ready.t).slice(0, 32);
-    for (const tick of listed) peerExpectCmd.add(tick);
+    const listed = ready.c.filter((tick) => tick <= ready.t && tick > ranThrough).slice(0, 32);
+    for (const tick of listed) {
+      if (!peer.has(tick)) peerExpectCmd.add(tick);
+    }
     // Fill only ticks the peer declared empty. Ticks in `c` wait for onPeerOrders.
-    for (let tick = 0; tick <= ready.t; tick++) {
+    // Start past what earlier ready messages covered, so a long match does not rescan from 0.
+    for (let tick = Math.max(filledThrough, ranThrough) + 1; tick <= ready.t; tick++) {
       if (peerExpectCmd.has(tick) || peer.has(tick)) continue;
       peer.set(tick, []);
     }
+    if (ready.t > filledThrough) filledThrough = ready.t;
   });
   const stopHashes = transport.onPeerHash((tick, hash) => peerHashes.set(tick, hash));
 
   const publishReady = (tick: number, force: boolean): void => {
-    if (!force && tick - localReadySent < LOCKSTEP_READY_HEARTBEAT_TICKS) return;
+    if (!force && tick - localReadySent < readyEveryTicks) return;
     localReadySent = tick;
     transport.sendReady({ t: tick, c: [] });
   };
@@ -128,7 +153,7 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
      * counts for a tick listed in `c` until the command payload arrives.
      */
     canRun(tick: number): boolean {
-      return tick < delay || peer.has(tick);
+      return tick < startDelay || peer.has(tick);
     },
 
     /**
@@ -138,8 +163,14 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
      */
     beginTick(tick: number): BattleCommand[] {
       const at = tick + delay;
-      const mine = outbox.get(at) ?? [];
-      outbox.delete(at);
+      // Usually one entry, at `at`. After the delay was raised, orders queued under the old
+      // delay sit at earlier ticks this side has already declared; they move to `at`.
+      const mine: BattleCommand[] = [];
+      for (const key of [...outbox.keys()].sort((a, b) => a - b)) {
+        if (key > at) break;
+        mine.push(...outbox.get(key)!);
+        outbox.delete(key);
+      }
       sent.set(at, mine);
       if (mine.length > 0) {
         // Transport lists `at` in ready.c and advances ready only after the cmd write.
@@ -153,7 +184,19 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
       sent.delete(tick);
       const theirs = peer.get(tick) ?? [];
       peer.delete(tick);
+      if (tick > ranThrough) ranThrough = tick;
       return [...ours, ...theirs].sort(compareBattleCommands);
+    },
+
+    /**
+     * Gives this side's orders more time to arrive, from the next tick on. Each side's
+     * delay is its own: the friend only waits for this side's ready frontier, so the two
+     * need not change together. The delay never goes down, since a lower one would
+     * schedule orders on ticks already declared empty.
+     */
+    raiseDelay(ticks: number): void {
+      const next = Math.min(LOCKSTEP_DELAY_MAX_TICKS, Math.floor(ticks));
+      if (next > delay) delay = next;
     },
 
     /** Records and sends this player's state hash for `tick`. */
@@ -182,12 +225,13 @@ export function createLockstep(transport: LockstepTransport, delay = LOCKSTEP_DE
 
     /**
      * Asks the transport to drop command and hash nodes the peer has already consumed.
-     * The peer publishes ready for `runTick + delay` when they run `runTick`, so they have
-     * consumed our orders for tick T once `peerReadyT >= T + delay`. Never prune from
+     * The peer publishes ready for `runTick + their delay` when they run `runTick`, and
+     * their delay may have been raised up to the maximum, so they have surely consumed
+     * our orders for tick T once `peerReadyT >= T + max delay`. Never prune from
      * local sim alone — that can delete payloads a lagging peer still needs.
      */
     pruneApplied(localTick: number, margin = 4): void {
-      const peerRanThrough = peerReadyT - delay;
+      const peerRanThrough = peerReadyT - LOCKSTEP_DELAY_MAX_TICKS;
       const pruneAt = Math.min(localTick, peerRanThrough) - margin;
       if (pruneAt >= 0) transport.pruneThrough?.(pruneAt);
     },

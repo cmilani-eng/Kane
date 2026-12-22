@@ -91,6 +91,26 @@ export class RagdollShow {
       this.sounds.farewell();
       this.effects.ghost(event.at);
       this.effects.word(add(event.at, { x: 0, y: -52 }), t('ragdoll.fx.bye'), '#dfe8ff', 24);
+    } else if (event.type === 'wave') {
+      this.sounds.wave();
+      this.effects.shake(12);
+    } else if (event.type === 'splash') {
+      this.sounds.splash();
+      this.effects.confetti(event.at, 16, 0x9fe4ff);
+      if (this.mayShout('splash')) this.effects.word(add(event.at, { x: 0, y: -40 }), t('ragdoll.fx.splash'), '#9fe4ff', 34);
+    } else if (event.type === 'hurled') {
+      this.sounds.whoosh();
+      this.effects.dust(event.at, 6);
+      this.effects.word(add(event.at, { x: 0, y: -30 }), t('ragdoll.fx.hurled'), '#ff9aa6', 30);
+    } else if (event.type === 'punch') {
+      this.sounds.punch();
+      this.effects.stars(event.at, 7);
+      this.effects.word(add(event.at, { x: 0, y: -44 }), t('ragdoll.fx.punch'), '#ffe06a', 28);
+    } else if (event.type === 'eaten') {
+      this.sounds.gulp();
+      this.effects.confetti(event.at, 20);
+      this.effects.shake(6);
+      this.effects.word(add(event.at, { x: 0, y: -50 }), t('ragdoll.fx.eaten'), '#ffb3e6', 38);
     } else if (event.type === 'pop') {
       this.sounds.pop();
       const color = Number.parseInt(BALLOON_COLORS[event.color % BALLOON_COLORS.length].slice(1), 16);

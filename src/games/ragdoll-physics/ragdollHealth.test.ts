@@ -3,6 +3,7 @@
  * knocks finish it, and one that is finished stays down and earns nothing.
  */
 import { describe, expect, it } from 'vitest';
+import { COLOURS } from './ragdollDummies';
 import { CAPS, type FigureEntity, type Owner } from './ragdollEntities';
 import { FIGURE_BOTTOM, poseFigure } from './ragdollFigure';
 import { HEALTH, damageFrom, harm, isDead } from './ragdollHealth';
@@ -75,7 +76,7 @@ describe('ordinary play', () => {
 
   it('does not finish anyone in a crowd getting up among falling crates', () => {
     const world = makeStandingWorld();
-    const figures = Array.from({ length: CAPS.figure }, (_, i) => world.addFigure(380 + (i % 3) * 60, 60 + i * 40, i)!);
+    const figures = Array.from({ length: CAPS.figure }, (_, i) => world.addFigure(380 + (i % 3) * 60, 60 + i * 40, i % COLOURS)!);
     for (let i = 0; i < 6; i++) world.addThing('crate', 300 + i * 60, 40);
     run(world, 1800);
     for (const figure of figures) expect(figure.health).toBeGreaterThan(40);
@@ -168,7 +169,7 @@ describe('dying', () => {
 
   it('earns nothing afterwards and counts for no goal', () => {
     const world = makeStandingWorld(1400, 600);
-    const figures = Array.from({ length: 5 }, (_, i) => world.addFigure(150 + i * 270, 480, i)!);
+    const figures = Array.from({ length: 5 }, (_, i) => world.addFigure(150 + i * 270, 480, i % COLOURS)!);
     harm(figures[0], HEALTH.full, 0);
     expect(world.observe().figures.map((view) => view.id)).not.toContain(figures[0].id);
     const referee = new Referee();

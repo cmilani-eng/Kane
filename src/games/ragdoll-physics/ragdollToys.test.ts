@@ -280,7 +280,7 @@ describe('wrecking ball', () => {
 describe('the new objects in the toolbox', () => {
   it.each(['plank', 'domino', 'bowling', 'bumper', 'spinner', 'wrecker'] as const)('a tap puts down a %s', (item) => {
     const world = makeWorld();
-    const hands = new Hands({ world: () => world, tool: (): Tool => item, paused: () => false, tell: () => {} });
+    const hands = new Hands({ world: () => world, tool: (): Tool => item, dummy: () => 'mix', paused: () => false, tell: () => {} });
     hands.down(1, { x: 450, y: 300 }, { x: 450, y: 300 }, 0, 6);
     hands.up(1, { x: 450, y: 300 }, 60, false);
     expect([...world.things.values()].map((thing) => thing.item)).toEqual([item]);
@@ -289,7 +289,7 @@ describe('the new objects in the toolbox', () => {
   it('turns no gadget that has no handle with the mouse wheel', () => {
     const world = makeWorld();
     const bumper = world.addThing('bumper', 450, 300)!;
-    const hands = new Hands({ world: () => world, tool: (): Tool => 'hand', paused: () => false, tell: () => {} });
+    const hands = new Hands({ world: () => world, tool: (): Tool => 'hand', dummy: () => 'mix', paused: () => false, tell: () => {} });
     hands.wheel({ x: 450, y: 300 }, 1, 6);
     expect(bumper.angle).toBe(0);
   });

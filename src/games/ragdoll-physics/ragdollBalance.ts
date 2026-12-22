@@ -11,7 +11,7 @@
  */
 import { BOOM } from './ragdollActions';
 import { anchorPoint, type FigureEntity, type Owner, type Room, type RopeEntity, type SimEvent } from './ragdollEntities';
-import { FIGURE_BOTTOM, FIGURE_TOP, PARTS, PART_NAMES, type PartName } from './ragdollFigure';
+import { FIGURE_BOTTOM, FIGURE_TOP, PART_NAMES, partAt, type PartName } from './ragdollFigure';
 import { BELT, magnetPull } from './ragdollForces';
 import { isDead } from './ragdollHealth';
 import type { Grab } from './ragdollGrab';
@@ -57,6 +57,8 @@ const STEEPEST = 11;
 /** Ground that falls away by more than this has been lost. */
 const DROP = 14;
 const HALF_WIDE = 23;
+/** How far ahead a walking dummy looks. */
+const STRIDE = 12;
 /** The soles rest this far into the ground, so that they stay touching it. */
 const SINK = 0.6;
 /** A chest higher than this above the ground is still in the air. */
@@ -107,7 +109,13 @@ interface Muscles {
   /** The speed of a slide on ice. */
   slide: number;
   sinceProbeMs: number;
+  /** How fast it is walking (0 stands still), and what its arms are doing. */
+  walk: number;
+  arms: Arms;
 }
+
+/** Hanging, held up under something, or one of them out to the side in a punch. */
+export type Arms = 'down' | 'up' | 'left' | 'right';
 
 type Lab = Room & { readonly ropes: ReadonlyMap<number, RopeEntity>; readonly grabs: ReadonlyMap<number, Grab> };
 
@@ -134,6 +142,8 @@ const lazy = (): Muscles => ({
   ground: { y: 0, thing: null },
   slide: 0,
   sinceProbeMs: 0,
+  walk: 0,
+  arms: 'down',
 });
 
 /** Does a box overlap a convex outline? (Separating axes: the box's two and the outline's own.) */
@@ -171,11 +181,11 @@ function layOut(figure: FigureEntity, pose: Pose): Record<PartName, Spot> {
 }
 
 /** How far down the lowest part of a laid-out pose reaches. */
-function lowestOf(spots: Record<PartName, Spot>): number {
+function lowestOf(spots: Record<PartName, Spot>, size: number): number {
   let lowest = -Infinity;
   for (const name of PART_NAMES) {
     const { y, a } = spots[name];
-    const { w, h, circle } = PARTS[name];
+    const { w, h, circle } = partAt(name, size);
     const reach = circle ? w / 2 : (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * h) / 2;
     lowest = Math.max(lowest, y + reach);
   }
@@ -202,6 +212,20 @@ function idleBend(figure: FigureEntity, ms: number): number[] {
     if (child === `armU${side}`) return out * (0.06 + 0.04 * breath + 2.4 * wave);
     if (child === `armL${side}`) return out * wave * (0.75 + 0.5 * Math.sin(ms / 85));
     if (child === 'armUL' || child === 'armUR') return (child === 'armUL' ? 1 : -1) * (0.06 + 0.04 * breath);
+    return 0;
+  });
+}
+
+/** Stepping along, holding something overhead or punching. */
+function busyBend(figure: FigureEntity, ms: number, walking: boolean, arms: Arms): number[] {
+  const stride = walking ? Math.sin(ms / 75) : 0;
+  return figure.rig.joints.map(({ spec: { child } }) => {
+    if (child === 'legUL') return 0.24 * stride;
+    if (child === 'legUR') return -0.24 * stride;
+    if (child === 'legLL') return 0.45 * Math.max(0, -stride);
+    if (child === 'legLR') return -0.45 * Math.max(0, stride);
+    if (child === 'armUL') return arms === 'up' ? 2.7 : arms === 'left' ? 1.6 : 0.25 + 0.3 * stride;
+    if (child === 'armUR') return arms === 'up' ? -2.7 : arms === 'right' ? -1.6 : -0.25 + 0.3 * stride;
     return 0;
   });
 }
@@ -239,9 +263,28 @@ export class Balance {
     const muscles = this.of(id);
     if (muscles.stance === 'rising') muscles.falls++;
     muscles.stance = 'down';
+    muscles.walk = 0;
+    muscles.arms = 'down';
     muscles.fresh = false;
     muscles.ms = 0;
     muscles.calmMs = 0;
+  }
+
+  /** What a dummy on its feet does with them, and with its arms. */
+  act(id: number, walk: number, arms: Arms): void {
+    const muscles = this.of(id);
+    muscles.walk = walk;
+    muscles.arms = arms;
+  }
+
+  /** Is there ground, and room, a step further that way? */
+  canWalk(figure: FigureEntity, way: number): boolean {
+    const { x, ground } = this.of(figure.id);
+    const half = HALF_WIDE * figure.rig.size;
+    const next = x + way * STRIDE;
+    if (next < half || next > this.room.width - half) return false;
+    const footing = this.footing(next, ground.y - DROP, figure.rig.size);
+    return !!footing && Math.abs(footing.y - ground.y) <= STEEPEST && this.free(figure, next, footing);
   }
 
   toppleAll(): void {
@@ -279,6 +322,8 @@ export class Balance {
       if (by.item === 'spinner') this.topple(figure.id);
       return;
     } else mass = by.body.mass;
+    // It is weight against weight: the boss barely notices what would floor a plain dummy.
+    mass /= figure.rig.size ** 2;
     const needed = clamp(TOPPLE.speed * (3 / mass) ** 0.25, TOPPLE.least, TOPPLE.most);
     if (speed >= needed) this.topple(figure.id);
   }
@@ -314,7 +359,7 @@ export class Balance {
     for (const balloon of this.room.balloons.values()) {
       if (balloon.rope.b.body && figure.rig.list.includes(balloon.rope.b.body)) balloons++;
     }
-    return balloons >= LIFTING_BALLOONS;
+    return balloons >= LIFTING_BALLOONS * figure.rig.size ** 2;
   }
 
   /** How fast the thing underfoot is carrying whatever is on it. */
@@ -329,31 +374,34 @@ export class Balance {
   }
 
   /** Ground that both feet can share, or null at an edge or on a slope too steep. */
-  private footing(x: number, from: number): Ground | null {
-    const left = groundAt(this.room, x - FEET, from);
-    const right = groundAt(this.room, x + FEET, from);
+  private footing(x: number, from: number, size: number): Ground | null {
+    const left = groundAt(this.room, x - FEET * size, from);
+    const right = groundAt(this.room, x + FEET * size, from);
     if (Math.abs(left.y - right.y) > STEEPEST) return null;
     return left.y <= right.y ? left : right;
   }
 
   /** Is there room to stand there? */
   private free(figure: FigureEntity, x: number, ground: Ground): boolean {
+    const { size } = figure.rig;
+    const half = HALF_WIDE * size;
     const box: Box = {
-      left: x - HALF_WIDE + 1,
-      right: x + HALF_WIDE - 1,
-      top: ground.y - FIGURE_TOP - FIGURE_BOTTOM - 2,
+      left: x - half + 1,
+      right: x + half - 1,
+      top: ground.y - (FIGURE_TOP + FIGURE_BOTTOM) * size - 2,
       bottom: ground.y - 6,
     };
     if (box.top < 0) return false;
     for (const thing of this.room.things.values()) {
-      if (thing === ground.thing || (!thing.body.isStatic && thing.body.mass < PUSHABLE)) continue;
+      if (thing === ground.thing || (!thing.body.isStatic && thing.body.mass < PUSHABLE * size ** 2)) continue;
       if (overlaps(box, thing.body.vertices)) return false;
     }
     for (const other of this.room.figures.values()) {
-      if (other === figure || !this.isUp(other.id)) continue;
+      // Soldiers and the rest pass through each other: see addFigure in ragdollWorld.ts.
+      if (other === figure || !this.isUp(other.id) || figure.passes || other.passes) continue;
       // Where the other one stands, rather than where its waving arm happens to be.
       const theirs = this.of(other.id);
-      if (Math.abs(theirs.x - x) < HALF_WIDE * 2 && Math.abs(theirs.ground.y - ground.y) < FIGURE_BOTTOM) return false;
+      if (Math.abs(theirs.x - x) < HALF_WIDE * (size + other.rig.size) && Math.abs(theirs.ground.y - ground.y) < FIGURE_BOTTOM) return false;
     }
     return true;
   }
@@ -383,12 +431,13 @@ export class Balance {
     const calm = figure.rig.list.every((body) => length(sub(this.room.M.Body.getVelocity(body), drift)) < BALANCE.calmSpeed);
     muscles.calmMs = calm ? muscles.calmMs + passed : 0;
 
+    const { size } = figure.rig;
     const patience = BALANCE.downMs * (1 + Math.min(muscles.falls, 4) * 0.7);
     if (muscles.ms < patience || muscles.calmMs < BALANCE.calmMs || this.tiedTight(figure)) return;
     for (const shift of SHIFTS) {
-      const x = clamp(chest.position.x + shift, HALF_WIDE, this.room.width - HALF_WIDE);
-      const footing = this.footing(x, from);
-      if (!footing || footing.y - chest.position.y > NEAR_GROUND || !this.free(figure, x, footing)) continue;
+      const x = clamp(chest.position.x + shift * size, HALF_WIDE * size, this.room.width - HALF_WIDE * size);
+      const footing = this.footing(x, from, size);
+      if (!footing || footing.y - chest.position.y > NEAR_GROUND * size || !this.free(figure, x, footing)) continue;
       this.rise(figure, muscles, x, footing, BALANCE.riseMs + Math.abs(x - chest.position.x) * BALANCE.stepAsideMs);
       return;
     }
@@ -405,8 +454,8 @@ export class Balance {
       muscles.fresh = false;
       return false;
     }
-    const footing = this.footing(chest.position.x, from);
-    if (!footing || Math.abs(footing.y - chest.position.y - FIGURE_BOTTOM) > SET_DOWN.gap) return false;
+    const footing = this.footing(chest.position.x, from, figure.rig.size);
+    if (!footing || Math.abs(footing.y - chest.position.y - FIGURE_BOTTOM * figure.rig.size) > SET_DOWN.gap) return false;
     if (!this.free(figure, chest.position.x, footing) || this.tiedTight(figure)) return false;
     this.rise(figure, muscles, chest.position.x, footing, BALANCE.settleInMs);
     return true;
@@ -430,7 +479,7 @@ export class Balance {
     muscles.sinceProbeMs += dtMs;
     if (muscles.sinceProbeMs >= PROBE_EVERY_MS) {
       muscles.sinceProbeMs = 0;
-      const ground = this.footing(muscles.x, muscles.ground.y - DROP);
+      const ground = this.footing(muscles.x, muscles.ground.y - DROP, figure.rig.size);
       if (!ground || ground.y > muscles.ground.y + DROP) {
         this.topple(figure.id);
         return;
@@ -446,23 +495,27 @@ export class Balance {
       muscles.slide = (muscles.slide + (this.room.M.Body.getVelocity(chest).x - muscles.slide) * 0.02) * 0.9995 + downhill;
     } else muscles.slide = 0;
     const carried = this.carried(muscles.ground, muscles.slide);
+    if (muscles.stance === 'up') carried.x += muscles.walk;
+    const { size } = figure.rig;
     // It goes where the ground takes it, and gives a little to whatever leans on it.
     const wanted = muscles.x + (carried.x * dtMs * 60) / 1000 + (chest.position.x - muscles.x) * 0.004;
-    muscles.x = clamp(wanted, HALF_WIDE, this.room.width - HALF_WIDE);
+    muscles.x = clamp(wanted, HALF_WIDE * size, this.room.width - HALF_WIDE * size);
     if (muscles.x !== wanted) muscles.slide *= -0.3;
 
     const rising = muscles.stance === 'rising';
     const part = rising ? ease(Math.min(1, muscles.ms / muscles.riseMs)) : 1;
     const { from } = muscles;
-    const bend = rising ? from.bend.map((angle) => mix(angle, 0, part)) : idleBend(figure, muscles.ms);
-    const stand = muscles.ground.y - FIGURE_BOTTOM + SINK;
+    const busy = muscles.walk !== 0 || muscles.arms !== 'down';
+    const pose = busy ? busyBend(figure, muscles.ms, muscles.walk !== 0, muscles.arms) : idleBend(figure, muscles.ms);
+    const bend = rising ? from.bend.map((angle) => mix(angle, 0, part)) : pose;
+    const stand = muscles.ground.y - FIGURE_BOTTOM * size + SINK;
     const spots = layOut(figure, {
       chest: { x: rising ? mix(from.chest.x, muscles.x, part) : muscles.x, y: rising ? mix(from.chest.y, stand, part) : stand },
       turn: rising ? mix(from.turn, muscles.upright, part) : muscles.upright,
       bend,
     });
     // Nothing in the pose may reach below the ground.
-    const under = Math.max(0, lowestOf(spots) - muscles.ground.y - SINK);
+    const under = Math.max(0, lowestOf(spots, size) - muscles.ground.y - SINK);
 
     const tilted = Math.abs(chest.angle - spots.chest.a);
     // How far the worst of the body is from where the muscles want it.
@@ -472,7 +525,7 @@ export class Balance {
         return Math.hypot(position.x - spots[name].x, position.y - spots[name].y + under);
       }),
     );
-    if (tilted > TILT[rising ? 'rising' : 'up'] || astray > SLIP[rising ? 'rising' : 'up']) {
+    if (tilted > TILT[rising ? 'rising' : 'up'] || astray > SLIP[rising ? 'rising' : 'up'] * size) {
       this.topple(figure.id);
       return;
     }
@@ -485,7 +538,7 @@ export class Balance {
 
     if (rising && muscles.ms >= muscles.riseMs) {
       // It is only standing once the body has caught up well enough to be held to standing's limits.
-      if (tilted <= TILT.up && astray <= SLIP.up) {
+      if (tilted <= TILT.up && astray <= SLIP.up * size) {
         muscles.stance = 'up';
         muscles.ms = 0;
       } else if (muscles.ms >= muscles.riseMs + BALANCE.lateMs) this.topple(figure.id);

@@ -13,13 +13,14 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
+import { BOSS_SKIN, SOLDIER_SKIN, THROWER_SKIN, type DummyChoice } from './ragdollDummies';
 import { RagdollEffects } from './ragdollEffects';
 import type { SimEvent } from './ragdollEntities';
 import { Hands, type Told } from './ragdollHands';
 import { RagdollHud, type HudState } from './ragdollHud';
 import { inBox, ragdollLayout, toRoom, type HudButton, type RagdollLayout } from './ragdollLayout';
-import type { MatterLib } from './ragdollMatter';
-import { goalsPanel, startPanel, unlockPanel } from './ragdollPanels';
+import type { MatterLib, Vec } from './ragdollMatter';
+import { bossPanel, goalsPanel, startPanel, unlockPanel } from './ragdollPanels';
 import { Referee, type Award } from './ragdollReferee';
 import {
   GOALS,
@@ -57,7 +58,7 @@ const SAVE_EVERY_MS = 1500;
 /** Finger and mouse are allowed to miss by this many screen pixels. */
 const REACH = { touch: 16, mouse: 5 };
 
-type Phase = 'start' | 'play' | 'goals' | 'unlock';
+type Phase = 'start' | 'play' | 'goals' | 'unlock' | 'boss';
 
 /** The Matter.js that ships inside Phaser. */
 const matter = (): MatterLib => (Phaser.Physics.Matter as unknown as { Matter: MatterLib }).Matter;
@@ -66,6 +67,9 @@ export class RagdollPhysicsScene extends Phaser.Scene {
   private phase: Phase = 'start';
   private progress: Progress = emptyProgress();
   private tool: Tool = 'dummy';
+  /** Which dummy the dummy tool puts down, and whether the row for choosing one is open. */
+  private dummy: DummyChoice = 'mix';
+  private choosing = true;
   private paused = false;
   private slow = false;
   private gravity: GravityId = 'earth';
@@ -100,6 +104,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     // Phaser reuses the scene object, so everything is set afresh here.
     this.phase = 'start';
     this.tool = 'dummy';
+    this.dummy = 'mix';
+    this.choosing = true;
     this.paused = false;
     this.slow = false;
     this.gravity = 'earth';
@@ -127,11 +133,13 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       this,
       (tool) => this.pickTool(tool),
       (button) => this.pressButton(button),
+      (choice) => this.pickDummy(choice),
     );
     this.hud.build(this.layout);
     this.hands = new Hands({
       world: () => this.room(),
       tool: () => this.tool,
+      dummy: () => this.dummy,
       paused: () => this.paused,
       tell: (told) => this.answer(told),
     });
@@ -252,6 +260,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       goalsDone: this.progress.goals.length,
       goalsTotal: GOALS.length,
       tool: this.tool,
+      dummy: this.dummy,
+      choosing: this.phase === 'play' && this.tool === 'dummy' && this.choosing,
       locked: new Set(ITEM_IDS.filter((item) => !isUnlocked(this.progress, item))),
       paused: this.paused,
       slow: this.slow,
@@ -271,8 +281,19 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       this.showUnlock(tool as PricedItem);
       return;
     }
+    // Pressing Dummy opens the row for choosing one; pressing it again puts the row away.
+    this.choosing = tool !== 'dummy' || this.tool !== 'dummy' || !this.choosing;
     this.tool = tool;
     this.hands?.forgetRope();
+  }
+
+  private pickDummy(choice: DummyChoice): void {
+    if (this.phase !== 'play') return;
+    this.sounds.click();
+    this.dummy = choice;
+    if (choice === THROWER_SKIN) this.hud?.toast(t('ragdoll.toast.thrower'), true);
+    else if (choice === SOLDIER_SKIN) this.hud?.toast(t('ragdoll.toast.soldier'), true);
+    else if (choice === BOSS_SKIN) this.hud?.toast(t('ragdoll.toast.boss'), true);
   }
 
   private pressButton(button: HudButton): void {
@@ -292,6 +313,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       this.standing = !this.standing;
       this.room().setStanding(this.standing);
       this.hud?.toast(t(this.standing ? 'ragdoll.toast.standing' : 'ragdoll.toast.floppy'), true);
+    } else if (button === 'wave') {
+      this.room().tsunami.start();
     } else if (button === 'sound') {
       this.progress = { ...this.progress, sound: !this.progress.sound };
       this.sounds.enabled = this.progress.sound;
@@ -354,6 +377,9 @@ export class RagdollPhysicsScene extends Phaser.Scene {
         this.sounds.refuse();
         this.hud?.toast(t(told.figures ? 'ragdoll.toast.fullDummies' : 'ragdoll.toast.full'), true);
         break;
+      case 'boss':
+        this.showBoss(told.at);
+        break;
       case 'need-target':
         this.hud?.toast(t('ragdoll.toast.needTarget'), true);
         break;
@@ -407,7 +433,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       else if (this.phase !== 'start' && key === 'escape') this.resume();
       return;
     }
-    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity', u: 'stand' };
+    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity', u: 'stand', t: 'wave' };
     const tools: Record<string, Tool> = { escape: 'hand', h: 'hand', b: 'bin', delete: 'bin', backspace: 'bin' };
     const number = /^[1-9]$/.test(key) ? ITEM_IDS[Number(key) - 1] : undefined;
     if (buttons[key]) this.pressButton(buttons[key]);
@@ -485,6 +511,15 @@ export class RagdollPhysicsScene extends Phaser.Scene {
   private showUnlock(item: PricedItem): void {
     this.phase = 'unlock';
     this.openPanel(unlockPanel(item, this.progress, { buy: () => this.buy(item), back: () => this.resume() }));
+  }
+
+  private showBoss(at: Vec): void {
+    this.phase = 'boss';
+    const spawn = (): void => {
+      this.resume();
+      if (this.room().addFigure(at.x, at.y, BOSS_SKIN)) this.answer({ kind: 'placed', at });
+    };
+    this.openPanel(bossPanel({ spawn, back: () => this.resume() }));
   }
 
   private buy(item: PricedItem): void {

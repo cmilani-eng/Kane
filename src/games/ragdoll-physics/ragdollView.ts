@@ -6,13 +6,15 @@
  * Called by: RagdollPhysicsScene.ts
  */
 import Phaser from 'phaser';
-import { LOOSE_SPRITES, balloonSprite, dummyPart, rocketSprite, type Face } from './ragdollArt';
+import { LOOSE_SPRITES, balloonSprite, dummyPart, grown, rocketSprite, type Face } from './ragdollArt';
+import { SIZE, roleOf } from './ragdollDummies';
 import { anchorPoint, type FigureEntity, type ThingEntity } from './ragdollEntities';
-import { PART_NAMES } from './ragdollFigure';
-import { HEALTH, isDead } from './ragdollHealth';
+import { PART_NAMES, type PartName } from './ragdollFigure';
+import { isDead } from './ragdollHealth';
 import { FAN, MAGNET } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
+import { TSUNAMI } from './ragdollTsunami';
 import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
 import { ART_SCALE, textureFor } from './ragdollTextures';
 import { THING_SPECS, handlePoint, isGadget, type GadgetId, type LooseId } from './ragdollThings';
@@ -53,6 +55,7 @@ export class RagdollView {
   private readonly balloonLayer: Phaser.GameObjects.Container;
   private readonly rocketLayer: Phaser.GameObjects.Container;
   private readonly flames: Phaser.GameObjects.Graphics;
+  private readonly water: Phaser.GameObjects.Graphics;
   private readonly handleLayer: Phaser.GameObjects.Container;
   /** Effects go on top of everything in the room. */
   readonly effectLayer: Phaser.GameObjects.Container;
@@ -76,6 +79,7 @@ export class RagdollView {
     this.balloonLayer = scene.add.container(0, 0);
     this.flames = scene.add.graphics();
     this.rocketLayer = scene.add.container(0, 0);
+    this.water = scene.add.graphics();
     this.handleLayer = scene.add.container(0, 0);
     this.effectLayer = scene.add.container(0, 0);
     this.root = scene.add
@@ -89,6 +93,7 @@ export class RagdollView {
         this.balloonLayer,
         this.flames,
         this.rocketLayer,
+        this.water,
         this.handleLayer,
         this.effectLayer,
       ])
@@ -146,6 +151,7 @@ export class RagdollView {
     this.syncBalloons(world);
     this.syncRockets(world);
     this.drawRopes(world, ropeStart);
+    this.drawWave(world);
   }
 
   // ---------------------------------------------------------------- dummies, objects, balloons
@@ -156,24 +162,33 @@ export class RagdollView {
       let view = this.figures.get(figure.id);
       if (!view) {
         const images = PART_NAMES.map((part) =>
-          this.image(this.figureLayer, textureFor(this.scene, `part-${figure.skin}-${part}`, dummyPart(part, figure.skin))),
+          this.image(this.figureLayer, this.partPicture(figure, part, 'smile')),
         );
         view = { images, face: 'smile', wheeUntil: 0 };
         this.figures.set(figure.id, view);
       }
       this.face(world, figure, view);
-      figure.rig.list.forEach((body, i) => view.images[i].setPosition(body.position.x, body.position.y).setRotation(body.angle));
+      // One being swallowed shrinks towards its chest. Big dummies have pictures of their own size.
+      const left = 1 - 0.85 * figure.swallowed;
+      const zoom = (left * figure.rig.size) / (SIZE[roleOf(figure.skin)] * ART_SCALE);
+      const middle = figure.rig.parts.chest.position;
+      // In front of the boss's face, whichever of the two came first.
+      if (figure.swallowed > 0) for (const image of view.images) this.figureLayer.bringToTop(image);
+      figure.rig.list.forEach((body, i) => {
+        const at = add(middle, scale(sub(body.position, middle), left));
+        view.images[i].setPosition(at.x, at.y).setRotation(body.angle).setScale(zoom);
+      });
       this.healthBar(world, figure);
     }
   }
 
   /** For a moment after a hard knock, shows how much more a dummy can take. */
   private healthBar(world: RagdollWorld, figure: FigureEntity): void {
-    if (isDead(figure) || figure.health >= HEALTH.full || world.time - figure.hurtAt > BAR_MS) return;
+    if (isDead(figure) || figure.health >= figure.full || world.time - figure.hurtAt > BAR_MS) return;
     const head = figure.rig.parts.head.position;
     const x = head.x - 18;
-    const y = Math.max(4, head.y - 28);
-    const left = figure.health / HEALTH.full;
+    const y = Math.max(4, head.y - 28 * figure.rig.size);
+    const left = figure.health / figure.full;
     this.lines.fillStyle(0x0a1628, 0.85);
     this.lines.fillRect(x, y, 36, 8);
     this.lines.fillStyle(left > 0.6 ? 0x7ee081 : left > 0.3 ? 0xffd23f : 0xff5d73, 1);
@@ -188,8 +203,11 @@ export class RagdollView {
     view.face = face;
     // Its colours fade too.
     if (face === 'out') for (const image of view.images) image.setTint(0xb9c0d4);
-    const key = textureFor(this.scene, `part-${figure.skin}-head-${face}`, dummyPart('head', figure.skin, face));
-    view.images[PART_NAMES.indexOf('head')].setTexture(key);
+    view.images[PART_NAMES.indexOf('head')].setTexture(this.partPicture(figure, 'head', face));
+  }
+
+  private partPicture({ skin }: FigureEntity, part: PartName, face: Face): string {
+    return textureFor(this.scene, `part-${skin}-${part}-${face}`, grown(dummyPart(part, skin, face), SIZE[roleOf(skin)]));
   }
 
   private syncThings(world: RagdollWorld): void {
@@ -448,6 +466,43 @@ export class RagdollView {
     this.lines.fillRect(hook.x - 11, hook.y - 7, 22, 5);
     this.lines.fillStyle(0xe4e9f6, 1);
     this.lines.fillPoints(circlePoints(hook.x, hook.y, 4.6, 10) as Phaser.Math.Vector2[], true);
+  }
+
+  /** The tsunami: a steep front curling over at the crest, with the water sloping away behind it. */
+  private drawWave(world: RagdollWorld): void {
+    this.water.clear();
+    const { front, crest } = world.tsunami;
+    if (front === null) return;
+    const floor = world.height;
+    const tall = floor - crest;
+    const back = (share: number): Vec[] =>
+      Array.from({ length: 49 }, (_, i) => {
+        const u = i / 48;
+        const slope = Math.cos((u * Math.PI) / 2) ** 1.3;
+        const ripple = Math.sin(this.clock / 110 + i * 0.45) * 7 * slope;
+        return { x: front - 46 - u * (TSUNAMI.length - 46), y: Math.min(floor, floor - tall * share * slope + ripple) };
+      });
+    // Up the hollow face, out to the tip of the curl, then over the top.
+    const curve = (points: [number, number][]): Vec[] =>
+      new Phaser.Curves.Spline(points.map(([x, up]) => new Phaser.Math.Vector2(front + x, floor - tall * up))).getPoints(28);
+    const hollow = curve([[8, 0], [-20, 0.2], [-34, 0.45], [-28, 0.68], [-4, 0.79], [26, 0.76]]);
+    const curl = curve([[26, 0.76], [22, 0.88], [-6, 0.98], [-46, 1]]);
+    const top = back(1);
+    const end = { x: front - TSUNAMI.length, y: floor };
+    this.water.fillStyle(0x1f7fd0, 0.78);
+    this.water.fillPoints([...hollow, ...curl, ...top, end] as Phaser.Math.Vector2[], true);
+    // Darker low down, its front following the hollow face.
+    this.water.fillStyle(0x0f5aa6, 0.5);
+    this.water.fillPoints([...hollow.slice(0, 15), ...back(0.45), end] as Phaser.Math.Vector2[], true);
+    // Foam along the crest.
+    this.water.lineStyle(7, 0xeaf8ff, 0.95);
+    this.water.strokePoints([...curl, ...top.slice(0, 28)] as Phaser.Math.Vector2[]);
+    this.water.fillStyle(0xffffff, 0.9);
+    for (let i = 0; i < 7; i++) {
+      const size = 7 + 4 * Math.sin(this.clock / 90 + i * 2);
+      const at = curl[i * 4];
+      this.water.fillPoints(circlePoints(at.x + Math.sin(i * 5) * 9, at.y + Math.cos(i * 3) * 8, size, 12) as Phaser.Math.Vector2[], true);
+    }
   }
 
   destroy(): void {

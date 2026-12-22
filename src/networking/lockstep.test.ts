@@ -328,17 +328,50 @@ describe('lockstep', () => {
     const side = createLockstep(transport);
     for (const listener of readyListeners) listener({ t: 30, c: [] });
     side.pruneApplied(40, 4);
-    // peerRanThrough = 30 - 6 = 24; min(40, 24) - 4 = 20
-    expect(pruned).toEqual([20]);
+    // peerRanThrough = 30 - max delay 12 = 18; min(40, 18) - 4 = 14
+    expect(pruned).toEqual([14]);
+  });
+
+  it('keeps both sides in step when one side raises its delay mid-match', () => {
+    const d = duo();
+    const appliedA = new Map<number, BattleCommand[]>();
+    const appliedB = new Map<number, BattleCommand[]>();
+    const run = (from: number, to: number): void => {
+      for (let tick = from; tick < to; tick++) {
+        d.deliver();
+        expect(d.a.canRun(tick)).toBe(true);
+        appliedA.set(tick, d.a.beginTick(tick));
+        d.deliver();
+        expect(d.b.canRun(tick)).toBe(true);
+        appliedB.set(tick, d.b.beginTick(tick));
+      }
+    };
+    run(0, 10);
+    // Queued under the old delay, then the delay goes up before the tick is sent.
+    d.a.issue(10, move('player', 7));
+    d.a.raiseDelay(LOCKSTEP_DELAY_TICKS + 3);
+    d.b.issue(10, move('enemy', 8));
+    run(10, 30);
+    const at = (applied: Map<number, BattleCommand[]>, x: number): number | undefined =>
+      [...applied.entries()].find(([, cmds]) => cmds.some((c) => c.kind === 'move' && c.x === x))?.[0];
+    expect(at(appliedA, 7)).toBe(10 + LOCKSTEP_DELAY_TICKS + 3);
+    expect(at(appliedB, 7)).toBe(10 + LOCKSTEP_DELAY_TICKS + 3);
+    expect(at(appliedA, 8)).toBe(10 + LOCKSTEP_DELAY_TICKS);
+    expect(at(appliedB, 8)).toBe(10 + LOCKSTEP_DELAY_TICKS);
+    // The delay only goes up.
+    d.a.raiseDelay(2);
+    d.a.issue(30, move('player', 9));
+    run(30, 45);
+    expect(at(appliedB, 9)).toBe(30 + LOCKSTEP_DELAY_TICKS + 3);
   });
 });
 
 describe('delayTicksFromRttMs', () => {
   it('maps RTT into clamped tick delay', () => {
-    expect(delayTicksFromRttMs(50)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // ceil(1)+1=2 → floor 4
-    expect(delayTicksFromRttMs(100)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // 3 → 4
-    expect(delayTicksFromRttMs(200)).toBe(5); // ceil(4)+1
-    expect(delayTicksFromRttMs(250)).toBe(6);
+    expect(delayTicksFromRttMs(2)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // one-way 1 + 60 slack → 3 → floor 4
+    expect(delayTicksFromRttMs(100)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // ceil(110/50)+1
+    expect(delayTicksFromRttMs(200)).toBe(5); // ceil(160/50)+1
+    expect(delayTicksFromRttMs(400)).toBe(7); // ceil(260/50)+1
     expect(delayTicksFromRttMs(2000)).toBe(LOCKSTEP_DELAY_MAX_TICKS);
   });
 

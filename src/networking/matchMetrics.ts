@@ -8,6 +8,7 @@ export type MatchMetricEvent =
   | 'rtt'
   | 'delay'
   | 'stall'
+  | 'failover'
   | 'desync'
   | 'summary';
 

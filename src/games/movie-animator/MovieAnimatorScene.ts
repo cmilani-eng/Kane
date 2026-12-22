@@ -9,8 +9,11 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { reportPlay } from '../../scoreboard/scoreboard';
+import { ChatInputBar, pointInBox, toGamePoint } from '../chess-masters/chessChatInput';
 import {
+  actorScale,
   drawActors2d,
+  drawEffects,
   drawSpeechMarks,
   hitTestActors,
   stageToNorm,
@@ -20,10 +23,22 @@ import {
 import { downloadMovieJson, downloadMovieVideo, shareMovie } from './movieExport';
 import { MovieHud, type HudState } from './movieHud';
 import { type DockTab, type TransportKey } from './movieLayout';
+import { stageShake } from './movieEffects';
 import {
+  EFFECT_CLEAR,
+  EFFECT_SECONDS,
+  MUSIC_NONE,
   SPEECH_MUTE,
+  SPEECH_TEXT_MAX,
+  SPEECH_TYPE,
+  activeCues,
   actorKeyframeCount,
   addActor,
+  addCue,
+  clearCuesAt,
+  isEffectId,
+  isMusicId,
+  movieCues,
   canFinish,
   defaultTitle,
   emptyMovie,
@@ -36,15 +51,19 @@ import {
   setActorPose,
   setActorSpeech,
   setDuration,
+  setMusic,
   setScene,
   setTitle,
   setVisibility,
+  type ActorSample,
+  type EffectId,
   type Movie,
   type MovieMode,
   type PoseId,
   type SceneId,
   type SpeechId,
 } from './movieRules';
+import { MovieSounds } from './movieSounds';
 import { paintBackdrop } from './movieStageArt';
 import {
   keepPrivate,
@@ -56,6 +75,7 @@ import {
 } from './movieStore';
 import { HUB_FONT } from '../../presentation/ui/hubCardArt';
 import { dropSizedTextures, dropTextures, panelTexture } from './movieTextures';
+import { cleanLine } from './movieWords';
 import { createMovieWorld3d, type MovieWorld3d } from './movieWorld3d';
 
 const PAGE = 0x0a1628;
@@ -67,7 +87,11 @@ type Phase = 'start' | 'studio' | 'finish' | 'done' | 'gallery';
 /** What a tap on the stage does: place this, or nothing while only poses are being set. */
 type Brush = { kind: 'character' | 'object'; variant: string } | null;
 
-type SpeechBrush = SpeechId | typeof SPEECH_MUTE;
+type SpeechBrush = SpeechId | typeof SPEECH_MUTE | typeof SPEECH_TYPE;
+
+/** The size the video is recorded at. */
+const VIDEO_W = 640;
+const VIDEO_H = 360;
 
 export class MovieAnimatorScene extends Phaser.Scene {
   private phase: Phase = 'start';
@@ -77,6 +101,14 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private brush: Brush = null;
   private pose: PoseId = 'walk';
   private speech: SpeechBrush = 'hi';
+  /** The line the player typed for the Type cell; empty until they type one. */
+  private customLine = '';
+  private effect: EffectId = 'confetti';
+  private readonly sounds = new MovieSounds();
+  /** A short play-through after an effect is placed; the playhead goes back when it ends. */
+  private preview: { back: number; until: number } | null = null;
+  private lineBar: ChatInputBar | null = null;
+  private pressedTypeCell = false;
   private erasing = false;
   private selectedId: string | null = null;
   private playhead = 0;
@@ -114,6 +146,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.brush = null;
     this.pose = 'walk';
     this.speech = 'hi';
+    this.customLine = '';
+    this.effect = 'confetti';
+    this.preview = null;
     this.erasing = false;
     this.selectedId = null;
     this.playhead = 0;
@@ -145,6 +180,18 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.leave();
     });
 
+    this.lineBar = new ChatInputBar(
+      { onType: () => undefined, onSend: (value) => this.sayTyped(value) },
+      SPEECH_TEXT_MAX,
+    );
+    // A phone only shows its keyboard when the text box takes focus inside the tap itself, and
+    // Phaser delivers pointer events a frame later, so the Type cell listens to the raw presses.
+    const canvas = this.game.canvas;
+    canvas.addEventListener('touchstart', this.onRawPress, { passive: true });
+    canvas.addEventListener('touchend', this.onRawRelease, { passive: true });
+    canvas.addEventListener('mousedown', this.onRawPress);
+    canvas.addEventListener('mouseup', this.onRawRelease);
+
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointermove', this.onMove, this);
     this.input.on('pointerup', this.onUp, this);
@@ -158,11 +205,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
   update(_t: number, delta: number): void {
     if (this.phase !== 'studio') return;
     if (this.playing) {
-      this.playhead += delta / 1000;
-      if (this.playhead >= this.movie.duration) {
-        this.playhead = this.movie.duration;
-        this.playing = false;
-      }
+      const from = this.playhead;
+      const end = Math.min(this.movie.duration, this.preview?.until ?? this.movie.duration);
+      this.playhead = Math.min(end, from + delta / 1000);
+      this.sounds.advance(this.movie, from, this.playhead);
+      if (this.playhead >= end) this.pausePlayback();
     }
     // Idle studio: nothing moved since the last draw, so skip the sample + render (3D is a full
     // WebGL pass). Every edit and drag calls redrawStage itself.
@@ -181,6 +228,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private leave(): void {
+    this.pausePlayback();
     this.teardown3d();
     this.scene.start('GamePicker');
   }
@@ -188,6 +236,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private onShutdown(): void {
     this.run += 1;
     this.gesture = null;
+    this.preview = null;
+    this.sounds.stop();
+    this.lineBar?.destroy();
+    this.lineBar = null;
+    const canvas = this.game.canvas;
+    canvas.removeEventListener('touchstart', this.onRawPress);
+    canvas.removeEventListener('touchend', this.onRawRelease);
+    canvas.removeEventListener('mousedown', this.onRawPress);
+    canvas.removeEventListener('mouseup', this.onRawRelease);
     this.teardown3d();
     this.clearSpeechLabels();
     this.hud?.destroy();
@@ -221,7 +278,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private showStart(): void {
     this.phase = 'start';
-    this.playing = false;
+    this.pausePlayback();
     this.hideStudioChrome();
     this.teardown3d();
     this.cameras.main.setBackgroundColor(PAGE);
@@ -247,6 +304,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.brush = { kind: 'character', variant: mode === '2d' ? 'ink' : 'normal' };
     this.pose = 'walk';
     this.speech = 'hi';
+    this.customLine = '';
+    this.effect = 'confetti';
+    this.preview = null;
     this.erasing = false;
     this.selectedId = null;
     this.playhead = 0;
@@ -267,7 +327,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.flash(t('movie.tip.needCast'));
       return;
     }
-    this.playing = false;
+    this.pausePlayback();
     this.phase = 'finish';
     this.hideStudioChrome();
     this.teardown3d();
@@ -378,13 +438,44 @@ export class MovieAnimatorScene extends Phaser.Scene {
       note: t('movie.export.recordingNote'),
       buttons: [],
     });
+    // A 3D movie is filmed on a hidden copy of the 3D stage, so the video shows the real cast.
+    const movie = this.movie;
+    let film: MovieWorld3d | null = null;
+    if (movie.mode === '3d') {
+      try {
+        film = createMovieWorld3d(document.body);
+        film.canvas.style.visibility = 'hidden';
+        film.setSize(VIDEO_W, VIDEO_H);
+        film.setBackdrop(movie.scene);
+      } catch {
+        film = null;
+      }
+    }
+    const set = film;
     try {
       let ok = false;
       try {
-        ok = await downloadMovieVideo(this.movie, this.speechLabelFor);
+        ok = await downloadMovieVideo(movie, {
+          width: VIDEO_W,
+          height: VIDEO_H,
+          speechText: this.speechLabelFor,
+          audioTrack: this.sounds.recordingTrack(),
+          onAdvance: (from, to) => this.sounds.advance(movie, from, to),
+          stage3d: set
+            ? (samples: readonly ActorSample[]) => {
+                set.syncActors(samples, null);
+                set.render();
+                return set.canvas;
+              }
+            : undefined,
+          headAt: set ? (id: string) => set.headAt(id) : undefined,
+        });
       } catch {
         // A refused recorder or download must not leave the recording panel (it has no keys) up forever.
         ok = false;
+      } finally {
+        this.sounds.stop();
+        film?.dispose();
       }
       if (!this.stillOnDone(run)) return;
       this.showDone(
@@ -398,7 +489,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private showGallery(): void {
     this.phase = 'gallery';
-    this.playing = false;
+    this.pausePlayback();
     this.hideStudioChrome();
     this.teardown3d();
     this.cameras.main.setBackgroundColor(PAGE);
@@ -486,6 +577,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
         return this.pose;
       case 'say':
         return this.speech;
+      case 'fx':
+        return this.effect;
+      case 'music':
+        return this.movie.music ?? MUSIC_NONE;
       case 'length':
         return String(this.movie.duration);
     }
@@ -524,31 +619,51 @@ export class MovieAnimatorScene extends Phaser.Scene {
         break;
       }
       case 'say': {
-        if (id !== SPEECH_MUTE && !isSpeechId(id)) break;
-        this.speech = id;
-        this.erasing = false;
-        if (this.selectedId) {
-          const actor = this.movie.actors.find((a) => a.id === this.selectedId);
-          if (actor?.kind === 'character') {
-            this.pausePlayback();
-            this.movie = setActorSpeech(this.movie, this.selectedId, this.playhead, id);
-            this.flash(
-              id === SPEECH_MUTE
-                ? t('movie.tip.speechMuted')
-                : t('movie.tip.speechSet', { line: t(`movie.say.${id}`) }),
-            );
-          } else {
-            this.flash(t('movie.tip.needCharacter'));
-          }
+        // The Type cell opens its text box from the raw press (see onRawRelease).
+        if (id === SPEECH_TYPE) {
+          if (!this.customLine) break;
+          this.speech = SPEECH_TYPE;
+        } else if (id === SPEECH_MUTE || isSpeechId(id)) {
+          this.speech = id;
+        } else {
+          break;
         }
+        this.erasing = false;
+        this.speakSelected();
         break;
+      }
+      case 'fx': {
+        if (id === EFFECT_CLEAR) {
+          this.pausePlayback();
+          const before = movieCues(this.movie).length;
+          this.movie = clearCuesAt(this.movie, this.playhead);
+          this.flash(t(movieCues(this.movie).length < before ? 'movie.tip.fxCleared' : 'movie.tip.fxNone'));
+          this.redrawStage();
+          return;
+        }
+        if (!isEffectId(id)) break;
+        this.effect = id;
+        this.erasing = false;
+        this.brush = null;
+        this.pausePlayback();
+        this.sounds.playEffect(id);
+        break;
+      }
+      case 'music': {
+        if (id !== MUSIC_NONE && !isMusicId(id)) break;
+        this.pausePlayback();
+        this.movie = setMusic(this.movie, id);
+        if (this.movie.music) this.sounds.previewMusic(this.movie.music);
+        this.flash(t('movie.tip.musicSet', { name: t(`movie.music.${this.movie.music ?? MUSIC_NONE}`) }));
+        this.redrawStage();
+        return;
       }
       case 'length': {
         const seconds = Number(id);
         const was = this.movie.duration;
+        if (was !== seconds) this.pausePlayback();
         this.movie = setDuration(this.movie, seconds);
         if (this.playhead > this.movie.duration) this.playhead = this.movie.duration;
-        if (was !== this.movie.duration) this.playing = false;
         break;
       }
     }
@@ -559,15 +674,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private pressTransport(key: TransportKey): void {
     switch (key) {
       case 'play':
-        if (this.playing) this.playing = false;
+        if (this.playing) this.pausePlayback();
         else {
           if (this.playhead >= this.movie.duration - 0.05) this.playhead = 0;
           this.playing = true;
         }
         break;
       case 'rewind':
+        this.pausePlayback();
         this.playhead = 0;
-        this.playing = false;
         break;
       case 'key':
         this.addKeyframeHere();
@@ -586,8 +701,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private scrub(fraction: number, done: boolean): void {
     if (done) return;
+    this.pausePlayback();
     this.playhead = fraction * this.movie.duration;
-    this.playing = false;
     this.redrawStage();
   }
 
@@ -609,16 +724,106 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (!canFinish(this.movie)) return t('movie.tip.needCast');
     if (this.tab === 'pose') return t('movie.tip.pose');
     if (this.tab === 'say') return t('movie.tip.say');
+    if (this.tab === 'fx') return t('movie.tip.fx');
+    if (this.tab === 'music') return t('movie.tip.music');
     if (this.selectedId) return t('movie.tip.drag');
     if (this.brush?.kind === 'character') return t('movie.tip.placeChar');
     if (this.brush?.kind === 'object') return t('movie.tip.placeObj');
     return t('movie.tip.idle');
   }
 
+  // ---------------------------------------------------------------- speech, effects
+
+  /** What the speech brush puts on a keyframe, or undefined when the Type cell has no line yet. */
+  private sayBrush(): SpeechId | typeof SPEECH_MUTE | { text: string } | undefined {
+    if (this.speech !== SPEECH_TYPE) return this.speech;
+    return this.customLine ? { text: this.customLine } : undefined;
+  }
+
+  /** Puts the chosen line on the selected character at the playhead, and says what happened. */
+  private speakSelected(): void {
+    const say = this.sayBrush();
+    if (!this.selectedId || say === undefined) return;
+    const actor = this.movie.actors.find((a) => a.id === this.selectedId);
+    if (actor?.kind !== 'character') {
+      this.flash(t('movie.tip.needCharacter'));
+      return;
+    }
+    this.pausePlayback();
+    this.movie = setActorSpeech(this.movie, this.selectedId, this.playhead, say);
+    const line = typeof say === 'object' ? say.text : say === SPEECH_MUTE ? null : t(`movie.say.${say}`);
+    this.flash(line === null ? t('movie.tip.speechMuted') : t('movie.tip.speechSet', { line }));
+  }
+
+  /** The player sent a line from the typing bar. */
+  private sayTyped(value: string): void {
+    this.lineBar?.close();
+    if (this.phase !== 'studio') return;
+    const line = cleanLine(value);
+    if (!line) {
+      this.flash(t('movie.tip.lineBlocked'));
+      return;
+    }
+    this.customLine = line;
+    this.speech = SPEECH_TYPE;
+    this.erasing = false;
+    if (this.selectedId) this.speakSelected();
+    else this.flash(t('movie.tip.lineReady', { line }));
+    this.redrawStage();
+  }
+
+  /** True when a raw press on the page landed on the Type cell of the Say tab. */
+  private overTypeCell(event: TouchEvent | MouseEvent): boolean {
+    if (this.phase !== 'studio' || this.tab !== 'say' || this.panel) return false;
+    const at = 'changedTouches' in event ? event.changedTouches[0] : event;
+    const box = this.hud?.cellBox(SPEECH_TYPE);
+    if (!at || !box) return false;
+    const point = toGamePoint(at.clientX, at.clientY, this.game.canvas.getBoundingClientRect(), {
+      width: this.scale.width,
+      height: this.scale.height,
+    });
+    return !!point && pointInBox(point.x, point.y, box);
+  }
+
+  private readonly onRawPress = (event: TouchEvent | MouseEvent): void => {
+    this.pressedTypeCell = this.overTypeCell(event);
+  };
+
+  private readonly onRawRelease = (event: TouchEvent | MouseEvent): void => {
+    const pressed = this.pressedTypeCell;
+    this.pressedTypeCell = false;
+    if (!pressed || !this.overTypeCell(event)) return;
+    this.lineBar?.open(this.customLine, { placeholder: t('movie.say.placeholder'), sendLabel: t('movie.say.send') });
+  };
+
+  /** Stamps the chosen effect on the timeline where the stage was tapped, then plays it once. */
+  private placeEffect(sx: number, sy: number): void {
+    this.pausePlayback();
+    const x = (sx - this.stage.x) / this.stage.w;
+    const y = (sy - this.stage.y) / this.stage.h;
+    const next = addCue(this.movie, this.effect, this.playhead, x, y);
+    if (!next) {
+      this.flash(t('movie.tip.fxFull'));
+      return;
+    }
+    this.movie = next;
+    this.flash(t('movie.tip.fxAdded', { name: t(`movie.fx.${this.effect}`), t: this.playhead.toFixed(1) }));
+    this.preview = { back: this.playhead, until: this.playhead + EFFECT_SECONDS[this.effect] };
+    this.playing = true;
+    this.redrawStage();
+  }
+
+  /** A point of the screen as the movie's own 0..1 coordinates: in 3D, the floor under it. */
+  private stagePoint(sx: number, sy: number): { x: number; y: number } {
+    if (this.movie.mode === '3d' && this.world3d) {
+      return this.world3d.floorAt((sx - this.stage.x) / this.stage.w, (sy - this.stage.y) / this.stage.h);
+    }
+    return stageToNorm(this.stage, sx, sy);
+  }
+
   private hitActorAt(sx: number, sy: number): string | null {
     if (this.movie.mode === '3d' && this.world3d) {
-      const norm = stageToNorm(this.stage, sx, sy);
-      return this.world3d.pickAt(norm.x, norm.y);
+      return this.world3d.pickAt((sx - this.stage.x) / this.stage.w, (sy - this.stage.y) / this.stage.h);
     }
     return hitTestActors(this.stage, sampleMovie(this.movie, this.playhead), sx, sy);
   }
@@ -715,6 +920,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.drawnSelected = this.selectedId;
     const samples = sampleMovie(this.movie, this.playhead);
     const { x, y, w, h } = this.stage;
+    const effects = activeCues(this.movie, this.playhead);
+    // A boom or a quake jolts the picture inside its frame.
+    const shake = stageShake(effects, actorScale(this.stage));
+    const jolted: StageRect = { x: x + shake.dx, y: y + shake.dy, w, h };
 
     this.frameGfx.clear();
     if (this.movie.mode === '3d' && this.world3d) {
@@ -726,21 +935,27 @@ export class MovieAnimatorScene extends Phaser.Scene {
         this.world3d.setBackdrop(this.movie.scene);
         this.scene3d = this.movie.scene;
       }
+      this.world3d.setShake(shake.dx, shake.dy);
       this.world3d.syncActors(samples, this.selectedId);
       this.world3d.render();
-      // Bubbles ride the Phaser layer so they sit above the Three.js cast.
-      this.syncSpeechLabels(drawSpeechMarks(this.actorGfx, this.stage, samples, this.speechLabelFor));
+      // Bubbles and effects ride the Phaser layer so they sit above the Three.js cast.
+      const world = this.world3d;
+      this.syncSpeechLabels(
+        drawSpeechMarks(this.actorGfx, jolted, samples, this.speechLabelFor, (id) => world.headAt(id)),
+      );
+      drawEffects(this.actorGfx, this.stage, effects);
       return;
     }
 
     const key = panelTexture(this, `bg-${this.movie.scene}`, w, h, (ctx, pw, ph) =>
       paintBackdrop(ctx, pw, ph, this.movie.scene),
     );
-    this.backdrop?.setTexture(key).setPosition(x, y).setDisplaySize(w, h).setVisible(true);
+    this.backdrop?.setTexture(key).setPosition(jolted.x, jolted.y).setDisplaySize(w, h).setVisible(true);
     this.actorGfx.clear();
     this.syncSpeechLabels(
-      drawActors2d(this.actorGfx, this.stage, samples, this.selectedId, this.movie.scene, this.speechLabelFor),
+      drawActors2d(this.actorGfx, jolted, samples, this.selectedId, this.movie.scene, this.speechLabelFor),
     );
+    drawEffects(this.actorGfx, this.stage, effects);
   }
 
   // ---------------------------------------------------------------- pointer
@@ -764,6 +979,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
       return;
     }
 
+    if (this.tab === 'fx' && !this.erasing) {
+      this.placeEffect(x, y);
+      return;
+    }
+
     const hit = this.hitActorAt(x, y);
 
     if (this.erasing) {
@@ -781,8 +1001,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
       if (this.tab === 'pose') this.movie = setActorPose(this.movie, hit, this.playhead, this.pose);
       if (this.tab === 'say') {
         const actor = this.movie.actors.find((a) => a.id === hit);
-        if (actor?.kind === 'character') {
-          this.movie = setActorSpeech(this.movie, hit, this.playhead, this.speech);
+        const say = this.sayBrush();
+        if (actor?.kind === 'character' && say !== undefined) {
+          this.movie = setActorSpeech(this.movie, hit, this.playhead, say);
         }
       }
       this.hud?.setTip(this.tipCopy());
@@ -791,7 +1012,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
 
     if (this.brush) {
-      const norm = stageToNorm(this.stage, x, y);
+      const norm = this.stagePoint(x, y);
       const next = addActor(this.movie, this.brush.kind, this.brush.variant, norm.x, norm.y);
       if (next) {
         this.movie = next;
@@ -811,6 +1032,12 @@ export class MovieAnimatorScene extends Phaser.Scene {
   /** Pause preview so edits land on one frozen playhead, not a moving timeline. */
   private pausePlayback(): void {
     this.playing = false;
+    if (this.preview) {
+      // An effect's try-out ends where it began, so the next edit lands on the same beat.
+      this.playhead = this.preview.back;
+      this.preview = null;
+    }
+    this.sounds.stop();
   }
 
   private beginDrag(actorId: string, pointer: Phaser.Input.Pointer): void {
@@ -826,7 +1053,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (this.gesture && pointer !== this.gesture) return;
     if (this.hud?.dragTrack(pointer.x)) return;
     if (!this.dragging || !this.selectedId) return;
-    const norm = stageToNorm(this.stage, pointer.x, pointer.y);
+    const norm = this.stagePoint(pointer.x, pointer.y);
     this.movie = setActorAt(this.movie, this.selectedId, this.playhead, norm.x, norm.y);
     this.redrawStage();
   }

@@ -11,7 +11,8 @@
  * out pointer events a frame later. So the scene listens for the raw `touchend` and uses the
  * helpers below to tell whether the finger was on the box.
  *
- * Called by: src/games/chess-masters/ChessMastersScene.ts
+ * Called by: src/games/chess-masters/ChessMastersScene.ts, and src/games/movie-animator/MovieAnimatorScene.ts
+ * (the same bar, for typing a speech bubble)
  * Tested by: src/games/chess-masters/chessChatInput.test.ts (the maths; the bar is checked in a browser)
  */
 import { HUB_FONT } from '../../presentation/ui/hubCardArt';

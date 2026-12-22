@@ -49,6 +49,12 @@ export const PARTS: Record<PartName, PartSpec> = {
   legLR: { w: 11, h: 30, x: 6, y: 62, density: 0.0012 },
 };
 
+/** A part of a dummy `size` times as big. */
+export const partAt = (name: PartName, size: number): PartSpec => {
+  const { w, h, x, y, ...rest } = PARTS[name];
+  return { ...rest, w: w * size, h: h * size, x: x * size, y: y * size };
+};
+
 /** Standing height from the top of the head to the soles, and where the chest sits in it. */
 export const FIGURE_TOP = 43;
 export const FIGURE_BOTTOM = 77;
@@ -89,6 +95,8 @@ export interface Joint {
 }
 
 export interface FigureBodies {
+  /** How many times as big as a plain dummy. */
+  size: number;
   parts: Record<PartName, MBody>;
   /** The same bodies in draw order. */
   list: MBody[];
@@ -106,12 +114,12 @@ const JOINT_FRICTION = 0.035;
 /** A pin may sit this far apart before it is closed by hand. */
 const PIN_SLACK = 1;
 
-export function buildFigure(M: MatterLib, x: number, y: number): FigureBodies {
+export function buildFigure(M: MatterLib, x: number, y: number, size = 1): FigureBodies {
   // A negative group: the parts of one dummy never collide with each other.
   const group = M.Body.nextGroup(true);
   const parts = {} as Record<PartName, MBody>;
   for (const name of PART_NAMES) {
-    const spec = PARTS[name];
+    const spec = partAt(name, size);
     const options = {
       density: spec.density,
       friction: 0.55,
@@ -126,7 +134,7 @@ export function buildFigure(M: MatterLib, x: number, y: number): FigureBodies {
       ? M.Bodies.circle(x + spec.x, y + spec.y, spec.w / 2, options, 18)
       : M.Bodies.rectangle(x + spec.x, y + spec.y, spec.w, spec.h, {
           ...options,
-          chamfer: { radius: Math.min(spec.w / 2 - 0.5, 7) },
+          chamfer: { radius: Math.min(spec.w / 2 - 0.5, 7 * size) },
         });
     // Heavier to turn than its shape suggests: light limbs that whip round are what make pins shake.
     M.Body.setInertia(body, body.inertia * 2.4);
@@ -136,8 +144,8 @@ export function buildFigure(M: MatterLib, x: number, y: number): FigureBodies {
   const joints = JOINTS.map((spec): Joint => {
     const parent = parts[spec.parent];
     const child = parts[spec.child];
-    const onParent = { x: spec.x - PARTS[spec.parent].x, y: spec.y - PARTS[spec.parent].y };
-    const onChild = { x: spec.x - PARTS[spec.child].x, y: spec.y - PARTS[spec.child].y };
+    const onParent = scale(sub(spec, PARTS[spec.parent]), size);
+    const onChild = scale(sub(spec, PARTS[spec.child]), size);
     const pin = M.Constraint.create({
       bodyA: parent,
       pointA: { ...onParent },
@@ -151,7 +159,7 @@ export function buildFigure(M: MatterLib, x: number, y: number): FigureBodies {
     return { spec, parent, child, pin, onParent, onChild };
   });
 
-  return { parts, list: PART_NAMES.map((name) => parts[name]), joints };
+  return { size, parts, list: PART_NAMES.map((name) => parts[name]), joints };
 }
 
 /** Turns a part about a pin without giving it any speed. */
@@ -223,7 +231,7 @@ export function worstPinGap(joints: readonly Joint[]): number {
 export function poseFigure(M: MatterLib, figure: FigureBodies, chest: Vec, angle: number): void {
   for (const name of PART_NAMES) {
     const body = figure.parts[name];
-    const spec = PARTS[name];
+    const spec = partAt(name, figure.size);
     M.Body.setPosition(body, add(chest, rotate({ x: spec.x, y: spec.y }, angle)), false);
     M.Body.setAngle(body, angle, false);
     M.Body.setVelocity(body, { x: 0, y: 0 });

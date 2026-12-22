@@ -1,6 +1,6 @@
 /**
- * Ragdoll Physics — the words in the three boxes: the way in, the list of goals and the offer to
- * unlock an object. They return plain specs for the shared game panel, so they are tested without
+ * Ragdoll Physics — the words in the boxes: the way in, the list of goals, the offer to unlock an
+ * object and the warning about the boss. They return plain specs for the shared game panel, so they are tested without
  * a screen.
  *
  * Called by: RagdollPhysicsScene.ts
@@ -60,6 +60,20 @@ export function goalsPanel(
       ...(pages > 1 ? [{ label: t('ragdoll.goals.next'), onClick: actions.next }] : []),
       // Enter goes back to the room.
       { label: t('ragdoll.back'), primary: true, onClick: actions.back },
+    ],
+  };
+}
+
+/** The warning before the boss is let in. */
+export function bossPanel(actions: { spawn: () => void; back: () => void }): GamePanelSpec {
+  return {
+    pill: t('ragdoll.boss.pill'),
+    title: t('ragdoll.boss.title'),
+    copy: t('ragdoll.boss.copy'),
+    buttons: [
+      { label: t('ragdoll.boss.spawn'), onClick: actions.spawn },
+      // Enter takes the careful answer.
+      { label: t('ragdoll.boss.cancel'), primary: true, onClick: actions.back },
     ],
   };
 }
