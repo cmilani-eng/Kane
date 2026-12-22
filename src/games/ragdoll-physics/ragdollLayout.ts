@@ -35,6 +35,8 @@ export interface RagdollLayout {
   /** The row for choosing a dummy, over the top of the room, in the order of `DUMMY_CHOICES`. */
   dummies: Box[];
   dummyBar: Box;
+  /** The row would hide too much of a small phone's room, so it closes once a dummy is chosen. */
+  dummiesFold: boolean;
   /** Where the room is drawn, the floor included. */
   stage: Box;
   /** Screen pixels to one world unit. */
@@ -48,6 +50,8 @@ export const BACK_PILL_W = 124;
 const GAP = 4;
 const SIDE = 6;
 const MAX_CELL = 78;
+/** The least of the room, in screen pixels, to leave in view under the open row of dummies. */
+const CLEAR = 150;
 /** The room we aim to show: about six metres high and at least five wide. */
 const WANT = { w: 520, h: 600 };
 /** Below the least, dummies get too small for a finger; the room just gets lower. */
@@ -168,13 +172,15 @@ export function ragdollLayout(width: number, height: number): RagdollLayout {
   const stage = { x: 0, y: bar.height, w: width, h: Math.max(120, toolbar.y - bar.height) };
   const inside = stage.h - FLOOR_PX;
   const unit = clamp(Math.min(inside / WANT.h, width / WANT.w), UNIT.min, UNIT.max);
+  const row = dummyRow(width, stage.y);
   return {
     stars: bar.stars,
     buttons: bar.buttons,
     looks: bar.looks,
     tools,
     toolbar,
-    ...dummyRow(width, stage.y),
+    ...row,
+    dummiesFold: stage.y + stage.h - (row.dummyBar.y + row.dummyBar.h) < CLEAR,
     stage,
     unit,
     worldW: Math.round(width / unit),

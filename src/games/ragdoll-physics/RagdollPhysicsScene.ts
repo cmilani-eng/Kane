@@ -291,6 +291,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     if (this.phase !== 'play') return;
     this.sounds.click();
     this.dummy = choice;
+    if (this.layout.dummiesFold) this.choosing = false;
     const role = choice === 'mix' ? 'plain' : roleOf(choice);
     if (role !== 'plain') this.hud?.toast(t(`ragdoll.toast.${role}`), true);
   }
