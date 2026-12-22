@@ -291,6 +291,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     if (this.phase !== 'play') return;
     this.sounds.click();
     this.dummy = choice;
+    if (this.layout.dummiesFold) this.choosing = false;
     const role = choice === 'mix' ? 'plain' : roleOf(choice);
     if (role !== 'plain') this.hud?.toast(t(`ragdoll.toast.${role}`), true);
   }
@@ -316,6 +317,10 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       this.room().tsunami.start();
     } else if (button === 'erupt') {
       this.room().eruption.start();
+    } else if (button === 'hurricane') {
+      this.room().hurricane.start();
+    } else if (button === 'hole') {
+      this.room().hole.start();
     } else if (button === 'sound') {
       this.progress = { ...this.progress, sound: !this.progress.sound };
       this.sounds.enabled = this.progress.sound;
@@ -434,8 +439,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       else if (this.phase !== 'start' && key === 'escape') this.resume();
       return;
     }
-    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity', u: 'stand', t: 'wave', v: 'erupt' };
-    const tools: Record<string, Tool> = { escape: 'hand', h: 'hand', b: 'bin', delete: 'bin', backspace: 'bin' };
+    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity', u: 'stand', t: 'wave', v: 'erupt', h: 'hurricane', b: 'hole' };
+    const tools: Record<string, Tool> = { escape: 'hand', delete: 'bin', backspace: 'bin' };
     const number = /^[1-9]$/.test(key) ? ITEM_IDS[Number(key) - 1] : undefined;
     if (buttons[key]) this.pressButton(buttons[key]);
     else if (tools[key]) this.pickTool(tools[key]);
