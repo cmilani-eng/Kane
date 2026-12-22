@@ -1,10 +1,14 @@
 /**
- * Firestore users/{uid}/statistics/overview — client-trusted SP counters.
+ * Firestore users/{uid}/statistics/overview — client-trusted match counters.
  */
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, runTransaction } from 'firebase/firestore';
 import type { SpeciesId } from '../../data/speciesStub';
 import { getFirestoreDb } from '../app';
-import { emptyStatsOverview, type StatsOverviewDoc } from '../types';
+import {
+  emptyStatsOverview,
+  type SpeciesStatDoc,
+  type StatsOverviewDoc,
+} from '../types';
 
 function overviewRef(uid: string) {
   const db = getFirestoreDb();
@@ -12,16 +16,48 @@ function overviewRef(uid: string) {
   return doc(db, 'users', uid, 'statistics', 'overview');
 }
 
-export async function ensureStatsOverview(
+/**
+ * Adds to the counters in a transaction, so saves that overlap (a rematch, two tabs)
+ * cannot erase each other. Not `increment()`: after a refused write the SDK resends
+ * the queued ones, and that counts a game twice. Transactions skip that queue.
+ */
+async function addToOverview(
   uid: string,
-): Promise<StatsOverviewDoc | null> {
+  species: SpeciesId,
+  add: Partial<SpeciesStatDoc>,
+): Promise<void> {
   const ref = overviewRef(uid);
-  if (!ref) return null;
-  const snap = await getDoc(ref);
-  if (snap.exists()) return snap.data() as StatsOverviewDoc;
-  const empty = emptyStatsOverview();
-  await setDoc(ref, empty);
-  return empty;
+  if (!ref) return;
+  const { started = 0, wins = 0, losses = 0 } = add;
+  await runTransaction(ref.firestore, async (tx) => {
+    const snap = await tx.get(ref);
+    const now = snap.exists() ? (snap.data() as StatsOverviewDoc) : emptyStatsOverview();
+    const row = now.bySpecies[species];
+    tx.set(ref, {
+      ...now,
+      gamesStarted: now.gamesStarted + started,
+      wins: now.wins + wins,
+      losses: now.losses + losses,
+      bySpecies: {
+        ...now.bySpecies,
+        [species]: {
+          started: row.started + started,
+          wins: row.wins + wins,
+          losses: row.losses + losses,
+        },
+      },
+      updatedAtMs: Date.now(),
+    });
+  });
+}
+
+/** Creates the empty counters for a new account; leaves existing ones as they are. */
+export async function ensureStatsOverview(uid: string): Promise<void> {
+  const ref = overviewRef(uid);
+  if (!ref) return;
+  await runTransaction(ref.firestore, async (tx) => {
+    if (!(await tx.get(ref)).exists()) tx.set(ref, emptyStatsOverview());
+  });
 }
 
 export async function getStatsOverview(
@@ -34,41 +70,12 @@ export async function getStatsOverview(
   return snap.data() as StatsOverviewDoc;
 }
 
-/** Apply end-of-match deltas (and optional gamesStarted bump). */
+/** Count a finished match. */
 export async function applyMatchToOverview(
   uid: string,
-  opts: {
-    species: SpeciesId;
-    won: boolean;
-    /** When true, also increment gamesStarted (guest path already counted locally at start). */
-    bumpStarted?: boolean;
-  },
-): Promise<StatsOverviewDoc | null> {
-  const ref = overviewRef(uid);
-  if (!ref) return null;
-  const current = (await getStatsOverview(uid)) ?? emptyStatsOverview();
-  const next: StatsOverviewDoc = {
-    ...current,
-    bySpecies: {
-      brutes: { ...current.bySpecies.brutes },
-      nobles: { ...current.bySpecies.nobles },
-      weirdos: { ...current.bySpecies.weirdos },
-    },
-    updatedAtMs: Date.now(),
-  };
-  if (opts.bumpStarted) {
-    next.gamesStarted += 1;
-    next.bySpecies[opts.species].started += 1;
-  }
-  if (opts.won) {
-    next.wins += 1;
-    next.bySpecies[opts.species].wins += 1;
-  } else {
-    next.losses += 1;
-    next.bySpecies[opts.species].losses += 1;
-  }
-  await setDoc(ref, next);
-  return next;
+  opts: { species: SpeciesId; won: boolean },
+): Promise<void> {
+  await addToOverview(uid, opts.species, opts.won ? { wins: 1 } : { losses: 1 });
 }
 
 /** Record match start on cloud (signed-in Play). */
@@ -76,25 +83,5 @@ export async function recordCloudGameStarted(
   uid: string,
   species: SpeciesId,
 ): Promise<void> {
-  const ref = overviewRef(uid);
-  if (!ref) return;
-  const current = (await getStatsOverview(uid)) ?? emptyStatsOverview();
-  const next: StatsOverviewDoc = {
-    ...current,
-    gamesStarted: current.gamesStarted + 1,
-    bySpecies: {
-      brutes: { ...current.bySpecies.brutes },
-      nobles: { ...current.bySpecies.nobles },
-      weirdos: { ...current.bySpecies.weirdos },
-    },
-    updatedAtMs: Date.now(),
-  };
-  next.bySpecies[species].started += 1;
-  await setDoc(ref, next);
-}
-
-export async function touchOverview(uid: string): Promise<void> {
-  const ref = overviewRef(uid);
-  if (!ref) return;
-  await updateDoc(ref, { updatedAtMs: Date.now() }).catch(() => undefined);
+  await addToOverview(uid, species, { started: 1 });
 }
