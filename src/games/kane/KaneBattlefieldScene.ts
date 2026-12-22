@@ -1633,12 +1633,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       }
     }
     const rtt = link.liveRttMs();
-    const label =
-      mode === 'rtdb'
-        ? t('pvp.linkRelay')
-        : rtt === null
-          ? t('pvp.linkDirect')
-          : t('pvp.linkDirectMs', { ms: Math.round(rtt) });
+    const name = t(mode === 'rtdb' ? 'pvp.linkRelay' : link.viaTurn() ? 'pvp.linkTurn' : 'pvp.linkDirect');
+    const label = rtt === null ? name : t('pvp.linkMs', { link: name, ms: Math.round(rtt) });
     this.linkText.setText(label).setVisible(true);
   }
 

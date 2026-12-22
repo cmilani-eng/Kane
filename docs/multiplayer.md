@@ -16,8 +16,9 @@
    (`failoverTransport.ts`); the orders the friend may have missed are sent again, and
    each side raises its own order delay to the database path's 8 ticks.
 
-The label under the match clock says which path is in use: `Direct link · 42 ms` or
-`Relayed link`.
+The label under the match clock says which path is in use: `Direct link · 42 ms`
+(browser to browser), `Relay server · 60 ms` (the data channel through TURN), or
+`Slow link (database)`.
 
 ## What sets how responsive it feels
 
