@@ -22,7 +22,7 @@ import {
   type SpeechMark,
   type StageRect,
 } from './movieArt';
-import { downloadMovieJson, downloadMovieVideo, shareMovie } from './movieExport';
+import { downloadMovieJson, downloadMovieVideo, paintMovieFrame, shareMovie } from './movieExport';
 import { MovieHud, type HudState } from './movieHud';
 import { type DockTab, type TransportKey } from './movieLayout';
 import { stageShake } from './movieEffects';
@@ -112,6 +112,15 @@ const VIDEO_H = 360;
 /** The longest name a movie can have. */
 const TITLE_MAX = 40;
 
+/** The size a board's pictures are painted at. */
+const THUMB_W = 320;
+const THUMB_H = 180;
+
+/** The moment of a movie its still picture shows: a little way in, once the cast has got going. */
+function stillTime(movie: Movie): number {
+  return Math.min(1.5, movie.duration * 0.3);
+}
+
 /** How many movies a board shows at a time. */
 const BOARD_PAGE = 4;
 
@@ -163,6 +172,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
   /** The box for typing a movie's name, and what to do with the name once it is sent. */
   private nameBar: ChatInputBar | null = null;
   private onName: ((name: string | null) => void) | null = null;
+  /** The little pictures on a board, and the one playing because the pointer is on it. */
+  private thumbs: { key: string; movie: Movie; texture: Phaser.Textures.CanvasTexture }[] = [];
+  private playingThumb: { key: string; t: number; due: number } | null = null;
   private pressedTypeCell = false;
   private erasing = false;
   private recording = false;
@@ -273,6 +285,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   update(_t: number, delta: number): void {
+    this.playThumb(delta);
     if (this.phase !== 'studio') return;
     if (this.playing) {
       const from = this.playhead;
@@ -321,6 +334,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.clearSpeechLabels();
     this.hud?.destroy();
     this.hud = null;
+    this.dropThumbs();
     this.panel?.destroy();
     this.panel = null;
     dropTextures(this);
@@ -338,12 +352,39 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- panels
 
+  /** Paints one board picture at movie time `t`. */
+  private paintThumb(thumb: { movie: Movie; texture: Phaser.Textures.CanvasTexture }, t: number): void {
+    paintMovieFrame(thumb.texture.getContext(), thumb.movie, t, THUMB_W, THUMB_H, this.speechLabelFor);
+    thumb.texture.refresh();
+  }
+
+  /** Runs the picture under the pointer as a small silent film, a few frames a second. */
+  private playThumb(delta: number): void {
+    const playing = this.playingThumb;
+    const thumb = playing && this.thumbs.find((entry) => entry.key === playing.key);
+    if (!playing || !thumb) return;
+    playing.t = (playing.t + delta / 1000) % thumb.movie.duration;
+    playing.due -= delta;
+    if (playing.due > 0) return;
+    playing.due = 90;
+    this.paintThumb(thumb, playing.t);
+  }
+
+  private dropThumbs(): void {
+    for (const thumb of this.thumbs) if (this.textures.exists(thumb.key)) this.textures.remove(thumb.key);
+    this.thumbs = [];
+    this.playingThumb = null;
+  }
+
   private openPanel(spec: GamePanelSpec): void {
+    // A panel without pictures is not a board any more, so the board's pictures can go.
+    if (!spec.tiles) this.dropThumbs();
     this.panel?.destroy();
     this.panel = new GamePanel(this, spec);
   }
 
   private closePanel(): void {
+    this.dropThumbs();
     this.panel?.destroy();
     this.panel = null;
   }
@@ -579,9 +620,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const set = film;
     let filmed = movie.scene;
     try {
-      let ok = false;
+      let saved: 'mov' | 'webm' | null = null;
       try {
-        ok = await downloadMovieVideo(movie, {
+        saved = await downloadMovieVideo(movie, {
           width: VIDEO_W,
           height: VIDEO_H,
           speechText: this.speechLabelFor,
@@ -599,7 +640,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
         });
       } catch {
         // A refused recorder or download must not leave the recording panel (it has no keys) up forever.
-        ok = false;
+        saved = null;
       } finally {
         this.sounds.stop();
         film?.dispose();
@@ -607,7 +648,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       if (!this.stillOnDone(run)) return;
       this.showDone(
         isOnBoard(this.movie.id),
-        ok ? t('movie.export.videoDone') : t('movie.export.videoFail'),
+        t(saved === 'mov' ? 'movie.export.videoDone' : saved ? 'movie.export.videoWebm' : 'movie.export.videoFail'),
       );
     } finally {
       if (run === this.run) this.exporting = false;
@@ -631,13 +672,29 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const pages = Math.max(1, Math.ceil(movies.length / BOARD_PAGE));
     const shown = movies.slice(page * BOARD_PAGE, (page + 1) * BOARD_PAGE);
     const yours = phase === 'gallery';
+    this.dropThumbs();
+    this.thumbs = shown.map((movie, n) => {
+      const key = `movie-thumb-${n}`;
+      const thumb = { key, movie, texture: this.textures.createCanvas(key, THUMB_W, THUMB_H)! };
+      this.paintThumb(thumb, stillTime(movie));
+      return thumb;
+    });
     this.openPanel({
       pill: t(yours ? 'movie.gallery.pill' : 'movie.others.pill'),
       title: t(yours ? 'movie.gallery.title' : 'movie.others.title'),
       copy: movies.length ? undefined : copy,
       note: movies.length ? t(yours ? 'movie.gallery.note' : 'movie.others.note') : undefined,
+      tiles: this.thumbs.map((thumb) => ({
+        texture: thumb.key,
+        label: boardLabel(thumb.movie),
+        onClick: () => open(thumb.movie),
+        onHover: (over) => {
+          // Leaving puts the still picture back.
+          if (!over) this.paintThumb(thumb, stillTime(thumb.movie));
+          this.playingThumb = over ? { key: thumb.key, t: 0, due: 0 } : null;
+        },
+      })),
       buttons: [
-        ...shown.map((movie) => ({ label: boardLabel(movie), onClick: () => open(movie), newRow: true })),
         ...(pages > 1 ? [{ label: t('movie.more'), onClick: () => turn((page + 1) % pages), newRow: true }] : []),
         { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
         yours

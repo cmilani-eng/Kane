@@ -31,6 +31,15 @@ export interface GamePanelButton {
   newRow?: boolean;
 }
 
+/** A picture card: a texture the caller owns (and may keep repainting), with a caption. */
+export interface GamePanelTile {
+  texture: string;
+  label: string;
+  onClick: () => void;
+  /** The pointer came onto the picture (true) or left it (false). */
+  onHover?: (over: boolean) => void;
+}
+
 export interface GamePanelSpec {
   pill: string;
   title: string;
@@ -40,6 +49,8 @@ export interface GamePanelSpec {
   /** Live gold status line (rock-paper-scissors result). `''` reserves the space. */
   result?: string;
   note?: string;
+  /** Picture cards, two to a row, between the note and the keys. */
+  tiles?: GamePanelTile[];
   buttons: GamePanelButton[];
 }
 
@@ -229,6 +240,50 @@ export class GamePanel {
       y = Math.max(y, before + 25) + 8;
     }
     if (spec.note) block(spec.note, 12, HUB_SUBTLE, {}, 0);
+
+    // Picture cards
+    const tiles = spec.tiles ?? [];
+    if (tiles.length) {
+      y += 14;
+      const gapT = 12;
+      const tileW = (innerW - gapT) / 2;
+      const tileH = Math.round((tileW * 9) / 16);
+      tiles.forEach((tile, n) => {
+        const row = tiles.slice(n - (n % 2), n - (n % 2) + 2).length;
+        const cx = row === 1 ? 0 : (n % 2 ? 1 : -1) * (tileW + gapT) / 2;
+        const top = y + Math.floor(n / 2) * (tileH + 30);
+        const frame = scene.add.graphics();
+        const edge = (over: boolean): void => {
+          frame.clear();
+          frame.lineStyle(over ? 3 : 1, KEY_FACE, over ? 1 : 0.45);
+          frame.strokeRoundedRect(cx - tileW / 2, top, tileW, tileH, 8);
+        };
+        edge(false);
+        const picture = scene.add
+          .image(cx, top + tileH / 2, tile.texture)
+          .setDisplaySize(tileW, tileH)
+          .setInteractive({ useHandCursor: true });
+        const click = pressedClick(tile.onClick);
+        picture.on('pointerover', () => {
+          edge(true);
+          tile.onHover?.(true);
+        });
+        picture.on('pointerout', () => {
+          click.out();
+          edge(false);
+          tile.onHover?.(false);
+        });
+        picture.on('pointerdown', click.down);
+        picture.on('pointerup', click.up);
+        const caption = this.text(tile.label, 13, HUB_INK, { fontStyle: '700' });
+        // One line: a long name is cut rather than pushed onto the next card.
+        if (caption.width > tileW) caption.setCrop(0, 0, tileW, caption.height).setOrigin(0, 0).setX(cx - tileW / 2);
+        else caption.setX(cx);
+        caption.setY(top + tileH + 6);
+        items.push(picture, frame, caption);
+      });
+      y += Math.ceil(tiles.length / 2) * (tileH + 30) - 14;
+    }
 
     // Keys
     y += 16;

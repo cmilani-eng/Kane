@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { movieFileName, movieToJson, paintMovieFrame, recordMovieWebm, shareMovie } from './movieExport';
+import {
+  movieFileName,
+  movieToJson,
+  paintMovieFrame,
+  pickRecorderMime,
+  recordMovieWebm,
+  shareMovie,
+  videoFileKind,
+} from './movieExport';
 import { addActor, emptyMovie, setActorAt, setActorSpeech, setDuration, setTitle } from './movieRules';
 
 describe('movieExport', () => {
@@ -159,5 +167,20 @@ describe('recordMovieWebm', () => {
     stubRecordingBrowser([]);
     FakeRecorder.failOnStart = true;
     await expect(record(talkingMovie(), {})).resolves.toBeNull();
+  });
+});
+
+describe('the video format', () => {
+  it('records H.264 where the browser can and saves it as .mov, else WebM', () => {
+    const chrome = pickRecorderMime(() => true);
+    expect(chrome).toMatch(/^video\/mp4;codecs=avc1/);
+    expect(videoFileKind(chrome)).toBe('mov');
+    const firefox = pickRecorderMime((type) => type.startsWith('video/webm'));
+    expect(videoFileKind(firefox)).toBe('webm');
+    // A browser offering only VP9 inside MP4 gets WebM: QuickTime could not open that as a .mov.
+    expect(pickRecorderMime((type) => !type.includes('avc1'))).toMatch(/^video\/webm/);
+    expect(pickRecorderMime(() => false)).toBe('video/webm');
+    expect(videoFileKind('video/mp4')).toBe('mov');
+    expect(videoFileKind('')).toBe('webm');
   });
 });
