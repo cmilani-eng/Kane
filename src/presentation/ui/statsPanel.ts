@@ -6,7 +6,7 @@
 import Phaser from 'phaser';
 import { BRAND } from '../../config/brand';
 import type { SpeciesId } from '../../data/speciesStub';
-import { difficultyCopy, speciesName, t } from '../../i18n';
+import { speciesName, t } from '../../i18n';
 import {
   loadLocalStats,
   resetLocalStats,
@@ -23,7 +23,7 @@ import {
   canAccessAdmin,
   localAdminCandidateId,
 } from '../../database/adminAllowlist';
-import { formatMatchClock } from './matchClock';
+import { matchLineText } from './matchLine';
 import { setPhaserMenuOverlayCloser } from './menuOverlays';
 import {
   recordModerationEvent,
@@ -77,14 +77,7 @@ function recentMatchesText(store: MatchSummaryStore, limit = 4): string {
     t('stats.recentHead', { n: Math.min(limit, store.summaries.length) }),
   ];
   for (const s of store.summaries.slice(0, limit)) {
-    lines.push(
-      t('stats.matchLine', {
-        result: s.won ? t('stats.win') : t('stats.loss'),
-        species: speciesName(s.species),
-        difficulty: difficultyCopy(s.difficulty).label,
-        clock: formatMatchClock(s.durationMs),
-      }),
-    );
+    lines.push(matchLineText(s));
   }
   return lines.join('\n');
 }

@@ -154,7 +154,7 @@ service cloud.firestore {
           && request.resource.data.won == (request.resource.data.result == 'victory')
           && validSpecies(request.resource.data.species)
           && validDifficulty(request.resource.data.difficulty)
-          && request.resource.data.mode == 'sp_ai';
+          && request.resource.data.mode in ['sp_ai', 'pvp'];
         allow update, delete: if false;
       }
 
