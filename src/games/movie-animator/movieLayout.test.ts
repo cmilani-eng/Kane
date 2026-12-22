@@ -53,6 +53,52 @@ describe('movieLayout', () => {
     }
   });
 
+  it('stands the dock down the side of a phone held sideways, for a much bigger stage', () => {
+    for (const [w, h] of [
+      [844, 390],
+      [667, 375],
+      [932, 430],
+      [568, 320],
+    ] as const) {
+      for (const count of [4, 6, 12, 24]) {
+        const layout = movieLayout(w, h, count);
+        const label = `${w}x${h} with ${count} cells`;
+        // The dock takes the full height on the right; the stage fills the rest.
+        expect(layout.dock.h, label).toBe(h);
+        expect(layout.dock.x + layout.dock.w, label).toBe(w);
+        expect(layout.stage.x + layout.stage.w, label).toBeLessThanOrEqual(layout.dock.x);
+        expect(layout.stage.y + layout.stage.h, label).toBeLessThanOrEqual(h);
+        expect(layout.stage.h, label).toBeGreaterThan(h * 0.65);
+        expect(layout.stage.w, label).toBeGreaterThan(w * 0.45);
+        // Every control sits inside the dock, and nothing overlaps the transport keys.
+        const controls = [layout.info, layout.timeline, ...layout.tabs, ...layout.cells, ...Object.values(layout.transport)];
+        for (const box of controls) {
+          expect(box.x, label).toBeGreaterThanOrEqual(layout.dock.x);
+          expect(box.x + box.w, label).toBeLessThanOrEqual(w);
+          expect(box.y, label).toBeGreaterThanOrEqual(0);
+          expect(box.y + box.h, label).toBeLessThanOrEqual(h);
+        }
+        expect(layout.cells).toHaveLength(count);
+        const lowest = Math.max(...layout.cells.map((box) => box.y + box.h));
+        expect(lowest, label).toBeLessThanOrEqual(layout.transport.play.y);
+        expect(layout.cellW, label).toBeGreaterThanOrEqual(h < 360 ? 34 : 40);
+        expect(layout.cellH, label).toBeGreaterThanOrEqual(36);
+      }
+    }
+  });
+
+  it('keeps the dock along the bottom on tablets and upright phones', () => {
+    for (const [w, h] of [
+      [1024, 768],
+      [390, 844],
+      [1280, 600],
+    ] as const) {
+      const layout = movieLayout(w, h, 8);
+      expect(layout.dock.x).toBe(0);
+      expect(layout.dock.w).toBe(w);
+    }
+  });
+
   it('holds Finish apart from the playback keys', () => {
     const layout = movieLayout(1280, 860, 6);
     const { erase, finish } = layout.transport;

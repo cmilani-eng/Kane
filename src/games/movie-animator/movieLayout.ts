@@ -4,6 +4,10 @@
  * the picture cells of the open tab and the transport keys. One tab at a time keeps the cells
  * big enough to tap on a phone instead of stacking five rows of pills.
  *
+ * A phone held sideways is wide but very short, and a dock along the bottom would leave the
+ * stage a thin strip. There the dock stands down the right-hand side, and the stage takes the
+ * full height beside it.
+ *
  * Called by: MovieAnimatorScene.ts, movieHud.ts
  * Tested by: movieLayout.test.ts
  */
@@ -58,9 +62,84 @@ function row(count: number, left: number, y: number, w: number, h: number, gap: 
   return boxes;
 }
 
+/** A screen this short and this much wider than tall gets the dock down its side. */
+const SIDEWAYS_MAX_H = 500;
+const SIDEWAYS_SHAPE = 1.45;
+
+/** The phone-held-sideways layout: the stage on the left at full height, the dock on the right. */
+function sidewaysLayout(w: number, h: number, cellCount: number): MovieLayout {
+  const edge = 8;
+  const pad = 8;
+  const dockW = Math.round(Math.max(292, Math.min(360, w * 0.4)));
+  const dockX = w - dockW;
+  const left = dockX + pad;
+  const inner = dockW - pad * 2;
+  const transportH = 42;
+
+  let y = pad;
+  const info: Box = { x: left, y, w: inner, h: INFO_H };
+  y += INFO_H;
+  const timeline: Box = { x: left, y, w: inner, h: TRACK_H };
+  y += TRACK_H + GAP;
+  const tabW = Math.floor((inner - GAP * (DOCK_TABS.length - 1)) / DOCK_TABS.length);
+  const tabs = row(DOCK_TABS.length, left, y, tabW, TAB_H, GAP);
+  y += TAB_H + GAP;
+
+  // The cells get whatever height is left between the tabs and the transport keys: as many
+  // columns as stay a fingertip wide, then rows as tall as fit.
+  const transportY = h - pad - transportH;
+  const room = transportY - GAP - y;
+  const count = Math.max(1, cellCount);
+  // On the very smallest phones a long list only fits by letting the cells go a little thinner.
+  let rows = 1;
+  for (const thin of [42, 38, 34]) {
+    const most = Math.max(1, Math.floor((inner + GAP) / (thin + GAP)));
+    rows = Math.ceil(count / most);
+    if (rows * 36 + (rows - 1) * GAP <= room) break;
+  }
+  const cols = Math.ceil(count / rows);
+  const cellW = Math.min(72, Math.floor((inner - GAP * (cols - 1)) / cols));
+  const cellH = Math.max(36, Math.min(56, Math.floor((room - GAP * (rows - 1)) / rows)));
+  const cellsH = rows * cellH + (rows - 1) * GAP;
+  const top = y + Math.max(0, Math.floor((room - cellsH) / 2));
+  const cells: Box[] = [];
+  for (let i = 0; i < count; i++) {
+    const line = Math.floor(i / cols);
+    const inLine = Math.min(cols, count - line * cols);
+    const lineW = inLine * cellW + (inLine - 1) * GAP;
+    cells.push({
+      x: Math.round(left + (inner - lineW) / 2) + (i % cols) * (cellW + GAP),
+      y: top + line * (cellH + GAP),
+      w: cellW,
+      h: cellH,
+    });
+  }
+
+  const keyW = Math.floor((inner - GAP * 4) / 5);
+  const [play, rewind, key, erase, finish] = row(5, left, transportY, keyW, transportH, GAP);
+
+  // The stage starts under the "← Games" pill and runs to the bottom of the screen.
+  const stageTop = 46;
+  const stage: Box = { x: edge, y: stageTop, w: dockX - edge * 2, h: h - stageTop - edge };
+
+  return {
+    stage,
+    dock: { x: dockX, y: 0, w: dockW, h },
+    info,
+    timeline,
+    tabs,
+    cells,
+    transport: { play: play!, rewind: rewind!, key: key!, erase: erase!, finish: finish! },
+    cellW,
+    cellH,
+    narrow: true,
+  };
+}
+
 export function movieLayout(width: number, height: number, cellCount: number): MovieLayout {
   const w = Math.max(320, width);
   const h = Math.max(320, height);
+  if (h < SIDEWAYS_MAX_H && w >= h * SIDEWAYS_SHAPE) return sidewaysLayout(w, h, cellCount);
   const narrow = w < 760;
   const short = h < 620;
   const side = narrow ? 10 : 20;
