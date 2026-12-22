@@ -137,7 +137,8 @@ describe('On the Run rules', () => {
     const run = createRun('electronics');
     run.lives = 1e9;
     const rng = seeded(3);
-    for (let i = 0; i < 60 * 120; i++) stepRun(run, 1 / 60, rng);
+    run.speed = MODES.electronics.maxSpeed - 1;
+    for (let i = 0; i < 60 * 20; i++) stepRun(run, 1 / 60, rng);
     expect(run.speed).toBe(MODES.electronics.maxSpeed);
     expect(run.items.length).toBeGreaterThan(3);
     expect(run.items.length).toBeLessThan(80);

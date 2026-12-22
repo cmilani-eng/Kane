@@ -1721,6 +1721,11 @@ export const enGB = {
   'run.over.newBest': '🏆 New best!',
   'run.over.best': 'Best in {mode}: {score}',
   'run.over.again': 'RUN AGAIN',
+  'run.cut.shop': 'One corner shop. One bag of loot. One very loud alarm…',
+  'run.cut.electronics': 'A whole shop of gadgets in one bag. Then every screen starts flashing…',
+  'run.cut.jewels': 'The Crown Jewels, in your bag. And now the whole palace is awake…',
+  'run.cut.run': 'RUN!',
+  'run.cut.skip': 'Tap or press any key to skip',
 } as const;
 
 export type MessageKey = keyof typeof enGB;
@@ -3445,6 +3450,11 @@ export const ptBR = {
   'run.over.newBest': '🏆 Novo recorde!',
   'run.over.best': 'Recorde em {mode}: {score}',
   'run.over.again': 'CORRER DE NOVO',
+  'run.cut.shop': 'Uma lojinha. Um saco de tesouro. Um alarme bem barulhento…',
+  'run.cut.electronics': 'Uma loja inteira de aparelhos em um saco. E então todas as telas começam a piscar…',
+  'run.cut.jewels': 'As Joias da Coroa, no seu saco. E agora o palácio inteiro acordou…',
+  'run.cut.run': 'CORRA!',
+  'run.cut.skip': 'Toque ou aperte qualquer tecla para pular',
 } satisfies Catalog;
 
 export const es = {
@@ -5165,6 +5175,11 @@ export const es = {
   'run.over.newBest': '🏆 ¡Nuevo récord!',
   'run.over.best': 'Récord en {mode}: {score}',
   'run.over.again': 'CORRER OTRA VEZ',
+  'run.cut.shop': 'Una tiendita. Un saco de botín. Una alarma muy ruidosa…',
+  'run.cut.electronics': 'Una tienda entera de aparatos en un saco. Y entonces todas las pantallas empiezan a parpadear…',
+  'run.cut.jewels': 'Las Joyas de la Corona, en tu saco. Y ahora todo el palacio está despierto…',
+  'run.cut.run': '¡CORRE!',
+  'run.cut.skip': 'Toca o pulsa cualquier tecla para saltar',
 } satisfies Catalog;
 
 export const CATALOGS = {

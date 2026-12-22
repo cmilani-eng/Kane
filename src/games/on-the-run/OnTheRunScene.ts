@@ -2,7 +2,8 @@
  * On the Run — the Phaser scene of the three-lane runner. The rules are in runRules.ts (plain
  * data, tested) and the best scores in runStore.ts. This file draws the road with one Graphics
  * object each frame, reads the keys and swipes, steps the rules at a fixed 60 Hz and opens the
- * shared game panels for the menu, pause and game over.
+ * shared game panels for the menu, pause and game over. A short cutscene plays before a run
+ * picked from the menu.
  *
  * Called by: src/games/on-the-run/index.ts (registry)
  */
@@ -37,6 +38,10 @@ const MAX_STEPS_PER_FRAME = 6;
 const SWIPE_PX = 26;
 /** How long the game-over box ignores its keys: the player is still tapping to dodge. */
 const OVER_LOCK_MS = 700;
+/** The cutscene before a run: seconds until the alarm goes off, and until the run starts. */
+const CUT_ALARM = 1.5;
+const CUT_TIME = 3.4;
+const CUT_SKIP_AFTER = 0.25;
 /** Metres from the eye to the runner: sets how fast things shrink with distance. */
 const CAM = 22;
 const PAGE_COLOR = 0x0b1225;
@@ -74,7 +79,13 @@ const SOUNDS: Record<RunEvent, SfxKey> = {
   over: 'defeat',
 };
 
-type Phase = 'menu' | 'playing' | 'paused' | 'over';
+const CUT_KEYS: Record<ModeId, MessageKey> = {
+  shop: 'run.cut.shop',
+  electronics: 'run.cut.electronics',
+  jewels: 'run.cut.jewels',
+};
+
+type Phase = 'menu' | 'cutscene' | 'playing' | 'paused' | 'over';
 type G = Phaser.GameObjects.Graphics;
 
 function quad(g: G, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, x4: number, y4: number): void {
@@ -133,8 +144,11 @@ function drawItem(g: G, item: Item, x: number, y: number, u: number, theme: Them
   }
 }
 
-/** The runner seen from behind: striped jumper, beanie and a bag of loot. `x` is the middle, `u` a lane's width. */
-function drawRunner(g: G, run: Run, x: number, ground: number, u: number): void {
+/**
+ * The runner seen from behind: striped jumper, beanie and a bag of loot. `x` is the middle, `u` a
+ * lane's width. `side` adds a face looking left, for the cutscene, where they run across the screen.
+ */
+function drawRunner(g: G, run: Run, x: number, ground: number, u: number, side = false): void {
   // Blinks while nothing can hurt them.
   if (!run.over && run.safe > 0 && Math.floor(run.safe * 10) % 2 === 0) return;
   const air = run.jump > 0 ? Math.sin(Math.PI * (1 - run.jump / JUMP_TIME)) : 0;
@@ -148,6 +162,10 @@ function drawRunner(g: G, run: Run, x: number, ground: number, u: number): void 
   for (const at of [0.63, 0.51, 0.39]) g.fillRect(x - u * 0.19, y - u * at, u * 0.38, u * 0.05);
   g.fillStyle(0xe8b88a).fillRect(x - u * 0.05, y - u * 0.76, u * 0.1, u * 0.08);
   g.fillStyle(0x1b1f2a).fillCircle(x, y - u * 0.84, u * 0.13);
+  if (side) {
+    g.fillStyle(0xe8b88a).fillCircle(x - u * 0.07, y - u * 0.8, u * 0.085);
+    g.fillStyle(0x1b1f2a).fillCircle(x - u * 0.11, y - u * 0.82, u * 0.02);
+  }
   g.fillStyle(0xc9a15a).fillCircle(x + u * 0.2, y - u * 0.56, u * 0.15);
   g.fillStyle(0x8a6a2f).fillCircle(x + u * 0.2, y - u * 0.71, u * 0.045);
   if (run.shield) {
@@ -173,6 +191,10 @@ export class OnTheRunScene extends Phaser.Scene {
 
   private g: G | null = null;
   private hud: Phaser.GameObjects.Text[] = [];
+  /** The cutscene under way: how far in it is, and a stand-in run to pose the runner with. */
+  private cut: { mode: ModeId; t: number; actor: Run } | null = null;
+  /** The cutscene's sign, caption and "skip" hint. */
+  private cutTexts: Phaser.GameObjects.Text[] = [];
   private cover: Phaser.GameObjects.Image | null = null;
   private panel: GamePanel | null = null;
 
@@ -191,18 +213,20 @@ export class OnTheRunScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(PAGE_COLOR);
     this.bests = loadBests();
     this.run = null;
+    this.cut = null;
     this.swipe = null;
 
     if (this.textures.exists(COVER_KEY)) this.cover = this.add.image(0, 0, COVER_KEY).setDepth(0);
     this.g = this.add.graphics().setDepth(1);
     const text = (size: number, color: string): Phaser.GameObjects.Text =>
       this.add
-        .text(0, 0, '', { fontFamily: HUB_FONT, fontSize: `${size}px`, fontStyle: '800', color, stroke: '#0b1225', strokeThickness: 4 })
+        .text(0, 0, '', { fontFamily: HUB_FONT, fontSize: `${size}px`, fontStyle: '800', color, align: 'center', stroke: '#0b1225', strokeThickness: 4 })
         .setOrigin(0.5, 0)
         .setDepth(5)
         .setResolution(Math.min(window.devicePixelRatio || 1, 2));
     // Score, lives, power-ups and the pause key, in that order.
     this.hud = [text(26, '#f5f8ff'), text(22, '#ff6b7a'), text(14, '#ffe28a'), text(22, '#f5f8ff').setOrigin(1, 0).setText('❚❚')];
+    this.cutTexts = [text(20, '#f5f8ff'), text(18, '#f5f8ff'), text(12, '#c7d2e5').setText(t('run.cut.skip'))];
     this.hud[3].setPadding(10, 4, 10, 8).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.pause());
     createBackPill(this, `← ${t('hub.title')}`, () => this.scene.start('GamePicker'));
 
@@ -236,9 +260,11 @@ export class OnTheRunScene extends Phaser.Scene {
     const g = this.g;
     const run = this.run;
     if (!g) return;
+    if (this.phase === 'cutscene') return this.drawCutscene();
     g.clear();
     this.cover?.setVisible(!run);
     for (const text of this.hud) text.setVisible(run !== null);
+    for (const text of this.cutTexts) text.setVisible(false);
     if (!run) return;
 
     const { width: vw, height: vh } = this.scale;
@@ -300,6 +326,55 @@ export class OnTheRunScene extends Phaser.Scene {
     this.hud[2].setText(powers.join(' · ').toLocaleUpperCase());
   }
 
+  /** Before a run: the runner creeps out of the place they robbed, the alarm goes off and they bolt. */
+  private drawCutscene(): void {
+    const g = this.g;
+    const cut = this.cut;
+    if (!g || !cut) return;
+    g.clear();
+    this.cover?.setVisible(false);
+    const { width: vw, height: vh } = this.scale;
+    const theme = THEMES[cut.mode];
+    /** The runner's size: what a lane's width is on the road. */
+    const u = Math.min(vw, vh) * 0.22;
+    const ground = vh * 0.7;
+    /** Seconds since the alarm went off; negative before it. */
+    const since = cut.t - CUT_ALARM;
+    const flash = since >= 0 && Math.floor(since * 8) % 2 === 0;
+
+    g.fillStyle(theme.sky).fillRect(0, 0, vw, ground);
+    g.fillStyle(theme.side).fillRect(0, ground, vw, vh - ground);
+    g.fillStyle(theme.road).fillRect(0, ground + u * 0.4, vw, vh);
+
+    // The building against the right edge: sign, door, a window of loot and the alarm lamp.
+    const bw = Math.min(vw * 0.66, u * 3.4);
+    const bh = u * 2.3;
+    const bx = vw - bw - vw * 0.03;
+    const doorX = bx + u * 0.55;
+    g.fillStyle(theme.far).fillRect(bx, ground - bh, bw, bh);
+    g.fillStyle(0x000000, 0.35).fillRect(bx, ground - bh, bw, u * 0.5);
+    g.fillStyle(0x10141f).fillRect(doorX - u * 0.3, ground - u * 1.15, u * 0.6, u * 1.15);
+    const wx = doorX + u * 0.55;
+    const ww = bx + bw - u * 0.2 - wx;
+    g.fillStyle(0xffffff, 0.22).fillRect(wx, ground - u * 1.25, ww, u * 0.8);
+    for (const at of [0.2, 0.5, 0.8]) {
+      drawItem(g, { kind: 'loot', lane: 1, z: at * 9, passed: false }, wx + ww * at, ground - u * 0.5, u * 0.9, theme, cut.t);
+    }
+    g.fillStyle(flash ? 0xff3b47 : 0x6b1f2a).fillCircle(bx + u * 0.25, ground - bh - u * 0.1, u * (flash ? 0.16 : 0.12));
+    if (flash) g.fillStyle(0xff3b47, 0.14).fillRect(0, 0, vw, vh);
+
+    // Creeps out of the door, jumps at the alarm, then sprints off to the left.
+    const actor = cut.actor;
+    actor.dist = since < 0 ? cut.t * 2.5 : cut.t * 11;
+    actor.jump = since >= 0 && since < 0.35 ? JUMP_TIME * (1 - since / 0.35) : 0;
+    const x = doorX - Math.min(cut.t, CUT_ALARM) * u * 0.45 - (since > 0.35 ? (since - 0.35) ** 2 * u * 3 : 0);
+    drawRunner(g, actor, x, ground + u * 0.12, u, true);
+
+    this.cutTexts[0].setPosition(bx + bw / 2, ground - bh + u * 0.1);
+    this.cutTexts[1].setPosition(vw / 2, ground + u * 0.55);
+    this.cutTexts[2].setPosition(vw / 2, vh - 24);
+  }
+
   // ---------------------------------------------------------------- input
 
   private act(what: 'left' | 'right' | 'jump'): void {
@@ -314,6 +389,10 @@ export class OnTheRunScene extends Phaser.Scene {
 
   private readonly onPointerDown = (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void => {
     // A press on a button (the "← Games" pill, a panel key, pause) is that button's.
+    if (this.phase === 'cutscene') {
+      if (over.length === 0) this.skipCutscene();
+      return;
+    }
     this.swipe = over.length > 0 || this.phase !== 'playing' ? null : { x: pointer.x, y: pointer.y, done: false };
   };
 
@@ -336,6 +415,7 @@ export class OnTheRunScene extends Phaser.Scene {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat) return;
+    if (this.phase === 'cutscene') return this.skipCutscene();
     const code = event.code;
     if (code === 'Escape' || code === 'KeyP') {
       if (this.phase === 'playing') this.pause();
@@ -358,8 +438,24 @@ export class OnTheRunScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- a run
 
+  private startCutscene(mode: ModeId): void {
+    this.closePanel();
+    this.phase = 'cutscene';
+    this.cut = { mode, t: 0, actor: createRun(mode) };
+    this.cutTexts[0].setText(t(MODE_KEYS[mode]).toLocaleUpperCase());
+    this.cutTexts[1].setFontSize(18).setWordWrapWidth(this.scale.width - 32).setText(t(CUT_KEYS[mode]));
+    for (const text of this.cutTexts) text.setVisible(true);
+    this.draw();
+  }
+
+  /** Any key or tap skips the cutscene, but not the very press that started it. */
+  private skipCutscene(): void {
+    if (this.cut && this.cut.t > CUT_SKIP_AFTER) this.startRun(this.cut.mode);
+  }
+
   private startRun(mode: ModeId): void {
     this.closePanel();
+    this.cut = null;
     this.run = createRun(mode);
     this.laneX = this.run.lane;
     this.acc = 0;
@@ -370,9 +466,21 @@ export class OnTheRunScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    const dt = Math.min(delta, 100) / 1000;
+    const cut = this.cut;
+    if (this.phase === 'cutscene' && cut) {
+      const alarmed = cut.t >= CUT_ALARM;
+      cut.t += dt;
+      if (!alarmed && cut.t >= CUT_ALARM) {
+        playSfx('alert');
+        this.cutTexts[1].setFontSize(40).setText(t('run.cut.run'));
+      }
+      if (cut.t >= CUT_TIME) this.startRun(cut.mode);
+      else this.drawCutscene();
+      return;
+    }
     const run = this.run;
     if (this.phase !== 'playing' || !run) return;
-    const dt = Math.min(delta, 100) / 1000;
     this.bob += dt;
 
     // Fixed 1/60 s steps, as many as the elapsed time asks for, so a 144 Hz screen is not 2.4x faster.
@@ -456,6 +564,7 @@ export class OnTheRunScene extends Phaser.Scene {
   private showMenu(): void {
     this.phase = 'menu';
     this.run = null;
+    this.cut = null;
     this.draw();
     const { shop, electronics, jewels } = this.bests;
     this.openPanel({
@@ -467,7 +576,7 @@ export class OnTheRunScene extends Phaser.Scene {
       buttons: MODE_IDS.map((id, index) => ({
         label: `${t(MODE_KEYS[id]).toLocaleUpperCase()} ${'♥'.repeat(MODES[id].lives)}`,
         primary: index === 0,
-        onClick: () => this.startRun(id),
+        onClick: () => this.startCutscene(id),
       })),
     });
   }
@@ -483,6 +592,8 @@ export class OnTheRunScene extends Phaser.Scene {
     this.closePanel();
     this.g = null;
     this.hud = [];
+    this.cutTexts = [];
+    this.cut = null;
     this.cover = null;
     this.run = null;
   };
