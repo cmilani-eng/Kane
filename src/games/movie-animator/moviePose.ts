@@ -7,7 +7,7 @@
  * Called by: movieFigure.ts, movieIcons.ts, movieExport.ts
  * Tested by: moviePose.test.ts
  */
-import type { PoseId } from './movieRules';
+import type { ObjectKind, PoseId } from './movieRules';
 
 export interface PoseRig {
   /** Left / right hand, as a fraction of height from the middle of the body. */
@@ -448,4 +448,47 @@ export function figureJoints(
     groundY,
     lift: rig.lift,
   };
+}
+
+export interface PropMotion {
+  /** Up off the ground, in prop heights. */
+  readonly lift: number;
+  /** Leaning: how far the top moves sideways, in prop heights (positive is to the right). */
+  readonly sway: number;
+  readonly stretch: number;
+  /** Turns about the upright axis (3D only). */
+  readonly spin: number;
+  /** -1..1 for the small parts that move by themselves: a wagging tail, a flickering flame. */
+  readonly wiggle: number;
+}
+
+/**
+ * How a prop moves by itself as the movie plays: the ball bounces, the balloon bobs, the star
+ * twinkles, the dog hops and wags. Furniture and buildings (crate, bench, house) stay put.
+ */
+export function propMotion(kind: ObjectKind, phase: number): PropMotion {
+  const turn = phase * Math.PI * 2;
+  const c = Math.sin(turn);
+  const beat = Math.abs(c);
+  const still = { lift: 0, sway: 0, stretch: 1, spin: 0, wiggle: Math.sin(turn * 3) };
+  switch (kind) {
+    case 'ball':
+      return { ...still, lift: beat * 0.22, stretch: 0.92 + beat * 0.12 };
+    case 'tree':
+      return { ...still, sway: c * 0.05 };
+    case 'car':
+      return { ...still, stretch: 1 + Math.sin(turn * 2) * 0.03 };
+    case 'star':
+      return { ...still, lift: 0.03 + beat * 0.06, stretch: 1 + c * 0.05, spin: phase };
+    case 'rocket':
+      return { ...still, stretch: 1 + Math.sin(turn * 3) * 0.015 };
+    case 'balloon':
+      return { ...still, lift: 0.05 + c * 0.05, sway: Math.cos(turn) * 0.1 };
+    case 'guitar':
+      return { ...still, sway: c * 0.05 };
+    case 'dog':
+      return { ...still, lift: beat * 0.07, wiggle: Math.sin(turn * 2) };
+    default:
+      return still;
+  }
 }

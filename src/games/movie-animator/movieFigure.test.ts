@@ -51,4 +51,20 @@ describe('movieFigure', () => {
       expect(numbers(shapes).every(Number.isFinite), kind).toBe(true);
     }
   });
+
+  it('moves the lively props through a cycle and leaves furniture alone', () => {
+    const at = (kind: (typeof OBJECT_KINDS)[number], phase?: number): string =>
+      JSON.stringify(objectShapes(kind, 50, 50, 60, 1, false, phase));
+    for (const kind of ['ball', 'balloon', 'star', 'dog', 'tree', 'rocket', 'cake'] as const) {
+      expect(at(kind, 0.25), kind).not.toBe(at(kind, 0.6));
+    }
+    for (const kind of ['crate', 'bench', 'house'] as const) {
+      expect(at(kind, 0.25), kind).toBe(at(kind));
+    }
+    for (const kind of OBJECT_KINDS) {
+      for (const phase of [0, 0.3, 0.77]) {
+        expect(numbers(objectShapes(kind, 50, 50, 60, 1, false, phase)).every(Number.isFinite), kind).toBe(true);
+      }
+    }
+  });
 });
