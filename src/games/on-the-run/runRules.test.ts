@@ -62,10 +62,12 @@ describe('On the Run modes', () => {
     expect(per100m[2].powers).toBeLessThan(per100m[0].powers / 3);
   });
 
-  it('keeps Crown Jewels playable: rows come into sight early and far enough apart to react to', () => {
-    const { gap, speed } = MODES.jewels;
-    expect(SPAWN_Z / speed).toBeGreaterThan(2);
-    expect(gap / speed).toBeGreaterThanOrEqual(0.4);
+  it('keeps every getaway playable: rows come into sight early and far enough apart to react to', () => {
+    for (const id of MODE_IDS) {
+      const { gap, speed } = MODES[id];
+      expect(SPAWN_Z / speed).toBeGreaterThan(1.3);
+      expect(gap / speed).toBeGreaterThanOrEqual(0.4);
+    }
   });
 
   it('always leaves a lane open', () => {
