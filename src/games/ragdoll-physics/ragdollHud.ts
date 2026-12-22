@@ -9,7 +9,7 @@ import type Phaser from 'phaser';
 import { t } from '../../i18n';
 import { HUB_FONT } from '../../presentation/ui/hubCardArt';
 import { pressedTap } from './ragdollControls';
-import { DUMMY_CHOICES, type DummyChoice } from './ragdollDummies';
+import { SECTIONS, SECTION_IDS, type DummyChoice, type Section } from './ragdollDummies';
 import { HUD_ICONS, TOOL_ICONS, dummyIcon, type HudIcon } from './ragdollIcons';
 import { HUD_BUTTONS, type Box, type ButtonLook, type HudButton, type RagdollLayout } from './ragdollLayout';
 import { PRICES, TOOLS, isItem, type GravityId, type ItemId, type Tool } from './ragdollRules';
@@ -24,6 +24,7 @@ export interface HudState {
   dummy: DummyChoice;
   /** The row for choosing a dummy is open. */
   choosing: boolean;
+  section: Section;
   locked: ReadonlySet<ItemId>;
   paused: boolean;
   slow: boolean;
@@ -63,10 +64,12 @@ export class RagdollHud {
   private readonly onTool: (tool: Tool) => void;
   private readonly onButton: (button: HudButton) => void;
   private readonly onDummy: (choice: DummyChoice) => void;
+  private readonly onSection: (section: Section) => void;
   private objects: Phaser.GameObjects.GameObject[] = [];
   private buttons = new Map<HudButton, Key>();
   private cells = new Map<Tool, Cell>();
-  private dummies = new Map<DummyChoice, Key>();
+  private dummies = new Map<DummyChoice, Key & { section: Section }>();
+  private sections = new Map<Section, Key>();
   private dummyBar: Phaser.GameObjects.Rectangle | null = null;
   private stars: Key | null = null;
   private note: Phaser.GameObjects.Text | null = null;
@@ -86,11 +89,13 @@ export class RagdollHud {
     onTool: (tool: Tool) => void,
     onButton: (button: HudButton) => void,
     onDummy: (choice: DummyChoice) => void,
+    onSection: (section: Section) => void,
   ) {
     this.scene = scene;
     this.onTool = onTool;
     this.onButton = onButton;
     this.onDummy = onDummy;
+    this.onSection = onSection;
   }
 
   private iconKey(name: string, paint: (ctx: CanvasRenderingContext2D) => void): string {
@@ -163,30 +168,44 @@ export class RagdollHud {
     if (this.state) this.update(this.state);
   }
 
-  private buildDummies({ dummyBar: box, dummies }: RagdollLayout): void {
+  private buildDummies({ dummyBar: box, sections, dummies }: RagdollLayout): void {
     // It takes its own presses, so a near miss between two pictures does not drop a dummy behind it.
     const bar = this.scene.add.rectangle(box.x, box.y, box.w, box.h, 0x0a1628, 0.86).setOrigin(0);
     this.dummyBar = bar.setStrokeStyle(1, 0x35507a).setDepth(DEPTH - 1).setInteractive().setVisible(false);
     this.objects.push(this.dummyBar);
-    DUMMY_CHOICES.forEach((choice, i) => {
-      const key = this.key(dummies[i], this.iconKey(`dummy-${choice}`, dummyIcon(choice)), 9, () => this.onDummy(choice));
-      key.icon.setDisplaySize(38, 38);
-      key.label.setVisible(false);
-      key.root.setVisible(false);
-      this.dummies.set(choice, key);
+    SECTION_IDS.forEach((section, i) => {
+      const tab = this.key(sections[i], this.hudIcon('star'), 13, () => this.onSection(section));
+      tab.icon.setVisible(false);
+      tab.root.setVisible(false);
+      this.fit(tab.label, t(`ragdoll.section.${section}`), sections[i].w - 8);
+      this.sections.set(section, tab);
+      SECTIONS[section].forEach((choice, j) => {
+        const key = this.key(dummies[j], this.iconKey(`dummy-${choice}`, dummyIcon(choice)), 9, () => this.onDummy(choice));
+        key.icon.setDisplaySize(38, 38);
+        key.label.setVisible(false);
+        key.root.setVisible(false);
+        this.dummies.set(choice, { ...key, section });
+      });
     });
   }
 
   private drawDummies(state: HudState, layout: RagdollLayout): void {
     this.dummyBar?.setVisible(state.choosing);
     this.note?.setY(state.choosing ? layout.dummyBar.y + layout.dummyBar.h + 6 : layout.stage.y + 8);
-    for (const [choice, key] of this.dummies) {
-      key.root.setVisible(state.choosing);
-      const chosen = state.dummy === choice;
-      if (key.drawn === String(chosen)) continue;
-      key.drawn = String(chosen);
-      this.paintFace(key, chosen ? '#24598c' : '#14294a', chosen ? '#7be0ff' : '#2c4570', chosen ? 2.5 : 1);
+    for (const [section, tab] of this.sections) {
+      tab.root.setVisible(state.choosing);
+      this.paintChosen(tab, state.section === section);
     }
+    for (const [choice, key] of this.dummies) {
+      key.root.setVisible(state.choosing && key.section === state.section);
+      this.paintChosen(key, state.dummy === choice);
+    }
+  }
+
+  private paintChosen(key: Key, chosen: boolean): void {
+    if (key.drawn === String(chosen)) return;
+    key.drawn = String(chosen);
+    this.paintFace(key, chosen ? '#24598c' : '#14294a', chosen ? '#7be0ff' : '#2c4570', chosen ? 2.5 : 1);
   }
 
   private cell(tool: Tool, box: Box): Cell {
@@ -354,7 +373,9 @@ export class RagdollHud {
     const value = toasting ? this.toastText : this.hintText;
     // While paused the advice stays; otherwise it fades once read.
     const left = toasting ? this.toastLeft : this.state?.paused ? HINT_MS : this.hintLeft;
-    note.setVisible(value !== '' && left > 0);
+    // On the smallest phones the open chooser leaves it no room above the floor.
+    const fits = !this.layout || note.y + 30 < this.layout.toolbar.y;
+    note.setVisible(value !== '' && left > 0 && fits);
     if (!note.visible) return;
     if (note.text !== value) note.setText(value);
     // Phaser redraws a text to change its colour, so only when it really changes.
@@ -372,6 +393,7 @@ export class RagdollHud {
     this.buttons.clear();
     this.cells.clear();
     this.dummies.clear();
+    this.sections.clear();
     this.dummyBar = null;
     this.stars = null;
     this.note = null;

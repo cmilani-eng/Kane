@@ -2,11 +2,14 @@
  * Ragdoll Physics — what the characters do while on their feet. Each walks up to the nearest dummy
  * it is interested in, then:
  *  - the white dummy with the red headband hoists it overhead and throws it across the room;
- *  - the rainbow boss lifts it to its mouth and swallows it (a soldier it must wear down first);
- *  - the soldier, who is on the player's side, punches the two hostile ones and leaves the rest be;
+ *  - the rainbow boss lifts it to its mouth and swallows it (a strong one it must wear down first);
+ *  - the zombie turns plain dummies into zombies;
+ *  - the wrestler, a hero, throws the hostile ones as the white dummy throws everyone else;
+ *  - the fighters in STRIKES hit the other side: some from afar, some all around them at once;
  *  - the medic patches up whoever is worn down, and gets the fallen back up, but not the hostile ones;
  *  - the clown ties balloons on until its friend floats away;
  *  - the footballer goes for loose objects instead, and kicks them across the room.
+ *  - the scientist does the medic's work for everyone near it at once.
  * The DJ stays put: plain and white dummies nearby stop what they are doing and dance.
  * Knocking a character over, or switching standing off, makes it let go.
  *
@@ -15,7 +18,7 @@
  */
 import type { Balance } from './ragdollBalance';
 import { velocityOf, type Anchor, type BalloonEntity, type Entity, type FigureEntity, type Room, type SimEvent, type SolidEntity, type ThingEntity } from './ragdollEntities';
-import { isHostile, roleOf, type Role } from './ragdollDummies';
+import { SECTIONS, isHostile, roleOf, skinOf, type Role } from './ragdollDummies';
 import { isDead } from './ragdollHealth';
 import { add, clamp, length, sub, type MBody, type Vec } from './ragdollMatter';
 import { THING_SPECS, type ThingId } from './ragdollThings';
@@ -30,6 +33,18 @@ const WALK: Record<Role, number> = {
   clown: 1.8,
   footballer: 2.6,
   dj: 0,
+  ninja: 3.4,
+  zombie: 1.1,
+  wizard: 1.6,
+  robot: 1.3,
+  vampire: 2.1,
+  knight: 1.7,
+  superhero: 3.2,
+  ice: 1.8,
+  firefighter: 2,
+  scientist: 2,
+  cowboy: 2,
+  wrestler: 2.2,
 };
 /** Between one deed and the next. Before the first it waits half as long. */
 const REST_MS: Record<Role, number> = {
@@ -41,6 +56,18 @@ const REST_MS: Record<Role, number> = {
   clown: 1500,
   footballer: 900,
   dj: 0,
+  ninja: 450,
+  zombie: 1200,
+  wizard: 2000,
+  robot: 2200,
+  vampire: 1100,
+  knight: 1000,
+  superhero: 1300,
+  ice: 2400,
+  firefighter: 700,
+  scientist: 2000,
+  cowboy: 1500,
+  wrestler: 1300,
 };
 const LIFT_MS = 620;
 const WIND_UP_MS = 700;
@@ -54,12 +81,41 @@ export const THROW = {
   speed: { least: 13, most: 25 },
   up: { least: 4, most: 11 },
 };
-/** A punch: the health it takes and the push it gives. */
-export const PUNCH = {
-  soldier: { damage: 50, out: 9, up: 5 },
+/** A blow: the health it takes and the push it gives. */
+interface Strike {
+  damage: number;
+  out: number;
+  up: number;
+  /** How far beyond touching it carries, if further than an arm, and what flies across. */
+  reach?: number;
+  zap?: Extract<SimEvent, { type: 'zap' }>['what'];
+  /** Strikes everyone within reach at once. */
+  around?: true;
+  /** Brings the other one closer, whatever the distance. */
+  pull?: true;
+  /** For how long the other one cannot do a thing. */
+  chillMs?: number;
+  /** The health it gives the one who strikes. */
+  gain?: number;
+}
+export const STRIKES: Partial<Record<Role, Strike>> = {
   boss: { damage: 50, out: 12, up: 7 },
+  ninja: { damage: 15, out: 5, up: 3 },
+  zombie: { damage: 20, out: 4, up: 3 },
+  wizard: { damage: 25, out: 3, up: 11, reach: 260, zap: 'bolt' },
+  robot: { damage: 30, out: 9, up: 7, reach: 90, around: true },
+  vampire: { damage: 25, out: 4, up: 3, gain: 25 },
+  soldier: { damage: 50, out: 9, up: 5 },
+  knight: { damage: 40, out: 7, up: 4 },
+  superhero: { damage: 80, out: 17, up: 8 },
+  ice: { damage: 10, out: 0, up: 0, reach: 240, zap: 'ice', chillMs: 3200 },
+  firefighter: { damage: 12, out: 12, up: 3, reach: 200, zap: 'water' },
+  cowboy: { damage: 20, out: 0, up: 5, reach: 300, zap: 'lasso', pull: true },
+  wrestler: { damage: 40, out: 9, up: 5 },
 };
-/** The boss can swallow a soldier with no more health than this. */
+/** The scientist: how far its cure carries, and the health it gives. */
+export const CURE = { reach: 150, health: 25 };
+/** The boss can swallow, and the white dummy lift, only those with no more health than this. */
 export const WORN_DOWN = 100;
 /** The health a medic gives back at a time. */
 export const HEAL = 40;
@@ -80,12 +136,15 @@ const JAB_MS = 240;
 /** What gravity adds to a speed in 1/60 s. */
 const FALL = 0.278;
 
+const HOSTILE_ROLES: ReadonlySet<Role> = new Set(SECTIONS.hostile.map(roleOf));
+
 type Lab = Room & {
   readonly balance: Balance;
   isHeld(entity: SolidEntity): boolean;
   hurt(figure: FigureEntity, damage: number): void;
   remove(entity: Entity): void;
   addBalloon(anchor: Anchor, color?: number): BalloonEntity | null;
+  addFigure(x: number, y: number, skin?: number): FigureEntity | null;
 };
 
 interface Job {
@@ -152,6 +211,13 @@ export class Characters {
         continue;
       }
       if (this.dancing.delete(figure.id)) this.room.balance.act(figure.id, 0, 'down');
+      if (figure.chillMs > 0) {
+        figure.chillMs = Math.max(0, figure.chillMs - dtMs);
+        const held = this.jobs.get(figure.id);
+        if (held) this.drop(held);
+        this.room.balance.act(figure.id, 0, 'down');
+        continue;
+      }
       if (role === 'plain' || role === 'dj') continue;
       let job = this.jobs.get(figure.id);
       if (!job) {
@@ -204,7 +270,7 @@ export class Characters {
       return;
     }
     if (job.victim) {
-      if (this.room.isHeld(job.victim) || (role === 'thrower' && isDead(job.victim))) this.drop(job);
+      if (this.room.isHeld(job.victim) || (role !== 'boss' && isDead(job.victim))) this.drop(job);
       else this.lift(figure, role, job, job.victim, dtMs);
       balance.act(figure.id, 0, job.victim ? 'up' : 'down');
       return;
@@ -220,9 +286,10 @@ export class Characters {
     const { x } = target.kind === 'thing' ? target.body.position : target.rig.parts.chest.position;
     const wide = target.kind === 'thing' ? THING_SPECS[target.item].w / 2 : HALF_WIDE * target.rig.size;
     const away = x - figure.rig.parts.chest.position.x;
-    if (Math.abs(away) > HALF_WIDE * figure.rig.size + wide + ARM) {
+    const reach = role === 'scientist' ? CURE.reach : (STRIKES[role]?.reach ?? ARM);
+    if (Math.abs(away) > HALF_WIDE * figure.rig.size + wide + reach) {
       const way = Math.sign(away);
-      // The white dummy gets its breath back between throws; the other two keep coming.
+      // The white dummy gets its breath back between throws; the others keep coming.
       const go = (role !== 'thrower' || job.rest <= 0) && balance.canWalk(figure, way);
       balance.act(figure.id, go ? way * WALK[role] : 0, arms);
       return;
@@ -233,17 +300,20 @@ export class Characters {
       this.kick(figure, job, target);
       return;
     }
-    if (role === 'boss' && roleOf(target.skin) === 'soldier' && target.health > WORN_DOWN) {
+    const theirs = roleOf(target.skin);
+    if (role === 'boss' && target.health > WORN_DOWN) {
       this.windUp(figure, job, target, dtMs);
       return;
     }
-    if (role === 'soldier') this.punch(figure, job, target, PUNCH.soldier, REST_MS.soldier);
-    else if (role === 'medic') this.heal(figure, job, target);
+    if (role === 'medic') this.heal(figure, job, target);
+    else if (role === 'scientist') this.cure(figure, job);
     else if (role === 'clown') this.tieBalloon(figure, job, target);
-    else this.take(figure, job, target);
+    else if (role === 'zombie' && theirs === 'plain') this.turn(figure, job, target);
+    else if (role === 'thrower' || role === 'boss' || (role === 'wrestler' && theirs !== 'boss')) this.take(figure, job, target);
+    else this.strike(figure, role, job, target);
   }
 
-  /** The boss is slow: it raises its arms for a moment first, and lets a soldier get up. */
+  /** The boss is slow: it raises its arms for a moment first, and lets the other one get up. */
   private windUp(figure: FigureEntity, job: Job, target: FigureEntity, dtMs: number): void {
     if (this.room.balance.stance(target.id) !== 'up') {
       job.windMs = 0;
@@ -253,19 +323,20 @@ export class Characters {
     this.room.balance.act(figure.id, 0, 'up');
     if (job.windMs < WIND_UP_MS) return;
     job.windMs = 0;
-    this.punch(figure, job, target, PUNCH.boss, REST_MS.boss);
+    this.strike(figure, 'boss', job, target);
   }
 
   private wants(role: Role, other: FigureEntity): boolean {
     const theirs = roleOf(other.skin);
     // The boss clears its plate: it eats the fallen too.
     if (role === 'boss') return theirs !== 'boss';
-    if (role === 'medic') return !isHostile(other.skin) && other.health < other.full;
+    if (role === 'medic' || role === 'scientist') return !isHostile(other.skin) && other.health < other.full;
     if (isDead(other)) return false;
-    if (role === 'soldier') return isHostile(other.skin);
     if (role === 'clown') return theirs !== 'boss' && theirs !== 'clown' && this.balloonsOn(other) < BALLOONS;
-    // Soldiers are too strong for the white dummy, and the boss is far too heavy.
-    return theirs !== 'soldier' && theirs !== 'boss';
+    // The white dummy throws its own kind too, but nobody too strong for it.
+    if (role === 'thrower') return theirs === 'thrower' || (!isHostile(other.skin) && other.full <= WORN_DOWN);
+    // Everyone else takes on the other side.
+    return isHostile(other.skin) !== HOSTILE_ROLES.has(role);
   }
 
   /** The nearest dummy it wants that is within reach upwards and not already flying or in a hand. */
@@ -322,6 +393,28 @@ export class Characters {
     this.trick('heal', figure, position);
   }
 
+  private cure(figure: FigureEntity, job: Job): void {
+    const from = figure.rig.parts.chest.position;
+    this.reachOut(figure, 'scientist', job, from.x + job.dir);
+    for (const other of this.room.figures.values()) {
+      const { position } = other.rig.parts.chest;
+      if (other === figure || !this.wants('scientist', other) || length(sub(position, from)) > CURE.reach + HALF_WIDE * 3) continue;
+      other.health = Math.min(other.full, other.health + CURE.health);
+      this.trick('heal', figure, position);
+    }
+  }
+
+  /** A plain dummy becomes a zombie too: a new one takes its place. */
+  private turn(figure: FigureEntity, job: Job, target: FigureEntity): void {
+    if (this.room.balance.stance(target.id) !== 'up') return;
+    const { x, y } = target.rig.parts.chest.position;
+    this.reachOut(figure, 'zombie', job, x);
+    this.room.remove(target);
+    const made = this.room.addFigure(x, y, skinOf('zombie'));
+    if (made) made.health = Math.min(target.health, made.full);
+    this.trick('turn', figure, { x, y });
+  }
+
   private tieBalloon(figure: FigureEntity, job: Job, target: FigureEntity): void {
     const { chest } = target.rig.parts;
     this.reachOut(figure, 'clown', job, chest.position.x);
@@ -340,30 +433,44 @@ export class Characters {
     this.trick('kick', figure, body.position);
   }
 
-  private punch(
-    figure: FigureEntity,
-    job: Job,
-    target: FigureEntity,
-    { damage, out, up }: { damage: number; out: number; up: number },
-    restMs: number,
-  ): void {
-    const { chest } = target.rig.parts;
+  private strike(figure: FigureEntity, role: Role, job: Job, target: FigureEntity): void {
+    const blow = STRIKES[role];
+    if (!blow) return;
     const from = figure.rig.parts.chest.position;
-    job.dir = chest.position.x >= from.x ? 1 : -1;
-    job.jabMs = JAB_MS;
-    job.rest = restMs;
-    this.room.emit({
-      type: 'punch',
-      at: { x: (chest.position.x + from.x) / 2, y: Math.max(chest.position.y, from.y) - 12 },
-      by: figure.id,
-      target: target.id,
-    });
-    // The boss is too heavy to be knocked off its feet by a punch.
-    if (roleOf(target.skin) !== 'boss') {
-      this.room.balance.topple(target.id);
-      for (const body of target.rig.list) this.room.M.Body.setVelocity(body, { x: job.dir * out, y: -up });
+    const { position } = target.rig.parts.chest;
+    this.reachOut(figure, role, job, position.x);
+    if (blow.zap) this.room.emit({ type: 'zap', what: blow.zap, from: { ...from }, at: { ...position }, by: figure.id });
+    else if (blow.around) this.trick('stomp', figure, add(from, { x: 0, y: 70 }));
+    else {
+      this.room.emit({
+        type: 'punch',
+        at: { x: (position.x + from.x) / 2, y: Math.max(position.y, from.y) - 12 },
+        by: figure.id,
+        target: target.id,
+      });
     }
-    this.room.hurt(target, damage);
+    if (blow.gain) {
+      figure.health = Math.min(figure.full, figure.health + blow.gain);
+      this.trick('steal', figure, from);
+    }
+    const struck = blow.around
+      ? [...this.room.figures.values()].filter(
+          (other) => this.wants(role, other) && length(sub(other.rig.parts.chest.position, from)) < blow.reach! + HALF_WIDE * 2,
+        )
+      : [target];
+    for (const other of struck) this.land(figure, blow, other);
+  }
+
+  private land(figure: FigureEntity, blow: Strike, target: FigureEntity): void {
+    const away = target.rig.parts.chest.position.x - figure.rig.parts.chest.position.x;
+    const out = blow.pull ? -clamp(away / 26, -11, 11) : (away >= 0 ? 1 : -1) * blow.out;
+    if (blow.chillMs) target.chillMs = blow.chillMs;
+    // The boss is too heavy to be knocked off its feet.
+    else if (roleOf(target.skin) !== 'boss') {
+      this.room.balance.topple(target.id);
+      for (const body of target.rig.list) this.room.M.Body.setVelocity(body, { x: out, y: -blow.up });
+    }
+    this.room.hurt(target, blow.damage);
   }
 
   private take(figure: FigureEntity, job: Job, victim: FigureEntity): void {
@@ -424,6 +531,7 @@ export class Characters {
     this.drop(job);
     job.rest = REST_MS.thrower;
     this.room.emit({ type: 'hurled', at, thrower: figure.id, target: victim.id });
+    if (roleOf(figure.skin) === 'wrestler') this.room.hurt(victim, STRIKES.wrestler!.damage);
   }
 
   /** Lets go, and soon after the two can bump into each other again. */

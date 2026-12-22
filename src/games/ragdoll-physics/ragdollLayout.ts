@@ -7,7 +7,7 @@
  * Called by: RagdollPhysicsScene.ts, ragdollHud.ts, ragdollView.ts
  * Tested by: ragdollLayout.test.ts
  */
-import { DUMMY_CHOICES } from './ragdollDummies';
+import { SECTIONS, SECTION_IDS } from './ragdollDummies';
 import { FLOOR_PX } from './ragdollGadgetArt';
 import { clamp, type Vec } from './ragdollMatter';
 import { TOOLS } from './ragdollRules';
@@ -32,7 +32,8 @@ export interface RagdollLayout {
   /** In the order of `TOOLS`. */
   tools: Box[];
   toolbar: Box;
-  /** The row for choosing a dummy, over the top of the room, in the order of `DUMMY_CHOICES`. */
+  /** Over the top of the room: a tab for each of `SECTION_IDS`, and places for the dummies of the open one. */
+  sections: Box[];
   dummies: Box[];
   dummyBar: Box;
   /** The row would hide too much of a small phone's room, so it closes once a dummy is chosen. */
@@ -153,22 +154,26 @@ function toolbox(width: number, height: number): { tools: Box[]; toolbar: Box } 
   return { tools, toolbar: { x: 0, y: top, w: width, h: barH } };
 }
 
-/** One row, or two where they would all be too small for a finger in one. */
-function dummyRow(width: number, top: number): { dummies: Box[]; dummyBar: Box } {
-  const count = DUMMY_CHOICES.length;
-  const cols = width >= 610 ? count : Math.ceil(count / 2);
+const TAB_H = 36;
+
+/** Under the tabs one row, or two where they would all be too small for a finger in one. */
+function dummyRow(width: number, top: number): Pick<RagdollLayout, 'sections' | 'dummies' | 'dummyBar'> {
+  const count = Math.max(...SECTION_IDS.map((id) => SECTIONS[id].length));
+  const cols = width >= 560 ? count : Math.ceil(count / 2);
   const w = Math.min(52, Math.floor((width - SIDE * 4 - GAP * (cols - 1)) / cols));
-  const h = 46;
+  const h = 44;
   const barW = cols * w + (cols - 1) * GAP + SIDE * 2;
   const rows = Math.ceil(count / cols);
-  const dummyBar = { x: Math.round((width - barW) / 2), y: top + 6, w: barW, h: rows * h + (rows - 1) * GAP + SIDE * 2 };
-  const dummies = DUMMY_CHOICES.map((_, i) => ({
+  const dummyBar = { x: Math.round((width - barW) / 2), y: top + 6, w: barW, h: TAB_H + rows * (h + GAP) + SIDE * 2 };
+  const dummies = Array.from({ length: count }, (_, i) => ({
     x: dummyBar.x + SIDE + (i % cols) * (w + GAP),
-    y: dummyBar.y + SIDE + Math.floor(i / cols) * (h + GAP),
+    y: dummyBar.y + SIDE + TAB_H + GAP + Math.floor(i / cols) * (h + GAP),
     w,
     h,
   }));
-  return { dummies, dummyBar };
+  const tabW = (barW - SIDE * 2 - GAP * (SECTION_IDS.length - 1)) / SECTION_IDS.length;
+  const sections = SECTION_IDS.map((_, i) => ({ x: dummyBar.x + SIDE + i * (tabW + GAP), y: dummyBar.y + SIDE, w: tabW, h: TAB_H }));
+  return { sections, dummies, dummyBar };
 }
 
 export function ragdollLayout(width: number, height: number): RagdollLayout {

@@ -34,8 +34,10 @@ export const SKINS: readonly Skin[] = [
   { main: '#6ee6b0', shade: '#3cc78d', edge: '#146a47' },
   { main: '#c0a8ff', shade: '#9b7ff0', edge: '#4b3592' },
   { main: '#ffa955', shade: '#ee8a2a', edge: '#8c4a0c' },
-  // The characters, numbered in ragdollDummies.ts: the thrower, the soldier, the boss,
-  // the medic, the clown, the footballer and the DJ.
+  { main: '#ff7fc4', shade: '#e6559f', edge: '#8a2360' },
+  { main: '#b3bccb', shade: '#8d98ab', edge: '#3f495c' },
+  { main: '#d29a68', shade: '#b27a47', edge: '#5f3a18' },
+  // The characters, in the order of ragdollDummies.ts.
   { main: '#ffffff', shade: '#dfe5f0', edge: '#5b6680', headband: '#e3263a' },
   { main: '#8fae62', shade: '#6d8a45', edge: '#33451c', helmet: '#4f6b30' },
   { main: '#ff5d73', shade: '#ffffff', edge: '#4a2a6b', rainbow: true },
@@ -43,6 +45,18 @@ export const SKINS: readonly Skin[] = [
   { main: '#ff9ed2', shade: '#ffe06a', edge: '#8a2f63', hat: 'clown' },
   { main: '#d6f25a', shade: '#ffffff', edge: '#5c6d12', hat: 'sweatband' },
   { main: '#37dfe0', shade: '#ff5dc8', edge: '#0f5e6b', hat: 'headphones' },
+  { main: '#59637d', shade: '#e3263a', edge: '#1e2434', hat: 'ninja' },
+  { main: '#a5d671', shade: '#7f90ab', edge: '#3d5a1e', hat: 'zombie' },
+  { main: '#c39bff', shade: '#6a4bc4', edge: '#352069', hat: 'wizard' },
+  { main: '#c3cddd', shade: '#ff7a4a', edge: '#48546b', hat: 'robot' },
+  { main: '#efe6fa', shade: '#5a2f74', edge: '#2c163b', hat: 'vampire' },
+  { main: '#d5dde9', shade: '#8796b0', edge: '#46536b', hat: 'knight' },
+  { main: '#4f8dff', shade: '#ff4f4f', edge: '#17387c', hat: 'superhero' },
+  { main: '#dcf7ff', shade: '#8edcff', edge: '#2f7fa8', hat: 'icicles' },
+  { main: '#ffcf5a', shade: '#e8452f', edge: '#7a2a12', helmet: '#e8352f' },
+  { main: '#f4f8ff', shade: '#7fd6c2', edge: '#4a5f7d', hat: 'goggles' },
+  { main: '#efbd87', shade: '#4f7fc4', edge: '#5a3413', hat: 'cowboy' },
+  { main: '#ff9a4a', shade: '#2bb673', edge: '#6e3409', hat: 'wrestler' },
 ];
 
 export const BALLOON_COLORS: readonly string[] = ['#ff5d73', '#ffcf3f', '#4fd1ff', '#7ee081', '#c59bff', '#ff8fd0'];
@@ -148,6 +162,16 @@ function paintCrown(ctx: CanvasRenderingContext2D): void {
   disc(ctx, 0, -11, 1.8, '#ff5d73', '#8a5d0c', 0.7);
 }
 
+/** A point, up or down, on a base as wide as `w`. */
+function spike(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, tall: number, fill: string, edge: string): void {
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, y);
+  ctx.lineTo(x, y + tall);
+  ctx.lineTo(x + w / 2, y);
+  ctx.closePath();
+  filled(ctx, fill, edge, 1);
+}
+
 /** What the other characters wear on their heads. */
 const HATS = {
   nurse: (ctx: CanvasRenderingContext2D): void => {
@@ -176,6 +200,110 @@ const HATS = {
     for (const x of [-7, 0, 7]) disc(ctx, x, -12, 5, '#6b3f1d', '#3a200c', 1.1);
     roundRect(ctx, -14, -10, 28, 5, 2);
     filled(ctx, '#ffffff', '#5c6d12', 1.2);
+  },
+  ninja: (ctx: CanvasRenderingContext2D): void => {
+    roundRect(ctx, -12, -4.5, 24, 8, 4);
+    filled(ctx, '#ffe0bd', '#1e2434', 1.2);
+    roundRect(ctx, -14, -10, 28, 4.5, 2);
+    filled(ctx, '#e3263a', '#7d0f1d', 1);
+  },
+  zombie: (ctx: CanvasRenderingContext2D): void => {
+    for (const x of [-8, -3, 2, 7]) spike(ctx, x, -11, 5, x % 2 === 0 ? -8 : -6, '#4c5a35', '#27301a');
+    ctx.fillStyle = '#3d5a1e';
+    ctx.fillRect(5, -8.5, 6, 1.2);
+    for (const x of [6, 8, 10]) ctx.fillRect(x - 0.4, -10, 0.9, 4);
+  },
+  wizard: (ctx: CanvasRenderingContext2D): void => {
+    spike(ctx, 0, -8, 20, -11.5, '#5b3fc0', '#2a1766');
+    roundRect(ctx, -16, -10, 32, 4, 2);
+    filled(ctx, '#5b3fc0', '#2a1766', 1.2);
+    disc(ctx, 0, -13, 1.9, '#ffe06a');
+    spike(ctx, 0, 9, 15, 10, '#ffffff', '#9aa4bd');
+  },
+  robot: (ctx: CanvasRenderingContext2D): void => {
+    ctx.fillStyle = '#48546b';
+    ctx.fillRect(-0.9, -18, 1.8, 5);
+    disc(ctx, 0, -17.5, 2.4, '#ff4a4a', '#48546b', 1);
+    for (const x of [-18, 13]) {
+      roundRect(ctx, x, -4, 5, 8, 1.5);
+      filled(ctx, '#8796b0', '#48546b', 1.2);
+    }
+    roundRect(ctx, -9.5, -5, 19, 8.5, 3);
+    filled(ctx, '#ffe06a', '#48546b', 1.2);
+  },
+  vampire: (ctx: CanvasRenderingContext2D): void => {
+    ctx.beginPath();
+    ctx.arc(0, 0, 14.6, Math.PI * 1.02, -Math.PI * 0.02);
+    ctx.lineTo(8, -8);
+    ctx.lineTo(0, -3.5);
+    ctx.lineTo(-8, -8);
+    ctx.closePath();
+    filled(ctx, '#2a2233', '#120c18', 1.2);
+    for (const x of [-3, 3]) spike(ctx, x, 7.4, 2.8, 4.2, '#ffffff', '#6a5a7a');
+  },
+  knight: (ctx: CanvasRenderingContext2D): void => {
+    ctx.beginPath();
+    ctx.ellipse(0, -16.5, 4.5, 3, 0, 0, Math.PI * 2);
+    filled(ctx, '#ff5d73', '#8e1f33', 1);
+    ctx.beginPath();
+    ctx.arc(0, -1, 15.2, Math.PI, 0);
+    ctx.lineTo(15.2, 7);
+    ctx.lineTo(11, 7);
+    ctx.lineTo(11, -4.5);
+    ctx.lineTo(-11, -4.5);
+    ctx.lineTo(-11, 7);
+    ctx.lineTo(-15.2, 7);
+    ctx.closePath();
+    filled(ctx, '#9aa8bf', '#3c475c', 1.4);
+  },
+  superhero: (ctx: CanvasRenderingContext2D): void => {
+    disc(ctx, -3, -12.5, 4, '#2a2233');
+    disc(ctx, 3, -13, 4.6, '#2a2233');
+    for (const x of [-5, 5]) {
+      ctx.beginPath();
+      ctx.ellipse(x, -0.8, 6.4, 4.6, x * 0.05, 0, Math.PI * 2);
+      filled(ctx, '#ffd23f', '#a8161f', 1.4);
+    }
+  },
+  icicles: (ctx: CanvasRenderingContext2D): void => {
+    for (const [x, tall] of [
+      [-9, -8],
+      [9, -8],
+      [-4.5, -9],
+      [4.5, -9],
+      [0, -11],
+    ]) {
+      spike(ctx, x, -8.5, 6, tall, '#8edcff', '#2f7fa8');
+    }
+  },
+  goggles: (ctx: CanvasRenderingContext2D): void => {
+    for (const [x, y] of [
+      [-13, -8],
+      [-9, -13],
+      [13, -8],
+      [9, -13],
+    ]) {
+      disc(ctx, x, y, 4.6, '#c4ccda', '#5d6a86', 1.1);
+    }
+    for (const x of [-4.8, 4.8]) disc(ctx, x, -0.5, 4.8, '#c9fff2', '#2b7a6b', 1.6);
+  },
+  cowboy: (ctx: CanvasRenderingContext2D): void => {
+    roundRect(ctx, -9, -19, 18, 12, 5);
+    filled(ctx, '#8a5528', '#472808', 1.3);
+    ctx.beginPath();
+    ctx.ellipse(0, -7.5, 19, 3.4, 0, 0, Math.PI * 2);
+    filled(ctx, '#8a5528', '#472808', 1.3);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(-9, -12.4, 18, 2.2);
+  },
+  wrestler: (ctx: CanvasRenderingContext2D): void => {
+    ctx.beginPath();
+    ctx.arc(0, 0, 14.2, Math.PI, 0);
+    ctx.lineTo(0, 5);
+    ctx.closePath();
+    filled(ctx, '#2bb673', '#0f5c37', 1.2);
+    for (const x of [-4.8, 4.8]) disc(ctx, x, -0.5, 4.2, '#ffffff', '#0f5c37', 1.1);
+    disc(ctx, 0, -9, 2.6, '#ffd23f', '#8a5d0c', 0.9);
   },
   headphones: (ctx: CanvasRenderingContext2D): void => {
     ctx.beginPath();

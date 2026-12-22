@@ -13,7 +13,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
-import { BOSS_SKIN, roleOf, type DummyChoice } from './ragdollDummies';
+import { BOSS_SKIN, roleOf, type DummyChoice, type Section } from './ragdollDummies';
 import { RagdollEffects } from './ragdollEffects';
 import type { SimEvent } from './ragdollEntities';
 import { Hands, type Told } from './ragdollHands';
@@ -69,6 +69,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
   private tool: Tool = 'dummy';
   /** Which dummy the dummy tool puts down, and whether the row for choosing one is open. */
   private dummy: DummyChoice = 'mix';
+  private section: Section = 'normal';
   private choosing = true;
   private paused = false;
   private slow = false;
@@ -105,6 +106,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     this.phase = 'start';
     this.tool = 'dummy';
     this.dummy = 'mix';
+    this.section = 'normal';
     this.choosing = true;
     this.paused = false;
     this.slow = false;
@@ -134,6 +136,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       (tool) => this.pickTool(tool),
       (button) => this.pressButton(button),
       (choice) => this.pickDummy(choice),
+      (section) => this.pickSection(section),
     );
     this.hud.build(this.layout);
     this.hands = new Hands({
@@ -262,6 +265,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       tool: this.tool,
       dummy: this.dummy,
       choosing: this.phase === 'play' && this.tool === 'dummy' && this.choosing,
+      section: this.section,
       locked: new Set(ITEM_IDS.filter((item) => !isUnlocked(this.progress, item))),
       paused: this.paused,
       slow: this.slow,
@@ -285,6 +289,12 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     this.choosing = tool !== 'dummy' || this.tool !== 'dummy' || !this.choosing;
     this.tool = tool;
     this.hands?.forgetRope();
+  }
+
+  private pickSection(section: Section): void {
+    if (this.phase !== 'play') return;
+    this.sounds.click();
+    this.section = section;
   }
 
   private pickDummy(choice: DummyChoice): void {

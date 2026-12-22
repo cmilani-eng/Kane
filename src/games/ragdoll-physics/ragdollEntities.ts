@@ -23,7 +23,7 @@ export interface FigureEntity {
   health: number;
   /** What it could take when new. */
   full: number;
-  /** A soldier or a medic: it and other dummies pass through each other, so bystanders never block its way. */
+  /** A hero on its way to someone: it and other dummies pass through each other, so bystanders never block it. */
   passes: boolean;
   /** 0, rising to 1 as the boss swallows it: the view shrinks it. */
   swallowed: number;
@@ -32,6 +32,8 @@ export interface FigureEntity {
   blow: number;
   /** Until this simulated time knocks do it no harm: a tsunami, an eruption or a storm has already had its share. */
   sparedUntil: number;
+  /** How much longer it stays frozen. */
+  chillMs: number;
 }
 
 export interface ThingEntity {
@@ -122,8 +124,13 @@ export type SimEvent =
   /** The soldier or the boss has landed a punch; the boss has swallowed a dummy. */
   | { type: 'punch'; at: Vec; by: number; target: number }
   | { type: 'eaten'; at: Vec; by: number; target: number }
-  /** The medic has patched a dummy up, the clown tied a balloon on, the footballer kicked, or the DJ's beat gone by. */
-  | { type: 'trick'; what: 'heal' | 'balloon' | 'kick' | 'beat'; at: Vec; by: number }
+  /**
+   * A dummy has been patched up, had a balloon tied on or turned into a zombie; the footballer has kicked,
+   * the robot stomped, the vampire taken some health, or the DJ's beat gone by.
+   */
+  | { type: 'trick'; what: 'heal' | 'balloon' | 'turn' | 'kick' | 'stomp' | 'steal' | 'beat'; at: Vec; by: number }
+  /** Something has flown from one dummy to another. */
+  | { type: 'zap'; what: 'bolt' | 'ice' | 'water' | 'lasso'; from: Vec; at: Vec; by: number }
   /** Something has gone in at one portal or come out of the other. */
   | { type: 'warp'; at: Vec }
   | { type: 'pop'; at: Vec; color: number }

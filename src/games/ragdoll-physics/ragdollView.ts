@@ -32,6 +32,7 @@ const BAR_MS = 2400;
 interface FigureView {
   images: Phaser.GameObjects.Image[];
   face: Face;
+  frozen: boolean;
   wheeUntil: number;
 }
 
@@ -169,7 +170,7 @@ export class RagdollView {
         const images = PART_NAMES.map((part) =>
           this.image(this.figureLayer, this.partPicture(figure, part, 'smile')),
         );
-        view = { images, face: 'smile', wheeUntil: 0 };
+        view = { images, face: 'smile', frozen: false, wheeUntil: 0 };
         this.figures.set(figure.id, view);
       }
       this.face(world, figure, view);
@@ -204,11 +205,14 @@ export class RagdollView {
     const speed = length(world.M.Body.getVelocity(figure.rig.parts.chest));
     if (speed > WHEE_SPEED) view.wheeUntil = this.clock + WHEE_MS;
     const face: Face = isDead(figure) ? 'out' : this.clock < view.wheeUntil ? 'whee' : 'smile';
-    if (face === view.face) return;
+    const frozen = figure.chillMs > 0;
+    if (face === view.face && frozen === view.frozen) return;
     view.face = face;
-    // Its colours fade too, until a medic comes by.
+    view.frozen = frozen;
+    // Its colours fade too, until a medic comes by; one that is frozen turns blue.
     for (const image of view.images) {
       if (face === 'out') image.setTint(0xb9c0d4);
+      else if (frozen) image.setTint(0x7fd0ff);
       else image.clearTint();
     }
     view.images[PART_NAMES.indexOf('head')].setTexture(this.partPicture(figure, 'head', face));

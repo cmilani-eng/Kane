@@ -399,7 +399,7 @@ export class Balance {
       if (overlaps(box, thing.body.vertices)) return false;
     }
     for (const other of this.room.figures.values()) {
-      // Soldiers, medics and the rest pass through each other: see addFigure in ragdollWorld.ts.
+      // Heroes and the rest pass through each other: see addFigure in ragdollWorld.ts.
       if (other === figure || !this.isUp(other.id) || figure.passes || other.passes) continue;
       // Where the other one stands, rather than where its waving arm happens to be.
       const theirs = this.of(other.id);
