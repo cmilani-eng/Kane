@@ -234,7 +234,7 @@ describe('movieRules', () => {
   });
 
   it('cuts a typed line to bubble length', () => {
-    const key = makeKeyframe(0, 0.5, 0.5, 'idle', { text: 'x'.repeat(80) });
+    const key = makeKeyframe(0, 0.5, 0.5, 'idle', { text: 'x'.repeat(600) });
     expect(key.text).toHaveLength(SPEECH_TEXT_MAX);
   });
 

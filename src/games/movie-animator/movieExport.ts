@@ -217,7 +217,7 @@ export function paintMovieFrame(
     const lift = movie.mode === '3d' ? 1.15 : 1;
     const bx = (head?.x ?? sample.x) * w;
     const by = head ? head.y * h : speechAnchor(sample.y * h, scale * lift);
-    paintSpeechBubble(ctx, bx, by, line, Math.max(0.85, scale / 70));
+    paintSpeechBubble(ctx, bx, by, line, Math.max(0.85, scale / 70), frame);
   }
   for (const { cue, age } of active) {
     paintShapes(ctx, effectShapes(cue.fx, age, cue.x * w, cue.y * h, scale, frame), frame);

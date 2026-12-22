@@ -11,7 +11,7 @@ import { figureShapes, objectShapes } from './movieFigure';
 import { effectShapes } from './movieEffects';
 import { spokenLine, type ActorSample, type Cue, type ObjectKind, type SceneId } from './movieRules';
 import { drawShapes } from './movieShapes';
-import { drawSpeechBubble, speechAnchor } from './movieSpeech';
+import { drawSpeechBubble, speechAnchor, type BubbleBox } from './movieSpeech';
 
 export interface StageRect {
   readonly x: number;
@@ -65,7 +65,13 @@ export interface SpeechMark {
   readonly x: number;
   readonly y: number;
   readonly text: string;
-  readonly scale: number;
+  readonly size: number;
+  readonly lineH: number;
+}
+
+/** The words to lay over a bubble's card. */
+function markFor(id: string, box: BubbleBox): SpeechMark {
+  return { id, x: box.left + box.w / 2, y: box.top + box.h / 2, text: box.lines.join('\n'), size: box.fontSize, lineH: box.lineH };
 }
 
 export function drawActors2d(
@@ -102,8 +108,8 @@ export function drawActors2d(
       if (line) {
         const bubbleScale = Math.max(0.85, scale / 70);
         const ay = speechAnchor(py, scale);
-        drawSpeechBubble(g, px, ay, line, bubbleScale);
-        marks.push({ id: sample.id, x: px, y: ay - (13 * bubbleScale + 6 * bubbleScale) / 2, text: line, scale: bubbleScale });
+        const box = drawSpeechBubble(g, px, ay, line, bubbleScale, stage);
+        if (box) marks.push(markFor(sample.id, box));
       }
     } else {
       if (sample.id === selectedId) drawSelection(g, px, py, scale * 0.5);
@@ -133,14 +139,8 @@ export function drawSpeechMarks(
     const px = stage.x + (head?.x ?? sample.x) * stage.w;
     const bubbleScale = Math.max(0.85, scale / 70);
     const ay = head ? stage.y + head.y * stage.h : speechAnchor(stage.y + sample.y * stage.h, scale * 1.15);
-    drawSpeechBubble(g, px, ay, line, bubbleScale);
-    marks.push({
-      id: sample.id,
-      x: px,
-      y: ay - (13 * bubbleScale + 6 * bubbleScale) / 2,
-      text: line,
-      scale: bubbleScale,
-    });
+    const box = drawSpeechBubble(g, px, ay, line, bubbleScale, stage);
+    if (box) marks.push(markFor(sample.id, box));
   }
   return marks;
 }
