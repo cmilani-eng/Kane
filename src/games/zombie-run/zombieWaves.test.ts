@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from './zombieBot.testkit';
 import { KINDS, KIND_IDS } from './zombieKinds';
-import { BOSS_WAVE, buildWave, isBossWave, kindsInWave, newKindInWave, waveGap, waveSize, waveToughness } from './zombieWaves';
+import { BOSS_WAVE, bossGrowth, buildWave, isBossWave, kindsInWave, newKindInWave, waveGap, waveSize, waveToughness } from './zombieWaves';
 
 const kindsOf = (wave: number, seed = 1): Set<string> => new Set(buildWave(wave, seeded(seed)).map((spawn) => spawn.type));
 
@@ -25,7 +25,8 @@ describe('waves', () => {
   });
 
   it('shows a new kind early in its wave, not only at the end', () => {
-    for (let wave = 2; wave < BOSS_WAVE; wave++) {
+    for (let wave = 2; wave <= KIND_IDS.length; wave++) {
+      if (wave === BOSS_WAVE) continue; // The giant comes mid-wave.
       const first = buildWave(wave, seeded(wave)).findIndex((spawn) => spawn.type === KIND_IDS[wave - 1]);
       expect(first).toBeLessThanOrEqual(2);
     }
@@ -44,7 +45,11 @@ describe('waves', () => {
     expect(isBossWave(BOSS_WAVE)).toBe(true);
     expect(giants(BOSS_WAVE)).toBe(1);
     expect(giants(BOSS_WAVE + 1)).toBe(0);
-    expect(giants(BOSS_WAVE + 6)).toBe(1);
+    // Every fifth wave after that, also when the wave brings in a new kind of its own.
+    expect(newKindInWave(BOSS_WAVE + 5)).not.toBeNull();
+    expect(giants(BOSS_WAVE + 5)).toBe(1);
+    expect(giants(BOSS_WAVE + 10)).toBe(1);
+    expect(bossGrowth(BOSS_WAVE + 5)).toBe(bossGrowth(BOSS_WAVE) * 2);
   });
 
   it('grow, arrive faster, and keep to each kind\'s limit', () => {

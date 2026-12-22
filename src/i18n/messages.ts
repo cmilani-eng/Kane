@@ -1563,7 +1563,7 @@ export const enGB = {
     'Jumps aside every time a hit does not pop it. A headshot stops it cold.',
   'zombie.about.magenta':
     'Keeps calling Green Shamblers onto the field. Pop it before the crowd grows.',
-  'zombie.about.rainbow': 'The giant. Slow, enormous and it smashes the fence. Save your power-ups for it.',
+  'zombie.about.rainbow': 'The giant. It comes back every 5 waves, tougher each time. Save your power-ups for it.',
   'zombie.power.rapid': 'Rapid Fire',
   'zombie.power.blast': 'Blast Rounds',
   'zombie.power.freeze': 'Freeze',
@@ -3182,7 +3182,7 @@ export const ptBR = {
     'Pula para o lado cada vez que um tiro não o estoura. Um tiro na cabeça resolve.',
   'zombie.about.magenta':
     'Fica chamando Trôpegos Verdes para o campo. Estoure-o antes que a turma cresça.',
-  'zombie.about.rainbow': 'O gigante. Lento, enorme e destrói a cerca. Guarde seus poderes para ele.',
+  'zombie.about.rainbow': 'O gigante. Volta a cada 5 ondas, cada vez mais resistente. Guarde seus poderes para ele.',
   'zombie.power.rapid': 'Tiro Rápido',
   'zombie.power.blast': 'Balas Explosivas',
   'zombie.power.freeze': 'Congelar',
@@ -4797,7 +4797,7 @@ export const es = {
     'Salta a un lado cada vez que un tiro no lo revienta. Un tiro a la cabeza lo detiene.',
   'zombie.about.magenta':
     'No para de llamar a Tambaleantes Verdes al campo. Reviéntalo antes de que crezca la multitud.',
-  'zombie.about.rainbow': 'El gigante. Lento, enorme y destroza la valla. Guarda tus poderes para él.',
+  'zombie.about.rainbow': 'El gigante. Vuelve cada 5 oleadas, cada vez más resistente. Guarda tus poderes para él.',
   'zombie.power.rapid': 'Fuego Rápido',
   'zombie.power.blast': 'Balas Explosivas',
   'zombie.power.freeze': 'Congelar',

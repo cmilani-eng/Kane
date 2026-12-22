@@ -19,7 +19,7 @@ type Rng = () => number;
 
 /** The wave that brings in the giant, and how often it returns after that. */
 export const BOSS_WAVE = KINDS.rainbow.wave;
-export const BOSS_EVERY = 6;
+export const BOSS_EVERY = 5;
 const MAX_WAVE_SIZE = 46;
 
 /** Every kind that can turn up in this wave. */
@@ -34,6 +34,11 @@ export function newKindInWave(wave: number): KindId | null {
 
 export function isBossWave(wave: number): boolean {
   return wave >= BOSS_WAVE && (wave - BOSS_WAVE) % BOSS_EVERY === 0;
+}
+
+/** The giant grows: half its full health on wave 5, all of it on wave 10, and on up from there. */
+export function bossGrowth(wave: number): number {
+  return wave / (2 * BOSS_EVERY);
 }
 
 export function waveSize(wave: number): number {
@@ -75,7 +80,7 @@ export function buildWave(wave: number, rng: Rng): Spawn[] {
   const fresh: KindId[] = [];
   const debut = newKindInWave(wave);
   if (debut) for (let i = 0; i < Math.min(KINDS[debut].debut, size); i++) add(fresh, debut);
-  else if (isBossWave(wave)) add(fresh, 'rainbow');
+  if (isBossWave(wave) && debut !== 'rainbow') add(fresh, 'rainbow');
 
   const rest: KindId[] = [];
   while (fresh.length + rest.length < size) add(rest, pickWeighted(kinds, counts, rng));

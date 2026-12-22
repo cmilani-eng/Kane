@@ -13,6 +13,7 @@ export const KIND_IDS = [
   'blue',
   'yellow',
   'white',
+  'rainbow',
   'orange',
   'purple',
   'brown',
@@ -24,7 +25,6 @@ export const KIND_IDS = [
   'teal',
   'magenta',
   'gold',
-  'rainbow',
 ] as const;
 export type KindId = (typeof KIND_IDS)[number];
 
@@ -56,7 +56,7 @@ export type Trick =
   | 'call'
   /** Drops a power-up when popped. */
   | 'loot'
-  /** The giant. */
+  /** The giant: back every few waves, and tougher each time (see zombieWaves.ts). */
   | 'boss';
 
 export interface Kind {
@@ -101,7 +101,7 @@ const SPECS: Record<KindId, KindSpec> = {
   teal: { hp: 150, speed: 0.04, size: 1, bite: 4, points: 40, trick: 'heal', weight: 1, cap: 3, debut: 2, skin: '#3fd6c4', dark: '#14897b', shirt: '#ffffff' },
   magenta: { hp: 200, speed: 0.035, size: 1.05, bite: 5, points: 45, trick: 'call', weight: 1, cap: 2, debut: 1, skin: '#e85ad8', dark: '#8f2485', shirt: '#2e1a3d' },
   gold: { hp: 100, speed: 0.1, size: 0.95, bite: 2, points: 60, trick: 'loot', weight: 0.5, cap: 2, debut: 1, skin: '#ffd23f', dark: '#b8860b', shirt: '#7a1f1f' },
-  rainbow: { hp: 2400, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'boss', weight: 0, cap: 1, debut: 1, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
+  rainbow: { hp: 1000, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'boss', weight: 0, cap: 1, debut: 1, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
 };
 
 export const KINDS: Readonly<Record<KindId, Kind>> = Object.fromEntries(

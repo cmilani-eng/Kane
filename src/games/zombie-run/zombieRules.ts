@@ -21,7 +21,7 @@ import {
   zoneAt,
 } from './zombieField';
 import { buildOf, indexKindOf, type KindId, type ZombieType } from './zombieKinds';
-import { buildWave, newKindInWave, waveToughness, type Spawn } from './zombieWaves';
+import { bossGrowth, buildWave, newKindInWave, waveToughness, type Spawn } from './zombieWaves';
 
 type Rng = () => number;
 
@@ -261,7 +261,8 @@ function meet(run: Run, type: ZombieType): void {
 
 function addZombie(run: Run, type: ZombieType, x: number, d: number, cardboard: boolean): Zombie {
   const build = buildOf(type);
-  const hp = Math.round(build.hp * (cardboard ? 1 : waveToughness(run.wave)));
+  const growth = build.trick === 'boss' ? bossGrowth(run.wave) : 1;
+  const hp = Math.round(build.hp * (cardboard ? 1 : waveToughness(run.wave) * growth));
   const zombie: Zombie = {
     id: run.nextId++,
     type,
