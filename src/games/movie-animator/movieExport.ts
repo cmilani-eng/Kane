@@ -24,6 +24,7 @@ import {
 } from './movieRules';
 import { css, paintShapes } from './movieShapes';
 import { paintSpeechBubble, speechAnchor } from './movieSpeech';
+import { movieLink } from './movieLink';
 import { paintBackdrop } from './movieStageArt';
 
 export function movieFileName(movie: Movie, ext: string): string {
@@ -68,10 +69,17 @@ export function downloadBlob(filename: string, blob: Blob): void {
   URL.revokeObjectURL(url);
 }
 
+/** Shares a link that opens the movie; the movie file goes along where the device can send files. */
 export async function shareMovie(
   movie: Movie,
 ): Promise<'shared' | 'copied' | 'downloaded' | 'cancelled'> {
   const title = defaultTitle(movie);
+  let url: string | undefined;
+  try {
+    if (typeof location !== 'undefined') url = await movieLink(movie, location.href);
+  } catch {
+    // No link on this browser: the file and the text still go.
+  }
   const text = `${title} · ${movie.mode.toUpperCase()} · ${movie.scene} · ${movie.duration}s`;
   const file = new File([movieToJson(movie)], movieFileName(movie, 'json'), {
     type: 'application/json',
@@ -79,11 +87,11 @@ export async function shareMovie(
   try {
     if (typeof navigator !== 'undefined' && navigator.share) {
       const data: ShareData = { title, text, files: [file] };
-      if (!navigator.canShare || navigator.canShare(data)) {
+      if (!url && (!navigator.canShare || navigator.canShare(data))) {
         await navigator.share(data);
         return 'shared';
       }
-      await navigator.share({ title, text });
+      await navigator.share(url ? { title, text, url } : { title, text });
       return 'shared';
     }
   } catch (err) {
@@ -91,7 +99,7 @@ export async function shareMovie(
   }
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(`${text}\n\n${movieToJson(movie)}`);
+      await navigator.clipboard.writeText(url ?? `${text}\n\n${movieToJson(movie)}`);
       return 'copied';
     }
   } catch {

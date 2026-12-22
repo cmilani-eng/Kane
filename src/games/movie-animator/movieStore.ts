@@ -72,6 +72,7 @@ function cleanKeyframe(raw: unknown): Keyframe | null {
   const say = cleanSpeech(k.say);
   const key: Keyframe = { t, x, y, pose: cleanPose(k.pose) };
   // A typed line is checked again on the way back in: the saved file is not trusted.
+  if (typeof k.voice === 'string' && /^[a-z0-9-]{1,40}$/.test(k.voice)) return { ...key, voice: k.voice };
   const text = cleanLine(k.text);
   if (text) return { ...key, text };
   return say ? { ...key, say } : key;

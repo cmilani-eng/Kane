@@ -243,6 +243,18 @@ export function speechCellIcon(phrase: string): Painter {
 }
 
 /** A speech bubble with a pencil: type a line of your own. */
+/** A microphone, for the cell that records a line. */
+export function micCellIcon(): Painter {
+  return (ctx) => {
+    disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.18)');
+    path(ctx, (c) => c.arc(0, -3, 9, 0.15 * Math.PI, 0.85 * Math.PI), undefined, '#cfe0f5', 2.2);
+    bar(ctx, -1.2, 5, 2.4, 7, 1, '#cfe0f5');
+    bar(ctx, -6, 11, 12, 2.6, 1.3, '#cfe0f5');
+    path(ctx, (c) => c.roundRect(-5, -16, 10, 17, 5), '#ff5d73', '#3a0a14', 1);
+    disc(ctx, -1.8, -11, 1.4, 'rgba(255,255,255,0.7)');
+  };
+}
+
 export function typeCellIcon(): Painter {
   return (ctx) => {
     disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.18)');

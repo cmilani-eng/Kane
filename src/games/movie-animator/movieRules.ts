@@ -136,13 +136,15 @@ export const SPEECH_IDS = [
 export type SpeechId = (typeof SPEECH_IDS)[number];
 /** Clears whatever the character is saying. */
 export const SPEECH_MUTE = 'mute';
+/** The dock cell that records a line with the microphone. */
+export const SPEECH_RECORD = 'record';
 /** The dock cell that opens the box for typing a line of your own. */
 export const SPEECH_TYPE = 'type';
 /** The longest line a player can type. */
 export const SPEECH_TEXT_MAX = 24;
 
 /** What a keyframe says: a dock phrase, or words the player typed (already checked by movieWords.ts). */
-export type Line = SpeechId | { readonly text: string };
+export type Line = SpeechId | { readonly text: string } | { readonly voice: string };
 
 export interface Keyframe {
   readonly t: number;
@@ -153,6 +155,8 @@ export interface Keyframe {
   readonly say?: SpeechId;
   /** A typed line spoken instead of a dock phrase. */
   readonly text?: string;
+  /** The id of a recorded voice clip played instead of either. */
+  readonly voice?: string;
 }
 
 export interface Actor {
@@ -195,6 +199,8 @@ export interface ActorSample {
   readonly say?: SpeechId;
   /** A typed line in the air right now, instead of a phrase id. */
   readonly text?: string;
+  /** True while a recorded voice is in the air. */
+  readonly voice?: boolean;
   /** Squash and stretch: above 1 is taller and thinner, below 1 is squashed. 1 when left out. */
   readonly stretch?: number;
   /** Which way the actor last travelled: 1 right, -1 left. Right when left out. */
@@ -280,7 +286,7 @@ export function cleanSpeech(say: string | undefined | null): SpeechId | undefine
 
 /** What a keyframe is saying, in the form `makeKeyframe` takes. */
 export function keyLine(key: Keyframe): Line | undefined {
-  return key.text ? { text: key.text } : key.say;
+  return key.voice ? { voice: key.voice } : key.text ? { text: key.text } : key.say;
 }
 
 export function makeKeyframe(
@@ -296,6 +302,7 @@ export function makeKeyframe(
     y: clamp01(y),
     pose,
   };
+  if (line && typeof line === 'object' && 'voice' in line) return line.voice ? { ...key, voice: line.voice } : key;
   if (line && typeof line === 'object') {
     const text = line.text.trim().slice(0, SPEECH_TEXT_MAX);
     return text ? { ...key, text } : key;
@@ -306,10 +313,11 @@ export function makeKeyframe(
 
 /** The words a sampled actor is saying: its typed line, or its phrase in the player's language. */
 export function spokenLine(
-  sample: Pick<ActorSample, 'kind' | 'say' | 'text'>,
+  sample: Pick<ActorSample, 'kind' | 'say' | 'text' | 'voice'>,
   phrase: (id: string) => string | null,
 ): string | null {
   if (sample.kind !== 'character') return null;
+  if (sample.voice) return '♪ ♪';
   if (sample.text) return sample.text;
   return sample.say ? phrase(sample.say) : null;
 }
@@ -451,6 +459,15 @@ export function clearCuesAt(movie: Movie, t: number): Movie {
   return withCues(movie, movieCues(movie).filter((cue) => !live.has(cue)));
 }
 
+/** Recorded voices that start in [from, to), for playing them as the playhead passes. */
+export function voicesBetween(movie: Movie, from: number, to: number): readonly string[] {
+  const out: string[] = [];
+  for (const actor of movie.actors) {
+    for (const key of actor.keys) if (key.voice && key.t >= from && key.t < to) out.push(key.voice);
+  }
+  return out;
+}
+
 /** Effects that start in [from, to), for firing their sounds as the playhead passes. */
 export function cuesBetween(movie: Movie, from: number, to: number): readonly Cue[] {
   return movieCues(movie).filter((cue) => cue.t >= from && cue.t < to);
@@ -548,14 +565,14 @@ export function setActorSpeech(
   movie: Movie,
   actorId: string,
   t: number,
-  say: SpeechId | typeof SPEECH_MUTE | { readonly text: string } | null,
+  say: SpeechId | typeof SPEECH_MUTE | { readonly text: string } | { readonly voice: string } | null,
 ): Movie {
   const actor = movie.actors.find((a) => a.id === actorId);
   if (!actor || actor.kind !== 'character') return movie;
   const time = clampTime(t, movie.duration);
   const keys = sortKeys(actor.keys);
   const line: Line | undefined =
-    say && typeof say === 'object' ? (say.text.trim() ? say : undefined) : cleanSpeech(say);
+    say && typeof say === 'object' ? ('voice' in say || say.text.trim() ? say : undefined) : cleanSpeech(say);
 
   if (!line) {
     // Mute: strip speech from the keyframe that is currently holding the air, or the nearest one.
@@ -699,8 +716,8 @@ export function sampleActor(actor: Actor, t: number, tempo: number = POSE_TEMPO)
   const phase = posePhase(t, tempo);
   const speaking = speakingKey(keys, t);
   const base = { id: actor.id, kind: actor.kind, variant: actor.variant, phase };
-  const withSay = (sample: Omit<ActorSample, 'say' | 'text'>): ActorSample =>
-    speaking?.text ? { ...sample, text: speaking.text } : speaking?.say ? { ...sample, say: speaking.say } : sample;
+  const withSay = (sample: Omit<ActorSample, 'say' | 'text' | 'voice'>): ActorSample =>
+    speaking?.voice ? { ...sample, voice: true } : speaking?.text ? { ...sample, text: speaking.text } : speaking?.say ? { ...sample, say: speaking.say } : sample;
 
   if (keys.length === 0) return withSay({ ...base, x: 0.5, y: 0.7, pose: 'idle' });
   const facing = facingAt(keys, t);

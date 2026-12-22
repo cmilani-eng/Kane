@@ -22,6 +22,7 @@ import {
   poseCellIcon,
   speechCellIcon,
   stickCellIcon,
+  micCellIcon,
   typeCellIcon,
   type Painter,
 } from './movieIcons';
@@ -47,6 +48,7 @@ import {
   SCENE_IDS,
   SPEECH_IDS,
   SPEECH_MUTE,
+  SPEECH_RECORD,
   SPEECH_TYPE,
   STICK_COLORS,
   movieCues,
@@ -141,6 +143,7 @@ export class MovieHud {
       case 'say':
         return [
           { id: SPEECH_TYPE, icon: typeCellIcon(), label: t('movie.say.type') },
+          { id: SPEECH_RECORD, icon: micCellIcon(), label: t('movie.say.record') },
           ...SPEECH_IDS.map((id) => ({
             id,
             icon: speechCellIcon(t(`movie.say.${id}`)),
