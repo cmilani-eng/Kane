@@ -101,6 +101,9 @@ const TAB_OFF: FaceLook = { fill: '#121f33', fillTo: '#0d1829', edge: '#24364f',
 
 const dpr = (): number => Math.min(window.devicePixelRatio || 1, 2);
 
+/** A transport key thinner than this stacks its picture over its word. */
+const STACKED_KEY_W = 76;
+
 export class MovieHud {
   private readonly scene: Phaser.Scene;
   private readonly handlers: HudHandlers;
@@ -361,6 +364,14 @@ export class MovieHud {
       .setDisplaySize(size, size)
       .setAlpha(dim ? 0.4 : 1);
     key.label.setColor(dim ? '#6a7d96' : '#eaf2ff');
+    if (w < STACKED_KEY_W) {
+      // Too thin for a picture beside a word: the picture goes on top, the word underneath.
+      const small = Math.min(18, h - 20);
+      key.icon.setDisplaySize(small, small).setPosition(x + w / 2, y + 5 + small / 2);
+      this.fit(key.label, face.label, w - 6);
+      key.label.setPosition(x + w / 2, y + h - 10);
+      return;
+    }
     this.fit(key.label, face.label, w - size - 20);
     const total = size + 7 + key.label.displayWidth;
     key.icon.setPosition(x + w / 2 - total / 2 + size / 2, y + h / 2);
@@ -453,6 +464,16 @@ export class MovieHud {
       ?.setPosition(info.x + info.w, info.y + info.h / 2)
       .setText(`${state.playhead.toFixed(1)}s / ${state.movie.duration.toFixed(0)}s`);
     this.tipLabel?.setPosition(info.x, info.y + info.h / 2);
+    this.fitTip();
+  }
+
+  /** Shrinks the advice to stop short of the clock, on a dock too thin for both at full size. */
+  private fitTip(): void {
+    const tip = this.tipLabel;
+    if (!tip || !this.layout) return;
+    const room = this.layout.info.w - (this.timeLabel?.width ?? 0) - 10;
+    const scale = tip.width > room ? Math.max(0.6, room / tip.width) : 1;
+    if (tip.scaleX !== scale) tip.setScale(scale);
   }
 
   /** Where a cell of the open tab sits, for presses the scene has to catch itself. */
@@ -464,6 +485,7 @@ export class MovieHud {
   setTip(text: string): void {
     if (!this.tipLabel || this.tipLabel.text === text) return;
     this.tipLabel.setText(text);
+    this.fitTip();
   }
 
   /** True when the press landed on the scrub track and started a drag. */
