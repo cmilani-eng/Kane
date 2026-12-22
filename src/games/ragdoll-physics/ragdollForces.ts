@@ -1,6 +1,6 @@
 /**
  * Ragdoll Physics — what the gadgets do. Before each sub-step: balloons lift, fans blow, magnets
- * pull, spinners turn and rockets push. While things touch: trampolines, spring pads and bumpers
+ * pull, tornadoes whirl, spinners turn and rockets push. While things touch: trampolines, spring pads and bumpers
  * throw them back, conveyor belts carry them along and a falling domino tips the next one.
  * (Ice and planks need nothing here: their bodies do it all.)
  *
@@ -31,6 +31,7 @@ export const MAGNET = { reach: 260, strength: 3.3 };
 /** How much weight one balloon can hold up, beyond itself. Four of them lift a dummy. */
 export const BALLOON_LIFT = 1.75;
 export const ROCKET = { fuseMs: 600, burnMs: 2400, strength: 2.3 };
+export const TORNADO = { reach: 360, half: 115, lift: 2.1, sway: 75, turnMs: 1400 };
 const TRAMPOLINE = { slowest: 4.4, fastest: 17, keep: 0.95, extra: 0.45, restMs: 220 };
 const SPRING = { speed: 17.5, restMs: 650 };
 export const BELT = { speed: 4.2, grip: 0.07 };
@@ -48,6 +49,7 @@ const CATCHES_WIND: Partial<Record<ThingId, number>> = {
   domino: 0.7,
   bowling: 0.15,
   wrecker: 0.12,
+  seesaw: 0.2,
 };
 
 const push = (body: MBody, direction: Vec, strength: number): void => {
@@ -72,6 +74,23 @@ function blow(room: Room, fan: ThingEntity, caught: (figureId: number) => void):
       push(body, across, -(side / FAN.half) * 0.45 * kind);
       const speed = room.M.Body.getVelocity(body);
       room.M.Body.setVelocity(body, scale(speed, 0.997));
+      if (entity.kind === 'figure') caught(entity.id);
+    }
+  }
+}
+
+/** Lifts whatever is over it, less the higher it is, and swings it from side to side as if round and round. */
+function whirl(room: Room, tornado: ThingEntity, caught: (figureId: number) => void): void {
+  const { x, y } = tornado.body.position;
+  for (const entity of movable(room)) {
+    const kind = entity.kind === 'thing' ? (CATCHES_WIND[entity.item] ?? 1) : 1;
+    const swing = x + TORNADO.sway * Math.sin((tornado.age / TORNADO.turnMs) * Math.PI * 2 + entity.id * 1.7);
+    for (const body of bodiesOf(entity)) {
+      const high = y + 20 - body.position.y;
+      if (high < 0 || high > TORNADO.reach || Math.abs(body.position.x - x) > TORNADO.half) continue;
+      push(body, { x: 0, y: -1 }, TORNADO.lift * (1 - high / TORNADO.reach) * kind);
+      push(body, { x: clamp((swing - body.position.x) / 50, -1, 1), y: 0 }, 1.3 * kind);
+      room.M.Body.setVelocity(body, scale(room.M.Body.getVelocity(body), 0.996));
       if (entity.kind === 'figure') caught(entity.id);
     }
   }
@@ -132,6 +151,7 @@ function spin(room: Room, spinner: ThingEntity, dtMs: number): void {
 export function applyFields(room: Room, dtMs: number, inWind: (figureId: number) => void): void {
   for (const thing of room.things.values()) {
     if (thing.item === 'fan') blow(room, thing, inWind);
+    else if (thing.item === 'tornado') whirl(room, thing, inWind);
     else if (thing.item === 'magnet' && thing.on) attract(room, thing);
     else if (thing.item === 'spinner') spin(room, thing, dtMs);
   }

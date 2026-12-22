@@ -1,6 +1,6 @@
 /**
  * Ragdoll Physics — where everything goes on the screen, as pure numbers. The buttons run along
- * the top, the toolbox along the bottom (up to four rows, whatever keeps a cell big enough to
+ * the top, the toolbox along the bottom (up to five rows, whatever keeps a cell big enough to
  * tap) and the room fills the rest. The room is measured in world units, so a bigger screen
  * shows the same size of dummy in proportion.
  *
@@ -120,8 +120,8 @@ function topBar(width: number): Bar {
 function toolbox(width: number, height: number): { tools: Box[]; toolbar: Box } {
   const short = height < 480;
   const smallest = short ? 38 : 54;
-  // A fourth row only where the screen is tall enough to spare it.
-  const most = height >= 560 ? 4 : 3;
+  // More than three rows only where the screen is tall enough to spare them.
+  const most = height >= 560 ? 5 : 3;
   let rows = 1;
   let cols: number = TOOLS.length;
   let cellW = 0;
@@ -146,7 +146,7 @@ function toolbox(width: number, height: number): { tools: Box[]; toolbar: Box } 
 /** One row, or two where they would all be too small for a finger in one. */
 function dummyRow(width: number, top: number): { dummies: Box[]; dummyBar: Box } {
   const count = DUMMY_CHOICES.length;
-  const cols = width >= 440 ? count : Math.ceil(count / 2);
+  const cols = width >= 610 ? count : Math.ceil(count / 2);
   const w = Math.min(52, Math.floor((width - SIDE * 4 - GAP * (cols - 1)) / cols));
   const h = 46;
   const barW = cols * w + (cols - 1) * GAP + SIDE * 2;

@@ -22,6 +22,7 @@ export interface Skin {
   edge: string;
   headband?: string;
   helmet?: string;
+  hat?: keyof typeof HATS;
   /** Every colour from head to toe, and a crown. */
   rainbow?: boolean;
 }
@@ -33,10 +34,15 @@ export const SKINS: readonly Skin[] = [
   { main: '#6ee6b0', shade: '#3cc78d', edge: '#146a47' },
   { main: '#c0a8ff', shade: '#9b7ff0', edge: '#4b3592' },
   { main: '#ffa955', shade: '#ee8a2a', edge: '#8c4a0c' },
-  // The characters, numbered in ragdollDummies.ts: the thrower, the soldier and the boss.
+  // The characters, numbered in ragdollDummies.ts: the thrower, the soldier, the boss,
+  // the medic, the clown, the footballer and the DJ.
   { main: '#ffffff', shade: '#dfe5f0', edge: '#5b6680', headband: '#e3263a' },
   { main: '#8fae62', shade: '#6d8a45', edge: '#33451c', helmet: '#4f6b30' },
   { main: '#ff5d73', shade: '#ffffff', edge: '#4a2a6b', rainbow: true },
+  { main: '#eafff7', shade: '#9fe0c8', edge: '#2b7a5e', hat: 'nurse' },
+  { main: '#ff9ed2', shade: '#ffe06a', edge: '#8a2f63', hat: 'clown' },
+  { main: '#d6f25a', shade: '#ffffff', edge: '#5c6d12', hat: 'sweatband' },
+  { main: '#37dfe0', shade: '#ff5dc8', edge: '#0f5e6b', hat: 'headphones' },
 ];
 
 export const BALLOON_COLORS: readonly string[] = ['#ff5d73', '#ffcf3f', '#4fd1ff', '#7ee081', '#c59bff', '#ff8fd0'];
@@ -142,6 +148,48 @@ function paintCrown(ctx: CanvasRenderingContext2D): void {
   disc(ctx, 0, -11, 1.8, '#ff5d73', '#8a5d0c', 0.7);
 }
 
+/** What the other characters wear on their heads. */
+const HATS = {
+  nurse: (ctx: CanvasRenderingContext2D): void => {
+    roundRect(ctx, -11, -18, 22, 11, 4);
+    filled(ctx, '#ffffff', '#2b7a5e', 1.4);
+    // A heart.
+    ctx.beginPath();
+    ctx.moveTo(0, -8.8);
+    ctx.bezierCurveTo(-7, -13, -3, -17.5, 0, -14.4);
+    ctx.bezierCurveTo(3, -17.5, 7, -13, 0, -8.8);
+    filled(ctx, '#ff5d73');
+  },
+  clown: (ctx: CanvasRenderingContext2D): void => {
+    for (const side of [-1, 1]) {
+      for (const [x, y] of [
+        [12, -9],
+        [15, -3],
+        [13, 3],
+      ]) {
+        disc(ctx, side * x, y, 4.4, '#4fb8ff', '#175a8a', 1.1);
+      }
+    }
+    disc(ctx, 0, 2.4, 3.2, '#ff3b4e', '#8e1420', 1);
+  },
+  sweatband: (ctx: CanvasRenderingContext2D): void => {
+    for (const x of [-7, 0, 7]) disc(ctx, x, -12, 5, '#6b3f1d', '#3a200c', 1.1);
+    roundRect(ctx, -14, -10, 28, 5, 2);
+    filled(ctx, '#ffffff', '#5c6d12', 1.2);
+  },
+  headphones: (ctx: CanvasRenderingContext2D): void => {
+    ctx.beginPath();
+    ctx.arc(0, -1, 15.6, Math.PI, 0);
+    ctx.strokeStyle = '#3b3350';
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    for (const x of [-18.5, 11.5]) {
+      roundRect(ctx, x, -6, 7, 12, 3);
+      filled(ctx, '#ff5dc8', '#3b3350', 1.3);
+    }
+  },
+};
+
 /** The slice of the rainbow that falls on this part of a standing dummy. */
 function rainbowOn(ctx: CanvasRenderingContext2D, part: PartName): CanvasGradient {
   const { h, y } = PARTS[part];
@@ -159,6 +207,7 @@ function paintHead(ctx: CanvasRenderingContext2D, skin: Skin, face: Face): void 
   if (skin.headband) paintHeadband(ctx, skin.headband);
   else if (skin.helmet) paintHelmet(ctx, skin.helmet);
   else if (skin.rainbow) paintCrown(ctx);
+  else if (skin.hat) HATS[skin.hat](ctx);
   else marker(ctx, 7.6, -7.4, 4);
   ctx.strokeStyle = INK;
   ctx.lineCap = 'round';
@@ -439,6 +488,22 @@ const bowling: Sprite = {
   },
 };
 
+const seesaw: Sprite = {
+  w: 208,
+  h: 24,
+  paint(ctx) {
+    roundRect(ctx, -100, -7, 200, 14, 5);
+    filled(ctx, '#ff8a3d', '#7a3410', 1.8);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(-95, -5, 190, 2.6);
+    for (const x of [-84, 84]) {
+      roundRect(ctx, x - 11, -7, 22, 14, 3);
+      filled(ctx, '#ffe06a', '#7a3410', 1.4);
+    }
+    disc(ctx, 0, 0, 5, '#d9e0ee', '#4c5570', 1.4);
+  },
+};
+
 const wrecker: Sprite = {
   w: 60,
   h: 68,
@@ -487,6 +552,7 @@ export const LOOSE_SPRITES: Record<LooseId, Sprite> = {
   domino,
   bowling,
   wrecker,
+  seesaw,
 };
 
 /** A friendly little ghost with a halo, which floats off when a dummy dies. */

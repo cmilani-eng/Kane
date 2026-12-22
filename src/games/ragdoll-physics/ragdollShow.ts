@@ -111,6 +111,24 @@ export class RagdollShow {
       this.effects.confetti(event.at, 20);
       this.effects.shake(6);
       this.effects.word(add(event.at, { x: 0, y: -50 }), t('ragdoll.fx.eaten'), '#ffb3e6', 38);
+    } else if (event.type === 'trick') {
+      const over = add(event.at, { x: 0, y: -40 });
+      if (event.what === 'heal') {
+        this.sounds.chime();
+        this.effects.ring(event.at, 50, 0x7ee081);
+        this.effects.word(over, t('ragdoll.fx.heal'), '#9dffb0', 26);
+      } else if (event.what === 'kick') {
+        this.sounds.punch();
+        this.effects.word(over, t('ragdoll.fx.kick'), '#ffe06a', 28);
+      } else if (event.what === 'balloon') {
+        this.sounds.tie();
+      } else {
+        this.sounds.beat();
+        this.effects.word(event.at, '♪', '#ff8fd0', 30);
+      }
+    } else if (event.type === 'warp') {
+      this.sounds.vanish();
+      this.effects.ring(event.at, 70, 0xc59bff);
     } else if (event.type === 'pop') {
       this.sounds.pop();
       const color = Number.parseInt(BALLOON_COLORS[event.color % BALLOON_COLORS.length].slice(1), 16);

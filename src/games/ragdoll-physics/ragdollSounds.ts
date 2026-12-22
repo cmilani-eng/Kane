@@ -171,6 +171,12 @@ export class RagdollSounds {
     this.tone({ from: 210, to: 80, seconds: 0.12, gain: 0.13 });
   }
 
+  /** The DJ's music: a drum and a note. */
+  beat(): void {
+    this.tone({ from: 120, to: 50, seconds: 0.12, gain: 0.07 });
+    this.tone({ from: 440 + 110 * Math.floor(Math.random() * 4), seconds: 0.14, gain: 0.02, wave: 'triangle', after: 0.1 });
+  }
+
   /** The boss swallows: a crunch and a deep gulp. */
   gulp(): void {
     this.hiss({ seconds: 0.08, gain: 0.16, from: 2400, to: 700, filter: 'bandpass' });

@@ -1,6 +1,6 @@
 /**
- * Ragdoll Physics — what there is to stand on. A dummy can stand on the floor, a plank, ice, a
- * moving belt or the heavy weight. Everything else bounces, rolls or wobbles away; a crate is
+ * Ragdoll Physics — what there is to stand on. A dummy can stand on the floor, a mat, a plank, ice,
+ * a moving belt or the heavy weight. Everything else bounces, rolls or wobbles away; a crate is
  * lighter than a dummy, whose own feet would shove it out from underneath.
  *
  * Called by: ragdollBalance.ts, ragdollWorld.ts
@@ -10,7 +10,7 @@ import type { Room, ThingEntity } from './ragdollEntities';
 import type { Vec } from './ragdollMatter';
 import type { ThingId } from './ragdollThings';
 
-const STANDABLE: ReadonlySet<ThingId> = new Set<ThingId>(['plank', 'ice', 'conveyor', 'weight']);
+const STANDABLE: ReadonlySet<ThingId> = new Set<ThingId>(['plank', 'ice', 'conveyor', 'weight', 'mat']);
 
 export interface Ground {
   /** The height of the surface; smaller is higher up. */
