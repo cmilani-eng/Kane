@@ -182,13 +182,13 @@ export function tickBattlefieldCombat(
     }
   }
 
-  // Auto-acquire: enemies always; player when idle (not gathering / pure-moving).
+  // Auto-acquire: the AI always; a human seat when idle (not gathering / pure-moving).
   // Without this, player units in melee take hits but never fire back.
   for (const u of world.units) {
     if (u.team === 'neutral') continue;
     let t = findTarget(world, u.attackTargetId);
     if (t && t.hp > 0) continue;
-    if (u.team === 'player') {
+    if (u.team === 'player' || world.pvp) {
       if (u.gatherNodeId != null || u.carrying > 0) continue;
       // Honor pure move orders — attack-move may acquire while pathing.
       if (u.moveTarget != null && !u.attackMove) continue;

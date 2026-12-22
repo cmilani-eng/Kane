@@ -10,7 +10,9 @@ const firestore = vi.hoisted(() => ({
 
 vi.mock('firebase/firestore', () => ({
   collection: () => ({}),
-  deleteDoc: async () => undefined,
+  deleteDoc: async () => {
+    firestore.stored = null;
+  },
   doc: () => ({}),
   getDoc: async () => {
     if (firestore.getFails) throw new Error('offline');
@@ -134,5 +136,21 @@ describe('SATs Quest cloud store', () => {
     const second = applyRaid(first, 'reading', 3, 3, 4, answers, NOW + 40);
     await Promise.all([store.save(first), store.save(second)]);
     expect((firestore.stored as SatsProgress).realms.reading.stars[2]).toBe(3);
+  });
+
+  it('keeps deleted progress deleted when a save is running or the child leaves meanwhile', async () => {
+    const store = createSatsStore(user);
+    const mine = realProgress();
+    void store.save(mine); // still running when the delete starts
+    const deleted = store.deleteAll();
+    void store.save(mine); // Back saves the progress once more
+    const reopened = createSatsStore(user).load();
+    expect(await deleted).toBe(true);
+    expect((await reopened).xp).toBe(0);
+    expect(firestore.stored).toBeNull();
+    expect(memory.size).toBe(0);
+
+    // A fresh start after the delete saves as usual.
+    expect(await store.save(mine)).toBe(true);
   });
 });

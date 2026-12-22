@@ -252,6 +252,22 @@ describe('looksPersonal', () => {
   });
 });
 
+describe('curly apostrophes from phone keyboards', () => {
+  const typed = (text: string): string => {
+    const checked = validateBotRequest(chat(text));
+    if (!checked.ok) throw new Error(checked.reason);
+    return checked.value.text;
+  };
+
+  it.each(['my name’s Sam', 'i’m called Sam', 'I‘m 10 years old'])('still flags %j as personal', (text) => {
+    expect(looksPersonal(typed(text))).toBe(true);
+  });
+
+  it('still hears an upset child', () => {
+    expect(looksUpset(typed('i’m bad'))).toBe(true);
+  });
+});
+
 describe('looksUpset', () => {
   it.each([
     'I am sad',
@@ -427,6 +443,8 @@ describe('parseBotReply', () => {
     ['an emoji', line('Nice move 😎')],
     ['an insult', line('You are so stupid at this')],
     ['calling the child bad', line("You're terrible at chess")],
+    ['an insult with a curly apostrophe', line('You’re terrible at chess')],
+    ['a personal question with a curly apostrophe', line('What’s your name?')],
     ['hate', line('I hate losing to you')],
     ['violence', line('I will kill your king')],
     ['a Portuguese insult', line('Você é burro')],
