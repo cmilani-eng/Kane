@@ -349,7 +349,7 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
       const head = group?.getObjectByName('head');
       if (!group || !head) return null;
       head.getWorldPosition(probe);
-      probe.y += 0.62;
+      probe.y += 0.78;
       probe.project(camera);
       return { x: (probe.x + 1) / 2, y: (1 - probe.y) / 2 };
     },
