@@ -98,6 +98,11 @@ type SpeechBrush = SpeechId | typeof SPEECH_MUTE | typeof SPEECH_TYPE;
 const VIDEO_W = 640;
 const VIDEO_H = 360;
 
+/** A long line cut down to fit the advice strip. */
+function brief(line: string): string {
+  return line.length > 32 ? `${line.slice(0, 30)}…` : line;
+}
+
 export class MovieAnimatorScene extends Phaser.Scene {
   private phase: Phase = 'start';
   private movie: Movie = emptyMovie('2d');
@@ -770,7 +775,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
     this.pausePlayback();
     this.movie = setActorSpeech(this.movie, this.selectedId, this.playhead, say);
-    const line = typeof say === 'object' ? ('text' in say ? say.text : '♪') : say === SPEECH_MUTE ? null : t(`movie.say.${say}`);
+    const line = typeof say === 'object' ? ('text' in say ? brief(say.text) : '♪') : say === SPEECH_MUTE ? null : t(`movie.say.${say}`);
     this.flash(line === null ? t('movie.tip.speechMuted') : t('movie.tip.speechSet', { line }));
   }
 
@@ -837,7 +842,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.speech = SPEECH_TYPE;
     this.erasing = false;
     if (this.selectedId) this.speakSelected();
-    else this.flash(t('movie.tip.lineReady', { line }));
+    else this.flash(t('movie.tip.lineReady', { line: brief(line) }));
     this.redrawStage();
   }
 
@@ -948,9 +953,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
         label = this.add
           .text(mark.x, mark.y, mark.text, {
             fontFamily: HUB_FONT,
-            fontSize: `${Math.max(10, Math.round(13 * mark.scale))}px`,
+            fontSize: `${mark.size}px`,
             fontStyle: '800',
             color: '#132033',
+            align: 'center',
           })
           .setOrigin(0.5)
           .setDepth(4);
@@ -958,7 +964,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }
       label
         .setText(mark.text)
-        .setFontSize(Math.max(10, Math.round(13 * mark.scale)))
+        .setFontSize(mark.size)
+        .setLineSpacing(mark.lineH - label.getTextMetrics().fontSize)
         .setPosition(mark.x, mark.y)
         .setVisible(true);
     }
