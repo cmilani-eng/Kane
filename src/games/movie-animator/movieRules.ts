@@ -21,7 +21,7 @@ export const OBJECT_KINDS = [
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
-export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle'] as const;
+export const SCENE_IDS = ['park', 'city', 'beach', 'studio', 'castle', 'space', 'snow', 'sea'] as const;
 export type SceneId = (typeof SCENE_IDS)[number];
 
 export const POSES = [
@@ -100,6 +100,15 @@ export const EFFECT_SECONDS: Record<EffectId, number> = {
 };
 export const MAX_CUES = 24;
 
+/** A cut: from time t on, the movie is set in another scene. */
+export interface Cut {
+  readonly t: number;
+  readonly scene: SceneId;
+}
+export const MAX_CUTS = 8;
+/** Picking a scene this close to the start changes the opening scene instead of cutting. */
+const CUT_SNAP = 0.25;
+
 /** One effect going off at time t, at a point of the stage (0..1 each way). */
 export interface Cue {
   readonly t: number;
@@ -127,13 +136,15 @@ export const SPEECH_IDS = [
 export type SpeechId = (typeof SPEECH_IDS)[number];
 /** Clears whatever the character is saying. */
 export const SPEECH_MUTE = 'mute';
+/** The dock cell that records a line with the microphone. */
+export const SPEECH_RECORD = 'record';
 /** The dock cell that opens the box for typing a line of your own. */
 export const SPEECH_TYPE = 'type';
 /** The longest line a player can type. */
 export const SPEECH_TEXT_MAX = 24;
 
 /** What a keyframe says: a dock phrase, or words the player typed (already checked by movieWords.ts). */
-export type Line = SpeechId | { readonly text: string };
+export type Line = SpeechId | { readonly text: string } | { readonly voice: string };
 
 export interface Keyframe {
   readonly t: number;
@@ -144,6 +155,8 @@ export interface Keyframe {
   readonly say?: SpeechId;
   /** A typed line spoken instead of a dock phrase. */
   readonly text?: string;
+  /** The id of a recorded voice clip played instead of either. */
+  readonly voice?: string;
 }
 
 export interface Actor {
@@ -169,6 +182,8 @@ export interface Movie {
   readonly music?: MusicId;
   /** Effects on the timeline, in time order; left out when there are none. */
   readonly cues?: readonly Cue[];
+  /** Scene changes after the opening scene, in time order; left out when there are none. */
+  readonly cuts?: readonly Cut[];
 }
 
 export interface ActorSample {
@@ -184,6 +199,8 @@ export interface ActorSample {
   readonly say?: SpeechId;
   /** A typed line in the air right now, instead of a phrase id. */
   readonly text?: string;
+  /** True while a recorded voice is in the air. */
+  readonly voice?: boolean;
   /** Squash and stretch: above 1 is taller and thinner, below 1 is squashed. 1 when left out. */
   readonly stretch?: number;
   /** Which way the actor last travelled: 1 right, -1 left. Right when left out. */
@@ -269,7 +286,7 @@ export function cleanSpeech(say: string | undefined | null): SpeechId | undefine
 
 /** What a keyframe is saying, in the form `makeKeyframe` takes. */
 export function keyLine(key: Keyframe): Line | undefined {
-  return key.text ? { text: key.text } : key.say;
+  return key.voice ? { voice: key.voice } : key.text ? { text: key.text } : key.say;
 }
 
 export function makeKeyframe(
@@ -285,6 +302,7 @@ export function makeKeyframe(
     y: clamp01(y),
     pose,
   };
+  if (line && typeof line === 'object' && 'voice' in line) return line.voice ? { ...key, voice: line.voice } : key;
   if (line && typeof line === 'object') {
     const text = line.text.trim().slice(0, SPEECH_TEXT_MAX);
     return text ? { ...key, text } : key;
@@ -295,10 +313,11 @@ export function makeKeyframe(
 
 /** The words a sampled actor is saying: its typed line, or its phrase in the player's language. */
 export function spokenLine(
-  sample: Pick<ActorSample, 'kind' | 'say' | 'text'>,
+  sample: Pick<ActorSample, 'kind' | 'say' | 'text' | 'voice'>,
   phrase: (id: string) => string | null,
 ): string | null {
   if (sample.kind !== 'character') return null;
+  if (sample.voice) return '♪ ♪';
   if (sample.text) return sample.text;
   return sample.say ? phrase(sample.say) : null;
 }
@@ -332,6 +351,46 @@ export function setScene(movie: Movie, scene: SceneId): Movie {
   return { ...movie, scene };
 }
 
+export function movieCuts(movie: Movie): readonly Cut[] {
+  return movie.cuts ?? [];
+}
+
+/** The scene the movie is set in at time t. */
+export function sceneAt(movie: Movie, t: number): SceneId {
+  let scene = movie.scene;
+  for (const cut of movieCuts(movie)) if (cut.t <= t) scene = cut.scene;
+  return scene;
+}
+
+function withCuts(movie: Movie, cuts: readonly Cut[]): Movie {
+  const { cuts: _old, ...rest } = movie;
+  // A cut to the scene already showing is no cut at all.
+  const kept: Cut[] = [];
+  let showing = movie.scene;
+  for (const cut of [...cuts].sort((a, b) => a.t - b.t)) {
+    if (cut.scene === showing) continue;
+    kept.push(cut);
+    showing = cut.scene;
+  }
+  return kept.length ? { ...rest, cuts: kept } : rest;
+}
+
+/**
+ * Sets the scene from time t on. At the very start it changes the opening scene; later it cuts
+ * to the scene there. Picking the scene from before a cut removes that cut. Null when the movie
+ * already holds `MAX_CUTS`.
+ */
+export function setSceneAt(movie: Movie, t: number, scene: SceneId): Movie | null {
+  const time = clampTime(t, movie.duration);
+  if (time < CUT_SNAP) return withCuts({ ...movie, scene }, movieCuts(movie));
+  const cuts = movieCuts(movie);
+  // Whichever cut started the shot under the playhead is the one being changed.
+  const current = [...cuts].reverse().find((cut) => cut.t <= time);
+  const here = current && time - current.t < CUT_SNAP ? current : undefined;
+  const next = withCuts(movie, [...cuts.filter((cut) => cut !== here), { t: here?.t ?? time, scene }]);
+  return movieCuts(next).length > MAX_CUTS ? null : next;
+}
+
 export function setDuration(movie: Movie, duration: number): Movie {
   const next = (MOVIE_DURATIONS as readonly number[]).includes(duration)
     ? (duration as MovieDuration)
@@ -350,7 +409,8 @@ export function setDuration(movie: Movie, duration: number): Movie {
     };
   });
   const cues = movieCues(movie).filter((cue) => cue.t <= next);
-  return withCues({ ...movie, duration: next, actors }, cues);
+  const cuts = movieCuts(movie).filter((cut) => cut.t < next);
+  return withCuts(withCues({ ...movie, duration: next, actors }, cues), cuts);
 }
 
 // ---------------------------------------------------------------- music and effects
@@ -397,6 +457,15 @@ export function clearCuesAt(movie: Movie, t: number): Movie {
   const live = new Set(activeCues(movie, t).map((entry) => entry.cue));
   if (live.size === 0) return movie;
   return withCues(movie, movieCues(movie).filter((cue) => !live.has(cue)));
+}
+
+/** Recorded voices that start in [from, to), for playing them as the playhead passes. */
+export function voicesBetween(movie: Movie, from: number, to: number): readonly string[] {
+  const out: string[] = [];
+  for (const actor of movie.actors) {
+    for (const key of actor.keys) if (key.voice && key.t >= from && key.t < to) out.push(key.voice);
+  }
+  return out;
 }
 
 /** Effects that start in [from, to), for firing their sounds as the playhead passes. */
@@ -496,14 +565,14 @@ export function setActorSpeech(
   movie: Movie,
   actorId: string,
   t: number,
-  say: SpeechId | typeof SPEECH_MUTE | { readonly text: string } | null,
+  say: SpeechId | typeof SPEECH_MUTE | { readonly text: string } | { readonly voice: string } | null,
 ): Movie {
   const actor = movie.actors.find((a) => a.id === actorId);
   if (!actor || actor.kind !== 'character') return movie;
   const time = clampTime(t, movie.duration);
   const keys = sortKeys(actor.keys);
   const line: Line | undefined =
-    say && typeof say === 'object' ? (say.text.trim() ? say : undefined) : cleanSpeech(say);
+    say && typeof say === 'object' ? ('voice' in say || say.text.trim() ? say : undefined) : cleanSpeech(say);
 
   if (!line) {
     // Mute: strip speech from the keyframe that is currently holding the air, or the nearest one.
@@ -647,8 +716,8 @@ export function sampleActor(actor: Actor, t: number, tempo: number = POSE_TEMPO)
   const phase = posePhase(t, tempo);
   const speaking = speakingKey(keys, t);
   const base = { id: actor.id, kind: actor.kind, variant: actor.variant, phase };
-  const withSay = (sample: Omit<ActorSample, 'say' | 'text'>): ActorSample =>
-    speaking?.text ? { ...sample, text: speaking.text } : speaking?.say ? { ...sample, say: speaking.say } : sample;
+  const withSay = (sample: Omit<ActorSample, 'say' | 'text' | 'voice'>): ActorSample =>
+    speaking?.voice ? { ...sample, voice: true } : speaking?.text ? { ...sample, text: speaking.text } : speaking?.say ? { ...sample, say: speaking.say } : sample;
 
   if (keys.length === 0) return withSay({ ...base, x: 0.5, y: 0.7, pose: 'idle' });
   const facing = facingAt(keys, t);

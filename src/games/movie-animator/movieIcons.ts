@@ -164,6 +164,27 @@ export const SCENE_ICONS: Record<SceneId, Painter> = {
       c.fillStyle = '#3c3350';
       c.fillRect(-3, -1, 6, 7);
     }),
+  space: (ctx) =>
+    sceneCard(ctx, ['#05071a', '#2a1f5c'], '#8f93a8', (c) => {
+      c.fillStyle = '#ffffff';
+      for (const [x, y] of [[-16, -11], [-6, -6], [3, -13], [15, -3], [-11, 0]]) c.fillRect(x!, y!, 1.5, 1.5);
+      disc(c, 9, -8, 5.5, '#ff9a5c');
+      path(c, (p) => p.ellipse(9, -8, 9, 2.4, -0.3, 0, Math.PI * 2), undefined, '#ffe6aa', 1.2);
+    }),
+  snow: (ctx) =>
+    sceneCard(ctx, ['#5fa6e6', '#e3f3ff'], '#f2f7ff', (c) => {
+      path(c, (p) => { p.moveTo(-18, 7); p.lineTo(-6, -11); p.lineTo(6, 7); }, '#7f9cc4');
+      path(c, (p) => { p.moveTo(-9.5, -5.5); p.lineTo(-6, -11); p.lineTo(-2.5, -5.5); }, '#ffffff');
+      path(c, (p) => { p.moveTo(6, 7); p.lineTo(11, -7); p.lineTo(16, 7); }, '#2f7d5b');
+    }),
+  sea: (ctx) =>
+    sceneCard(ctx, ['#0a4f8f', '#2fb4d6'], '#d9c08a', (c) => {
+      path(c, (p) => p.ellipse(-4, -6, 6, 3.6, 0, 0, Math.PI * 2), '#ffb347');
+      path(c, (p) => { p.moveTo(-9, -6); p.lineTo(-14, -9.5); p.lineTo(-14, -2.5); }, '#ffb347');
+      disc(c, -1, -7, 0.9, '#10202f');
+      path(c, (p) => { p.moveTo(12, 7); p.quadraticCurveTo(9, 0, 13, -6); }, undefined, '#2fa36b', 2.2);
+      path(c, (p) => p.arc(8, -11, 1.6, 0, Math.PI * 2), undefined, 'rgba(255,255,255,0.8)', 1);
+    }),
 };
 
 /** A cast member in a pose, drawn at icon scale. */
@@ -222,6 +243,18 @@ export function speechCellIcon(phrase: string): Painter {
 }
 
 /** A speech bubble with a pencil: type a line of your own. */
+/** A microphone, for the cell that records a line. */
+export function micCellIcon(): Painter {
+  return (ctx) => {
+    disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.18)');
+    path(ctx, (c) => c.arc(0, -3, 9, 0.15 * Math.PI, 0.85 * Math.PI), undefined, '#cfe0f5', 2.2);
+    bar(ctx, -1.2, 5, 2.4, 7, 1, '#cfe0f5');
+    bar(ctx, -6, 11, 12, 2.6, 1.3, '#cfe0f5');
+    path(ctx, (c) => c.roundRect(-5, -16, 10, 17, 5), '#ff5d73', '#3a0a14', 1);
+    disc(ctx, -1.8, -11, 1.4, 'rgba(255,255,255,0.7)');
+  };
+}
+
 export function typeCellIcon(): Painter {
   return (ctx) => {
     disc(ctx, 0, 16, 10, 'rgba(0,0,0,0.18)');

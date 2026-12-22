@@ -30,6 +30,8 @@ import {
   MUSIC_NONE,
   SPEECH_MUTE,
   SPEECH_TEXT_MAX,
+  SPEECH_HOLD,
+  SPEECH_RECORD,
   SPEECH_TYPE,
   activeCues,
   actorKeyframeCount,
@@ -52,7 +54,8 @@ import {
   setActorSpeech,
   setDuration,
   setMusic,
-  setScene,
+  sceneAt,
+  setSceneAt,
   setTitle,
   setVisibility,
   type ActorSample,
@@ -63,7 +66,9 @@ import {
   type SceneId,
   type SpeechId,
 } from './movieRules';
+import { decodeMovie, linkCode } from './movieLink';
 import { MovieSounds } from './movieSounds';
+import { recordVoice } from './movieVoice';
 import { paintBackdrop } from './movieStageArt';
 import {
   keepPrivate,
@@ -110,6 +115,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private lineBar: ChatInputBar | null = null;
   private pressedTypeCell = false;
   private erasing = false;
+  private recording = false;
   private selectedId: string | null = null;
   private playhead = 0;
   private playing = false;
@@ -200,6 +206,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
     this.showStart();
+    const code = linkCode(location.hash);
+    if (code) void this.openLinked(code);
   }
 
   update(_t: number, delta: number): void {
@@ -452,6 +460,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }
     }
     const set = film;
+    let filmed = movie.scene;
     try {
       let ok = false;
       try {
@@ -462,7 +471,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
           audioTrack: this.sounds.recordingTrack(),
           onAdvance: (from, to) => this.sounds.advance(movie, from, to),
           stage3d: set
-            ? (samples: readonly ActorSample[]) => {
+            ? (samples: readonly ActorSample[], scene: SceneId) => {
+                if (scene !== filmed) set.setBackdrop((filmed = scene));
                 set.syncActors(samples, null);
                 set.render();
                 return set.canvas;
@@ -568,7 +578,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private activeCell(): string | null {
     switch (this.tab) {
       case 'scene':
-        return this.movie.scene;
+        return sceneAt(this.movie, this.playhead);
       case 'cast':
         return this.brush?.kind === 'character' ? this.brush.variant : null;
       case 'prop':
@@ -597,9 +607,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private pickCell(tab: DockTab, id: string): void {
     switch (tab) {
       case 'scene':
-        this.movie = setScene(this.movie, id as SceneId);
-        this.world3d?.setBackdrop(this.movie.scene);
+      {
+        // At the start this sets the opening scene; further along it cuts to the scene there.
+        const cut = setSceneAt(this.movie, this.playhead, id as SceneId);
+        if (cut) this.movie = cut;
+        else this.flash(t('movie.tip.cutsFull'));
         break;
+      }
       case 'cast':
         this.brush = { kind: 'character', variant: id };
         this.erasing = false;
@@ -620,6 +634,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }
       case 'say': {
         // The Type cell opens its text box from the raw press (see onRawRelease).
+        if (id === SPEECH_RECORD) {
+          void this.recordLine();
+          return;
+        }
         if (id === SPEECH_TYPE) {
           if (!this.customLine) break;
           this.speech = SPEECH_TYPE;
@@ -722,6 +740,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private tipCopy(): string {
     if (this.erasing) return t('movie.tip.erase');
     if (!canFinish(this.movie)) return t('movie.tip.needCast');
+    if (this.tab === 'scene') return t('movie.tip.cut');
     if (this.tab === 'pose') return t('movie.tip.pose');
     if (this.tab === 'say') return t('movie.tip.say');
     if (this.tab === 'fx') return t('movie.tip.fx');
@@ -751,8 +770,58 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
     this.pausePlayback();
     this.movie = setActorSpeech(this.movie, this.selectedId, this.playhead, say);
-    const line = typeof say === 'object' ? say.text : say === SPEECH_MUTE ? null : t(`movie.say.${say}`);
+    const line = typeof say === 'object' ? ('text' in say ? say.text : '♪') : say === SPEECH_MUTE ? null : t(`movie.say.${say}`);
     this.flash(line === null ? t('movie.tip.speechMuted') : t('movie.tip.speechSet', { line }));
+  }
+
+  /** Records a line from the microphone and puts it on the selected character at the playhead. */
+  private async recordLine(): Promise<void> {
+    const actorId = this.selectedId;
+    if (this.movie.actors.find((a) => a.id === actorId)?.kind !== 'character' || !actorId) {
+      this.flash(t('movie.tip.needCharacter'));
+      return;
+    }
+    if (this.recording) return;
+    this.recording = true;
+    const run = this.run;
+    const at = this.playhead;
+    this.pausePlayback();
+    this.flash(t('movie.tip.recording'));
+    try {
+      const clip = await recordVoice(SPEECH_HOLD);
+      // The player may have left the studio while the microphone was listening.
+      if (run !== this.run || this.phase !== 'studio') return;
+      const id = `v-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+      if (!clip || !(await this.sounds.addVoice(id, clip))) {
+        this.flash(t('movie.tip.micBlocked'));
+        return;
+      }
+      if (run !== this.run || this.phase !== 'studio') return;
+      this.movie = setActorSpeech(this.movie, actorId, at, { voice: id });
+      this.sounds.playVoice(id);
+      this.flash(t('movie.tip.recorded'));
+      this.redrawStage();
+    } finally {
+      this.recording = false;
+    }
+  }
+
+  /** Opens a movie that arrived in the page's link, ready to play and to change. */
+  private async openLinked(code: string): Promise<void> {
+    const run = this.run;
+    const shared = await decodeMovie(code);
+    // Only if the player has not already started something of their own.
+    if (run !== this.run || this.phase !== 'start') return;
+    history.replaceState(null, '', location.href.split('#')[0]);
+    if (!shared) return;
+    this.beginStudio(shared.mode);
+    // A blocked 3D stage falls back to 2D, where the 3D cast would not fit.
+    if (this.movie.mode !== shared.mode) return;
+    this.movie = { ...shared, id: this.movie.id, visibility: 'draft', createdAt: this.movie.createdAt };
+    this.brush = null;
+    this.tab = 'scene';
+    this.buildStudio();
+    this.flash(t('movie.tip.linkOpened'));
   }
 
   /** The player sent a line from the typing bar. */
@@ -919,6 +988,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.drawnPlayhead = this.playhead;
     this.drawnSelected = this.selectedId;
     const samples = sampleMovie(this.movie, this.playhead);
+    const set = sceneAt(this.movie, this.playhead);
     const { x, y, w, h } = this.stage;
     const effects = activeCues(this.movie, this.playhead);
     // A boom or a quake jolts the picture inside its frame.
@@ -931,9 +1001,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.actorGfx.clear();
       this.frameGfx.lineStyle(2, 0x9fd3ff, 0.3);
       this.frameGfx.strokeRoundedRect(x, y, w, h, 16);
-      if (this.scene3d !== this.movie.scene) {
-        this.world3d.setBackdrop(this.movie.scene);
-        this.scene3d = this.movie.scene;
+      if (this.scene3d !== set) {
+        this.world3d.setBackdrop(set);
+        this.scene3d = set;
       }
       this.world3d.setShake(shake.dx, shake.dy);
       this.world3d.syncActors(samples, this.selectedId);
@@ -947,13 +1017,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
       return;
     }
 
-    const key = panelTexture(this, `bg-${this.movie.scene}`, w, h, (ctx, pw, ph) =>
-      paintBackdrop(ctx, pw, ph, this.movie.scene),
-    );
+    const key = panelTexture(this, `bg-${set}`, w, h, (ctx, pw, ph) => paintBackdrop(ctx, pw, ph, set));
     this.backdrop?.setTexture(key).setPosition(jolted.x, jolted.y).setDisplaySize(w, h).setVisible(true);
     this.actorGfx.clear();
     this.syncSpeechLabels(
-      drawActors2d(this.actorGfx, jolted, samples, this.selectedId, this.movie.scene, this.speechLabelFor),
+      drawActors2d(this.actorGfx, jolted, samples, this.selectedId, set, this.speechLabelFor),
     );
     drawEffects(this.actorGfx, this.stage, effects);
   }

@@ -20,6 +20,9 @@ import {
   setActorSpeech,
   setDuration,
   setScene,
+  setSceneAt,
+  sceneAt,
+  MAX_CUTS,
   setTitle,
   setVisibility,
   MAX_KEYFRAMES,
@@ -278,5 +281,29 @@ describe('movieRules', () => {
     movie = addCue(movie, 'zap', 14, 0.5, 0.5)!;
     movie = setDuration(movie, 8);
     expect(movieCues(movie).map((cue) => cue.fx)).toEqual(['boom']);
+  });
+
+  it('cuts between scenes along the timeline', () => {
+    let movie = emptyMovie('2d', 'park');
+    movie = setSceneAt(movie, 3, 'space')!;
+    movie = setSceneAt(movie, 6, 'beach')!;
+    expect([0, 2.9, 3, 5, 6, 8].map((t) => sceneAt(movie, t))).toEqual(['park', 'park', 'space', 'space', 'beach', 'beach']);
+    // At the start, the opening scene changes and the cuts stay.
+    movie = setSceneAt(movie, 0, 'city')!;
+    expect(sceneAt(movie, 1)).toBe('city');
+    expect(movie.cuts).toHaveLength(2);
+    // Inside a shot, a new pick cuts again; on the cut itself, it changes that cut.
+    expect(setSceneAt(movie, 3.1, 'snow')!.cuts).toEqual([{ t: 3, scene: 'snow' }, { t: 6, scene: 'beach' }]);
+    // Picking the scene from before a cut removes the cut.
+    expect(setSceneAt(movie, 3.1, 'city')!.cuts).toEqual([{ t: 6, scene: 'beach' }]);
+    // A shorter movie drops the cuts past its end.
+    expect(setDuration({ ...movie, duration: 16, cuts: [{ t: 12, scene: 'sea' }] }, 8).cuts).toBeUndefined();
+  });
+
+  it('stops at the most cuts a movie may hold', () => {
+    let movie = { ...emptyMovie('2d', 'park'), duration: 24 };
+    for (let i = 1; i <= MAX_CUTS; i++) movie = setSceneAt(movie, i * 2, i % 2 ? 'space' : 'park')!;
+    expect(movie.cuts).toHaveLength(MAX_CUTS);
+    expect(setSceneAt(movie, 20, 'sea')).toBeNull();
   });
 });
