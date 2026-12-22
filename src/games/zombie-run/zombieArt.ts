@@ -78,6 +78,9 @@ export const POWER_ICONS: Readonly<Record<PowerId, string>> = {
   double: '✖️2',
   repair: '🔧',
   shove: '💨',
+  zap: '🌩️',
+  heavy: '💪',
+  shield: '🛡️',
 };
 const POWER_COLOURS: Readonly<Record<PowerId, string>> = {
   rapid: '#ffd23f',
@@ -86,6 +89,9 @@ const POWER_COLOURS: Readonly<Record<PowerId, string>> = {
   double: '#c59bff',
   repair: '#7ed957',
   shove: '#e8f1ff',
+  zap: '#fff27a',
+  heavy: '#ff9a8a',
+  shield: '#7be0ff',
 };
 
 export const SCOPE_RADIUS = 76;
