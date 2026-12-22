@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { standInCanvas } from './zombieArt.testkit';
-import { POWER_ICONS, SCOPE_RADIUS, drawFrame, type ZombieLabels } from './zombieArt';
+import { MAP_IDS, POWER_ICONS, SCOPE_RADIUS, drawFrame, type ZombieLabels } from './zombieArt';
 import { seeded } from './zombieBot.testkit';
 import { figureOf } from './zombieField';
 import { drawZombie } from './zombieFigure';
@@ -50,6 +50,16 @@ describe('a wave on the picture', () => {
     const words = wordsOf(run);
     expect(words).toContain('WAVE 1');
     expect(words).toContain(`New: ${names.green}`);
+  });
+
+  it('draws the same run on every map', () => {
+    const run = createRun('waves', seeded(1));
+    pass(run, 0.5);
+    for (const map of MAP_IDS) {
+      const { ctx, noted } = standInCanvas();
+      drawFrame(ctx, run, { labels, aim: null, scope: false, map });
+      expect(noted.words).toContain('WAVE 1');
+    }
   });
 
   it('shows the score, the fence and how many zombies are left', () => {

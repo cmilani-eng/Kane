@@ -65,8 +65,14 @@ export interface ZombieLabels {
   streak(now: number, best: number): string;
 }
 
+/** The places a run can be fought in. (The practice range is its own place, by day.) */
+export const MAP_IDS = ['graveyard', 'desert', 'snow', 'city'] as const;
+export type MapId = (typeof MAP_IDS)[number];
+
 export interface FrameView {
   readonly labels: ZombieLabels;
+  /** Where the run is fought: the graveyard when nothing is said. Only the scenery differs. */
+  readonly map?: MapId;
   /** Where the rifle points on the picture, or null when there is no pointer to follow. */
   readonly aim: { readonly x: number; readonly y: number } | null;
   /** Show the magnifying scope round the aim point (a mouse), not just a crosshair (a finger). */
@@ -136,16 +142,44 @@ const STARS: readonly (readonly [number, number, number])[] = Array.from({ lengt
   return [x, y, 0.6 + ((i * 37) % 10) / 9] as const;
 });
 
-function drawNight(ctx: Ctx, time: number): void {
+function fillSky(ctx: Ctx, top: string, bottom: string): void {
   const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-  sky.addColorStop(0, '#0a0f2c');
-  sky.addColorStop(1, '#3b2a63');
+  sky.addColorStop(0, top);
+  sky.addColorStop(1, bottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW_W, HORIZON_Y + 2);
+}
+
+function fillGround(ctx: Ctx, far: string, near: string): void {
+  const ground = ctx.createLinearGradient(0, HORIZON_Y, 0, VIEW_H);
+  ground.addColorStop(0, far);
+  ground.addColorStop(1, near);
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, HORIZON_Y, VIEW_W, VIEW_H - HORIZON_Y);
+}
+
+function drawStars(ctx: Ctx, time: number): void {
   for (const [x, y, r] of STARS) {
     ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.3 * Math.sin(time * 1.3 + x)})`;
     ctx.fillRect(x, y, r * 1.6, r * 1.6);
   }
+}
+
+/** A line of hills along the horizon, through the given crests. */
+function drawHills(ctx: Ctx, colour: string, left: number, crests: readonly (readonly [number, number, number, number])[]): void {
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.moveTo(0, HORIZON_Y + 2);
+  ctx.lineTo(0, left);
+  for (const [cx, cy, x, y] of crests) ctx.quadraticCurveTo(cx, cy, x, y);
+  ctx.lineTo(VIEW_W, HORIZON_Y + 2);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawNight(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#0a0f2c', '#3b2a63');
+  drawStars(ctx, time);
   ctx.fillStyle = 'rgba(255,244,200,0.14)';
   ctx.beginPath();
   ctx.arc(790, 62, 54, 0, TAU);
@@ -162,16 +196,7 @@ function drawNight(ctx: Ctx, time: number): void {
   }
 
   // Hills, then the things that stand on them.
-  ctx.fillStyle = '#1c1a3a';
-  ctx.beginPath();
-  ctx.moveTo(0, HORIZON_Y + 2);
-  ctx.lineTo(0, 132);
-  ctx.quadraticCurveTo(170, 96, 330, 140);
-  ctx.quadraticCurveTo(480, 110, 640, 138);
-  ctx.quadraticCurveTo(800, 104, VIEW_W, 130);
-  ctx.lineTo(VIEW_W, HORIZON_Y + 2);
-  ctx.closePath();
-  ctx.fill();
+  drawHills(ctx, '#1c1a3a', 132, [[170, 96, 330, 140], [480, 110, 640, 138], [800, 104, VIEW_W, 130]]);
   ctx.fillStyle = '#12112a';
   for (const [x, h] of [[120, 26], [262, 20], [410, 24], [566, 18], [700, 26], [868, 22]] as const) {
     ctx.beginPath();
@@ -194,19 +219,83 @@ function drawNight(ctx: Ctx, time: number): void {
   ctx.lineTo(946, 112);
   ctx.stroke();
 
-  const ground = ctx.createLinearGradient(0, HORIZON_Y, 0, VIEW_H);
-  ground.addColorStop(0, '#233b2c');
-  ground.addColorStop(1, '#3f6a35');
-  ctx.fillStyle = ground;
-  ctx.fillRect(0, HORIZON_Y, VIEW_W, VIEW_H - HORIZON_Y);
+  fillGround(ctx, '#233b2c', '#3f6a35');
+}
+
+/** Sunset over the dunes, with cactuses on the skyline. */
+function drawDesert(ctx: Ctx): void {
+  fillSky(ctx, '#6b3a7a', '#ffb35c');
+  ctx.fillStyle = 'rgba(255,236,170,0.25)';
+  ctx.beginPath();
+  ctx.arc(700, 132, 62, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#fff1a8';
+  ctx.beginPath();
+  ctx.arc(700, 132, 40, 0, TAU);
+  ctx.fill();
+  drawHills(ctx, '#b86a3a', 142, [[200, 104, 400, 148], [620, 118, VIEW_W, 138]]);
+  ctx.fillStyle = '#2f6b3c';
+  for (const [x, h] of [[110, 40], [560, 30], [850, 44]] as const) {
+    ctx.beginPath();
+    ctx.roundRect(x - 6, HORIZON_Y - h, 12, h + 2, 6);
+    ctx.roundRect(x - 18, HORIZON_Y - h * 0.55, 14, 6, 3);
+    ctx.roundRect(x - 18, HORIZON_Y - h * 0.85, 6, h * 0.36, 3);
+    ctx.roundRect(x + 4, HORIZON_Y - h * 0.4, 14, 6, 3);
+    ctx.roundRect(x + 12, HORIZON_Y - h * 0.75, 6, h * 0.41, 3);
+    ctx.fill();
+  }
+  fillGround(ctx, '#c98a4a', '#e6bd78');
+}
+
+/** A cold evening: snowy hills, pine trees, and snow coming down. */
+function drawSnow(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#1f3a63', '#b9d2ea');
+  drawHills(ctx, '#e3edf7', 136, [[240, 100, 480, 144], [720, 106, VIEW_W, 132]]);
+  for (const [x, h] of [[70, 44], [190, 30], [330, 38], [610, 34], [760, 46], [900, 32]] as const) {
+    ctx.fillStyle = '#4a3423';
+    ctx.fillRect(x - 3, HORIZON_Y - 8, 6, 10);
+    ctx.fillStyle = '#1f4d3a';
+    for (const [rise, half] of [[0, 0.42], [0.35, 0.3]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(x, HORIZON_Y - h);
+      ctx.lineTo(x + h * half, HORIZON_Y - 6 - h * rise);
+      ctx.lineTo(x - h * half, HORIZON_Y - 6 - h * rise);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  fillGround(ctx, '#c6d8ea', '#eef5fc');
+  // The same scatter as the stars, falling: no second table to keep.
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const [x, y, r] of STARS) {
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(time + y) * 12, (y * 3.7 + time * 34 * r) % VIEW_H, r * 1.5, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/** The city at night: a skyline of lit windows, and a road to defend. */
+function drawCity(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#0b1026', '#3a2a5c');
+  drawStars(ctx, time);
+  for (let i = 0; i < 12; i++) {
+    const x = i * 82 - 12;
+    const h = 44 + ((i * 53) % 58);
+    ctx.fillStyle = i % 2 ? '#161a36' : '#1e2244';
+    ctx.fillRect(x, HORIZON_Y - h, 74, h + 2);
+    ctx.fillStyle = 'rgba(255,214,110,0.8)';
+    for (let row = 0; row * 14 + 20 < h; row++) {
+      for (let col = 0; col < 4; col++) {
+        // Most windows are lit; which ones never changes, so the skyline does not flicker.
+        if ((i * 7 + row * 3 + col * 5) % 4) ctx.fillRect(x + 9 + col * 16, HORIZON_Y - h + 8 + row * 14, 8, 8);
+      }
+    }
+  }
+  fillGround(ctx, '#2a2c36', '#44475a');
 }
 
 function drawDay(ctx: Ctx): void {
-  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-  sky.addColorStop(0, '#6ec3ff');
-  sky.addColorStop(1, '#d6f0ff');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, VIEW_W, HORIZON_Y + 2);
+  fillSky(ctx, '#6ec3ff', '#d6f0ff');
   ctx.fillStyle = '#fff1a8';
   ctx.beginPath();
   ctx.arc(150, 60, 30, 0, TAU);
@@ -218,29 +307,32 @@ function drawDay(ctx: Ctx): void {
     ctx.ellipse(x - w * 0.3, y - 10, w * 0.45, 15, 0, 0, TAU);
     ctx.fill();
   }
-  ctx.fillStyle = '#6fb86a';
-  ctx.beginPath();
-  ctx.moveTo(0, HORIZON_Y + 2);
-  ctx.lineTo(0, 138);
-  ctx.quadraticCurveTo(240, 104, 480, 142);
-  ctx.quadraticCurveTo(720, 108, VIEW_W, 136);
-  ctx.lineTo(VIEW_W, HORIZON_Y + 2);
-  ctx.closePath();
-  ctx.fill();
-  const ground = ctx.createLinearGradient(0, HORIZON_Y, 0, VIEW_H);
-  ground.addColorStop(0, '#8ccf6c');
-  ground.addColorStop(1, '#5fae4a');
-  ctx.fillStyle = ground;
-  ctx.fillRect(0, HORIZON_Y, VIEW_W, VIEW_H - HORIZON_Y);
+  drawHills(ctx, '#6fb86a', 138, [[240, 104, 480, 142], [720, 108, VIEW_W, 136]]);
+  fillGround(ctx, '#8ccf6c', '#5fae4a');
 }
 
+interface Place {
+  readonly draw: (ctx: Ctx, time: number) => void;
+  /** The strip the zombies walk down, and the lines across it. */
+  readonly lane: string;
+  readonly line: string;
+}
+
+const PLACES: Readonly<Record<MapId | 'range', Place>> = {
+  graveyard: { draw: drawNight, lane: 'rgba(120,104,84,0.42)', line: 'rgba(255,255,255,0.09)' },
+  desert: { draw: drawDesert, lane: 'rgba(150,96,52,0.4)', line: 'rgba(255,255,255,0.22)' },
+  snow: { draw: drawSnow, lane: 'rgba(120,150,185,0.4)', line: 'rgba(60,90,130,0.22)' },
+  city: { draw: drawCity, lane: 'rgba(130,134,150,0.3)', line: 'rgba(255,214,90,0.4)' },
+  range: { draw: drawDay, lane: 'rgba(214,190,130,0.55)', line: 'rgba(255,255,255,0.4)' },
+};
+
 /** The strip the zombies walk down, and faint lines across it to judge distance by. */
-function drawLane(ctx: Ctx, day: boolean): void {
+function drawLane(ctx: Ctx, place: Place): void {
   const farL = project(-1, 1);
   const farR = project(1, 1);
   const nearL = project(-1, 0);
   const nearR = project(1, 0);
-  ctx.fillStyle = day ? 'rgba(214,190,130,0.55)' : 'rgba(120,104,84,0.42)';
+  ctx.fillStyle = place.lane;
   ctx.beginPath();
   ctx.moveTo(farL.x - 14, farL.y);
   ctx.lineTo(farR.x + 14, farR.y);
@@ -248,7 +340,7 @@ function drawLane(ctx: Ctx, day: boolean): void {
   ctx.lineTo(nearL.x - 40, VIEW_H);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = day ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.09)';
+  ctx.strokeStyle = place.line;
   ctx.lineWidth = 2;
   for (const d of [0.8, 0.6, 0.4, 0.2]) {
     const a = project(-1.05, d);
@@ -440,11 +532,10 @@ function drawWords(ctx: Ctx, fx: Fx, labels: ZombieLabels): void {
 }
 
 /** Everything that is part of the world, which is also what the scope magnifies. */
-function drawWorld(ctx: Ctx, run: Run): void {
-  const day = run.mode === 'practice';
-  if (day) drawDay(ctx);
-  else drawNight(ctx, run.time);
-  drawLane(ctx, day);
+function drawWorld(ctx: Ctx, run: Run, map: MapId): void {
+  const place = PLACES[run.mode === 'practice' ? 'range' : map];
+  place.draw(ctx, run.time);
+  drawLane(ctx, place);
 
   // Furthest first, so whatever stands nearer is drawn over it.
   const standing: { d: number; draw: () => void }[] = [
@@ -481,7 +572,7 @@ function drawCrosshair(ctx: Ctx, x: number, y: number, r: number): void {
 }
 
 /** The scope: the world again, twice the size, inside a ring round the aim point. */
-function drawScope(ctx: Ctx, run: Run, x: number, y: number): void {
+function drawScope(ctx: Ctx, run: Run, map: MapId, x: number, y: number): void {
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, SCOPE_RADIUS, 0, TAU);
@@ -489,7 +580,7 @@ function drawScope(ctx: Ctx, run: Run, x: number, y: number): void {
   ctx.translate(x, y);
   ctx.scale(SCOPE_ZOOM, SCOPE_ZOOM);
   ctx.translate(-x, -y);
-  drawWorld(ctx, run);
+  drawWorld(ctx, run, map);
   ctx.restore();
 
   ctx.strokeStyle = '#10141f';
@@ -629,13 +720,14 @@ function drawBanner(ctx: Ctx, run: Run, labels: ZombieLabels): void {
 export function drawFrame(ctx: Ctx, run: Run, view: FrameView): void {
   ctx.save();
   if (run.shake > 0) ctx.translate(Math.sin(run.time * 90) * 5 * (run.shake / 0.25), Math.cos(run.time * 70) * 3 * (run.shake / 0.25));
-  drawWorld(ctx, run);
+  const map = view.map ?? 'graveyard';
+  drawWorld(ctx, run, map);
   ctx.restore();
   drawHud(ctx, run, view.labels);
   drawBanner(ctx, run, view.labels);
   // After the readouts, so none of them ever sits between the player and what they are aiming at.
   if (view.aim) {
-    if (view.scope) drawScope(ctx, run, view.aim.x, view.aim.y);
+    if (view.scope) drawScope(ctx, run, map, view.aim.x, view.aim.y);
     else drawCrosshair(ctx, view.aim.x, view.aim.y, 16);
   }
   for (const fx of run.fx) drawWords(ctx, fx, view.labels);

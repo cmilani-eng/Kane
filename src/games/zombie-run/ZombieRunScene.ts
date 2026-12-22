@@ -13,7 +13,7 @@ import { t, type MessageKey } from '../../i18n';
 import { playSfx, type SfxKey } from '../../presentation/audio/sfx';
 import { GamePanel, type GamePanelSpec, createBackPill } from '../../presentation/ui/gamePanel';
 import { reportPlay } from '../../scoreboard/scoreboard';
-import { drawFrame, type ZombieLabels } from './zombieArt';
+import { MAP_IDS, drawFrame, type MapId, type ZombieLabels } from './zombieArt';
 import { PAUSE_BUTTON, RELOAD_BUTTON, VIEW_H, VIEW_W, WEAPON_BUTTON, inRect } from './zombieField';
 import { INDEX_BACK, drawIndex, indexKindAt, type IndexLabels } from './zombieIndexArt';
 import { KIND_IDS, type KindId } from './zombieKinds';
@@ -96,6 +96,8 @@ export class ZombieRunScene extends Phaser.Scene {
   private run: Run | null = null;
   /** True once the run under way has been added to the saved progress. */
   private banked = true;
+  /** Where the next run is fought. Kept for as long as the game stays open. */
+  private map: MapId = 'graveyard';
   /** Time not yet spent on fixed steps, in seconds. */
   private acc = 0;
 
@@ -273,7 +275,7 @@ export class ZombieRunScene extends Phaser.Scene {
       });
     } else if (this.run && this.labels) {
       const aiming = this.phase === 'playing' && this.mouseAim && this.aim !== null;
-      drawFrame(ctx, this.run, { labels: this.labels, aim: aiming ? this.aim : null, scope: true });
+      drawFrame(ctx, this.run, { labels: this.labels, aim: aiming ? this.aim : null, scope: true, map: this.map });
     } else {
       return;
     }
@@ -539,6 +541,13 @@ export class ZombieRunScene extends Phaser.Scene {
       buttons: [
         { label: t('zombie.play'), primary: true, onClick: () => this.startRun('waves') },
         { label: t('zombie.practice'), onClick: () => this.startRun('practice') },
+        {
+          label: t('zombie.map', { name: t(`zombie.map.${this.map}`) }),
+          onClick: () => {
+            this.map = MAP_IDS[(MAP_IDS.indexOf(this.map) + 1) % MAP_IDS.length];
+            this.showMenu();
+          },
+        },
         { label: t('zombie.index'), onClick: () => this.showIndex('menu') },
       ],
     });
