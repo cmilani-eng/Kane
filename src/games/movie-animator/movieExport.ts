@@ -243,12 +243,32 @@ function defaultSpeechText(id: string): string | null {
   return en[id] ?? null;
 }
 
-function pickRecorderMime(): string {
-  const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-  for (const type of candidates) {
-    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) return type;
-  }
-  return 'video/webm';
+/**
+ * The format to record in. H.264 with AAC comes first: it is what QuickTime, phones and YouTube
+ * all take, and is saved as a .mov. A browser that cannot record it falls back to WebM.
+ */
+export function pickRecorderMime(
+  supported: (type: string) => boolean = (type) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type),
+): string {
+  const candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a',
+    'video/mp4;codecs=avc1',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+  ];
+  return candidates.find(supported) ?? 'video/webm';
+}
+
+/**
+ * The file ending for a recording. An MP4 recording is given .mov: the two formats share their
+ * layout, and QuickTime, video editors and YouTube all open an H.264 one under either name.
+ */
+export function videoFileKind(mime: string): 'mov' | 'webm' {
+  return /^video\/(mp4|quicktime)/i.test(mime) ? 'mov' : 'webm';
 }
 
 export interface RecordOptions extends FrameOptions {
@@ -264,7 +284,8 @@ export interface RecordOptions extends FrameOptions {
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
- * Play the movie through on an offscreen canvas, in real time, and return a WebM blob.
+ * Play the movie through on an offscreen canvas, in real time, and return the recording
+ * (H.264 where the browser can make it, else WebM).
  * Returns null when MediaRecorder / captureStream is unavailable.
  */
 export async function recordMovieWebm(movie: Movie, opts: RecordOptions = {}): Promise<Blob | null> {
@@ -356,9 +377,11 @@ export async function recordMovieWebm(movie: Movie, opts: RecordOptions = {}): P
   }
 }
 
-export async function downloadMovieVideo(movie: Movie, opts: RecordOptions = {}): Promise<boolean> {
+/** Records the movie and saves it. Says which kind of file was saved, or null when none could be. */
+export async function downloadMovieVideo(movie: Movie, opts: RecordOptions = {}): Promise<'mov' | 'webm' | null> {
   const blob = await recordMovieWebm(movie, opts);
-  if (!blob) return false;
-  downloadBlob(movieFileName(movie, 'webm'), blob);
-  return true;
+  if (!blob) return null;
+  const kind = videoFileKind(blob.type);
+  downloadBlob(movieFileName(movie, kind), blob);
+  return kind;
 }
