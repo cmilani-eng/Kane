@@ -474,7 +474,19 @@ export class MovieAnimatorScene extends Phaser.Scene {
         : t('movie.kept.copy', { title: defaultTitle(this.movie) }),
       note: note ?? t('movie.done.note'),
       buttons: [
-        { label: t('movie.export.video'), onClick: () => void this.exportVideo() },
+        // A movie kept for yourself can still be posted, and any movie named, from here.
+        ...(posted ? [] : [{ label: t('movie.post'), onClick: () => this.finishAs('posted') }]),
+        {
+          label: t('movie.name'),
+          onClick: () =>
+            this.askName(this.movie.title, (name) => {
+              if (this.phase !== 'done') return;
+              const named = name ? this.renameSaved(this.movie, name) : null;
+              if (named) this.movie = named;
+              this.showDone(posted, named ? undefined : t(name ? 'movie.saveFailed.copy' : 'movie.name.refused'));
+            }),
+        },
+        { label: t('movie.export.video'), onClick: () => void this.exportVideo(), newRow: true },
         { label: t('movie.export.json'), onClick: () => this.exportJson() },
         { label: t('movie.export.share'), onClick: () => void this.exportShare(), newRow: true },
         { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
@@ -619,7 +631,17 @@ export class MovieAnimatorScene extends Phaser.Scene {
     );
   }
 
-  /** One of the player's own movies: watch it or give it a name. */
+  /** Gives a saved movie a new name on the device. Null when it could not be saved. */
+  private renameSaved(movie: Movie, name: string): Movie | null {
+    const named = setTitle(movie, name);
+    const swap = (list: readonly Movie[]) => list.map((m) => (m.id === movie.id ? { ...m, title: named.title } : m));
+    const next = { privateMovies: swap(this.library.privateMovies), postedMovies: swap(this.library.postedMovies) };
+    if (!saveLibrary(next)) return null;
+    this.library = next;
+    return named;
+  }
+
+  /** One of the player's own movies: watch it, name it, or post it. */
   private showMine(movie: Movie, note?: string): void {
     this.openPanel({
       pill: t('movie.gallery.pill'),
@@ -633,14 +655,21 @@ export class MovieAnimatorScene extends Phaser.Scene {
             this.askName(movie.title, (name) => {
               if (this.phase !== 'gallery') return;
               if (!name) return this.showMine(movie, t('movie.name.refused'));
-              const named = setTitle(movie, name);
-              const swap = (list: readonly Movie[]) => list.map((m) => (m.id === movie.id ? { ...m, title: named.title } : m));
-              const next = { privateMovies: swap(this.library.privateMovies), postedMovies: swap(this.library.postedMovies) };
-              if (!saveLibrary(next)) return this.showMine(movie, t('movie.saveFailed.copy'));
-              this.library = next;
-              this.showMine(named);
+              const named = this.renameSaved(movie, name);
+              this.showMine(named ?? movie, named ? undefined : t('movie.saveFailed.copy'));
             }),
         },
+        ...(this.library.postedMovies.some((m) => m.id === movie.id)
+          ? []
+          : [
+              {
+                label: t('movie.post'),
+                onClick: () => {
+                  this.movie = movie;
+                  this.finishAs('posted');
+                },
+              },
+            ]),
         { label: t('movie.post.back'), onClick: () => this.showGallery(), newRow: true },
       ],
     });
