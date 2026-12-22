@@ -13,7 +13,7 @@ import { visionTiles } from './unitVision';
 export function maxPlayerVisionTiles(world: BattlefieldWorld): number {
   let best = 0;
   for (const u of world.units) {
-    if (u.team !== 'player' || u.hp <= 0) continue;
+    if (u.team !== world.controlTeam || u.hp <= 0) continue;
     best = Math.max(best, visionTiles(u.vision));
   }
   return best;

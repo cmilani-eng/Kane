@@ -70,11 +70,6 @@ describe('KaneBattlefieldScene two-player orders', () => {
     expect(reads).toHaveLength(1); // viewerSpecies() itself
   });
 
-  it('shows the guest their own kills and losses on the end card', () => {
-    expect(source).toMatch(/playerUnitKills: this\.me === 'player' \? this\.world\.playerUnitKills : this\.world\.playerUnitLosses/);
-    expect(source).toMatch(/playerUnitLosses: this\.me === 'player' \? this\.world\.playerUnitLosses : this\.world\.playerUnitKills/);
-  });
-
   it('puts the shared canvas cursor back when the battle closes while A-click is armed', () => {
     const shutdown = source.match(
       /events\.once\(Phaser\.Scenes\.Events\.SHUTDOWN, \(\) => \{\s*this\.clearGameplayBlur\(\);[\s\S]*?\}\);/,

@@ -7,25 +7,25 @@ import type {
   BattlefieldUnit,
   BattlefieldWorld,
 } from './battlefieldWorld';
-import { clearSelection } from './battlefieldWorld';
+import { clearSelection, rivalTeam } from './battlefieldWorld';
 import { isMilitaryUnit } from './selectMilitary';
 
 /** Living player combat unit with nothing to do right now. */
-export function isIdleMilitary(u: BattlefieldUnit): boolean {
-  if (!isMilitaryUnit(u)) return false;
+export function isIdleMilitary(world: BattlefieldWorld, u: BattlefieldUnit): boolean {
+  if (!isMilitaryUnit(world, u)) return false;
   if (u.attackTargetId != null) return false;
   if (u.moveTarget != null || u.path.length > 0) return false;
   return true;
 }
 
 export function listIdleMilitary(world: BattlefieldWorld): BattlefieldUnit[] {
-  return world.units.filter(isIdleMilitary).sort((a, b) => a.id - b.id);
+  return world.units.filter((u) => isIdleMilitary(world, u)).sort((a, b) => a.id - b.id);
 }
 
 export function countIdleMilitary(world: BattlefieldWorld): number {
   let n = 0;
   for (const u of world.units) {
-    if (isIdleMilitary(u)) n++;
+    if (isIdleMilitary(world, u)) n++;
   }
   return n;
 }
@@ -50,7 +50,7 @@ export function nearestIdleArmyThreatArrow(
 
   let best: { x: number; y: number; d2: number } | null = null;
   for (const u of world.units) {
-    if (u.team !== 'enemy' || u.hp <= 0) continue;
+    if (u.team !== rivalTeam(world) || u.hp <= 0) continue;
     const dx = u.x - cx;
     const dy = u.y - cy;
     const d2 = dx * dx + dy * dy;

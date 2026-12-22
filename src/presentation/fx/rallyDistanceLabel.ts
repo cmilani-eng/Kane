@@ -24,7 +24,6 @@ export class RallyDistanceLabel {
   ): void {
     if (
       !selected ||
-      selected.team !== 'player' ||
       selected.hp <= 0 ||
       !buildingCanRally(selected)
     ) {

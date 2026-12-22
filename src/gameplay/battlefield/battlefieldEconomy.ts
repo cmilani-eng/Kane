@@ -98,7 +98,7 @@ export function tickBattlefieldEconomy(world: BattlefieldWorld): void {
         }
         const deposited = u.carryingResource;
         walletOf(world, u.team)[u.carryingResource] += amt;
-        if (u.team === 'player') {
+        if (u.team === world.controlTeam) {
           if (deposited === 'gold') world.playerGoldGathered += amt;
           else world.playerCrystalsGathered += amt;
         }
