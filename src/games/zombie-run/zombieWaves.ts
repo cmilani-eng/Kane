@@ -17,9 +17,10 @@ export interface Spawn {
 
 type Rng = () => number;
 
-/** The wave that brings in the giant, and how often it returns after that. */
-export const BOSS_WAVE = KINDS.rainbow.wave;
+/** A boss comes every `BOSS_EVERY` waves, starting on wave `BOSS_WAVE`: a different one each time, in index order, then round again. */
 export const BOSS_EVERY = 5;
+export const BOSS_WAVE = BOSS_EVERY;
+export const BOSS_IDS: readonly KindId[] = KIND_IDS.filter((id) => KINDS[id].boss);
 const MAX_WAVE_SIZE = 46;
 
 /** Every kind that can turn up in this wave. */
@@ -33,10 +34,15 @@ export function newKindInWave(wave: number): KindId | null {
 }
 
 export function isBossWave(wave: number): boolean {
-  return wave >= BOSS_WAVE && (wave - BOSS_WAVE) % BOSS_EVERY === 0;
+  return wave >= BOSS_WAVE && wave % BOSS_EVERY === 0;
 }
 
-/** The giant grows: half its full health on wave 5, all of it on wave 10, and on up from there. */
+/** The boss a boss wave sends. */
+export function bossOfWave(wave: number): KindId {
+  return BOSS_IDS[(wave / BOSS_EVERY - 1) % BOSS_IDS.length];
+}
+
+/** A boss grows: half its full health on wave 5, all of it on wave 10, and on up from there. */
 export function bossGrowth(wave: number): number {
   return wave / (2 * BOSS_EVERY);
 }
@@ -80,7 +86,7 @@ export function buildWave(wave: number, rng: Rng): Spawn[] {
   const fresh: KindId[] = [];
   const debut = newKindInWave(wave);
   if (debut) for (let i = 0; i < Math.min(KINDS[debut].debut, size); i++) add(fresh, debut);
-  if (isBossWave(wave) && debut !== 'rainbow') add(fresh, 'rainbow');
+  else if (isBossWave(wave)) add(fresh, bossOfWave(wave));
 
   const rest: KindId[] = [];
   while (fresh.length + rest.length < size) add(rest, pickWeighted(kinds, counts, rng));
@@ -92,8 +98,8 @@ export function buildWave(wave: number, rng: Rng): Spawn[] {
   }
   const order = [...rest];
   fresh.forEach((id, index) => {
-    // The giant comes in the middle. Any other new kind: its first is second in line, the rest spread out.
-    const slot = id === 'rainbow' ? Math.round(order.length / 2) : Math.round((index / fresh.length) * size) + 1;
+    // A boss comes in the middle. Any other new kind: its first is second in line, the rest spread out.
+    const slot = KINDS[id].boss ? Math.round(order.length / 2) : Math.round((index / fresh.length) * size) + 1;
     order.splice(Math.min(order.length, slot), 0, id);
   });
 

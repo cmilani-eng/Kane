@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from './zombieBot.testkit';
 import { KINDS, KIND_IDS } from './zombieKinds';
-import { BOSS_WAVE, bossGrowth, buildWave, isBossWave, kindsInWave, newKindInWave, waveGap, waveSize, waveToughness } from './zombieWaves';
+import { BOSS_EVERY, BOSS_IDS, BOSS_WAVE, bossGrowth, bossOfWave, buildWave, isBossWave, kindsInWave, newKindInWave, waveGap, waveSize, waveToughness } from './zombieWaves';
 
 const kindsOf = (wave: number, seed = 1): Set<string> => new Set(buildWave(wave, seeded(seed)).map((spawn) => spawn.type));
 
@@ -26,7 +26,7 @@ describe('waves', () => {
 
   it('shows a new kind early in its wave, not only at the end', () => {
     for (let wave = 2; wave <= KIND_IDS.length; wave++) {
-      if (wave === BOSS_WAVE) continue; // The giant comes mid-wave.
+      if (isBossWave(wave)) continue; // A boss comes mid-wave.
       const first = buildWave(wave, seeded(wave)).findIndex((spawn) => spawn.type === KIND_IDS[wave - 1]);
       expect(first).toBeLessThanOrEqual(2);
     }
@@ -40,15 +40,18 @@ describe('waves', () => {
     expect(waveToughness(past + 4)).toBeGreaterThan(waveToughness(past));
   });
 
-  it('send exactly one giant, on its own waves only', () => {
-    const giants = (wave: number): number => buildWave(wave, seeded(7)).filter((spawn) => spawn.type === 'rainbow').length;
-    expect(isBossWave(BOSS_WAVE)).toBe(true);
-    expect(giants(BOSS_WAVE)).toBe(1);
-    expect(giants(BOSS_WAVE + 1)).toBe(0);
-    // Every fifth wave after that, also when the wave brings in a new kind of its own.
-    expect(newKindInWave(BOSS_WAVE + 5)).not.toBeNull();
-    expect(giants(BOSS_WAVE + 5)).toBe(1);
-    expect(giants(BOSS_WAVE + 10)).toBe(1);
+  it('send one boss every fifth wave, a different one each time', () => {
+    const bossesIn = (wave: number): string[] => buildWave(wave, seeded(7)).map((spawn) => spawn.type).filter((type) => KINDS[type].boss);
+    // Every fifth place in the index is a boss, and no other place is.
+    KIND_IDS.forEach((id, index) => expect(KINDS[id].boss === true).toBe((index + 1) % BOSS_EVERY === 0));
+    expect(BOSS_IDS.length).toBeGreaterThanOrEqual(3);
+    for (let wave = 1; wave <= 40; wave++) {
+      expect(isBossWave(wave)).toBe(wave % BOSS_EVERY === 0);
+      expect(bossesIn(wave)).toEqual(isBossWave(wave) ? [bossOfWave(wave)] : []);
+      if (wave > BOSS_EVERY && isBossWave(wave)) expect(bossOfWave(wave)).not.toBe(bossOfWave(wave - BOSS_EVERY));
+    }
+    // Once every boss has been met they come round again, tougher.
+    expect(bossOfWave(BOSS_EVERY * (BOSS_IDS.length + 1))).toBe(BOSS_IDS[0]);
     expect(bossGrowth(BOSS_WAVE + 5)).toBe(bossGrowth(BOSS_WAVE) * 2);
   });
 
