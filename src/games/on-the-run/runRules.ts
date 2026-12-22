@@ -31,10 +31,11 @@ export interface ModeSpec {
 }
 
 export const MODES: Record<ModeId, ModeSpec> = {
-  // Speeds are the first version's times 4, 10 and 30, as the owner asked.
+  // Shop and Electronics run at the first version's speed times 4 and 10, as the owner asked.
+  // Crown Jewels was tried at times 30, which nobody could play; it now keeps Shop's rhythm of rows.
   shop: { lives: 3, gap: 28, twoBlocked: 0.15, power: 0.25, speed: 64, maxSpeed: 96 },
   electronics: { lives: 2, gap: 20, twoBlocked: 0.4, power: 0.15, speed: 180, maxSpeed: 280 },
-  jewels: { lives: 1, gap: 14, twoBlocked: 0.75, power: 0.03, speed: 600, maxSpeed: 900 },
+  jewels: { lives: 1, gap: 14, twoBlocked: 0.75, power: 0.03, speed: 32, maxSpeed: 48 },
 };
 
 export const LANES = 3;

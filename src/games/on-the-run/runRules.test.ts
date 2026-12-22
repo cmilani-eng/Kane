@@ -5,6 +5,7 @@ import {
   MODES,
   MODE_IDS,
   POWER_IDS,
+  SPAWN_Z,
   createRun,
   jump,
   makeRow,
@@ -59,6 +60,12 @@ describe('On the Run modes', () => {
     // "A truckload" and "very few": Crown Jewels against Shop.
     expect(per100m[2].obstacles).toBeGreaterThan(per100m[0].obstacles * 2.5);
     expect(per100m[2].powers).toBeLessThan(per100m[0].powers / 3);
+  });
+
+  it('keeps Crown Jewels playable: rows come into sight early and far enough apart to react to', () => {
+    const { gap, speed } = MODES.jewels;
+    expect(SPAWN_Z / speed).toBeGreaterThan(2);
+    expect(gap / speed).toBeGreaterThanOrEqual(0.4);
   });
 
   it('always leaves a lane open', () => {
