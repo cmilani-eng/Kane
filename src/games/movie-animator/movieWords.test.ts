@@ -7,7 +7,7 @@ describe('movieWords', () => {
     expect(cleanLine('Hello there!')).toBe('Hello there!');
     expect(cleanLine('  hi   there  ')).toBe('hi there');
     expect(cleanLine('Olá, tudo bem?')).toBe('Olá, tudo bem?');
-    expect(cleanLine('x'.repeat(60))).toHaveLength(SPEECH_TEXT_MAX);
+    expect(cleanLine('x'.repeat(600))).toHaveLength(SPEECH_TEXT_MAX);
   });
 
   it('turns away an empty line or anything that is not text', () => {

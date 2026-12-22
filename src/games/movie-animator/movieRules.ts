@@ -141,7 +141,12 @@ export const SPEECH_RECORD = 'record';
 /** The dock cell that opens the box for typing a line of your own. */
 export const SPEECH_TYPE = 'type';
 /** The longest line a player can type. */
-export const SPEECH_TEXT_MAX = 24;
+export const SPEECH_TEXT_MAX = 560;
+
+/** How long a keyframe's line stays in the air: a long typed line gets time to be read. */
+function lineHold(key: Keyframe): number {
+  return Math.max(SPEECH_HOLD, (key.text?.length ?? 0) / 14);
+}
 
 /** What a keyframe says: a dock phrase, or words the player typed (already checked by movieWords.ts). */
 export type Line = SpeechId | { readonly text: string } | { readonly voice: string };
@@ -577,7 +582,7 @@ export function setActorSpeech(
   if (!line) {
     // Mute: strip speech from the keyframe that is currently holding the air, or the nearest one.
     const speaking = keys
-      .filter((k) => keyLine(k) && k.t <= time && time < k.t + SPEECH_HOLD)
+      .filter((k) => keyLine(k) && k.t <= time && time < k.t + lineHold(k))
       .sort((a, b) => b.t - a.t)[0];
     const near = speaking ?? keys.find((k) => Math.abs(k.t - time) < 0.08);
     if (!near || !keyLine(near)) return movie;
@@ -624,7 +629,7 @@ function speakingKey(keys: readonly Keyframe[], t: number): Keyframe | undefined
   let best: Keyframe | undefined;
   for (const k of keys) {
     if (!keyLine(k)) continue;
-    if (k.t <= t && t < k.t + SPEECH_HOLD && (!best || k.t >= best.t)) best = k;
+    if (k.t <= t && t < k.t + lineHold(k) && (!best || k.t >= best.t)) best = k;
   }
   return best;
 }
