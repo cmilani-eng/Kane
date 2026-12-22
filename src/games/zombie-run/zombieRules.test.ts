@@ -16,6 +16,7 @@ import {
   REPAIR_AMOUNT,
   SHOVE_BACK,
   WAVE_REPAIR,
+  WEAPONS,
   ZAP_DAMAGE,
   createRun,
   isFaded,
@@ -23,6 +24,7 @@ import {
   reload,
   shoot,
   stepRun,
+  switchWeapon,
   waveBonus,
   type PowerId,
   type Run,
@@ -137,6 +139,31 @@ describe('the rifle', () => {
     expect(run.streak).toBe(2);
     expect(fire(run, [5, 5])).toContain('miss');
     expect(run).toMatchObject({ streak: 0, bestStreak: 2, shots: 3, hits: 2 });
+  });
+  it('swaps to another weapon empty, so a swap costs a reload and never a free magazine', () => {
+    const run = emptyRun();
+    expect(switchWeapon(run, 'sniper')).toEqual([]);
+    expect(switchWeapon(run, 'popper')).toEqual(['reload']);
+    expect(shoot(run, 5, 5, rng)).toEqual([]);
+    pass(run, WEAPONS.popper.reload + STEP);
+    expect(run.ammo).toBe(WEAPONS.popper.mag);
+  });
+
+  it('has a scatter gun that hurts the whole clump, and a popper that fires small rounds fast', () => {
+    const run = emptyRun();
+    const front = place(run, 'orange', 0, 0.3);
+    const beside = place(run, 'orange', 0.12, 0.3);
+    const far = place(run, 'orange', -0.8, 0.9);
+    switchWeapon(run, 'scatter');
+    fire(run, () => bodyOf(front));
+    expect(front.hp).toBe(front.maxHp - WEAPONS.scatter.body * 2);
+    expect(beside.hp).toBe(beside.maxHp - WEAPONS.scatter.body);
+    expect(far.hp).toBe(far.maxHp);
+
+    switchWeapon(run, 'popper');
+    fire(run, () => bodyOf(far));
+    expect(far.hp).toBe(far.maxHp - WEAPONS.popper.body);
+    expect(run.bolt).toBe(WEAPONS.popper.bolt);
   });
 });
 

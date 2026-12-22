@@ -13,6 +13,7 @@ import {
   HORIZON_Y,
   PAUSE_BUTTON,
   RELOAD_BUTTON,
+  WEAPON_BUTTON,
   VIEW_H,
   VIEW_W,
   boardOf,
@@ -26,9 +27,8 @@ import {
   FENCE_MAX,
   FX_SECONDS,
   INTRO_SECONDS,
-  MAG_SIZE,
   POWER_SECONDS,
-  RELOAD_TIME,
+  WEAPONS,
   TIMED_POWERS,
   accuracy,
   isFaded,
@@ -37,6 +37,7 @@ import {
   type Fx,
   type FxLabel,
   type PowerId,
+  type WeaponId,
   type Run,
   type Zombie,
 } from './zombieRules';
@@ -49,6 +50,7 @@ const TAU = Math.PI * 2;
 export interface ZombieLabels {
   readonly kind: Readonly<Record<KindId, string>>;
   readonly power: Readonly<Record<PowerId, string>>;
+  readonly weapon: Readonly<Record<WeaponId, string>>;
   readonly fx: Readonly<Record<FxLabel, string>>;
   readonly score: string;
   readonly fence: string;
@@ -506,6 +508,7 @@ function drawScope(ctx: Ctx, run: Run, x: number, y: number): void {
 // ---------------------------------------------------------------- readouts
 
 function drawAmmo(ctx: Ctx, run: Run, labels: ZombieLabels): void {
+  const weapon = WEAPONS[run.weapon];
   const x = 14;
   const y = VIEW_H - 56;
   panel(ctx, x, y, 176, 44, 12, 'rgba(8,14,28,0.72)');
@@ -516,9 +519,12 @@ function drawAmmo(ctx: Ctx, run: Run, labels: ZombieLabels): void {
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     ctx.fillRect(x + 14, y + 28, 148, 7);
     ctx.fillStyle = '#ffe28a';
-    ctx.fillRect(x + 14, y + 28, 148 * (1 - run.reload / RELOAD_TIME), 7);
+    ctx.fillRect(x + 14, y + 28, 148 * (1 - run.reload / weapon.reload), 7);
+  } else if (weapon.mag > 5) {
+    // Too many rounds to draw one by one.
+    say(ctx, `${run.ammo} / ${weapon.mag}`, x + 88, y + 23, 20, '#f2c14e', 'center', 900);
   } else {
-    for (let i = 0; i < MAG_SIZE; i++) {
+    for (let i = 0; i < weapon.mag; i++) {
       // A round: brass case, pointed tip. Spent ones are left as outlines.
       const bx = x + 18 + i * 30;
       ctx.fillStyle = i < run.ammo ? '#f2c14e' : 'rgba(255,255,255,0.16)';
@@ -533,10 +539,15 @@ function drawAmmo(ctx: Ctx, run: Run, labels: ZombieLabels): void {
   }
 
   const key = RELOAD_BUTTON;
-  const ready = run.ammo < MAG_SIZE && run.reload <= 0 && run.powers.rapid <= 0;
+  const ready = run.ammo < weapon.mag && run.reload <= 0 && run.powers.rapid <= 0;
   panel(ctx, key.x, key.y + 4, key.w, key.h - 4, 12, 'rgba(0,0,0,0.35)');
   panel(ctx, key.x, key.y, key.w, key.h - 4, 12, ready ? '#7be0ff' : 'rgba(123,224,255,0.35)');
   say(ctx, labels.reload, key.x + key.w / 2, key.y + (key.h - 4) / 2, 15, '#06121f', 'center', 900);
+
+  const swap = WEAPON_BUTTON;
+  panel(ctx, swap.x, swap.y + 4, swap.w, swap.h - 4, 12, 'rgba(0,0,0,0.35)');
+  panel(ctx, swap.x, swap.y, swap.w, swap.h - 4, 12, '#ffd23f');
+  say(ctx, labels.weapon[run.weapon], swap.x + swap.w / 2, swap.y + (swap.h - 4) / 2, 13, '#06121f', 'center', 900);
 }
 
 function drawPowers(ctx: Ctx, run: Run, labels: ZombieLabels): void {

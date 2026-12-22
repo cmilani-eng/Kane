@@ -27,12 +27,34 @@ type Rng = () => number;
 
 // ---------------------------------------------------------------- the rifle
 
-export const MAG_SIZE = 5;
+export const WEAPON_IDS = ['sniper', 'scatter', 'popper'] as const;
+export type WeaponId = (typeof WEAPON_IDS)[number];
+
+export interface Weapon {
+  readonly mag: number;
+  /** Seconds between two shots. */
+  readonly bolt: number;
+  readonly reload: number;
+  readonly body: number;
+  readonly head: number;
+  /** How far a shot spreads on the picture at arm's length, hurting everything inside. 0 for a single round. */
+  readonly spread: number;
+}
+
+/** The sniper rifle hits hard and slowly, the scatter gun hurts a whole clump, the popper sprays small rounds. */
+export const WEAPONS: Readonly<Record<WeaponId, Weapon>> = {
+  sniper: { mag: 5, bolt: 0.5, reload: 1.3, body: 50, head: 150, spread: 0 },
+  scatter: { mag: 2, bolt: 0.45, reload: 1.4, body: 60, head: 90, spread: 70 },
+  popper: { mag: 18, bolt: 0.11, reload: 1.8, body: 20, head: 45, spread: 0 },
+};
+
+/** The sniper rifle's own numbers: every run starts with it. */
+export const MAG_SIZE = WEAPONS.sniper.mag;
 /** Seconds to work the bolt between two shots. */
-export const BOLT_TIME = 0.5;
-export const RELOAD_TIME = 1.3;
-export const BODY_DAMAGE = 50;
-export const HEAD_DAMAGE = 150;
+export const BOLT_TIME = WEAPONS.sniper.bolt;
+export const RELOAD_TIME = WEAPONS.sniper.reload;
+export const BODY_DAMAGE = WEAPONS.sniper.body;
+export const HEAD_DAMAGE = WEAPONS.sniper.head;
 /** A headshot pop scores half as much again. */
 export const HEAD_BONUS = 1.5;
 
@@ -166,6 +188,7 @@ export interface Run {
   headshots: number;
   streak: number;
   bestStreak: number;
+  weapon: WeaponId;
   ammo: number;
   /** Seconds until the bolt is home and the rifle can fire again. */
   bolt: number;
@@ -227,6 +250,7 @@ export function createRun(mode: Mode, rng: Rng, practiceKinds: readonly KindId[]
     headshots: 0,
     streak: 0,
     bestStreak: 0,
+    weapon: 'sniper',
     ammo: MAG_SIZE,
     bolt: 0,
     reload: 0,
@@ -322,8 +346,18 @@ export function accuracy(run: Run): number {
 
 /** Put a fresh magazine in. Does nothing with a full one, mid-reload or under Rapid Fire. */
 export function reload(run: Run): RunEvent[] {
-  if (run.over || run.reload > 0 || run.ammo >= MAG_SIZE || run.powers.rapid > 0) return [];
-  run.reload = RELOAD_TIME;
+  if (run.over || run.reload > 0 || run.ammo >= WEAPONS[run.weapon].mag || run.powers.rapid > 0) return [];
+  run.reload = WEAPONS[run.weapon].reload;
+  return ['reload'];
+}
+
+/** Take up another weapon. It comes out empty, so a swap costs that weapon's reload. */
+export function switchWeapon(run: Run, id: WeaponId): RunEvent[] {
+  if (run.over || run.weapon === id) return [];
+  run.weapon = id;
+  run.ammo = 0;
+  run.bolt = 0;
+  run.reload = WEAPONS[id].reload;
   return ['reload'];
 }
 
@@ -401,7 +435,7 @@ function collect(run: Run, balloon: Balloon, rng: Rng, events: RunEvent[]): void
   } else for (const zombie of run.zombies) zombie.d = Math.min(1, zombie.d + SHOVE_BACK);
   if (power === 'rapid') {
     run.reload = 0;
-    run.ammo = MAG_SIZE;
+    run.ammo = WEAPONS[run.weapon].mag;
   }
 }
 
@@ -425,7 +459,8 @@ export function shoot(run: Run, px: number, py: number, rng: Rng, slop = 0): Run
 
   const events: RunEvent[] = ['shot'];
   if (!rapid) run.ammo--;
-  run.bolt = rapid ? RAPID_BOLT : BOLT_TIME;
+  const weapon = WEAPONS[run.weapon];
+  run.bolt = rapid ? Math.min(RAPID_BOLT, weapon.bolt) : weapon.bolt;
   run.shots++;
   run.fx.push({ type: 'spark', x: px, y: py, age: 0 });
 
@@ -437,8 +472,10 @@ export function shoot(run: Run, px: number, py: number, rng: Rng, slop = 0): Run
   }
   let struck = balloon ? true : strike(run, px, py, rng, slop, events);
 
-  if (run.powers.blast > 0 && py > HORIZON_Y - 30) {
-    const reach = BLAST_RADIUS * Math.max(0.4, (py - HORIZON_Y) / 300 + 0.35);
+  // A scatter gun always spreads; Blast Rounds make any weapon do it, and wider.
+  const spread = Math.max(weapon.spread, run.powers.blast > 0 ? BLAST_RADIUS : 0);
+  if (spread > 0 && py > HORIZON_Y - 30) {
+    const reach = spread * Math.max(0.4, (py - HORIZON_Y) / 300 + 0.35);
     run.fx.push({ type: 'blast', x: px, y: py, r: reach, age: 0 });
     for (const zombie of [...run.zombies]) {
       if (isFaded(zombie) || !run.zombies.includes(zombie)) continue;
@@ -451,7 +488,7 @@ export function shoot(run: Run, px: number, py: number, rng: Rng, slop = 0): Run
         events.push('hit');
         struck = true;
       }
-      damage(run, zombie, BODY_DAMAGE, false, rng, events);
+      damage(run, zombie, weapon.body, false, rng, events);
     }
   }
 
@@ -460,7 +497,7 @@ export function shoot(run: Run, px: number, py: number, rng: Rng, slop = 0): Run
     run.fx.push({ type: 'label', x: px, y: py - 14, label: 'miss', age: 0 });
     events.push('miss');
   }
-  if (run.ammo <= 0 && !rapid) run.reload = RELOAD_TIME;
+  if (run.ammo <= 0 && !rapid) run.reload = weapon.reload;
   return events;
 }
 
@@ -493,7 +530,8 @@ function strike(run: Run, px: number, py: number, rng: Rng, slop: number, events
     hitCounts(run, head);
     if (head) run.fx.push({ type: 'label', x: px, y: py - 14, label: 'head', age: 0 });
     events.push(head ? 'head' : 'hit');
-    damage(run, zombie, (head ? HEAD_DAMAGE : BODY_DAMAGE) * (run.powers.heavy > 0 ? 2 : 1), head, rng, events);
+    const weapon = WEAPONS[run.weapon];
+    damage(run, zombie, (head ? weapon.head : weapon.body) * (run.powers.heavy > 0 ? 2 : 1), head, rng, events);
     return true;
   }
 
@@ -665,7 +703,7 @@ export function stepRun(run: Run, dt: number, rng: Rng): RunEvent[] {
   if (run.reload > 0) {
     run.reload = Math.max(0, run.reload - dt);
     if (run.reload === 0) {
-      run.ammo = MAG_SIZE;
+      run.ammo = WEAPONS[run.weapon].mag;
       events.push('reloaded');
     }
   }
