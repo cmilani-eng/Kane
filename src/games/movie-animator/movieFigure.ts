@@ -6,7 +6,7 @@
  * Called by: movieArt.ts, movieExport.ts, movieIcons.ts
  * Tested by: movieFigure.test.ts
  */
-import { figureJoints, type FigureJoints } from './moviePose';
+import { figureJoints, propMotion, type FigureJoints } from './moviePose';
 import type { ObjectKind, PoseId, StickColor } from './movieRules';
 import { shade, type Shape } from './movieShapes';
 
@@ -332,7 +332,12 @@ export function objectShapes(
   scale: number,
   stretch = 1,
   noShadow = false,
+  /** Where the prop is in its own little cycle (0..1); left out, it holds still. */
+  phase?: number,
 ): Shape[] {
+  const motion = phase === undefined ? null : propMotion(kind, phase);
+  stretch *= motion?.stretch ?? 1;
+  const wiggle = motion?.wiggle ?? 0;
   const s = scale * 0.6;
   const base = cy + s * 0.5;
   const squeeze = 1 / Math.sqrt(Math.max(0.4, stretch));
@@ -343,7 +348,7 @@ export function objectShapes(
   const H = (h: number): number => h * s * stretch;
   const R = (r: number): number => r * s * Math.min(squeeze, stretch);
   const wide = kind === 'car' || kind === 'bench' || kind === 'house' ? 0.5 : kind === 'balloon' ? 0.14 : 0.3;
-  const out: Shape[] = noShadow ? [] : [ground(cx, base, scale, 0, wide)];
+  const out: Shape[] = [];
   const edge = 0x0a1422;
 
   switch (kind) {
@@ -489,7 +494,7 @@ export function objectShapes(
       for (const side of [-1, 1]) {
         out.push({ k: 'poly', p: [X(side * 0.2), Y(0.05), X(side * 0.52), Y(0.5), X(side * 0.2), Y(0.36)], c: 0xe23d4a });
       }
-      out.push({ k: 'poly', p: [X(-0.14), Y(0.34), X(0), Y(0.62), X(0.14), Y(0.34)], c: 0xff9d3c });
+      out.push({ k: 'poly', p: [X(-0.14), Y(0.34), X(0), Y(0.62 + wiggle * 0.07), X(0.14), Y(0.34)], c: 0xff9d3c });
       out.push({ k: 'poly', p: [X(-0.07), Y(0.34), X(0), Y(0.5), X(0.07), Y(0.34)], c: 0xffe98a });
       out.push({ k: 'oval', x: X(0), y: Y(-0.24), rx: W(0.29) + 2.5, ry: H(0.66) + 2.5, c: edge, a: 0.6 });
       out.push({ k: 'oval', x: X(0), y: Y(-0.24), rx: W(0.29), ry: H(0.66), c: hull });
@@ -517,7 +522,7 @@ export function objectShapes(
       for (const dx of [-0.42, -0.14, 0.14, 0.42]) out.push({ k: 'disc', x: X(dx), y: Y(0.32), r: R(0.045), c: 0xe23d4a });
       for (const [dx, c] of [[-0.2, 0x3aa0ff], [0, 0xffd23f], [0.2, 0x35d07f]] as const) {
         out.push({ k: 'line', p: [X(dx), Y(-0.22), X(dx), Y(-0.46)], w: Math.max(2, W(0.05)), c });
-        out.push({ k: 'oval', x: X(dx), y: Y(-0.54), rx: R(0.05), ry: R(0.08), c: 0xff9d3c });
+        out.push({ k: 'oval', x: X(dx + wiggle * 0.015), y: Y(-0.54), rx: R(0.05), ry: R(0.08 + wiggle * 0.015), c: 0xff9d3c });
         out.push({ k: 'oval', x: X(dx), y: Y(-0.52), rx: R(0.025), ry: R(0.045), c: 0xffe98a });
       }
       break;
@@ -548,7 +553,7 @@ export function objectShapes(
     case 'dog': {
       const fur = 0xc98a52;
       const dark = 0x8a5a30;
-      out.push({ k: 'line', p: [X(-0.5), Y(0.02), X(-0.72), Y(-0.28)], w: Math.max(3, W(0.09)), c: fur });
+      out.push({ k: 'line', p: [X(-0.5), Y(0.02), X(-0.72 + wiggle * 0.12), Y(-0.28)], w: Math.max(3, W(0.09)), c: fur });
       for (const lx of [-0.34, -0.18, 0.2, 0.36]) out.push({ k: 'line', p: [X(lx), Y(0.2), X(lx), Y(0.48)], w: Math.max(3, W(0.1)), c: lx === -0.18 || lx === 0.2 ? dark : fur });
       out.push({ k: 'oval', x: X(0), y: Y(0.1), rx: W(0.52) + 2.5, ry: H(0.25) + 2.5, c: edge, a: 0.6 });
       out.push({ k: 'disc', x: X(0.5), y: Y(-0.2), r: R(0.27) + 2.5, c: edge, a: 0.6 });
@@ -564,5 +569,18 @@ export function objectShapes(
       break;
     }
   }
-  return out;
+  const shadow: Shape[] = noShadow ? [] : [ground(cx, base, scale, -(motion?.lift ?? 0), wide)];
+  if (!motion || (motion.lift === 0 && motion.sway === 0)) return [...shadow, ...out];
+  // Lifting moves everything up; swaying leans it, the top furthest, with the foot planted.
+  const up = motion.lift * s;
+  const lean = (y: number): number => motion.sway * (base - y);
+  const moved = out.map((shape): Shape => {
+    if (shape.k === 'poly' || shape.k === 'line') {
+      return { ...shape, p: shape.p.map((v, n) => (n % 2 ? v - up : v + lean(shape.p[n + 1]!))) };
+    }
+    if (shape.k === 'wash') return shape;
+    const mid = shape.k === 'box' ? shape.y + shape.h / 2 : shape.y;
+    return { ...shape, x: shape.x + lean(mid), y: shape.y - up };
+  });
+  return [...shadow, ...moved];
 }

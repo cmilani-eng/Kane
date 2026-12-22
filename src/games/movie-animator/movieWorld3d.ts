@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { ActorSample, BodyType, ObjectKind, SceneId } from './movieRules';
 import { nightScene, sceneColors } from './movieArt';
-import { applyPose, makeCharacter, makeObject } from './movieCast3d';
+import { animateProp, applyPose, makeCharacter, makeObject } from './movieCast3d';
 import { paintGroundTile, paintSkyWall } from './movieStageArt';
 
 export interface MovieWorld3d {
@@ -281,9 +281,10 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
         // Map the movie's coordinates onto the floor plane.
         group.position.x = (sample.x - 0.5) * SPAN_X;
         group.position.z = (sample.y - MID_Y) * SPAN_Z;
+        const own = sample.kind === 'character' ? 1 : animateProp(group, sample.variant as ObjectKind, sample.phase);
         if (sample.kind === 'character') applyPose(group, sample);
         // Squash and stretch from the floor up.
-        const stretch = sample.stretch ?? 1;
+        const stretch = (sample.stretch ?? 1) * own;
         const squeeze = 1 / Math.sqrt(Math.max(0.4, stretch));
         group.scale.set(squeeze, stretch, squeeze);
 

@@ -179,7 +179,7 @@ export function paintMovieFrame(
       const cx = sample.x * w;
       const cy = sample.y * h;
       if (sample.kind === 'object') {
-        paintShapes(ctx, objectShapes(sample.variant as ObjectKind, cx, cy, scale, sample.stretch));
+        paintShapes(ctx, objectShapes(sample.variant as ObjectKind, cx, cy, scale, sample.stretch, false, sample.phase));
       } else if (movie.mode === '2d') {
         paintShapes(
           ctx,
