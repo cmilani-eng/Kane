@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGS } from '../../i18n/messages';
+import { CATALOGS } from '../../i18n';
 import { t } from '../../i18n';
 import { createBattlefieldWorld } from '../../gameplay/battlefield/battlefieldWorld';
 import { countIdleMilitary } from '../../gameplay/battlefield/idleMilitary';

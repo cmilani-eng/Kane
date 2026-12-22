@@ -6,7 +6,7 @@
 import './styles.css';
 import Phaser from 'phaser';
 import { BRAND } from './config/brand';
-import { applyDocumentLanguage, applyPickerDocumentChrome } from './i18n';
+import { applyDocumentLanguage, applyPickerDocumentChrome, getLocale, loadLocale } from './i18n';
 import { GamePickerScene } from './presentation/scenes/GamePickerScene';
 import { releaseKeyCapturesBetweenScenes } from './presentation/input/keyCaptures';
 import { reportVisit } from './scoreboard/scoreboard';
@@ -16,6 +16,8 @@ if (!parent) {
   throw new Error('#app root missing');
 }
 
+// t() is synchronous: the saved locale's catalog must be in before anything draws.
+await loadLocale(getLocale());
 applyDocumentLanguage();
 applyPickerDocumentChrome();
 reportVisit(); // counts this browser once for the site scoreboard; never blocks the page

@@ -5,10 +5,9 @@
  */
 import type { BuildingTypeId } from '../data/buildings';
 import type { UnitTypeId } from '../data/units';
-import { CATALOGS, enGB, type MessageKey } from './messages';
+import { enGB, type Catalog, type MessageKey } from './messages';
 
 export type { MessageKey } from './messages';
-export { CATALOGS } from './messages';
 
 export const LOCALES = ['en-GB', 'pt-BR', 'es'] as const;
 export type LocaleId = (typeof LOCALES)[number];
@@ -20,6 +19,24 @@ export const LOCALE_CHOICES: { id: LocaleId; short: string; label: string }[] = 
   { id: 'pt-BR', short: 'PT', label: 'Português (BR)' },
   { id: 'es', short: 'ES', label: 'Español' },
 ];
+
+/**
+ * Loaded catalogs. Only en-GB ships in the entry chunk; pt-BR and es are fetched on demand, and
+ * until then stand in as en-GB, which is also the per-key fallback.
+ */
+export const CATALOGS: Record<LocaleId, Catalog> = { 'en-GB': enGB, 'pt-BR': enGB, es: enGB };
+const loaded = new Set<LocaleId>(['en-GB']);
+
+/** Fetches a locale's catalog. Resolves either way: a failed fetch leaves the en-GB fallback. */
+export async function loadLocale(locale: LocaleId): Promise<void> {
+  if (loaded.has(locale)) return;
+  try {
+    CATALOGS[locale] = locale === 'pt-BR' ? (await import('./messages.ptBR')).ptBR : (await import('./messages.es')).es;
+    loaded.add(locale);
+  } catch {
+    // Offline or a stale chunk: the player keeps English rather than a broken page.
+  }
+}
 
 type Vars = Record<string, string | number>;
 type SpeciesId = 'brutes' | 'nobles' | 'weirdos';
@@ -43,7 +60,14 @@ export function getLocale(): LocaleId {
   return sessionLocale ?? DEFAULT_LOCALE;
 }
 
+/** Switches locale. A catalog not yet fetched is loaded first, so the UI never flashes English. */
 export function setLocale(next: LocaleId): void {
+  if (getLocale() === next) return;
+  if (loaded.has(next)) commitLocale(next);
+  else void loadLocale(next).then(() => commitLocale(next));
+}
+
+function commitLocale(next: LocaleId): void {
   if (getLocale() === next) return;
   sessionLocale = next;
   try {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGS, type MessageKey } from '../../i18n/messages';
+import { CATALOGS, type MessageKey } from '../../i18n';
 
 describe('pause rematch copy', () => {
   it('exposes Rematch on the pause catalog in every locale', () => {
