@@ -1683,6 +1683,34 @@ export const enGB = {
   'zombie.over.newBest': '🏆 New best!',
   'zombie.over.met': 'New in your index: {names}',
   'zombie.over.again': 'PLAY AGAIN',
+  // On the Run
+  'hub.run.title': 'On the Run',
+  'hub.run.tagline': 'Dash. Dodge. Escape.',
+  'hub.run.blurb':
+    'Grab the loot and leg it! Dodge crates across three lanes, jump the barriers and snap up power-ups in three getaways: Shop, Electronics and Crown Jewels.',
+  'board.why.run': 'No score here yet: your best runs stay on your device',
+  'run.pill': 'Getaway runner',
+  'run.copy':
+    'You have the loot. Now run! Switch lanes to dodge the crates, jump the low barriers and grab power-ups. Pick your getaway: the hearts are your lives.',
+  'run.controls':
+    'Keys: ← → switch lanes · ↑ or Space jumps · Esc pauses. Touch: swipe left, right or up, or tap a side of the screen.',
+  'run.mode.shop': 'Shop',
+  'run.mode.electronics': 'Electronics',
+  'run.mode.jewels': 'Crown Jewels',
+  'run.best': '🏆 Best: Shop {shop} · Electronics {electronics} · Crown Jewels {jewels}',
+  'run.noBest': 'No runs yet. How far can you get?',
+  'run.power.shield': 'Shield',
+  'run.power.magnet': 'Magnet',
+  'run.power.double': 'Double loot',
+  'run.pause.pill': 'Paused',
+  'run.pause.resume': 'RESUME',
+  'run.pause.menu': 'CHANGE GETAWAY',
+  'run.over.pill': 'Caught',
+  'run.over.title': 'BUSTED!',
+  'run.over.stats': 'Score: {score}\nDistance: {metres} m · Loot: {loot}',
+  'run.over.newBest': '🏆 New best!',
+  'run.over.best': 'Best in {mode}: {score}',
+  'run.over.again': 'RUN AGAIN',
 } as const;
 
 export type MessageKey = keyof typeof enGB;
@@ -3369,6 +3397,34 @@ export const ptBR = {
   'zombie.over.newBest': '🏆 Novo recorde!',
   'zombie.over.met': 'Novos no seu índice: {names}',
   'zombie.over.again': 'JOGAR DE NOVO',
+  // On the Run
+  'hub.run.title': 'On the Run',
+  'hub.run.tagline': 'Corra. Desvie. Escape.',
+  'hub.run.blurb':
+    'Pegue o tesouro e corra! Desvie das caixas em três pistas, pule as barreiras e pegue poderes em três fugas: Loja, Eletrônicos e Joias da Coroa.',
+  'board.why.run': 'Ainda sem pontos aqui: suas melhores fugas ficam no seu aparelho',
+  'run.pill': 'Corrida de fuga',
+  'run.copy':
+    'Você está com o tesouro. Agora corra! Troque de pista para desviar das caixas, pule as barreiras baixas e pegue poderes. Escolha sua fuga: os corações são suas vidas.',
+  'run.controls':
+    'Teclas: ← → trocam de pista · ↑ ou Espaço pula · Esc pausa. Toque: deslize para a esquerda, direita ou para cima, ou toque em um lado da tela.',
+  'run.mode.shop': 'Loja',
+  'run.mode.electronics': 'Eletrônicos',
+  'run.mode.jewels': 'Joias da Coroa',
+  'run.best': '🏆 Recorde: Loja {shop} · Eletrônicos {electronics} · Joias da Coroa {jewels}',
+  'run.noBest': 'Nenhuma fuga ainda. Até onde você chega?',
+  'run.power.shield': 'Escudo',
+  'run.power.magnet': 'Ímã',
+  'run.power.double': 'Tesouro em dobro',
+  'run.pause.pill': 'Pausado',
+  'run.pause.resume': 'CONTINUAR',
+  'run.pause.menu': 'TROCAR DE FUGA',
+  'run.over.pill': 'Pego',
+  'run.over.title': 'PEGARAM VOCÊ!',
+  'run.over.stats': 'Pontos: {score}\nDistância: {metres} m · Tesouro: {loot}',
+  'run.over.newBest': '🏆 Novo recorde!',
+  'run.over.best': 'Recorde em {mode}: {score}',
+  'run.over.again': 'CORRER DE NOVO',
 } satisfies Catalog;
 
 export const es = {
@@ -5051,6 +5107,34 @@ export const es = {
   'zombie.over.newBest': '🏆 ¡Nuevo récord!',
   'zombie.over.met': 'Nuevos en tu índice: {names}',
   'zombie.over.again': 'JUGAR OTRA VEZ',
+  // On the Run
+  'hub.run.title': 'On the Run',
+  'hub.run.tagline': 'Corre. Esquiva. Escapa.',
+  'hub.run.blurb':
+    'Agarra el botín y corre. Esquiva las cajas en tres carriles, salta las barreras y atrapa poderes en tres huidas: Tienda, Electrónica y Joyas de la Corona.',
+  'board.why.run': 'Aún sin puntos aquí: tus mejores huidas se quedan en tu dispositivo',
+  'run.pill': 'Carrera de huida',
+  'run.copy':
+    'Tienes el botín. ¡Ahora corre! Cambia de carril para esquivar las cajas, salta las barreras bajas y atrapa poderes. Elige tu huida: los corazones son tus vidas.',
+  'run.controls':
+    'Teclas: ← → cambian de carril · ↑ o Espacio salta · Esc pausa. Táctil: desliza a la izquierda, a la derecha o hacia arriba, o toca un lado de la pantalla.',
+  'run.mode.shop': 'Tienda',
+  'run.mode.electronics': 'Electrónica',
+  'run.mode.jewels': 'Joyas de la Corona',
+  'run.best': '🏆 Récord: Tienda {shop} · Electrónica {electronics} · Joyas de la Corona {jewels}',
+  'run.noBest': 'Aún no hay huidas. ¿Hasta dónde llegas?',
+  'run.power.shield': 'Escudo',
+  'run.power.magnet': 'Imán',
+  'run.power.double': 'Botín doble',
+  'run.pause.pill': 'En pausa',
+  'run.pause.resume': 'CONTINUAR',
+  'run.pause.menu': 'CAMBIAR DE HUIDA',
+  'run.over.pill': 'Atrapado',
+  'run.over.title': '¡TE ATRAPARON!',
+  'run.over.stats': 'Puntos: {score}\nDistancia: {metres} m · Botín: {loot}',
+  'run.over.newBest': '🏆 ¡Nuevo récord!',
+  'run.over.best': 'Récord en {mode}: {score}',
+  'run.over.again': 'CORRER OTRA VEZ',
 } satisfies Catalog;
 
 export const CATALOGS = {

@@ -66,6 +66,7 @@ const CARD_COLORS: Record<string, { accent: string; edge: string }> = {
   'chess-masters': { accent: '#ffa24d', edge: '#b0601c' },
   'ragdoll-physics': { accent: '#4dedc4', edge: '#1c9478' },
   'zombie-run': { accent: '#ff7a6b', edge: '#a83a30' },
+  'on-the-run': { accent: '#6fa8ff', edge: '#2f5fb5' },
   'movie-animator': { accent: '#ff9f43', edge: '#b85c12' },
 };
 const DEFAULT_CARD_COLORS = { accent: '#7be0ff', edge: '#328da8' };
@@ -78,6 +79,7 @@ const BLURB_KEYS: Record<string, MessageKey> = {
   'chess-masters': 'hub.chess.blurb',
   'ragdoll-physics': 'hub.ragdoll.blurb',
   'zombie-run': 'hub.zombie.blurb',
+  'on-the-run': 'hub.run.blurb',
   'movie-animator': 'hub.movie.blurb',
 };
 
@@ -89,6 +91,7 @@ const TITLE_KEYS: Record<string, MessageKey> = {
   'chess-masters': 'hub.chess.title',
   'ragdoll-physics': 'hub.ragdoll.title',
   'zombie-run': 'hub.zombie.title',
+  'on-the-run': 'hub.run.title',
   'movie-animator': 'hub.movie.title',
 };
 
@@ -100,6 +103,7 @@ const TAGLINE_KEYS: Record<string, MessageKey> = {
   'chess-masters': 'hub.chess.tagline',
   'ragdoll-physics': 'hub.ragdoll.tagline',
   'zombie-run': 'hub.zombie.tagline',
+  'on-the-run': 'hub.run.tagline',
   'movie-animator': 'hub.movie.tagline',
 };
 

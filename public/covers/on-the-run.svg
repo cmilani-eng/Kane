@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1290 774" role="img" aria-hidden="true">
+  <!-- On the Run cover: the three-lane road at dusk seen from behind the runner, with crates,
+       a barrier, loot and the three power-ups ahead. Built from the game's own shapes
+       (OnTheRunScene.ts). -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1a4a"/><stop offset="1" stop-color="#6a4a9a"/></linearGradient>
+  </defs>
+  <rect width="1290" height="774" fill="#353a66"/>
+  <rect width="1290" height="250" fill="url(#sky)"/>
+  <g fill="#4b3f8f">
+    <rect x="0" y="170" width="105" height="80"/><rect x="108" y="120" width="105" height="130"/><rect x="216" y="190" width="105" height="60"/>
+    <rect x="324" y="145" width="105" height="105"/><rect x="432" y="90" width="105" height="160"/><rect x="540" y="175" width="105" height="75"/>
+    <rect x="648" y="135" width="105" height="115"/><rect x="756" y="200" width="105" height="50"/><rect x="864" y="105" width="105" height="145"/>
+    <rect x="972" y="160" width="105" height="90"/><rect x="1080" y="130" width="105" height="120"/><rect x="1188" y="185" width="105" height="65"/>
+  </g>
+  <polygon points="645,250 60,774 1230,774" fill="#1d2038"/>
+  <g fill="#5ff2ff" opacity="0.85">
+    <polygon points="552,330 558,330 538,400 530,400"/><polygon points="738,330 732,330 752,400 760,400"/>
+    <polygon points="512,470 522,470 488,590 474,590"/><polygon points="778,470 768,470 802,590 816,590"/>
+    <polygon points="440,680 456,680 430,774 410,774"/><polygon points="850,680 834,680 860,774 880,774"/>
+  </g>
+  <!-- far row: crate, loot, barrier -->
+  <rect x="528" y="318" width="52" height="52" fill="#7a8bd6"/><rect x="528" y="318" width="52" height="8" fill="#000" opacity="0.22"/>
+  <circle cx="645" cy="350" r="10" fill="#ffd23f"/><circle cx="645" cy="326" r="8" fill="#ffd23f"/>
+  <rect x="704" y="352" width="62" height="12" fill="#e5484d"/><rect x="728" y="352" width="14" height="12" fill="#fff"/>
+  <!-- near row: shield, crate, star and magnet -->
+  <circle cx="420" cy="500" r="52" fill="#fff" opacity="0.22"/><circle cx="420" cy="500" r="34" fill="#3d8bff"/><circle cx="420" cy="500" r="20" fill="none" stroke="#fff" stroke-width="6"/>
+  <ellipse cx="870" cy="560" rx="80" ry="14" fill="#000" opacity="0.25"/>
+  <rect x="802" y="420" width="136" height="140" fill="#7a8bd6"/><rect x="802" y="420" width="136" height="22" fill="#000" opacity="0.22"/><rect x="824" y="462" width="92" height="76" fill="#fff" opacity="0.18"/>
+  <circle cx="645" cy="470" r="46" fill="#fff" opacity="0.22"/>
+  <polygon points="645,438 673,486 617,486" fill="#ffc21a"/><polygon points="645,502 673,454 617,454" fill="#ffc21a"/>
+  <!-- the runner -->
+  <ellipse cx="645" cy="720" rx="78" ry="16" fill="#000" opacity="0.25"/>
+  <rect x="603" y="622" width="34" height="96" fill="#1b1f2a"/><rect x="654" y="622" width="34" height="74" fill="#1b1f2a"/>
+  <rect x="588" y="506" width="114" height="126" rx="18" fill="#f5f8ff"/>
+  <g fill="#1b1f2a"><rect x="588" y="527" width="114" height="15"/><rect x="588" y="563" width="114" height="15"/><rect x="588" y="599" width="114" height="15"/></g>
+  <rect x="630" y="488" width="30" height="24" fill="#e8b88a"/>
+  <circle cx="645" cy="464" r="39" fill="#1b1f2a"/>
+  <circle cx="705" cy="548" r="45" fill="#c9a15a"/><circle cx="705" cy="503" r="13" fill="#8a6a2f"/>
+</svg>

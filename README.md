@@ -43,6 +43,7 @@ The live site is a **single Phaser engine**: `/` opens the picker (`GamePickerSc
 | Chess Masters | `src/games/chess-masters/` | `/?game=chess-masters` | Live |
 | Ragdoll Physics | `src/games/ragdoll-physics/` | `/?game=ragdoll-physics` | Live |
 | Zombie Run | `src/games/zombie-run/` | `/?game=zombie-run` | Experimental |
+| On the Run | `src/games/on-the-run/` | `/?game=on-the-run` | Experimental |
 | Movie Animator | `src/games/movie-animator/` | `/?game=movie-animator` | Experimental |
 | SATs Quest | `src/games/sats-quest/` | `/?game=sats-quest` | Experimental |
 

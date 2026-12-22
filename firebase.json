@@ -98,6 +98,8 @@
         { "source": "/ragdoll-physics/", "destination": "/?game=ragdoll-physics", "type": 302 },
         { "source": "/zombie-run", "destination": "/?game=zombie-run", "type": 302 },
         { "source": "/zombie-run/", "destination": "/?game=zombie-run", "type": 302 },
+        { "source": "/on-the-run", "destination": "/?game=on-the-run", "type": 302 },
+        { "source": "/on-the-run/", "destination": "/?game=on-the-run", "type": 302 },
         { "source": "/movie-animator", "destination": "/?game=movie-animator", "type": 302 },
         { "source": "/movie-animator/", "destination": "/?game=movie-animator", "type": 302 }
       ],

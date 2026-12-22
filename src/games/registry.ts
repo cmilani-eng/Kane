@@ -112,6 +112,16 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     dynamicImport: () => import('./zombie-run/index.ts'),
   },
   {
+    id: 'on-the-run',
+    title: 'On the Run',
+    tagline: 'Dash. Dodge. Escape.',
+    description: 'Grab the loot and leg it! Dodge crates across three lanes, jump the barriers and snap up power-ups in three getaways: Shop, Electronics and Crown Jewels.',
+    status: 'experimental',
+    cover: 'covers/on-the-run.svg',
+    sceneKey: 'OnTheRun',
+    dynamicImport: () => import('./on-the-run/index.ts'),
+  },
+  {
     id: 'movie-animator',
     title: 'Movie Animator',
     tagline: 'Direct. Animate. Share.',
