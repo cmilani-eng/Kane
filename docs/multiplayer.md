@@ -26,8 +26,14 @@ The label under the match clock says which path is in use: `Direct link · 42 ms
   taken by the host after the channel opens. The database fallback uses 8 ticks.
 - A click is answered at once with a ring on the ground and a sound; the units start
   moving when the order's tick comes.
-- If a browser's orders arrive late the other waits ("Waiting for your friend…"). A
-  hidden tab stops its battle, so the friend waits until it is shown again.
+- If a browser's orders arrive late the other waits ("Waiting for your friend…").
+- A hidden tab keeps its battle stepping from a worker timer
+  (`presentation/backgroundTicker.ts`), so switching tabs does not freeze the friend. A
+  phone that suspends a background tab entirely still does. The pause menu pauses both.
+- A player who is gone from the match (presence removed) and silent for 20 seconds
+  forfeits: the other is given the win. Presence alone is not enough, so a database
+  blip while orders still arrive does not end the match. Presence is written again on
+  every reconnection.
 
 ## TURN relay
 
@@ -67,7 +73,7 @@ your own (and for local testing). Those values are visible in the bundle.
 lobby, plays a match and reports the tick rate, the stalls, the delay and whether the two
 sides stayed in sync. It needs the Auth and Database emulators and a dev server; the
 header of the script lists the commands and the options for added lag, no WebRTC, a
-direct link that drops mid-match, and a rematch. With `VITE_TURN_*` pointing at a local
+direct link that drops mid-match, a hidden tab, a player who leaves, and a rematch. With `VITE_TURN_*` pointing at a local
 TURN server, `MP_NO_WEBRTC=relay` allows only relayed candidates, which checks the relay
 path.
 

@@ -132,6 +132,7 @@ import {
 } from '../../firebase/cloudProgression';
 import { ensureAmbientBgm } from '../../presentation/audio/bgm';
 import { playSfx } from '../../presentation/audio/sfx';
+import { createBackgroundTicker } from '../../presentation/backgroundTicker';
 import { RtsCamera } from '../../presentation/camera/rtsCamera';
 import { createSkirmishMap } from '../../presentation/maps/mapManager';
 import { FogOverlay } from '../../presentation/ui/fogOverlay';
@@ -212,6 +213,8 @@ type PointerMode =
  * Slightly higher in catch-up after a brief network stall so the match feels less sticky.
  */
 const MAX_SIM_STEPS_PER_FRAME = 12;
+/** Two-player: a friend who is gone and silent for this long has abandoned the match. */
+const ABANDON_MS = 20_000;
 /** How long the mark for a just-given two-player order stays on the ground. */
 const ORDER_PING_MS = 450;
 /** Ticks between state hashes that the two players compare. */
@@ -316,6 +319,10 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   /** Two-player: the live link, for the link label (which path carries orders, and the ping). */
   private matchLink: MatchTransportHandle | null = null;
   private linkText: Phaser.GameObjects.Text | null = null;
+  /** Two-player: how long the friend has been gone with nothing arriving from them. */
+  private abandonMs = 0;
+  /** Two-player: when the hidden-tab ticker last stepped the battle. */
+  private backgroundTickAt = 0;
   private linkDueMs = 0;
   /** Two-player: where this player just gave an order, shown at once while the order waits for its tick. */
   private orderPings: Array<{ x: number; y: number; lifeMs: number; attack: boolean }> = [];
@@ -356,6 +363,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.matchLink = null;
     this.linkText = null;
     this.linkDueMs = 0;
+    this.abandonMs = 0;
+    this.backgroundTickAt = 0;
     this.orderPings = [];
     this.orderPingGfx = null;
     this.outOfSync = false;
@@ -1571,6 +1580,22 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       .setDepth(94)
       .setVisible(false);
     this.orderPingGfx = this.add.graphics().setDepth(60);
+    // A hidden tab gets no frames, which would freeze the match for the friend too.
+    const ticker = createBackgroundTicker(() => this.backgroundStep(), SIM_STEP_MS);
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') {
+        this.backgroundTickAt = performance.now();
+        ticker.start();
+      } else {
+        ticker.stop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    onVisibility();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      ticker.stop();
+    });
     this.waitText = this.add
       .text(this.scale.width / 2, this.scale.height * 0.18, t('pvp.waiting'), {
         fontFamily: 'system-ui, sans-serif',
@@ -1640,7 +1665,19 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.orderPings = this.orderPings.filter((ping) => ping.lifeMs > 0);
   }
 
-  /** Two-player: the friend's presence changed. Stepping pauses while they are gone and resumes if they return. */
+  /** Two-player, tab hidden: steps the battle without drawing it, as `update` would. */
+  private backgroundStep(): void {
+    const now = performance.now();
+    const delta = Math.min(250, Math.max(0, now - this.backgroundTickAt));
+    this.backgroundTickAt = now;
+    if (!this.pvp || this.paused || this.matchResult !== 'ongoing') return;
+    this.matchElapsedMs += delta;
+    this.stepLockstep(delta);
+    const result = resultForTeam(evaluateMatch(this.world), this.me);
+    if (result !== 'ongoing') this.showEndScreen(result);
+  }
+
+  /** Two-player: the friend's presence changed. A friend who stays gone and silent forfeits. */
   private onPeerPresence(presence: PeerPresence): void {
     if (presence !== 'missing') this.peerSeen = true;
     this.peerPresence = presence;
@@ -1652,8 +1689,9 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private refreshWaitText(): void {
     if (!this.waitText || this.outOfSync) return;
     let message: string | null = null;
-    if (this.matchResult === 'ongoing' && this.peerLeft) {
-      message = t('pvp.peerLeft');
+    if (this.matchResult === 'ongoing' && this.peerLeft && this.waitingNow) {
+      const seconds = Math.max(0, Math.ceil((ABANDON_MS - this.abandonMs) / 1000));
+      message = t('pvp.peerLeftCountdown', { n: seconds });
     } else if (this.waitingNow) {
       if (!this.peerSeen) message = t('pvp.waitingJoin');
       else if (this.peerPresence === 'away') message = t('pvp.peerAway');
@@ -1674,7 +1712,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     }
     this.simAccMs += delta;
     let waiting = false;
-    for (let steps = 0; !this.peerLeft && this.simAccMs >= SIM_STEP_MS && steps < MAX_SIM_STEPS_PER_FRAME; steps++) {
+    // Presence is only a hint: while the friend's orders keep arriving the battle runs.
+    for (let steps = 0; this.simAccMs >= SIM_STEP_MS && steps < MAX_SIM_STEPS_PER_FRAME; steps++) {
       if (!lockstep.canRun(this.simTick)) {
         waiting = true;
         break;
@@ -1690,8 +1729,16 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       this.simAccMs -= SIM_STEP_MS;
     }
     if (this.simAccMs >= SIM_STEP_MS) this.simAccMs = 0;
-    this.waitingNow = waiting || this.peerLeft;
+    this.waitingNow = waiting;
+    // Gone from the match and nothing arriving: count towards a forfeit. Either one alone
+    // (a slow link, or a database blip while orders still flow) does not.
+    this.abandonMs = waiting && this.peerLeft ? this.abandonMs + delta : 0;
     this.refreshWaitText();
+    if (this.abandonMs >= ABANDON_MS) {
+      logMatchMetric('abandon', { tick: this.simTick, code: this.pvpMatch?.code });
+      this.showEndScreen('victory');
+      return;
+    }
     if (waiting && !this.wasStalling) {
       this.stallCount++;
       logMatchMetric('stall', {

@@ -1,8 +1,8 @@
 /**
  * Who is in a two-player match right now. Each player marks themselves at
  * `matches/{code}/presence/{uid}` while the battle runs. The database clears the mark when
- * that player's connection drops, and a hidden tab or open pause menu marks itself `away`,
- * since its battle stops while hidden or paused. Both players read the other's mark to tell
+ * that player's connection drops, and a hidden tab or open pause menu marks itself `away`.
+ * A paused battle stops; a hidden one keeps running where the browser allows it. Both players read the other's mark to tell
  * "still joining", "in the background" and "left".
  */
 import { onDisconnect, onValue, ref, set, type Database } from 'firebase/database';
@@ -36,11 +36,22 @@ export function announcePresence(db: Database, code: string, uid: string): Match
   const current = (): 'here' | 'away' =>
     menuPaused || document.visibilityState === 'hidden' ? 'away' : 'here';
   const onVisibility = (): void => mark(current());
+  let stopped = false;
+  // The database removes the mark when this connection drops, and does not put it back
+  // when the connection returns. So the mark is written again on every (re)connection;
+  // otherwise one network blip would show this player as gone for the rest of the match.
+  const stopConnected = onValue(ref(db, '.info/connected'), (snap) => {
+    if (stopped || snap.val() !== true) return;
+    void onDisconnect(mine).remove();
+    mark(current());
+  });
   mark(current());
   void onDisconnect(mine).remove();
   document.addEventListener('visibilitychange', onVisibility);
   return {
     stop: () => {
+      stopped = true;
+      stopConnected();
       document.removeEventListener('visibilitychange', onVisibility);
       void onDisconnect(mine).cancel();
       mark(null);

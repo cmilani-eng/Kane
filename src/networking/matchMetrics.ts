@@ -9,6 +9,7 @@ export type MatchMetricEvent =
   | 'delay'
   | 'stall'
   | 'failover'
+  | 'abandon'
   | 'desync'
   | 'summary';
 
