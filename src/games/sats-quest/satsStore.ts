@@ -72,6 +72,12 @@ function deviceStore(owner: string): SatsStore {
   };
 }
 
+/**
+ * Deletes still running, by account. Until one ends, that account saves nothing and loads wait,
+ * so leaving or reopening the game cannot bring the deleted progress back.
+ */
+const deletions = new Map<string, Promise<boolean>>();
+
 function cloudStore(uid: string): SatsStore {
   const db = getFirestoreDb()!;
   const progressRef = doc(db, 'users', uid, 'sats', 'progress');
@@ -100,6 +106,7 @@ function cloudStore(uid: string): SatsStore {
   let latest: SatsProgress | null = null;
 
   function save(progress: SatsProgress): Promise<boolean> {
+    if (deletions.has(uid)) return Promise.resolve(false);
     // The device copy is written straight away, so closing the tab mid-save loses nothing.
     latest = progress;
     writeLocal(uid, progress);
@@ -108,9 +115,28 @@ function cloudStore(uid: string): SatsStore {
     return next;
   }
 
+  async function deleteEverything(): Promise<boolean> {
+    await saving; // a save already running would write the progress back
+    clearLocal(uid);
+    try {
+      const snap = await withTimeout(getDocs(sessions));
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const d of snap.docs.slice(i, i + 400)) batch.delete(d.ref);
+        await withTimeout(batch.commit());
+      }
+      await withTimeout(deleteDoc(progressRef));
+      return true;
+    } catch (err) {
+      console.warn('[SATs Quest] delete failed', err);
+      return false;
+    }
+  }
+
   return {
     kind: 'cloud',
     load: async () => {
+      await deletions.get(uid);
       const local = readLocal(uid);
       const device = local ? sanitiseProgress(local, Date.now()) : null;
       try {
@@ -139,21 +165,10 @@ function cloudStore(uid: string): SatsStore {
         return false;
       }
     },
-    deleteAll: async () => {
-      clearLocal(uid);
-      try {
-        const snap = await withTimeout(getDocs(sessions));
-        for (let i = 0; i < snap.docs.length; i += 400) {
-          const batch = writeBatch(db);
-          for (const d of snap.docs.slice(i, i + 400)) batch.delete(d.ref);
-          await withTimeout(batch.commit());
-        }
-        await withTimeout(deleteDoc(progressRef));
-        return true;
-      } catch (err) {
-        console.warn('[SATs Quest] delete failed', err);
-        return false;
-      }
+    deleteAll: () => {
+      const deletion = deleteEverything().finally(() => deletions.delete(uid));
+      deletions.set(uid, deletion);
+      return deletion;
     },
   };
 }
