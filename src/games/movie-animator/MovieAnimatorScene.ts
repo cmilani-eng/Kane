@@ -100,6 +100,9 @@ type SpeechBrush = SpeechId | typeof SPEECH_MUTE | typeof SPEECH_TYPE;
 const VIDEO_W = 640;
 const VIDEO_H = 360;
 
+/** The longest name a movie can have. */
+const TITLE_MAX = 40;
+
 /** How many movies a board shows at a time. */
 const BOARD_PAGE = 4;
 
@@ -139,6 +142,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
   /** A short play-through after an effect is placed; the playhead goes back when it ends. */
   private preview: { back: number; until: number } | null = null;
   private lineBar: ChatInputBar | null = null;
+  /** The box for typing a movie's name, and what to do with the name once it is sent. */
+  private nameBar: ChatInputBar | null = null;
+  private onName: ((name: string | null) => void) | null = null;
   private pressedTypeCell = false;
   private erasing = false;
   private recording = false;
@@ -212,6 +218,17 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.leave();
     });
 
+    this.nameBar = new ChatInputBar(
+      {
+        onType: () => undefined,
+        onSend: (value) => {
+          this.nameBar?.close();
+          // A name is seen by others once the movie is posted, so it meets the word filter too.
+          this.onName?.(cleanLine(value)?.slice(0, TITLE_MAX) ?? null);
+        },
+      },
+      TITLE_MAX,
+    );
     this.lineBar = new ChatInputBar(
       { onType: () => undefined, onSend: (value) => this.sayTyped(value) },
       SPEECH_TEXT_MAX,
@@ -275,6 +292,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.sounds.stop();
     this.lineBar?.destroy();
     this.lineBar = null;
+    this.nameBar?.destroy();
+    this.nameBar = null;
     const canvas = this.game.canvas;
     canvas.removeEventListener('touchstart', this.onRawPress);
     canvas.removeEventListener('touchend', this.onRawRelease);
@@ -358,7 +377,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.buildStudio();
   }
 
-  private showFinish(): void {
+  /** Opens the box for typing a movie's name. `done` gets the name, or null when it is not allowed. */
+  private askName(current: string, done: (name: string | null) => void): void {
+    this.onName = done;
+    this.nameBar?.open(current, { placeholder: t('movie.name.placeholder'), sendLabel: t('movie.name.send') });
+  }
+
+  private showFinish(note?: string): void {
     if (!canFinish(this.movie)) {
       this.flash(t('movie.tip.needCast'));
       return;
@@ -372,10 +397,20 @@ export class MovieAnimatorScene extends Phaser.Scene {
       pill: t('movie.finish.pill'),
       title: t('movie.finish.title'),
       copy: t('movie.finish.copy', { title: defaultTitle(this.movie) }),
-      note: t('movie.finish.note'),
+      note: note ?? t('movie.finish.note'),
       buttons: [
         { label: t('movie.post'), onClick: () => this.finishAs('posted'), primary: true },
         { label: t('movie.keep'), onClick: () => this.finishAs('private') },
+        {
+          label: t('movie.name'),
+          onClick: () =>
+            this.askName(this.movie.title, (name) => {
+              if (this.phase !== 'finish') return;
+              if (name) this.movie = setTitle(this.movie, name);
+              this.showFinish(name ? undefined : t('movie.name.refused'));
+            }),
+          newRow: true,
+        },
         {
           label: t('movie.backStudio'),
           onClick: () => {
@@ -384,7 +419,6 @@ export class MovieAnimatorScene extends Phaser.Scene {
             if (this.movie.mode === '3d') this.ensure3d();
             this.buildStudio();
           },
-          newRow: true,
         },
       ],
     });
@@ -580,9 +614,36 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const movies = [...this.library.privateMovies, ...this.library.postedMovies].filter(
       (movie, n, all) => all.findIndex((other) => other.id === movie.id) === n,
     );
-    this.showBoard('gallery', movies, t('movie.gallery.empty'), page, (movie) => this.openMovie(movie, true), (next) =>
+    this.showBoard('gallery', movies, t('movie.gallery.empty'), page, (movie) => this.showMine(movie), (next) =>
       this.showGallery(next),
     );
+  }
+
+  /** One of the player's own movies: watch it or give it a name. */
+  private showMine(movie: Movie, note?: string): void {
+    this.openPanel({
+      pill: t('movie.gallery.pill'),
+      title: boardLabel(movie),
+      note,
+      buttons: [
+        { label: t('movie.post.watch'), onClick: () => this.openMovie(movie, true), primary: true },
+        {
+          label: t('movie.name'),
+          onClick: () =>
+            this.askName(movie.title, (name) => {
+              if (this.phase !== 'gallery') return;
+              if (!name) return this.showMine(movie, t('movie.name.refused'));
+              const named = setTitle(movie, name);
+              const swap = (list: readonly Movie[]) => list.map((m) => (m.id === movie.id ? { ...m, title: named.title } : m));
+              const next = { privateMovies: swap(this.library.privateMovies), postedMovies: swap(this.library.postedMovies) };
+              if (!saveLibrary(next)) return this.showMine(movie, t('movie.saveFailed.copy'));
+              this.library = next;
+              this.showMine(named);
+            }),
+        },
+        { label: t('movie.post.back'), onClick: () => this.showGallery(), newRow: true },
+      ],
+    });
   }
 
   /** Others' movies: the newest ones posted by anyone. */
