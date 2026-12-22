@@ -28,6 +28,8 @@ The label under the match clock says which path is in use: `Direct link · 42 ms
 - A click is answered at once with a ring on the ground and a sound; the units start
   moving when the order's tick comes.
 - If a browser's orders arrive late the other waits ("Waiting for your friend…").
+  Three waits within ten seconds raise that side's delay by a tick (up to 12), so a
+  link that is slower or less steady than first measured stops stuttering.
 - A hidden tab keeps its battle stepping from a worker timer
   (`presentation/backgroundTicker.ts`), so switching tabs does not freeze the friend. A
   phone that suspends a background tab entirely still does. The pause menu pauses both.
