@@ -31,6 +31,7 @@ const dummyOf = (skin: number): Painter => (ctx) => {
 };
 
 const miniDummy = dummyOf(0);
+const miniDummySprite: Sprite = { w: 48, h: 48, paint: miniDummy };
 
 /** The pictures in the row for choosing a dummy; `mix` is a little crowd of colours. */
 export function dummyIcon(choice: DummyChoice): Painter {
@@ -231,6 +232,34 @@ export const TOOL_ICONS: Record<Tool, Painter> = {
     ctx.restore();
   },
   boom: burst,
+  mat: (ctx) => {
+    place(ctx, miniDummySprite, 0.75, 0, -6, Math.PI / 2);
+    place(ctx, GADGET_SPRITES.mat, 0.25, 0, 11);
+  },
+  seesaw: (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(0, 2);
+    ctx.lineTo(9, 18);
+    ctx.lineTo(-9, 18);
+    ctx.closePath();
+    filled(ctx, '#7c87a3', '#dbe6f7', 1.6);
+    place(ctx, LOOSE_SPRITES.seesaw, 0.21, 0, 1, -0.3);
+  },
+  tornado: (ctx) => {
+    stroke(ctx, '#bfe9ff', 3.4, () => {
+      for (const [x, y, r] of [
+        [2, -16, 18],
+        [-2, -8, 14],
+        [2, 0, 10],
+        [-1, 8, 6],
+        [1, 15, 3],
+      ]) {
+        ctx.moveTo(x + r, y);
+        ctx.ellipse(x, y, r, 3.2, 0, 0, Math.PI * 2);
+      }
+    });
+  },
+  portal: (ctx) => place(ctx, GADGET_SPRITES.portal, 0.46),
   cannon: (ctx) => {
     place(ctx, GADGET_SPRITES.cannon, 0.42, -3, -2, -0.75);
     place(ctx, cannonStand, 0.46, -4, 6);
@@ -249,6 +278,7 @@ export const HUD_ICON_IDS = [
   'muted',
   'clear',
   'wave',
+  'erupt',
   'star',
   'lock',
 ] as const;
@@ -396,6 +426,22 @@ export const HUD_ICONS: Record<HudIcon, Painter> = {
     ctx.quadraticCurveTo(1, 8, 20, 17);
     ctx.closePath();
     filled(ctx, '#4fb8ff', LIGHT, 3);
+  },
+  erupt: (ctx) => {
+    // A volcano going off.
+    stroke(ctx, '#ff8a3d', 4.4, () => {
+      for (const side of [-1, 0, 1]) {
+        ctx.moveTo(side * 3, -4);
+        ctx.quadraticCurveTo(side * 5, -18, side * 14, side === 0 ? -20 : -13);
+      }
+    });
+    ctx.beginPath();
+    ctx.moveTo(-7, -3);
+    ctx.lineTo(7, -3);
+    ctx.lineTo(20, 18);
+    ctx.lineTo(-20, 18);
+    ctx.closePath();
+    filled(ctx, '#8a5a44', LIGHT, 3);
   },
   star: (ctx) => paintStar(ctx, 20),
   lock: (ctx) => {

@@ -15,6 +15,7 @@ import {
   CAPS,
   anchorPoint,
   bodiesOf,
+  centreOf,
   velocityOf,
   type Anchor,
   type BalloonEntity,
@@ -33,14 +34,15 @@ import {
   type Surface,
   type ThingEntity,
 } from './ragdollEntities';
-import { FULL_HEALTH, SIZE, roleOf } from './ragdollDummies';
+import { Eruption } from './ragdollEruption';
+import { FULL_HEALTH, roleOf, sizeOf } from './ragdollDummies';
 import { CATEGORY, FIGURE_BOTTOM, FIGURE_TOP, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
 import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
 import { groundAt } from './ragdollGround';
 import { CRUMPLE_MS, HEALTH, crumple, damageFrom, harm, isDead } from './ragdollHealth';
 import { pickAt, type Pick } from './ragdollPick';
-import { TSUNAMI, Tsunami } from './ragdollTsunami';
+import { Tsunami } from './ragdollTsunami';
 import {
   add,
   clamp,
@@ -57,7 +59,7 @@ import {
   type MPair,
   type Vec,
 } from './ragdollMatter';
-import { THING_SPECS, bodyAngle, buildThing, isGadget, snapAngle, type ThingId } from './ragdollThings';
+import { SEESAW_TALL, THING_SPECS, bodyAngle, buildThing, isGadget, snapAngle, type ThingId } from './ragdollThings';
 
 export const STEP_MS = 1000 / 240;
 /** Nothing may move faster than this, so nothing can pass through a wall in one sub-step. */
@@ -70,6 +72,8 @@ const BALLOON_STRING = 54;
 const CHAIN = { longest: 230, shortest: 90, hook: 8 };
 /** A domino put down this close above something is set straight onto it. */
 const SET_DOWN_REACH = 90;
+/** How near its middle a portal takes things in, and how far off they must get before it does so again. */
+const PORTAL = { reach: 42, clear: 80 };
 /** Squared speeds under which a dummy resting on something is helped to a stop. */
 const SETTLE = { below: 5, still: 0.4 };
 
@@ -101,10 +105,13 @@ export class RagdollWorld implements Room {
   readonly balance: Balance = new Balance(this);
   /** The wave, if there is one. */
   readonly tsunami: Tsunami = new Tsunami(this);
-  /** What the white dummies, soldiers and bosses are up to. */
+  readonly eruption: Eruption = new Eruption(this);
+  /** What the characters are up to. */
   private readonly characters: Characters = new Characters(this);
   private readonly contacts = new Contacts(this, (figure, by, speed, closing) => this.struck(figure, by, speed, closing));
   private readonly inWind = new Set<number>();
+  /** What has just come out of a portal, and which one. */
+  private readonly warped = new Map<number, ThingEntity>();
   private readonly onCollision: (event: { pairs: MPair[] }) => void;
 
   constructor(M: MatterLib, width: number, height: number) {
@@ -193,7 +200,7 @@ export class RagdollWorld implements Room {
     this.balance.hit(figure, by, theirSpeed);
     // Nothing harms a dummy while it is in your hand.
     if (this.isHeld(figure) || this.time < figure.sparedUntil) return;
-    // Nor does being bumped by one the tsunami has just flung: the wave costs each of them half, no more.
+    // Nor does being bumped by one that a tsunami or an eruption has flung: those cost each of them a set share, no more.
     if (by.kind === 'figure' && this.time < by.sparedUntil) return;
     this.wear(figure, damageFrom(by, closing));
   }
@@ -218,11 +225,11 @@ export class RagdollWorld implements Room {
     return false;
   }
 
-  /** The tsunami has reached a dummy: it goes floppy and loses half of what it had when new. */
-  soak(figure: FigureEntity): void {
+  /** A tsunami or an eruption has caught a dummy: it goes floppy and loses this share of what it had when new. */
+  soak(figure: FigureEntity, share: number, spareMs: number): void {
     this.balance.topple(figure.id);
-    figure.sparedUntil = this.time + TSUNAMI.spareMs;
-    this.hurt(figure, figure.full * TSUNAMI.share);
+    figure.sparedUntil = Math.max(figure.sparedUntil, this.time + spareMs);
+    this.hurt(figure, figure.full * share);
   }
 
   /** Whether dummies get back on their feet by themselves. Turned off, they all go limp. */
@@ -279,11 +286,11 @@ export class RagdollWorld implements Room {
     if (this.full('figure')) return null;
     const role = roleOf(skin);
     // In a low room (a phone on its side) even the boss has to be able to stand up.
-    const size = Math.max(1, Math.min(SIZE[role], (this.height - 16) / (FIGURE_TOP + FIGURE_BOTTOM)));
+    const size = Math.max(1, Math.min(sizeOf(skin), (this.height - 16) / (FIGURE_TOP + FIGURE_BOTTOM)));
     const at = this.fit({ x, y }, 22 * size, 22 * size, 44 * size, 78 * size);
     const rig = buildFigure(this.M, at.x, at.y, size);
-    // A soldier walks past bystanders to get to the hostile ones, so dummies do not collide with it.
-    const passes = role === 'soldier';
+    // These two walk past bystanders to get to where they are needed, so dummies do not collide with them.
+    const passes = role === 'soldier' || role === 'medic';
     if (passes) for (const body of rig.list) body.collisionFilter.mask &= ~CATEGORY.figure;
     const mass = rig.list.reduce((sum, body) => sum + body.mass, 0);
     const figure: FigureEntity = {
@@ -310,7 +317,8 @@ export class RagdollWorld implements Room {
     if (this.full(isGadget(item) ? 'gadget' : 'loose')) return null;
     const spec = THING_SPECS[item];
     let at = this.fit({ x, y }, spec.w / 2, spec.w / 2, spec.h / 2, spec.h / 2);
-    if (item === 'domino') at = this.onEnd(at, spec.h);
+    if (item === 'domino' || item === 'mat' || item === 'tornado') at = this.onEnd(at, spec.h);
+    if (item === 'seesaw') at = this.onEnd(at, SEESAW_TALL * 2);
     // A wrecking ball needs room above it for a chain.
     if (item === 'wrecker') at = { x: at.x, y: Math.max(at.y, CHAIN.hook + CHAIN.shortest) };
     const body = buildThing(this.M, item, at.x, at.y, angle);
@@ -335,6 +343,8 @@ export class RagdollWorld implements Room {
     // A rocket put down on its own lights itself.
     if (item === 'firework') this.addRocket(thing, body, body.position);
     if (item === 'wrecker') this.hang(body);
+    // A seesaw turns on a pin through its middle: a chain of no length.
+    if (item === 'seesaw') this.makeRope({ body, at: { x: 0, y: 0 } }, { body: null, at: { ...body.position } }, 0, false).chain = true;
     return thing;
   }
 
@@ -504,6 +514,7 @@ export class RagdollWorld implements Room {
     this.balance.forget(entity.id);
     this.characters.forget(entity.id);
     this.inWind.delete(entity.id);
+    this.warped.delete(entity.id);
   }
 
   pop(balloon: BalloonEntity): void {
@@ -521,6 +532,7 @@ export class RagdollWorld implements Room {
     this.balance.clear();
     this.characters.clear();
     this.tsunami.clear();
+    this.eruption.clear();
   }
 
   // ---------------------------------------------------------------- picking and holding
@@ -542,14 +554,19 @@ export class RagdollWorld implements Room {
     if (!grab) return;
     const target = { x: clamp(point.x, 4, this.width - 4), y: clamp(point.y, 4, this.height - 4) };
     follow(grab, target, ms);
-    if (!frozen) return;
-    const bounds = this.boundsOf(grab.entity);
-    const wanted = sub(target, toWorld(grab.body, grab.at));
-    this.translate(grab.entity, {
-      x: clamp(wanted.x, Math.min(0, 2 - bounds.min.x), Math.max(0, this.width - 2 - bounds.max.x)),
-      y: clamp(wanted.y, Math.min(0, 2 - bounds.min.y), Math.max(0, this.height - 2 - bounds.max.y)),
-    });
+    // A seesaw is pinned where it stands.
+    if (!frozen || (grab.entity.kind === 'thing' && grab.entity.item === 'seesaw')) return;
+    this.translate(grab.entity, this.within(grab.entity, sub(target, toWorld(grab.body, grab.at))));
     for (const body of bodiesOf(grab.entity)) this.stop(body);
+  }
+
+  /** As much of the move `by` as keeps something inside the room. */
+  private within(entity: SolidEntity, by: Vec): Vec {
+    const bounds = this.boundsOf(entity);
+    return {
+      x: clamp(by.x, Math.min(0, 2 - bounds.min.x), Math.max(0, this.width - 2 - bounds.max.x)),
+      y: clamp(by.y, Math.min(0, 2 - bounds.min.y), Math.max(0, this.height - 2 - bounds.max.y)),
+    };
   }
 
   /** Lets go, and returns how hard it was thrown. */
@@ -591,6 +608,39 @@ export class RagdollWorld implements Room {
     }
   }
 
+  /** Whatever reaches the middle of a portal comes out of the next one, as fast as it went in. */
+  private warp(): void {
+    const portals = [...this.things.values()].filter((thing) => thing.item === 'portal');
+    if (portals.length < 2) return;
+    for (const entity of [...this.figures.values(), ...this.things.values()]) {
+      if (entity.kind === 'thing' && entity.body.isStatic) continue;
+      const at = centreOf(entity);
+      const far = (portal: ThingEntity): number => length(sub(portal.body.position, at));
+      const last = this.warped.get(entity.id);
+      if (last && this.things.has(last.id) && far(last) < PORTAL.clear) continue;
+      this.warped.delete(entity.id);
+      const way = portals.findIndex((portal) => far(portal) < PORTAL.reach);
+      if (way < 0 || this.isAnchored(entity)) continue;
+      const exit = portals[(way + 1) % portals.length];
+      this.warped.set(entity.id, exit);
+      this.translate(entity, this.within(entity, sub(exit.body.position, at)));
+      if (entity.kind === 'figure') this.balance.topple(entity.id);
+      for (const portal of [portals[way], exit]) {
+        portal.pulse = 1;
+        this.emit({ type: 'warp', at: { ...portal.body.position } });
+      }
+    }
+  }
+
+  /** In a hand, or tied up with a rope or chain. (A balloon's string comes along.) */
+  private isAnchored(entity: SolidEntity): boolean {
+    if (this.isHeld(entity)) return true;
+    const bodies = bodiesOf(entity);
+    return [...this.ropes.values()].some(
+      ({ string, a, b }) => !string && ((a.body && bodies.includes(a.body)) || (b.body && bodies.includes(b.body))),
+    );
+  }
+
   // ---------------------------------------------------------------- stepping
 
   /** Runs `count` sub-steps. */
@@ -608,7 +658,9 @@ export class RagdollWorld implements Room {
         this.balance.topple(id);
       });
       this.tsunami.step(STEP_MS);
+      this.eruption.step(STEP_MS);
       this.characters.step(STEP_MS);
+      this.warp();
       this.balance.step(STEP_MS);
       this.limitSpeeds();
       for (const rope of this.ropes.values()) {

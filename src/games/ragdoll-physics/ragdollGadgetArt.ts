@@ -267,6 +267,51 @@ const spinner: Sprite = {
   },
 };
 
+const mat: Sprite = {
+  w: 178,
+  h: 24,
+  paint(ctx) {
+    roundRect(ctx, -85, -7, 170, 12, 5);
+    filled(ctx, '#4f7dff', '#1b2f7a', 1.8);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(-80, -5, 160, 2.4);
+    ctx.fillStyle = '#1b2f7a';
+    for (const x of [-43, 0, 43]) ctx.fillRect(x - 0.8, -6, 1.6, 10);
+  },
+};
+
+/** The machine on the floor; the funnel over it is drawn live. */
+const tornado: Sprite = {
+  w: 84,
+  h: 28,
+  paint(ctx) {
+    roundRect(ctx, -38, -4, 76, 14, 5);
+    filled(ctx, '#5d6a86', '#262d40', 1.6);
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 28, 5, 0, 0, Math.PI * 2);
+    filled(ctx, '#bfe9ff', '#262d40', 1.4);
+    for (const x of [-30, 30]) disc(ctx, x, 4, 2.6, '#9dff6a');
+  },
+};
+
+const portal: Sprite = {
+  w: 96,
+  h: 96,
+  paint(ctx) {
+    disc(ctx, 0, 0, 40, '#2b1260', '#c59bff', 6);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 4;
+    ['#ff8fd0', '#7be0ff', '#c59bff'].forEach((color, i) => {
+      const from = (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      for (let k = 0; k <= 12; k++) ctx.lineTo(Math.cos(from + k * 0.28) * (4 + k * 2.4), Math.sin(from + k * 0.28) * (4 + k * 2.4));
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    });
+    disc(ctx, 0, 0, 4, '#ffffff');
+  },
+};
+
 export const GADGET_SPRITES: Record<GadgetId, Sprite> = {
   plank,
   bumper,
@@ -278,6 +323,9 @@ export const GADGET_SPRITES: Record<GadgetId, Sprite> = {
   conveyor,
   ice,
   cannon: cannonBarrel,
+  mat,
+  tornado,
+  portal,
 };
 
 /** The round knob that turns a gadget. */

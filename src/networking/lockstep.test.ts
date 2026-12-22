@@ -366,6 +366,22 @@ describe('lockstep', () => {
   });
 });
 
+describe('noteStall', () => {
+  it('raises the delay a tick after three waits in ten seconds, up to the cap', () => {
+    const d = duo();
+    expect(d.a.noteStall(10)).toBe(LOCKSTEP_DELAY_TICKS);
+    expect(d.a.noteStall(50)).toBe(LOCKSTEP_DELAY_TICKS);
+    expect(d.a.noteStall(90)).toBe(LOCKSTEP_DELAY_TICKS + 1);
+    // Waits spread over more than ten seconds do not add up.
+    expect(d.a.noteStall(400)).toBe(LOCKSTEP_DELAY_TICKS + 1);
+    expect(d.a.noteStall(500)).toBe(LOCKSTEP_DELAY_TICKS + 1);
+    expect(d.a.noteStall(900)).toBe(LOCKSTEP_DELAY_TICKS + 1);
+    let delay = 0;
+    for (let tick = 1000; tick < 1200; tick++) delay = d.a.noteStall(tick);
+    expect(delay).toBe(LOCKSTEP_DELAY_MAX_TICKS);
+  });
+});
+
 describe('delayTicksFromRttMs', () => {
   it('maps RTT into clamped tick delay', () => {
     expect(delayTicksFromRttMs(2)).toBe(LOCKSTEP_DELAY_MIN_TICKS); // one-way 1 + 60 slack → 3 → floor 4

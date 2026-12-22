@@ -10,7 +10,7 @@
 import { CATEGORY } from './ragdollFigure';
 import { add, fromAngle, scale, type MatterLib, type MBody, type Vec } from './ragdollMatter';
 
-export const LOOSE_IDS = ['ball', 'crate', 'weight', 'foam', 'firework', 'domino', 'bowling', 'wrecker'] as const;
+export const LOOSE_IDS = ['ball', 'crate', 'weight', 'foam', 'firework', 'domino', 'bowling', 'wrecker', 'seesaw'] as const;
 export const GADGET_IDS = [
   'trampoline',
   'spring',
@@ -22,6 +22,9 @@ export const GADGET_IDS = [
   'plank',
   'bumper',
   'spinner',
+  'mat',
+  'tornado',
+  'portal',
 ] as const;
 export type LooseId = (typeof LOOSE_IDS)[number];
 export type GadgetId = (typeof GADGET_IDS)[number];
@@ -60,6 +63,12 @@ const gadget = (extra: Record<string, unknown> = {}): Record<string, unknown> =>
   collisionFilter: { category: CATEGORY.gadget, mask: 0xffff, group: 0 },
   ...extra,
 });
+
+/** Nothing bumps into these: they work on whatever is inside them. */
+const airy = { collisionFilter: { category: CATEGORY.gadget, mask: 0, group: 0 } };
+
+/** How high a seesaw's middle is over what it stands on. */
+export const SEESAW_TALL = 40;
 
 export const THING_SPECS: Record<ThingId, ThingSpec> = {
   ball: {
@@ -128,6 +137,18 @@ export const THING_SPECS: Record<ThingId, ThingSpec> = {
     angle: 0,
     handle: 0,
   },
+  seesaw: {
+    shape: 'box',
+    w: 200,
+    h: 14,
+    options: loose({ density: 0.002, restitution: 0.05, friction: 0.7, frictionStatic: 0.9, chamfer: { radius: 4 } }),
+    angle: 0,
+    handle: 0,
+  },
+  // Low enough for a dummy to step onto.
+  mat: { shape: 'box', w: 170, h: 10, options: gadget(), angle: 0, handle: 0, grip: { friction: 0.8, frictionStatic: 1 } },
+  tornado: { shape: 'box', w: 76, h: 20, options: gadget(airy), angle: 0, handle: 0 },
+  portal: { shape: 'circle', w: 80, h: 80, options: gadget(airy), angle: 0, handle: 0 },
   plank: {
     shape: 'box',
     w: 170,

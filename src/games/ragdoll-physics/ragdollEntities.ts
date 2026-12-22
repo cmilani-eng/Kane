@@ -23,14 +23,14 @@ export interface FigureEntity {
   health: number;
   /** What it could take when new. */
   full: number;
-  /** A soldier: it and other dummies pass through each other, so bystanders never block its way. */
+  /** A soldier or a medic: it and other dummies pass through each other, so bystanders never block its way. */
   passes: boolean;
   /** 0, rising to 1 as the boss swallows it: the view shrinks it. */
   swallowed: number;
   /** When its latest tumble began, in simulated time, and the worst knock in it. */
   hurtAt: number;
   blow: number;
-  /** Until this simulated time knocks do it no harm: the tsunami has already had its share. */
+  /** Until this simulated time knocks do it no harm: a tsunami or an eruption has already had its share. */
   sparedUntil: number;
 }
 
@@ -112,11 +112,18 @@ export type SimEvent =
   /** A tsunami has set off, and has reached something. */
   | { type: 'wave'; at: Vec }
   | { type: 'splash'; at: Vec }
+  /** An eruption has begun, and lava has spouted up somewhere. */
+  | { type: 'erupt'; at: Vec }
+  | { type: 'spout'; at: Vec }
   /** The white dummy has thrown another. */
   | { type: 'hurled'; at: Vec; thrower: number; target: number }
   /** The soldier or the boss has landed a punch; the boss has swallowed a dummy. */
   | { type: 'punch'; at: Vec; by: number; target: number }
   | { type: 'eaten'; at: Vec; by: number; target: number }
+  /** The medic has patched a dummy up, the clown tied a balloon on, the footballer kicked, or the DJ's beat gone by. */
+  | { type: 'trick'; what: 'heal' | 'balloon' | 'kick' | 'beat'; at: Vec; by: number }
+  /** Something has gone in at one portal or come out of the other. */
+  | { type: 'warp'; at: Vec }
   | { type: 'pop'; at: Vec; color: number }
   | { type: 'ignite'; at: Vec }
   | { type: 'burnout'; at: Vec }

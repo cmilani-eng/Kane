@@ -13,7 +13,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
-import { BOSS_SKIN, SOLDIER_SKIN, THROWER_SKIN, type DummyChoice } from './ragdollDummies';
+import { BOSS_SKIN, roleOf, type DummyChoice } from './ragdollDummies';
 import { RagdollEffects } from './ragdollEffects';
 import type { SimEvent } from './ragdollEntities';
 import { Hands, type Told } from './ragdollHands';
@@ -291,9 +291,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     if (this.phase !== 'play') return;
     this.sounds.click();
     this.dummy = choice;
-    if (choice === THROWER_SKIN) this.hud?.toast(t('ragdoll.toast.thrower'), true);
-    else if (choice === SOLDIER_SKIN) this.hud?.toast(t('ragdoll.toast.soldier'), true);
-    else if (choice === BOSS_SKIN) this.hud?.toast(t('ragdoll.toast.boss'), true);
+    const role = choice === 'mix' ? 'plain' : roleOf(choice);
+    if (role !== 'plain') this.hud?.toast(t(`ragdoll.toast.${role}`), true);
   }
 
   private pressButton(button: HudButton): void {
@@ -315,6 +314,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       this.hud?.toast(t(this.standing ? 'ragdoll.toast.standing' : 'ragdoll.toast.floppy'), true);
     } else if (button === 'wave') {
       this.room().tsunami.start();
+    } else if (button === 'erupt') {
+      this.room().eruption.start();
     } else if (button === 'sound') {
       this.progress = { ...this.progress, sound: !this.progress.sound };
       this.sounds.enabled = this.progress.sound;
@@ -433,7 +434,7 @@ export class RagdollPhysicsScene extends Phaser.Scene {
       else if (this.phase !== 'start' && key === 'escape') this.resume();
       return;
     }
-    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity', u: 'stand', t: 'wave' };
+    const buttons: Record<string, HudButton> = { ' ': 'pause', p: 'pause', s: 'slow', g: 'gravity', u: 'stand', t: 'wave', v: 'erupt' };
     const tools: Record<string, Tool> = { escape: 'hand', h: 'hand', b: 'bin', delete: 'bin', backspace: 'bin' };
     const number = /^[1-9]$/.test(key) ? ITEM_IDS[Number(key) - 1] : undefined;
     if (buttons[key]) this.pressButton(buttons[key]);

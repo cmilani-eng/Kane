@@ -76,11 +76,12 @@ describe.each(SCREENS)('on %s', (_name, width, height) => {
 });
 
 describe('the layout', () => {
-  it('uses one toolbox row on a laptop and four on a narrow phone', () => {
+  it('uses one toolbox row on a big laptop and five on a narrow phone', () => {
     const rows = (width: number, height: number) => new Set(ragdollLayout(width, height).tools.map((box) => box.y)).size;
-    expect(rows(1440, 820)).toBe(1);
-    expect(rows(768, 1024)).toBe(2);
-    expect(rows(375, 812)).toBe(4);
+    expect(rows(1728, 1000)).toBe(1);
+    expect(rows(1440, 820)).toBe(2);
+    expect(rows(768, 1024)).toBe(3);
+    expect(rows(375, 812)).toBe(5);
   });
 
   it('turns a screen point into a place in the room', () => {
