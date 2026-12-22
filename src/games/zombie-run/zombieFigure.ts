@@ -113,7 +113,7 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.lineTo(3, headY - 22);
     ctx.lineTo(10, headY - 34);
     ctx.stroke();
-  } else if (type === 'white') {
+  } else if (type === 'white' || type === 'frost') {
     // Long ears: it hops.
     ctx.fillStyle = '#f1f3f7';
     box(ctx, -13, headY - 46, 8, 30, 4);
@@ -130,7 +130,7 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.fillStyle = '#ffd23f';
     box(ctx, -15, -83, 30, 8, 4);
     box(ctx, 9, -81, 7, 20, 3);
-  } else if (type === 'magenta') {
+  } else if (type === 'magenta' || type === 'shadow') {
     ctx.fillStyle = '#2e1a3d';
     ctx.beginPath();
     ctx.moveTo(-15, headY - 15);

@@ -1540,6 +1540,8 @@ export const enGB = {
   'zombie.kind.teal': 'Teal Medic',
   'zombie.kind.gold': 'Gold Looter',
   'zombie.kind.rainbow': 'Rainbow Mega Zombie',
+  'zombie.kind.frost': 'Frost Mega Hopper',
+  'zombie.kind.shadow': 'Shadow Queen',
   'zombie.kind.white': 'White Hopper',
   'zombie.kind.brown': 'Brown Stinker',
   'zombie.kind.navy': 'Navy Dodger',
@@ -1564,7 +1566,11 @@ export const enGB = {
     'Jumps aside every time a hit does not pop it. A headshot stops it cold.',
   'zombie.about.magenta':
     'Keeps calling Green Shamblers onto the field. Pop it before the crowd grows.',
-  'zombie.about.rainbow': 'The giant. Slow, enormous and it smashes the fence. Save your power-ups for it.',
+  'zombie.about.rainbow':
+    'The first boss: slow, enormous, and it smashes the fence. A different boss comes every 5 waves.',
+  'zombie.about.frost': 'A boss that stands still, then leaps a long way. Hit it hard while it waits.',
+  'zombie.about.shadow':
+    'A boss that keeps calling Green Shamblers as she walks. Bring her down fast.',
   'zombie.power.rapid': 'Rapid Fire',
   'zombie.power.blast': 'Blast Rounds',
   'zombie.power.freeze': 'Freeze',
@@ -3160,6 +3166,8 @@ export const ptBR = {
   'zombie.kind.teal': 'Médico Turquesa',
   'zombie.kind.gold': 'Saqueador Dourado',
   'zombie.kind.rainbow': 'Mega Zumbi Arco-íris',
+  'zombie.kind.frost': 'Mega Saltador de Gelo',
+  'zombie.kind.shadow': 'Rainha das Sombras',
   'zombie.kind.white': 'Saltador Branco',
   'zombie.kind.brown': 'Fedorento Marrom',
   'zombie.kind.navy': 'Esquivo Azul-marinho',
@@ -3184,7 +3192,11 @@ export const ptBR = {
     'Pula para o lado cada vez que um tiro não o estoura. Um tiro na cabeça resolve.',
   'zombie.about.magenta':
     'Fica chamando Trôpegos Verdes para o campo. Estoure-o antes que a turma cresça.',
-  'zombie.about.rainbow': 'O gigante. Lento, enorme e destrói a cerca. Guarde seus poderes para ele.',
+  'zombie.about.rainbow':
+    'O primeiro chefão: lento, enorme, e destrói a cerca. Um chefão diferente vem a cada 5 ondas.',
+  'zombie.about.frost': 'Um chefão que fica parado e depois salta bem longe. Acerte-o enquanto ele espera.',
+  'zombie.about.shadow':
+    'Uma chefona que fica chamando Trôpegos Verdes enquanto anda. Derrube-a depressa.',
   'zombie.power.rapid': 'Tiro Rápido',
   'zombie.power.blast': 'Balas Explosivas',
   'zombie.power.freeze': 'Congelar',
@@ -4775,6 +4787,8 @@ export const es = {
   'zombie.kind.teal': 'Médico Turquesa',
   'zombie.kind.gold': 'Saqueador Dorado',
   'zombie.kind.rainbow': 'Mega Zombi Arcoíris',
+  'zombie.kind.frost': 'Mega Saltarín de Hielo',
+  'zombie.kind.shadow': 'Reina de las Sombras',
   'zombie.kind.white': 'Saltarín Blanco',
   'zombie.kind.brown': 'Apestoso Marrón',
   'zombie.kind.navy': 'Esquivo Azul Marino',
@@ -4800,7 +4814,11 @@ export const es = {
     'Salta a un lado cada vez que un tiro no lo revienta. Un tiro a la cabeza lo detiene.',
   'zombie.about.magenta':
     'No para de llamar a Tambaleantes Verdes al campo. Reviéntalo antes de que crezca la multitud.',
-  'zombie.about.rainbow': 'El gigante. Lento, enorme y destroza la valla. Guarda tus poderes para él.',
+  'zombie.about.rainbow':
+    'El primer jefe: lento, enorme, y destroza la valla. Cada 5 oleadas viene un jefe distinto.',
+  'zombie.about.frost': 'Un jefe que se queda quieto y luego salta muy lejos. Dale fuerte mientras espera.',
+  'zombie.about.shadow':
+    'Una jefa que no para de llamar a Tambaleantes Verdes mientras camina. Derríbala rápido.',
   'zombie.power.rapid': 'Fuego Rápido',
   'zombie.power.blast': 'Balas Explosivas',
   'zombie.power.freeze': 'Congelar',
