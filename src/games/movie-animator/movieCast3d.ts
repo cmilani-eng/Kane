@@ -20,6 +20,8 @@ const UPPER_ARM = 0.34;
 const FOREARM = 0.3;
 const THIGH = 0.38;
 const SHIN = 0.36;
+/** How much bigger than life the head is. */
+const HEAD_SIZE = 1.3;
 
 interface Outfit {
   readonly skin: number;
@@ -71,11 +73,32 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y
   return made;
 }
 
+/** One dark material, drawn inside-out and a little fatter than the part it wraps: an ink outline. */
+let inkLine: THREE.MeshBasicMaterial | null = null;
+function ink(): THREE.MeshBasicMaterial {
+  if (!inkLine) {
+    inkLine = new THREE.MeshBasicMaterial({ color: 0x0a1422, side: THREE.BackSide });
+    inkLine.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n\ttransformed += normalize( normal ) * 0.02;',
+      );
+    };
+  }
+  return inkLine;
+}
+
+/** Gives a body part its outline. Only the big parts get one, to keep the phone's work down. */
+function lined<T extends THREE.Mesh>(part: T): T {
+  part.add(new THREE.Mesh(part.geometry, ink()));
+  return part;
+}
+
 /** A capsule hanging down from its pivot: the top sits at the pivot, the bottom `length` below. */
 function limbMesh(radius: number, length: number, material: THREE.Material): THREE.Mesh {
-  const geometry = new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 4, 12);
+  const geometry = new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 6, 16);
   geometry.translate(0, -length / 2, 0);
-  return mesh(geometry, material);
+  return lined(mesh(geometry, material));
 }
 
 function pivot(name: string, x: number, y: number, z = 0): THREE.Group {
@@ -101,9 +124,9 @@ function hairFor(type: BodyType, look: Outfit, r: number): THREE.Object3D[] {
       band.rotation.x = Math.PI / 2;
       out.push(band);
       const dark = toon(0x10141f);
-      out.push(mesh(new THREE.BoxGeometry(0.2, 0.11, 0.04), dark, -0.125, 0.05, r * 0.93));
-      out.push(mesh(new THREE.BoxGeometry(0.2, 0.11, 0.04), dark, 0.125, 0.05, r * 0.93));
-      out.push(mesh(new THREE.BoxGeometry(0.08, 0.03, 0.04), dark, 0, 0.08, r * 0.95));
+      out.push(mesh(new THREE.BoxGeometry(0.24, 0.16, 0.05), dark, -0.135, 0.04, r * 1.06));
+      out.push(mesh(new THREE.BoxGeometry(0.24, 0.16, 0.05), dark, 0.135, 0.04, r * 1.06));
+      out.push(mesh(new THREE.BoxGeometry(0.08, 0.03, 0.05), dark, 0, 0.08, r * 1.06));
       return out;
     }
     case 'fat': {
@@ -201,15 +224,17 @@ function faceParts(look: Outfit, r: number): THREE.Object3D[] {
   const ink = toon(0x16202f);
   const out: THREE.Object3D[] = [];
   for (const side of [-1, 1]) {
-    const eye = mesh(new THREE.SphereGeometry(0.085, 12, 10), white, side * 0.125, 0.04, r * 0.88);
+    const eye = mesh(new THREE.SphereGeometry(0.1, 16, 12), white, side * 0.135, 0.04, r * 0.86);
     eye.scale.set(1, 1.2, 0.6);
-    const pupil = mesh(new THREE.SphereGeometry(0.045, 10, 8), ink, side * 0.125, 0.035, r * 0.88 + 0.045);
+    const pupil = mesh(new THREE.SphereGeometry(0.055, 12, 10), ink, side * 0.13, 0.03, r * 0.86 + 0.05);
     pupil.scale.set(1, 1.15, 0.5);
-    const brow = mesh(new THREE.BoxGeometry(0.13, 0.03, 0.03), toon(look.hair), side * 0.13, 0.19, r * 0.9);
+    // A glint, so the eyes look alive.
+    const glint = mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), side * 0.13 + 0.02, 0.055, r * 0.86 + 0.078);
+    const brow = mesh(new THREE.BoxGeometry(0.13, 0.03, 0.03), toon(look.hair), side * 0.135, 0.21, r * 0.88);
     brow.rotation.z = side * -0.2;
     const cheek = mesh(new THREE.SphereGeometry(0.06, 8, 8), toon(0xff8fa3), side * 0.21, -0.07, r * 0.84);
     cheek.scale.set(1, 0.7, 0.4);
-    out.push(eye, pupil, brow, cheek);
+    out.push(eye, pupil, glint, brow, cheek);
   }
   // A smile: the lower half of a ring.
   const smile = mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 16, Math.PI), toon(0x7a1f2b), 0, -0.1, r * 0.9);
@@ -244,7 +269,7 @@ export function makeCharacter(type: BodyType): THREE.Group {
   const upper = pivot('upper', 0, HIP, 0);
   inner.add(upper);
   const torsoH = (SHOULDER - HIP + 0.16) * look.tall;
-  const chest = mesh(new THREE.CapsuleGeometry(0.3, Math.max(0.02, torsoH - 0.5), 6, 16), shirt, 0, torsoH / 2 - 0.02, 0);
+  const chest = lined(mesh(new THREE.CapsuleGeometry(0.3, Math.max(0.02, torsoH - 0.5), 8, 24), shirt, 0, torsoH / 2 - 0.02, 0));
   chest.scale.set(look.wide, 1, look.deep);
   upper.add(chest);
   // A belt where the shirt meets the trousers.
@@ -252,15 +277,20 @@ export function makeCharacter(type: BodyType): THREE.Group {
   belt.rotation.x = Math.PI / 2;
   belt.scale.set(look.wide, look.deep, 1);
   upper.add(belt);
-  const waist = mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.2, 16), pants, 0, 0.04, 0);
+  const waist = lined(mesh(new THREE.SphereGeometry(0.29, 24, 14), pants, 0, 0.06, 0));
+  waist.scale.y = 0.62;
   waist.scale.set(look.wide, 1, look.deep);
   upper.add(waist);
 
   const shoulderY = (SHOULDER - HIP) * look.tall;
-  upper.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 10), skin, 0, shoulderY + 0.16, 0));
-  const head = pivot('head', 0, shoulderY + 0.48, 0);
+  upper.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 12), skin, 0, shoulderY + 0.13, 0));
+  // A big cartoon head: everything on it is built at one size and grown together.
+  const head = pivot('head', 0, shoulderY + 0.56, 0);
+  head.scale.setScalar(HEAD_SIZE);
   const r = 0.33;
-  head.add(mesh(new THREE.SphereGeometry(r, 24, 18), skin));
+  const skull = lined(mesh(new THREE.SphereGeometry(r, 32, 24), skin));
+  skull.scale.set(1.04, 0.96, 1);
+  head.add(skull);
   head.add(...faceParts(look, r), ...hairFor(type, look, r));
   upper.add(head);
 
@@ -268,11 +298,16 @@ export function makeCharacter(type: BodyType): THREE.Group {
   for (const side of [-1, 1] as const) {
     const name = side < 0 ? 'L' : 'R';
     const arm = pivot(`arm${name}`, side * (0.3 * look.wide + armR * 0.7), shoulderY, 0);
-    arm.add(mesh(new THREE.SphereGeometry(armR * 1.35, 10, 8), shirt));
-    arm.add(limbMesh(armR * 1.15, UPPER_ARM, shirt));
+    // The sleeve runs a little past the shoulder so it joins the body with no gap.
+    const sleeve = limbMesh(armR * 1.2, UPPER_ARM + armR, shirt);
+    sleeve.position.y = armR;
+    arm.add(sleeve);
     const elbow = pivot(`elbow${name}`, 0, -UPPER_ARM, 0);
     elbow.add(limbMesh(armR, FOREARM, skin));
-    elbow.add(mesh(new THREE.SphereGeometry(armR * 1.5, 10, 8), skin, 0, -FOREARM - armR * 0.5, 0));
+    // A mitten hand with a thumb.
+    const hand = lined(mesh(new THREE.SphereGeometry(armR * 1.5, 16, 12), skin, 0, -FOREARM - armR * 0.6, 0));
+    hand.scale.set(0.8, 1.15, 1);
+    elbow.add(hand, mesh(new THREE.SphereGeometry(armR * 0.6, 10, 8), skin, 0, -FOREARM - armR * 0.3, armR * 1.25));
     arm.add(elbow);
     upper.add(arm);
 
@@ -281,9 +316,14 @@ export function makeCharacter(type: BodyType): THREE.Group {
     leg.add(limbMesh(legR * 1.1, THIGH, pants));
     const knee = pivot(`knee${name}`, 0, -THIGH, 0);
     knee.add(limbMesh(legR, SHIN, pants));
-    const shoe = mesh(new THREE.BoxGeometry(legR * 2.3, 0.14, 0.4), shoes, 0, -SHIN - 0.04, 0.08);
-    const sole = mesh(new THREE.BoxGeometry(legR * 2.4, 0.05, 0.42), trim, 0, -SHIN - 0.1, 0.08);
-    knee.add(shoe, sole);
+    // A rounded trainer on a flat sole, with a toe cap.
+    const shoe = lined(mesh(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), shoes, 0, -SHIN - 0.09, 0.09));
+    shoe.scale.set(legR * 1.35, 0.2, 0.27);
+    const sole = mesh(new THREE.CylinderGeometry(1, 1, 0.05, 20), trim, 0, -SHIN - 0.105, 0.09);
+    sole.scale.set(legR * 1.42, 1, 0.285);
+    const toe = mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), trim, 0, -SHIN - 0.085, 0.3);
+    toe.scale.set(legR * 0.85, 0.07, 0.07);
+    knee.add(shoe, sole, toe);
     leg.add(knee);
     inner.add(leg);
   }
