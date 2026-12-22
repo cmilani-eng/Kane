@@ -44,7 +44,25 @@ export interface WebrtcPeerHandle {
    * errored, or the connection went `disconnected` / `failed`. Not called for `close()`.
    */
   onLost(listener: (reason: string) => void): void;
+  /** True if the link in use right now goes through a TURN relay server. */
+  usesRelay(): Promise<boolean>;
   close(): void;
+}
+
+type IceStat = { id?: string; type?: string; [key: string]: unknown };
+
+/** Reads a connection's stats: does the candidate pair in use go through a TURN relay? */
+export function pairUsesRelay(stats: Iterable<IceStat>): boolean {
+  const byId = new Map<unknown, IceStat>();
+  for (const stat of stats) byId.set(stat.id, stat);
+  const all = [...byId.values()];
+  // Chromium and Safari name the pair on the transport; Firefox marks the pair `selected`.
+  const named = all.find((s) => s.type === 'transport' && s.selectedCandidatePairId)?.selectedCandidatePairId;
+  const pair =
+    byId.get(named) ??
+    all.find((s) => s.type === 'candidate-pair' && (s.selected || (s.nominated && s.state === 'succeeded')));
+  if (!pair) return false;
+  return [pair.localCandidateId, pair.remoteCandidateId].some((id) => byId.get(id)?.candidateType === 'relay');
 }
 
 function icePayload(sessionId: string, event: RTCPeerConnectionIceEvent): SignalIceCandidate | null {
@@ -202,6 +220,16 @@ export function startWebrtcPeer(options: WebrtcPeerOptions): WebrtcPeerHandle {
     whenOpen,
     onLost(listener) {
       lostListeners.push(listener);
+    },
+    async usesRelay() {
+      try {
+        const report = await pc.getStats();
+        const stats: IceStat[] = [];
+        report.forEach((stat: IceStat) => stats.push(stat));
+        return pairUsesRelay(stats);
+      } catch {
+        return false;
+      }
     },
     close() {
       if (closed) return;

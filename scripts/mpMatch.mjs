@@ -120,6 +120,7 @@ function snapshot(player) {
       now: scene.matchLink?.currentMode() ?? null,
       delayTicks: scene.matchDelayTicks,
       rttMs: scene.matchRttMs === null ? null : Math.round(scene.matchRttMs),
+      link: scene.linkText?.text ?? null,
       outOfSync: scene.outOfSync,
     };
   });

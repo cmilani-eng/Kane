@@ -71,6 +71,8 @@ export interface MatchTransportHandle {
   currentMode(): SignalTransportMode;
   /** The latest round-trip reading on the direct link, or null when there is none. */
   liveRttMs(): number | null;
+  /** True while the direct link runs through a TURN relay server, not browser to browser. */
+  viaTurn(): boolean;
   stop(): void;
 }
 
@@ -314,6 +316,7 @@ export async function createMatchTransport(
       readyEveryTicks: LOCKSTEP_READY_HEARTBEAT_TICKS,
       currentMode: () => 'rtdb',
       liveRttMs: () => null,
+      viaTurn: () => false,
       stop: stopAll,
     };
   };
@@ -339,6 +342,12 @@ export async function createMatchTransport(
     });
     stops.push(() => transport.stop());
     ping.startProbe();
+    // The pair in use can change after the link opens, so keep asking.
+    let turn = false;
+    const readTurn = (): void => void peer.usesRelay().then((relay) => (turn = relay));
+    readTurn();
+    const turnTimer = setInterval(readTurn, 2000);
+    stops.push(() => clearInterval(turnTimer));
     return {
       transport,
       mode: 'webrtc',
@@ -348,6 +357,7 @@ export async function createMatchTransport(
       readyEveryTicks: 1,
       currentMode: () => (transport.onBackup() ? 'rtdb' : 'webrtc'),
       liveRttMs: () => (transport.onBackup() ? null : ping.rttMs()),
+      viaTurn: () => turn && !transport.onBackup(),
       stop: stopAll,
     };
   };
