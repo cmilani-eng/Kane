@@ -10,7 +10,8 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 
 | Path | Intent |
 |------|--------|
-| `movieBoard/$id` | Movie Animator's shared board ([movie-board.md](movie-board.md)): any signed-in user, a guest included, may add one packed movie; nobody may change or remove one; reads are the newest 24 |
+| `movieBoard/$id` | Movie Animator's shared board ([movie-board.md](movie-board.md)): any signed-in user, a guest included, may add one packed movie in their own name; nobody may change one; only its poster may remove it; reads are the newest 24 |
+| `movieReports/$id/$uid` | A signed-in user's report of a movie on that board: their own entry only, `true` only, for a movie that exists; not readable by clients |
 | `lobbies/$code` | Friend lobby create/join (`hostUid` must be `auth.uid` on create; guest may only seat themselves as `full`; host alone closes) |
 | `matches/$matchId` | Lockstep over RTDB or WebRTC: `cmd`/`ready`/`hash` (RTDB fallback), `presence`, setup/guestSpecies, and `signal` (WebRTC SDP/ICE/transport) |
 | `stats/summaries/$id` | Per-match summary write by owner (mirrors local `#/admin` payloads) |
