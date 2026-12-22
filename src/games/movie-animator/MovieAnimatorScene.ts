@@ -68,7 +68,7 @@ import {
   type SceneId,
   type SpeechId,
 } from './movieRules';
-import { boardToken, postToBoard, readBoard } from './movieBoard';
+import { boardSignIn, deleteFromBoard, postToBoard, readBoard, reportOnBoard, type BoardEntry } from './movieBoard';
 import { decodeMovie, linkCode } from './movieLink';
 import { MovieSounds } from './movieSounds';
 import { recordVoice } from './movieVoice';
@@ -99,6 +99,9 @@ type SpeechBrush = SpeechId | typeof SPEECH_MUTE | typeof SPEECH_TYPE;
 /** The size the video is recorded at. */
 const VIDEO_W = 640;
 const VIDEO_H = 360;
+
+/** The longest name a movie can have. */
+const TITLE_MAX = 40;
 
 /** How many movies a board shows at a time. */
 const BOARD_PAGE = 4;
@@ -139,6 +142,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
   /** A short play-through after an effect is placed; the playhead goes back when it ends. */
   private preview: { back: number; until: number } | null = null;
   private lineBar: ChatInputBar | null = null;
+  /** The box for typing a movie's name, and what to do with the name once it is sent. */
+  private nameBar: ChatInputBar | null = null;
+  private onName: ((name: string | null) => void) | null = null;
   private pressedTypeCell = false;
   private erasing = false;
   private recording = false;
@@ -212,6 +218,17 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.leave();
     });
 
+    this.nameBar = new ChatInputBar(
+      {
+        onType: () => undefined,
+        onSend: (value) => {
+          this.nameBar?.close();
+          // A name is seen by others once the movie is posted, so it meets the word filter too.
+          this.onName?.(cleanLine(value)?.slice(0, TITLE_MAX) ?? null);
+        },
+      },
+      TITLE_MAX,
+    );
     this.lineBar = new ChatInputBar(
       { onType: () => undefined, onSend: (value) => this.sayTyped(value) },
       SPEECH_TEXT_MAX,
@@ -275,6 +292,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.sounds.stop();
     this.lineBar?.destroy();
     this.lineBar = null;
+    this.nameBar?.destroy();
+    this.nameBar = null;
     const canvas = this.game.canvas;
     canvas.removeEventListener('touchstart', this.onRawPress);
     canvas.removeEventListener('touchend', this.onRawRelease);
@@ -358,7 +377,13 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.buildStudio();
   }
 
-  private showFinish(): void {
+  /** Opens the box for typing a movie's name. `done` gets the name, or null when it is not allowed. */
+  private askName(current: string, done: (name: string | null) => void): void {
+    this.onName = done;
+    this.nameBar?.open(current, { placeholder: t('movie.name.placeholder'), sendLabel: t('movie.name.send') });
+  }
+
+  private showFinish(note?: string): void {
     if (!canFinish(this.movie)) {
       this.flash(t('movie.tip.needCast'));
       return;
@@ -372,10 +397,20 @@ export class MovieAnimatorScene extends Phaser.Scene {
       pill: t('movie.finish.pill'),
       title: t('movie.finish.title'),
       copy: t('movie.finish.copy', { title: defaultTitle(this.movie) }),
-      note: t('movie.finish.note'),
+      note: note ?? t('movie.finish.note'),
       buttons: [
         { label: t('movie.post'), onClick: () => this.finishAs('posted'), primary: true },
         { label: t('movie.keep'), onClick: () => this.finishAs('private') },
+        {
+          label: t('movie.name'),
+          onClick: () =>
+            this.askName(this.movie.title, (name) => {
+              if (this.phase !== 'finish') return;
+              if (name) this.movie = setTitle(this.movie, name);
+              this.showFinish(name ? undefined : t('movie.name.refused'));
+            }),
+          newRow: true,
+        },
         {
           label: t('movie.backStudio'),
           onClick: () => {
@@ -384,7 +419,6 @@ export class MovieAnimatorScene extends Phaser.Scene {
             if (this.movie.mode === '3d') this.ensure3d();
             this.buildStudio();
           },
-          newRow: true,
         },
       ],
     });
@@ -424,8 +458,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private async sendToBoard(database: string): Promise<void> {
     const run = this.run;
     const movie = this.movie;
-    const token = await boardToken();
-    const result = token ? await postToBoard(database, token, movie) : 'failed';
+    const user = await boardSignIn();
+    const result = user ? await postToBoard(database, user, movie) : 'failed';
     if (run !== this.run || this.phase !== 'done' || this.movie !== movie) return;
     const note = { posted: 'movie.board.sent', tooBig: 'movie.board.tooBig', failed: 'movie.board.failed' } as const;
     this.showDone(true, t(note[result]));
@@ -580,25 +614,98 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const movies = [...this.library.privateMovies, ...this.library.postedMovies].filter(
       (movie, n, all) => all.findIndex((other) => other.id === movie.id) === n,
     );
-    this.showBoard('gallery', movies, t('movie.gallery.empty'), page, (movie) => this.openMovie(movie, true), (next) =>
+    this.showBoard('gallery', movies, t('movie.gallery.empty'), page, (movie) => this.showMine(movie), (next) =>
       this.showGallery(next),
     );
+  }
+
+  /** One of the player's own movies: watch it or give it a name. */
+  private showMine(movie: Movie, note?: string): void {
+    this.openPanel({
+      pill: t('movie.gallery.pill'),
+      title: boardLabel(movie),
+      note,
+      buttons: [
+        { label: t('movie.post.watch'), onClick: () => this.openMovie(movie, true), primary: true },
+        {
+          label: t('movie.name'),
+          onClick: () =>
+            this.askName(movie.title, (name) => {
+              if (this.phase !== 'gallery') return;
+              if (!name) return this.showMine(movie, t('movie.name.refused'));
+              const named = setTitle(movie, name);
+              const swap = (list: readonly Movie[]) => list.map((m) => (m.id === movie.id ? { ...m, title: named.title } : m));
+              const next = { privateMovies: swap(this.library.privateMovies), postedMovies: swap(this.library.postedMovies) };
+              if (!saveLibrary(next)) return this.showMine(movie, t('movie.saveFailed.copy'));
+              this.library = next;
+              this.showMine(named);
+            }),
+        },
+        { label: t('movie.post.back'), onClick: () => this.showGallery(), newRow: true },
+      ],
+    });
   }
 
   /** Others' movies: the newest ones posted by anyone. */
   private async showOthers(): Promise<void> {
     const run = this.run;
-    const show = (movies: readonly Movie[], copy: string, page = 0): void =>
-      this.showBoard('others', movies, copy, page, (movie) => this.openMovie(movie, false), (next) =>
-        show(movies, copy, next),
+    const show = (entries: readonly BoardEntry[], copy: string, page = 0): void =>
+      this.showBoard(
+        'others',
+        entries.map((entry) => entry.movie),
+        copy,
+        page,
+        (movie) => this.showPost(entries.find((entry) => entry.movie === movie)!),
+        (next) => show(entries, copy, next),
       );
     if (!this.boardDb) return show([], t('movie.others.failed'));
     show([], t('movie.others.loading'));
-    const token = await boardToken();
-    const entries = token ? await readBoard(this.boardDb, token) : null;
+    const user = await boardSignIn();
+    const entries = user ? await readBoard(this.boardDb, user) : null;
     if (run !== this.run || this.phase !== 'others') return;
     if (!entries) show([], t('movie.others.failed'));
-    else show(entries.map((entry) => entry.movie), t('movie.others.empty'));
+    else show(entries, t('movie.others.empty'));
+  }
+
+  /** One movie on the Others' board: watch it, and report it or (your own) delete it. */
+  private showPost(entry: BoardEntry, step: 'menu' | 'sure' | 'busy' = 'menu', note?: string): void {
+    const back = { label: t('movie.post.back'), onClick: () => void this.showOthers(), newRow: true };
+    const sure = step === 'sure';
+    this.openPanel({
+      pill: t('movie.others.pill'),
+      title: sure ? t('movie.post.sureTitle') : boardLabel(entry.movie),
+      copy: sure ? t('movie.post.sureCopy') : entry.mine ? t('movie.post.mine') : undefined,
+      note: step === 'busy' ? t('movie.post.busy') : note,
+      buttons:
+        step === 'busy'
+          ? [back]
+          : sure
+            ? [{ label: t('movie.post.yes'), onClick: () => void this.actOnPost(entry, 'delete') }, { ...back, primary: true, newRow: false }]
+            : [
+                { label: t('movie.post.watch'), onClick: () => this.openMovie(entry.movie, false), primary: true },
+                entry.mine
+                  ? { label: t('movie.post.delete'), onClick: () => this.showPost(entry, 'sure') }
+                  : { label: t('movie.post.report'), onClick: () => void this.actOnPost(entry, 'report') },
+                back,
+              ],
+    });
+  }
+
+  /** Deletes the player's own post, or reports someone else's, then says how that went. */
+  private async actOnPost(entry: BoardEntry, act: 'delete' | 'report'): Promise<void> {
+    const run = this.run;
+    this.showPost(entry, 'busy');
+    const user = await boardSignIn();
+    const send = act === 'delete' ? deleteFromBoard : reportOnBoard;
+    const done = user !== null && (await send(this.boardDb, user, entry.key));
+    if (run !== this.run || this.phase !== 'others') return;
+    if (act === 'delete' && !done) return this.showPost(entry, 'menu', t('movie.post.deleteFailed'));
+    this.openPanel({
+      pill: t('movie.others.pill'),
+      title: t(act === 'delete' ? 'movie.post.deleted' : 'movie.post.reported'),
+      copy: t(act === 'delete' ? 'movie.post.deletedCopy' : done ? 'movie.post.reportedCopy' : 'movie.post.hiddenCopy'),
+      buttons: [{ label: t('movie.post.back'), onClick: () => void this.showOthers(), primary: true }],
+    });
   }
 
   /** Opens a saved or shared movie in the studio. Another person's movie becomes a new draft of your own. */

@@ -32,43 +32,65 @@ beforeEach(async () => {
   await env.clearDatabase();
 });
 
-const board = () => env.authenticatedContext('guest-1').database().ref('movieBoard');
+const ME = 'guest-1';
+const as = (uid: string) => env.authenticatedContext(uid).database();
+const board = () => as(ME).ref('movieBoard');
 const signedOut = () => env.unauthenticatedContext().database().ref('movieBoard');
 
 describe('the movie board', () => {
   it('takes a packed movie stamped with the server time', async () => {
-    await assertSucceeds(board().push({ c: 'abc_DEF-123', t: TIME }));
-    await assertSucceeds(board().push({ c: 'x'.repeat(BOARD_CODE_MAX), t: TIME }));
+    await assertSucceeds(board().push({ c: 'abc_DEF-123', t: TIME, u: ME }));
+    await assertSucceeds(board().push({ c: 'x'.repeat(BOARD_CODE_MAX), t: TIME, u: ME }));
   });
 
   it('refuses anything else', async () => {
-    await assertFails(board().push({ c: 'x'.repeat(BOARD_CODE_MAX + 1), t: TIME }));
-    await assertFails(board().push({ c: 'not packed <b>', t: TIME }));
-    await assertFails(board().push({ c: '', t: TIME }));
+    await assertFails(board().push({ c: 'x'.repeat(BOARD_CODE_MAX + 1), t: TIME, u: ME }));
+    await assertFails(board().push({ c: 'not packed <b>', t: TIME, u: ME }));
+    await assertFails(board().push({ c: '', t: TIME, u: ME }));
     await assertFails(board().push({ c: 'abc' }));
-    await assertFails(board().push({ c: 'abc', t: 1 }));
-    await assertFails(board().push({ c: 'abc', t: TIME, extra: 'x' }));
+    await assertFails(board().push({ c: 'abc', t: 1, u: ME }));
+    await assertFails(board().push({ c: 'abc', t: TIME, u: ME, extra: 'x' }));
     await assertFails(board().push('abc'));
+    await assertFails(board().push({ c: 'abc', t: TIME }));
+    // Nobody posts in another account's name.
+    await assertFails(board().push({ c: 'abc', t: TIME, u: 'guest-2' }));
     // A name of the poster's choosing could pin a movie to the top of the board for good.
-    await assertFails(board().child('zzzz').set({ c: 'abc', t: TIME }));
+    await assertFails(board().child('zzzz').set({ c: 'abc', t: TIME, u: ME }));
   });
 
   it('needs sign-in to post or to look', async () => {
-    await assertFails(signedOut().push({ c: 'abc', t: TIME }));
+    await assertFails(signedOut().push({ c: 'abc', t: TIME, u: ME }));
     await assertFails(signedOut().orderByKey().limitToLast(BOARD_READ).once('value'));
   });
 
-  it('lets nobody change or remove a post', async () => {
+  it('lets nobody change a post, and only its poster remove it', async () => {
     const post = board().push();
-    await assertSucceeds(post.set({ c: 'abc', t: TIME }));
-    await assertFails(post.set({ c: 'other', t: TIME }));
+    await assertSucceeds(post.set({ c: 'abc', t: TIME, u: ME }));
+    await assertFails(post.set({ c: 'other', t: TIME, u: ME }));
     await assertFails(post.child('c').set('other'));
-    await assertFails(post.remove());
     await assertFails(board().remove());
+    await assertFails(as('guest-2').ref(`movieBoard/${post.key}`).remove());
+    await assertFails(signedOut().child(post.key!).remove());
+    await assertSucceeds(post.remove());
+  });
+
+  it('files a report under the reporter, for a movie that is there, and shows it to nobody', async () => {
+    const post = board().push();
+    await assertSucceeds(post.set({ c: 'abc', t: TIME, u: ME }));
+    const report = (uid: string, by = uid) => as(by).ref(`movieReports/${post.key}/${uid}`);
+    await assertSucceeds(report('guest-2').set(true));
+    await assertSucceeds(report('guest-2').set(true));
+    await assertFails(report('guest-3', 'guest-2').set(true));
+    await assertFails(report('guest-2').set('rude words here'));
+    await assertFails(report('guest-2').remove());
+    await assertFails(as('guest-2').ref('movieReports/no-such-movie/guest-2').set(true));
+    await assertFails(env.unauthenticatedContext().database().ref(`movieReports/${post.key}/x`).set(true));
+    await assertFails(as('guest-2').ref('movieReports').once('value'));
+    await assertFails(report('guest-2').once('value'));
   });
 
   it('hands out the newest few, never the whole board', async () => {
-    await assertSucceeds(board().push({ c: 'abc', t: TIME }));
+    await assertSucceeds(board().push({ c: 'abc', t: TIME, u: ME }));
     const newest = await assertSucceeds(board().orderByKey().limitToLast(BOARD_READ).once('value'));
     expect(newest.numChildren()).toBe(1);
     await assertFails(board().once('value'));

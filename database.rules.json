@@ -54,16 +54,27 @@
     "movieBoard": {
       ".read": "auth != null && query.orderByKey && query.limitToLast <= 24",
       "$id": {
-        ".write": "auth != null && !data.exists() && newData.exists()",
-        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['c', 't'])",
+        ".write": "auth != null && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists() && data.child('u').val() === auth.uid))",
+        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['c', 't', 'u'])",
         "c": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16000 && newData.val().matches(/^[-_A-Za-z0-9]+$/)"
         },
         "t": {
           ".validate": "newData.val() === now"
         },
+        "u": {
+          ".validate": "newData.val() === auth.uid"
+        },
         "$other": {
           ".validate": false
+        }
+      }
+    },
+    "movieReports": {
+      "$id": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && newData.exists()",
+          ".validate": "newData.val() === true && root.child('movieBoard').child($id).exists()"
         }
       }
     },
