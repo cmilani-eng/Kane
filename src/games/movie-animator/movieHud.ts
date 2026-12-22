@@ -22,6 +22,7 @@ import {
   poseCellIcon,
   speechCellIcon,
   stickCellIcon,
+  micCellIcon,
   typeCellIcon,
   type Painter,
 } from './movieIcons';
@@ -47,9 +48,11 @@ import {
   SCENE_IDS,
   SPEECH_IDS,
   SPEECH_MUTE,
+  SPEECH_RECORD,
   SPEECH_TYPE,
   STICK_COLORS,
   movieCues,
+  movieCuts,
   movieKeyframeTimes,
   type Movie,
   type MovieMode,
@@ -140,6 +143,7 @@ export class MovieHud {
       case 'say':
         return [
           { id: SPEECH_TYPE, icon: typeCellIcon(), label: t('movie.say.type') },
+          { id: SPEECH_RECORD, icon: micCellIcon(), label: t('movie.say.record') },
           ...SPEECH_IDS.map((id) => ({
             id,
             icon: speechCellIcon(t(`movie.say.${id}`)),
@@ -425,6 +429,13 @@ export class MovieHud {
     const played = (state.playhead / duration) * w;
     g.fillStyle(0x3c8fd0, 1);
     g.fillRoundedRect(x, mid - trackH / 2, Math.max(trackH, played), trackH, trackH / 2);
+
+    // A clapper-board bar wherever the scene changes.
+    for (const cut of movieCuts(state.movie)) {
+      const cx = x + (cut.t / duration) * w;
+      g.fillStyle(0x7be0ff, 1);
+      g.fillRect(cx - 1.5, mid - trackH / 2 - 7, 3, trackH + 14);
+    }
 
     for (const time of movieKeyframeTimes(state.movie)) {
       const kx = x + (time / duration) * w;

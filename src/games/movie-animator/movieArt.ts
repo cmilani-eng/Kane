@@ -32,12 +32,18 @@ export function sceneColors(scene: SceneId): { sky: number; ground: number; acce
       return { sky: 0x1a2438, ground: 0x2a3548, accent: 0x7be0ff };
     case 'castle':
       return { sky: 0x5a4a78, ground: 0x6b5b4a, accent: 0xc9a7ff };
+    case 'space':
+      return { sky: 0x0b0f2a, ground: 0x8f93a8, accent: 0x7be0ff };
+    case 'snow':
+      return { sky: 0x9fd0f5, ground: 0xf2f7ff, accent: 0xffffff };
+    case 'sea':
+      return { sky: 0x0e6aa8, ground: 0xd9c08a, accent: 0x7fe3e0 };
   }
 }
 
 /** Sets dark enough to swallow a dark outline. */
 export function nightScene(scene: SceneId): boolean {
-  return scene === 'studio' || scene === 'castle' || scene === 'city';
+  return scene === 'studio' || scene === 'castle' || scene === 'city' || scene === 'space' || scene === 'sea';
 }
 
 /** Head-to-toe height of a figure on this stage: about a fifth of the shorter side. */
