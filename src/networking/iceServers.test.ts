@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadIceServers, parseTurnUrls } from './iceServers';
+import { loadIceServers, parseTurnUrls, prewarmIceServers, resolveIceServers } from './iceServers';
+import { fetchTurnIceServers } from './turnCredentials';
+
+vi.mock('./turnCredentials', () => ({ fetchTurnIceServers: vi.fn(async () => [{ urls: 'turn:relay.test' }]) }));
 import { DEFAULT_ICE_SERVERS } from './webrtcPeer';
 
 describe('parseTurnUrls', () => {
@@ -39,5 +42,24 @@ describe('loadIceServers', () => {
       username: 'kane',
       credential: 'secret',
     });
+  });
+});
+
+describe('relay lookup setting', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.mocked(fetchTurnIceServers).mockClear();
+  });
+
+  it('does not ask the function unless VITE_TURN_FUNCTION is true', async () => {
+    vi.stubEnv('VITE_TURN_FUNCTION', '');
+    prewarmIceServers();
+    expect(await resolveIceServers()).toHaveLength(DEFAULT_ICE_SERVERS.length);
+    expect(fetchTurnIceServers).not.toHaveBeenCalled();
+  });
+
+  it('adds the relay servers when it is true', async () => {
+    vi.stubEnv('VITE_TURN_FUNCTION', 'true');
+    expect(await resolveIceServers()).toContainEqual({ urls: 'turn:relay.test' });
   });
 });
