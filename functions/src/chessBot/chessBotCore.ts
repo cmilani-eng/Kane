@@ -165,8 +165,12 @@ const fail = (reason: string): { ok: false; reason: string } => ({ ok: false, re
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 
-/** One line of plain text: control characters become spaces, runs of spaces collapse. */
-export const tidy = (text: string): string => text.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * One line of plain text: control characters become spaces, runs of spaces collapse, and the curly
+ * apostrophes phones type become straight ones, so the word filters below see them.
+ */
+export const tidy = (text: string): string =>
+  text.replace(CONTROL, ' ').replace(/[’‘ʼ`´]/g, "'").replace(/\s+/g, ' ').trim();
 
 export function validateBotRequest(data: unknown): Checked<BotRequest> {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('expected an object');

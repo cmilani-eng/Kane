@@ -382,7 +382,7 @@ function applyAbility(
     }
     const dx = tx - hero.x;
     const dy = ty - hero.y;
-    const len = Math.hypot(dx, dy) || 1;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
     const hop = 95;
     const ox = (dx / len) * hop;
     const oy = (dy / len) * hop;

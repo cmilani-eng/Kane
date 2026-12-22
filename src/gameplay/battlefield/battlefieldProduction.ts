@@ -117,13 +117,15 @@ function spawnNear(
     (b.team === 'player'
       ? { primary: 0x4a7a3a, accent: 0xd4782e }
       : { primary: 0x8a4a9a, accent: 0xc4a0e0 });
-  const angle = world.rng() * Math.PI * 2;
-  const dist = b.radius + 24;
+  // A random direction without sin/cos, which browsers may round differently (lockstep).
+  const dx0 = world.rng() - 0.5;
+  const dy0 = world.rng() - 0.5;
+  const reach = (b.radius + 24) / (Math.sqrt(dx0 * dx0 + dy0 * dy0) || 1);
   const u: BattlefieldUnit = spawnUnit(world, {
     team: b.team as BattlefieldTeam,
     typeId,
-    x: b.x + Math.cos(angle) * dist,
-    y: b.y + Math.sin(angle) * dist,
+    x: b.x + dx0 * reach,
+    y: b.y + dy0 * reach,
     color: def.canGather ? palette.accent : palette.primary,
     speciesId: def.speciesId,
   });

@@ -1,6 +1,7 @@
 /**
  * Shared lobby stub instance — mirrors Firebase foundation singleton.
  */
+import { getFirebaseAuth } from '../firebase/app';
 import { signInAsGuest } from '../firebase/auth';
 import { getFirebaseFoundation } from '../firebase/foundation';
 import { getRealtimeLobbies } from './lobbyRealtime';
@@ -24,7 +25,10 @@ export function getLobbySession(): LobbySession {
       lobbies: getRealtimeLobbies(),
       signIn: async () => {
         try {
-          return (await signInAsGuest()).uid;
+          // Keep whoever is signed in: a guest sign-in would replace an email account.
+          const auth = getFirebaseAuth();
+          await auth?.authStateReady();
+          return auth?.currentUser?.uid ?? (await signInAsGuest()).uid;
         } catch {
           return null;
         }
