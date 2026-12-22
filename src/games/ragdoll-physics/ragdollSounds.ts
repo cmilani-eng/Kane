@@ -174,6 +174,20 @@ export class RagdollSounds {
     }
   }
 
+  /** The hurricane: wind that howls up and down for as long as it blows. */
+  gale(): void {
+    for (const after of [0, 1.6, 3.2]) {
+      this.hiss({ seconds: 1.1, gain: 0.16, from: 500, to: 1500, after });
+      this.hiss({ seconds: 1.1, gain: 0.16, from: 1500, to: 450, after: after + 0.8 });
+    }
+  }
+
+  /** The black hole: a deep hum that climbs until it lets go. */
+  suck(): void {
+    this.tone({ from: 45, to: 190, seconds: 4.8, gain: 0.13 });
+    this.hiss({ seconds: 4.8, gain: 0.12, from: 200, to: 1300 });
+  }
+
   spout(): void {
     this.hiss({ seconds: 0.35, gain: 0.1, from: 300, to: 1700 });
   }

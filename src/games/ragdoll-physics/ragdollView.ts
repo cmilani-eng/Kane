@@ -15,6 +15,7 @@ import { FAN, MAGNET, TORNADO } from './ragdollForces';
 import { FLOOR_PX, GADGET_SPRITES, cannonStand, handleSprite, paintRoom } from './ragdollGadgetArt';
 import type { RagdollLayout } from './ragdollLayout';
 import { ERUPTION } from './ragdollEruption';
+import type { Storm } from './ragdollStorm';
 import { TSUNAMI } from './ragdollTsunami';
 import { add, circlePoints, fromAngle, length, rotate, scale, sub, toWorld, type Vec } from './ragdollMatter';
 import { ART_SCALE, textureFor } from './ragdollTextures';
@@ -154,6 +155,8 @@ export class RagdollView {
     this.drawRopes(world, ropeStart);
     this.drawWave(world);
     this.drawLava(world);
+    this.drawStorm(world.hurricane, world.width, world.height);
+    this.drawHole(world.hole, world.width, world.height);
   }
 
   // ---------------------------------------------------------------- dummies, objects, balloons
@@ -523,6 +526,40 @@ export class RagdollView {
       const at = curl[i * 4];
       this.water.fillPoints(circlePoints(at.x + Math.sin(i * 5) * 9, at.y + Math.cos(i * 3) * 8, size, 12) as Phaser.Math.Vector2[], true);
     }
+  }
+
+  /** The hurricane: arms of cloud winding out from the eye and turning with the wind. */
+  private drawStorm({ strength }: Storm, width: number, height: number): void {
+    if (strength <= 0) return;
+    this.water.fillStyle(0x0c1830, 0.35 * strength).fillRect(0, 0, width, height);
+    const turn = this.clock / 260;
+    for (let arm = 0; arm < 10; arm++) {
+      const cloud = arm % 2 === 0;
+      const line: { x: number; y: number }[] = [];
+      for (let i = 0; i <= 26; i++) {
+        const out = 0.13 + (i / 26) * 0.5;
+        const angle = turn + (arm * Math.PI) / 5 - i * 0.11;
+        line.push({ x: width / 2 + Math.cos(angle) * width * out, y: height / 2 + Math.sin(angle) * height * out });
+      }
+      this.water.lineStyle(cloud ? 20 : 4, cloud ? 0x9fc4e6 : 0xffffff, (cloud ? 0.24 : 0.5) * strength);
+      this.water.strokePoints(line as Phaser.Math.Vector2[], false);
+    }
+  }
+
+  /** The black hole: glowing rings falling in towards a dark middle that hides whatever is inside. */
+  private drawHole({ strength }: Storm, width: number, height: number): void {
+    if (strength <= 0) return;
+    const x = width / 2;
+    const y = height / 2;
+    const size = (95 + 4 * Math.sin(this.clock / 110)) * strength;
+    this.water.fillStyle(0x05030c, 0.4 * strength).fillRect(0, 0, width, height);
+    for (let i = 0; i < 6; i++) {
+      const fall = (this.clock / 1400 + i / 6) % 1;
+      this.water.lineStyle(3 + 5 * fall, i % 2 === 0 ? 0xc59bff : 0xff9a4a, 0.7 * fall * strength);
+      this.water.strokePoints(circlePoints(x, y, size + (1 - fall) * 230, 40) as Phaser.Math.Vector2[], true, true);
+    }
+    this.water.fillStyle(0xffb04a, 0.9).fillPoints(circlePoints(x, y, size + 7, 40) as Phaser.Math.Vector2[], true);
+    this.water.fillStyle(0x05030c, 1).fillPoints(circlePoints(x, y, size, 40) as Phaser.Math.Vector2[], true);
   }
 
   /** Lava spouting from the floor, which glows while the eruption lasts. */
