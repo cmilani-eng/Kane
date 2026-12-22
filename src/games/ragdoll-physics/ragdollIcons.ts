@@ -279,6 +279,8 @@ export const HUD_ICON_IDS = [
   'clear',
   'wave',
   'erupt',
+  'hurricane',
+  'hole',
   'star',
   'lock',
 ] as const;
@@ -442,6 +444,22 @@ export const HUD_ICONS: Record<HudIcon, Painter> = {
     ctx.lineTo(-20, 18);
     ctx.closePath();
     filled(ctx, '#8a5a44', LIGHT, 3);
+  },
+  hurricane: (ctx) => {
+    // The swirl of a weather map: two arms round an eye.
+    ctx.lineCap = 'round';
+    stroke(ctx, '#bfe9ff', 5, () => {
+      for (const side of [1, -1]) {
+        ctx.moveTo(side * 10, 0);
+        ctx.quadraticCurveTo(side * 12, side * -15, side * -8, side * -19);
+      }
+      ctx.moveTo(10, 0);
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    });
+  },
+  hole: (ctx) => {
+    disc(ctx, 0, 0, 12, '#05030c', '#ffb04a', 3.4);
+    stroke(ctx, '#c59bff', 3.6, () => ctx.ellipse(0, 0, 21, 6.5, -0.35, -0.25, Math.PI + 0.25));
   },
   star: (ctx) => paintStar(ctx, 20),
   lock: (ctx) => {

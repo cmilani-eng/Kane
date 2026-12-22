@@ -84,6 +84,13 @@ describe('the layout', () => {
     expect(rows(375, 812)).toBe(5);
   });
 
+  it('folds the row of dummies away after a choice only where it would hide most of the room', () => {
+    expect(ragdollLayout(320, 568).dummiesFold).toBe(true);
+    expect(ragdollLayout(375, 620).dummiesFold).toBe(true);
+    expect(ragdollLayout(375, 812).dummiesFold).toBe(false);
+    expect(ragdollLayout(1280, 650).dummiesFold).toBe(false);
+  });
+
   it('turns a screen point into a place in the room', () => {
     const layout = ragdollLayout(1440, 820);
     const at = toRoom(layout, layout.stage.x + 100 * layout.unit, layout.stage.y + 50 * layout.unit);

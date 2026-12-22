@@ -41,7 +41,7 @@ const DOMINO = { tipped: 0.15, spin: 0.045 };
 export const SPINNER_TURN_MS = 1700;
 
 /** How well the wind catches each thing, compared with a dummy. */
-const CATCHES_WIND: Partial<Record<ThingId, number>> = {
+export const CATCHES_WIND: Partial<Record<ThingId, number>> = {
   ball: 1.25,
   crate: 0.7,
   weight: 0.12,

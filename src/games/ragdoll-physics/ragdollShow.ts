@@ -102,6 +102,12 @@ export class RagdollShow {
       this.sounds.spout();
       this.effects.shake(8);
       this.effects.smoke(event.at, 5);
+    } else if (event.type === 'storm') {
+      const hole = event.what === 'hole';
+      if (hole) this.sounds.suck();
+      else this.sounds.gale();
+      this.effects.shake(10);
+      this.effects.word(event.at, t(`ragdoll.fx.${event.what}`), hole ? '#d9b8ff' : '#bfe9ff', 46);
     } else if (event.type === 'splash') {
       this.sounds.splash();
       this.effects.confetti(event.at, 16, 0x9fe4ff);
