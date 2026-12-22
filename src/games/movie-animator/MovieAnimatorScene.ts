@@ -68,7 +68,16 @@ import {
   type SceneId,
   type SpeechId,
 } from './movieRules';
-import { boardSignIn, deleteFromBoard, postToBoard, readBoard, reportOnBoard, type BoardEntry } from './movieBoard';
+import {
+  boardSignIn,
+  deleteFromBoard,
+  isOnBoard,
+  markOnBoard,
+  postToBoard,
+  readBoard,
+  reportOnBoard,
+  type BoardEntry,
+} from './movieBoard';
 import { decodeMovie, linkCode } from './movieLink';
 import { MovieSounds } from './movieSounds';
 import { recordVoice } from './movieVoice';
@@ -113,8 +122,17 @@ function boardDatabase(): string {
   return isLoopbackUrl(url) || navigator.webdriver !== true ? url : '';
 }
 
-/** What a movie is called on a board: its title, and the start of its first typed line. */
+/** The name the player gave a movie; empty while it only has the made-up one. */
+function givenName(movie: Movie): string {
+  const title = movie.title.trim();
+  // Older saves stored the made-up title as if it were a name.
+  return title === defaultTitle({ ...movie, title: '' }) ? '' : title;
+}
+
+/** What a movie is called on a board: its name, or its made-up title and the start of its first typed line. */
 function boardLabel(movie: Movie): string {
+  const name = givenName(movie);
+  if (name) return name;
   const line = movie.actors.flatMap((actor) => actor.keys).find((key) => key.text)?.text;
   const title = defaultTitle(movie);
   return line ? `${title} “${line.length > 14 ? `${line.slice(0, 13)}…` : line}”` : title;
@@ -395,7 +413,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(PAGE);
     this.openPanel({
       pill: t('movie.finish.pill'),
-      title: t('movie.finish.title'),
+      title: givenName(this.movie) || t('movie.finish.title'),
       copy: t('movie.finish.copy', { title: defaultTitle(this.movie) }),
       note: note ?? t('movie.finish.note'),
       buttons: [
@@ -426,8 +444,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private finishAs(visibility: 'posted' | 'private'): void {
     if (!canFinish(this.movie)) return;
-    const titled = setTitle(this.movie, defaultTitle(this.movie));
-    const saved = setVisibility(titled, visibility);
+    // The made-up title is worked out when shown, so only a name the player typed is stored.
+    const saved = setVisibility(this.movie, visibility);
     const next =
       visibility === 'posted' ? postMovie(this.library, saved) : keepPrivate(this.library, saved);
     if (!saveLibrary(next)) {
@@ -447,10 +465,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.movie = saved;
     this.phase = 'done';
     if (visibility === 'posted' && this.boardDb) {
-      this.showDone(true, t('movie.board.sending'));
+      // No Post it key while it is on its way, or a second tap would post it twice.
+      this.openPanel({
+        pill: t('movie.posted.pill'),
+        title: t('movie.board.sending'),
+        buttons: [{ label: t('movie.gallery'), onClick: () => this.showGallery() }],
+      });
       void this.sendToBoard(this.boardDb);
     } else {
-      this.showDone(visibility === 'posted', visibility === 'posted' ? t('movie.board.failed') : undefined);
+      this.showDone(false, visibility === 'posted' ? t('movie.board.failed') : undefined);
     }
   }
 
@@ -462,13 +485,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const result = user ? await postToBoard(database, user, movie) : 'failed';
     if (run !== this.run || this.phase !== 'done' || this.movie !== movie) return;
     const note = { posted: 'movie.board.sent', tooBig: 'movie.board.tooBig', failed: 'movie.board.failed' } as const;
-    this.showDone(true, t(note[result]));
+    // Only a movie that reached the board counts as posted; otherwise Post it stays on offer.
+    if (result === 'posted') markOnBoard(movie.id);
+    this.showDone(result === 'posted', t(note[result]));
   }
 
   private showDone(posted: boolean, note?: string): void {
     this.openPanel({
       pill: posted ? t('movie.posted.pill') : t('movie.kept.pill'),
-      title: posted ? t('movie.posted.title') : t('movie.kept.title'),
+      // A named movie is headed by its name.
+      title: givenName(this.movie) || (posted ? t('movie.posted.title') : t('movie.kept.title')),
       copy: posted
         ? t('movie.posted.copy', { title: defaultTitle(this.movie) })
         : t('movie.kept.copy', { title: defaultTitle(this.movie) }),
@@ -498,7 +524,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private exportJson(): void {
     downloadMovieJson(this.movie);
-    this.showDone(this.movie.visibility === 'posted', t('movie.export.jsonDone'));
+    this.showDone(isOnBoard(this.movie.id), t('movie.export.jsonDone'));
   }
 
   /** False once the player has left the finished-movie screen, or the scene itself. */
@@ -520,7 +546,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
           : result === 'copied'
             ? t('movie.export.copyDone')
             : t('movie.export.jsonDone');
-      this.showDone(this.movie.visibility === 'posted', note);
+      this.showDone(isOnBoard(this.movie.id), note);
     } finally {
       if (run === this.run) this.exporting = false;
     }
@@ -580,7 +606,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       }
       if (!this.stillOnDone(run)) return;
       this.showDone(
-        this.movie.visibility === 'posted',
+        isOnBoard(this.movie.id),
         ok ? t('movie.export.videoDone') : t('movie.export.videoFail'),
       );
     } finally {
@@ -659,7 +685,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
               this.showMine(named ?? movie, named ? undefined : t('movie.saveFailed.copy'));
             }),
         },
-        ...(this.library.postedMovies.some((m) => m.id === movie.id)
+        ...(isOnBoard(movie.id)
           ? []
           : [
               {

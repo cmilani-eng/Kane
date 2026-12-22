@@ -60,6 +60,30 @@ function hiddenKeys(storage: StorageLike | null): string[] {
   );
 }
 
+/** Movies from this device that really reached the board, so Post it is offered until one has. */
+export const ON_BOARD_KEY = 'kane.movieAnimator.onBoard.v1';
+
+function onBoardIds(storage: StorageLike | null): string[] {
+  return loadJson<string[]>(
+    ON_BOARD_KEY,
+    () => [],
+    (raw) => (Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : []),
+    storage,
+  );
+}
+
+export function isOnBoard(movieId: string, storage: StorageLike | null = deviceStorage()): boolean {
+  return onBoardIds(storage).includes(movieId);
+}
+
+export function markOnBoard(movieId: string, storage: StorageLike | null = deviceStorage()): void {
+  try {
+    storage?.setItem(ON_BOARD_KEY, JSON.stringify([movieId, ...onBoardIds(storage).filter((id) => id !== movieId)].slice(0, 100)));
+  } catch {
+    // A full or blocked store: Post it is simply offered again.
+  }
+}
+
 export type PostResult = 'posted' | 'tooBig' | 'failed';
 
 /** Signs in for the board: the player's own account, or a guest one made on the spot. */

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BOARD_CODE_MAX,
   boardUrl,
+  isOnBoard,
+  markOnBoard,
   deleteFromBoard,
   postToBoard,
   readBoard,
@@ -99,5 +101,15 @@ describe('movie board', () => {
     // A name that is not a record's never reaches the address.
     expect(await deleteFromBoard(DB, ME, '../scoreboard', fetchFn)).toBe(false);
     expect(await reportOnBoard(DB, ME, 'x/y', fetchFn, storage)).toBe(false);
+  });
+
+  it('remembers which movies reached the board', () => {
+    const items = new Map<string, string>();
+    const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) };
+    expect(isOnBoard('m1', storage)).toBe(false);
+    markOnBoard('m1', storage);
+    expect(isOnBoard('m1', storage)).toBe(true);
+    expect(isOnBoard('m2', storage)).toBe(false);
+    expect(isOnBoard('m1', null)).toBe(false);
   });
 });
