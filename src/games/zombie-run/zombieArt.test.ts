@@ -15,6 +15,7 @@ const names = Object.fromEntries(KIND_IDS.map((id) => [id, `the ${id} one`])) as
 const labels: ZombieLabels = {
   kind: names,
   power: Object.fromEntries(POWER_IDS.map((id) => [id, `power ${id}`])) as Record<PowerId, string>,
+  weapon: { sniper: 'SNIPER', scatter: 'SCATTER', popper: 'POPPER' },
   fx: { head: 'HEADSHOT!', bullseye: 'BULLSEYE!', miss: 'miss', clank: 'CLANK!', heal: 'heal', through: 'whoosh' },
   score: 'SCORE',
   fence: 'FENCE',

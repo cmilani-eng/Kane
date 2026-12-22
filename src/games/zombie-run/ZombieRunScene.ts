@@ -14,21 +14,24 @@ import { playSfx, type SfxKey } from '../../presentation/audio/sfx';
 import { GamePanel, type GamePanelSpec, createBackPill } from '../../presentation/ui/gamePanel';
 import { reportPlay } from '../../scoreboard/scoreboard';
 import { drawFrame, type ZombieLabels } from './zombieArt';
-import { PAUSE_BUTTON, RELOAD_BUTTON, VIEW_H, VIEW_W, inRect } from './zombieField';
+import { PAUSE_BUTTON, RELOAD_BUTTON, VIEW_H, VIEW_W, WEAPON_BUTTON, inRect } from './zombieField';
 import { INDEX_BACK, drawIndex, indexKindAt, type IndexLabels } from './zombieIndexArt';
 import { KIND_IDS, type KindId } from './zombieKinds';
 import {
   POWER_IDS,
+  WEAPON_IDS,
   accuracy,
   createRun,
   reload,
   shoot,
   stepRun,
+  switchWeapon,
   type FxLabel,
   type Mode,
   type PowerId,
   type Run,
   type RunEvent,
+  type WeaponId,
 } from './zombieRules';
 import { bankRun, emptyProgress, loadProgress, meetKinds, saveProgress, type Progress } from './zombieStore';
 
@@ -55,6 +58,7 @@ const PAGE_COLOR = 0x0b1225;
 const KIND_KEYS = Object.fromEntries(KIND_IDS.map((id) => [id, `zombie.kind.${id}`])) as Record<KindId, MessageKey>;
 const ABOUT_KEYS = Object.fromEntries(KIND_IDS.map((id) => [id, `zombie.about.${id}`])) as Record<KindId, MessageKey>;
 const POWER_KEYS = Object.fromEntries(POWER_IDS.map((id) => [id, `zombie.power.${id}`])) as Record<PowerId, MessageKey>;
+const WEAPON_KEYS = Object.fromEntries(WEAPON_IDS.map((id) => [id, `zombie.weapon.${id}`])) as Record<WeaponId, MessageKey>;
 const FX_KEYS: Record<FxLabel, MessageKey> = {
   head: 'zombie.fx.head',
   bullseye: 'zombie.fx.bullseye',
@@ -163,6 +167,7 @@ export class ZombieRunScene extends Phaser.Scene {
     this.labels = {
       kind,
       power: mapOf(POWER_KEYS),
+      weapon: mapOf(WEAPON_KEYS),
       fx: mapOf(FX_KEYS),
       score: t('zombie.hud.score'),
       fence: t('zombie.hud.fence'),
@@ -306,6 +311,9 @@ export class ZombieRunScene extends Phaser.Scene {
     if (this.phase !== 'playing' || !run) return;
     if (inRect(PAUSE_BUTTON, at.x, at.y)) return this.pause();
     if (inRect(RELOAD_BUTTON, at.x, at.y) || pointer.rightButtonDown()) return this.playEvents(reload(run), true);
+    if (inRect(WEAPON_BUTTON, at.x, at.y)) {
+      return this.playEvents(switchWeapon(run, WEAPON_IDS[(WEAPON_IDS.indexOf(run.weapon) + 1) % WEAPON_IDS.length]), true);
+    }
     if (at.x < 0 || at.x > VIEW_W || at.y < 0 || at.y > VIEW_H) return;
     this.aim = at;
     this.mouseAim = !pointer.wasTouch;
@@ -330,7 +338,11 @@ export class ZombieRunScene extends Phaser.Scene {
     }
     const run = this.run;
     if (this.phase !== 'playing' || !run) return;
-    if (event.code === 'KeyR') {
+    // 1, 2, 3: the weapons, in order.
+    const picked = event.code.startsWith('Digit') ? WEAPON_IDS[Number(event.code.slice(5)) - 1] : undefined;
+    if (picked) {
+      this.playEvents(switchWeapon(run, picked), true);
+    } else if (event.code === 'KeyR') {
       this.playEvents(reload(run), true);
     } else if (event.code === 'Space' && this.aim) {
       event.preventDefault();

@@ -1521,7 +1521,7 @@ export const enGB = {
   'zombie.copy':
     'Zombies are running at your fence! Pop them with your sniper rifle before they chew through it. Every wave brings a new kind of zombie.',
   'zombie.controls':
-    'Mouse: aim and click to shoot · R or right-click reloads · Esc pauses. Touch: tap a zombie to shoot. Headshots hit three times as hard. Shoot a balloon to grab its power-up.',
+    'Mouse: aim and click to shoot · R or right-click reloads · 1, 2, 3 or the yellow button swaps weapon · Esc pauses. Touch: tap a zombie to shoot. Headshots hit three times as hard. Shoot a balloon to grab its power-up.',
   'zombie.play': 'START WAVE 1',
   'zombie.practice': 'PRACTICE RANGE',
   'zombie.index': 'ZOMBIE INDEX',
@@ -1589,6 +1589,9 @@ export const enGB = {
   'zombie.hud.score': 'SCORE',
   'zombie.hud.fence': 'FENCE',
   'zombie.hud.reload': 'RELOAD',
+  'zombie.weapon.sniper': 'Sniper Rifle',
+  'zombie.weapon.scatter': 'Scatter Gun',
+  'zombie.weapon.popper': 'Rapid Popper',
   'zombie.hud.reloading': 'RELOADING…',
   'zombie.hud.practice': 'PRACTICE RANGE',
   'zombie.hud.wave': 'WAVE {n}',
@@ -3147,7 +3150,7 @@ export const ptBR = {
   'zombie.copy':
     'Os zumbis estão correndo para a sua cerca! Estoure-os com seu rifle de precisão antes que eles a destruam. Cada onda traz um novo tipo de zumbi.',
   'zombie.controls':
-    'Mouse: mire e clique para atirar · R ou botão direito recarrega · Esc pausa. Toque: toque em um zumbi para atirar. Tiros na cabeça valem por três. Atire em um balão para pegar o poder.',
+    'Mouse: mire e clique para atirar · R ou botão direito recarrega · 1, 2, 3 ou o botão amarelo troca de arma · Esc pausa. Toque: toque em um zumbi para atirar. Tiros na cabeça valem por três. Atire em um balão para pegar o poder.',
   'zombie.play': 'COMEÇAR ONDA 1',
   'zombie.practice': 'CAMPO DE TREINO',
   'zombie.index': 'ÍNDICE DE ZUMBIS',
@@ -3215,6 +3218,9 @@ export const ptBR = {
   'zombie.hud.score': 'PONTOS',
   'zombie.hud.fence': 'CERCA',
   'zombie.hud.reload': 'RECARREGAR',
+  'zombie.weapon.sniper': 'Rifle Sniper',
+  'zombie.weapon.scatter': 'Espalha-tiros',
+  'zombie.weapon.popper': 'Pipoqueira',
   'zombie.hud.reloading': 'RECARREGANDO…',
   'zombie.hud.practice': 'CAMPO DE TREINO',
   'zombie.hud.wave': 'ONDA {n}',
@@ -4768,7 +4774,7 @@ export const es = {
   'zombie.copy':
     'Los zombis corren hacia tu valla. Reviéntalos con tu rifle de precisión antes de que la destrocen. Cada oleada trae un nuevo tipo de zombi.',
   'zombie.controls':
-    'Ratón: apunta y haz clic para disparar · R o clic derecho recarga · Esc pausa. Táctil: toca un zombi para disparar. Los tiros a la cabeza valen por tres. Dispara a un globo para atrapar su poder.',
+    'Ratón: apunta y haz clic para disparar · R o clic derecho recarga · 1, 2, 3 o el botón amarillo cambia de arma · Esc pausa. Táctil: toca un zombi para disparar. Los tiros a la cabeza valen por tres. Dispara a un globo para atrapar su poder.',
   'zombie.play': 'EMPEZAR OLEADA 1',
   'zombie.practice': 'CAMPO DE PRÁCTICAS',
   'zombie.index': 'ÍNDICE DE ZOMBIS',
@@ -4837,6 +4843,9 @@ export const es = {
   'zombie.hud.score': 'PUNTOS',
   'zombie.hud.fence': 'VALLA',
   'zombie.hud.reload': 'RECARGAR',
+  'zombie.weapon.sniper': 'Rifle Sniper',
+  'zombie.weapon.scatter': 'Dispersora',
+  'zombie.weapon.popper': 'Ráfaga Rápida',
   'zombie.hud.reloading': 'RECARGANDO…',
   'zombie.hud.practice': 'CAMPO DE PRÁCTICAS',
   'zombie.hud.wave': 'OLEADA {n}',

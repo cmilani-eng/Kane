@@ -52,6 +52,8 @@ export const inRect = (rect: Rect, px: number, py: number): boolean =>
 /** Keys drawn on the picture itself. The scene checks a tap against them before it fires. */
 export const PAUSE_BUTTON: Rect = { x: VIEW_W - 58, y: 10, w: 48, h: 44 };
 export const RELOAD_BUTTON: Rect = { x: VIEW_W - 136, y: VIEW_H - 60, w: 124, h: 50 };
+/** Shows the weapon in hand; a press takes up the next one. */
+export const WEAPON_BUTTON: Rect = { x: RELOAD_BUTTON.x - 134, y: RELOAD_BUTTON.y, w: 124, h: 50 };
 
 // ---------------------------------------------------------------- where a shot counts
 
