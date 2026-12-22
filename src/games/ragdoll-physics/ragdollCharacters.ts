@@ -3,22 +3,45 @@
  * it is interested in, then:
  *  - the white dummy with the red headband hoists it overhead and throws it across the room;
  *  - the rainbow boss lifts it to its mouth and swallows it (a soldier it must wear down first);
- *  - the soldier, who is on the player's side, punches the two hostile ones and leaves the rest be.
+ *  - the soldier, who is on the player's side, punches the two hostile ones and leaves the rest be;
+ *  - the medic patches up whoever is worn down, and gets the fallen back up, but not the hostile ones;
+ *  - the clown ties balloons on until its friend floats away;
+ *  - the footballer goes for loose objects instead, and kicks them across the room.
+ * The DJ stays put: plain and white dummies nearby stop what they are doing and dance.
  * Knocking a character over, or switching standing off, makes it let go.
  *
  * Called by: ragdollWorld.ts
  * Tested by: ragdollCharacters.test.ts
  */
 import type { Balance } from './ragdollBalance';
-import { velocityOf, type Entity, type FigureEntity, type Room, type SolidEntity } from './ragdollEntities';
+import { velocityOf, type Anchor, type BalloonEntity, type Entity, type FigureEntity, type Room, type SimEvent, type SolidEntity, type ThingEntity } from './ragdollEntities';
 import { isHostile, roleOf, type Role } from './ragdollDummies';
 import { isDead } from './ragdollHealth';
-import { add, clamp, length, sub, type Vec } from './ragdollMatter';
+import { add, clamp, length, sub, type MBody, type Vec } from './ragdollMatter';
+import { THING_SPECS, type ThingId } from './ragdollThings';
 
 /** In units per 1/60 s. */
-const WALK: Record<Role, number> = { plain: 0, thrower: 1.9, soldier: 2.3, boss: 1.7 };
+const WALK: Record<Role, number> = {
+  plain: 0,
+  thrower: 1.9,
+  soldier: 2.3,
+  boss: 1.7,
+  medic: 2.3,
+  clown: 1.8,
+  footballer: 2.6,
+  dj: 0,
+};
 /** Between one deed and the next. Before the first it waits half as long. */
-const REST_MS: Record<Role, number> = { plain: 0, thrower: 1300, soldier: 850, boss: 1300 };
+const REST_MS: Record<Role, number> = {
+  plain: 0,
+  thrower: 1300,
+  soldier: 850,
+  boss: 1300,
+  medic: 1200,
+  clown: 1500,
+  footballer: 900,
+  dj: 0,
+};
 const LIFT_MS = 620;
 const WIND_UP_MS = 700;
 /** Half a plain dummy's width, and how much further than touching an arm reaches. */
@@ -38,6 +61,15 @@ export const PUNCH = {
 };
 /** The boss can swallow a soldier with no more health than this. */
 export const WORN_DOWN = 100;
+/** The health a medic gives back at a time. */
+export const HEAL = 40;
+/** Enough balloons to carry a dummy off. */
+const BALLOONS = 4;
+const KICK = { out: 15, up: 5 };
+const KICKABLE: ReadonlySet<ThingId> = new Set<ThingId>(['ball', 'crate', 'foam', 'domino', 'bowling']);
+/** How far the DJ's music carries, and how long a beat lasts. */
+export const DJ = { reach: 240, beatMs: 420 };
+const MOVES = ['up', 'left', 'up', 'right'] as const;
 /** Chest to chest, how high the white dummy holds another; and from the boss's chest to its mouth. */
 const OVERHEAD = 72;
 const MOUTH = 25;
@@ -53,6 +85,7 @@ type Lab = Room & {
   isHeld(entity: SolidEntity): boolean;
   hurt(figure: FigureEntity, damage: number): void;
   remove(entity: Entity): void;
+  addBalloon(anchor: Anchor, color?: number): BalloonEntity | null;
 };
 
 interface Job {
@@ -69,8 +102,11 @@ interface Job {
 
 export class Characters {
   private readonly jobs = new Map<number, Job>();
-  /** Dummies that pass through a character for now: their own collision group, and until when. */
-  private readonly passing = new Map<number, { figure: FigureEntity; group: number; until: number }>();
+  /** What passes through a character for now: its own collision group, and until when. */
+  private readonly passing = new Map<number, { bodies: readonly MBody[]; group: number; until: number }>();
+  private readonly dancing = new Set<number>();
+  /** The last beat each DJ was heard on. */
+  private readonly beaten = new Map<number, number>();
   private clock = 0;
   private readonly room: Lab;
 
@@ -87,6 +123,8 @@ export class Characters {
   clear(): void {
     this.jobs.clear();
     this.passing.clear();
+    this.dancing.clear();
+    this.beaten.clear();
   }
 
   /** Something has left the room. */
@@ -96,18 +134,25 @@ export class Characters {
     this.jobs.delete(id);
     for (const other of this.jobs.values()) if (other.victim?.id === id) other.victim = null;
     this.passing.delete(id);
+    this.dancing.delete(id);
+    this.beaten.delete(id);
   }
 
   step(dtMs: number): void {
     this.clock += dtMs;
     for (const [id, pass] of this.passing) {
       if (this.clock < pass.until || this.holds(id)) continue;
-      for (const body of pass.figure.rig.list) body.collisionFilter.group = pass.group;
+      for (const body of pass.bodies) body.collisionFilter.group = pass.group;
       this.passing.delete(id);
     }
     for (const figure of this.room.figures.values()) {
       const role = roleOf(figure.skin);
-      if (role === 'plain') continue;
+      if (this.hearsMusic(figure, role)) {
+        this.dance(figure);
+        continue;
+      }
+      if (this.dancing.delete(figure.id)) this.room.balance.act(figure.id, 0, 'down');
+      if (role === 'plain' || role === 'dj') continue;
       let job = this.jobs.get(figure.id);
       if (!job) {
         job = { rest: REST_MS[role] / 2, victim: null, ms: 0, dir: 1, turn: 0, jabMs: 0, windMs: 0 };
@@ -115,6 +160,39 @@ export class Characters {
       }
       this.work(figure, role, job, dtMs);
     }
+  }
+
+  private isPlaying(figure: FigureEntity): boolean {
+    return roleOf(figure.skin) === 'dj' && !isDead(figure) && this.room.balance.stance(figure.id) === 'up';
+  }
+
+  /** The other characters are too busy to dance. */
+  private hearsMusic(figure: FigureEntity, role: Role): boolean {
+    if (role === 'dj') return this.isPlaying(figure);
+    if ((role !== 'plain' && role !== 'thrower') || isDead(figure) || this.room.balance.stance(figure.id) !== 'up') return false;
+    const { position } = figure.rig.parts.chest;
+    for (const dj of this.room.figures.values()) {
+      if (this.isPlaying(dj) && length(sub(dj.rig.parts.chest.position, position)) < DJ.reach) return true;
+    }
+    return false;
+  }
+
+  /** Everyone keeps the same time: arms about, and a step to either side. */
+  private dance(figure: FigureEntity): void {
+    const { balance } = this.room;
+    const job = this.jobs.get(figure.id);
+    if (job) this.drop(job);
+    this.dancing.add(figure.id);
+    const beat = Math.floor(this.clock / DJ.beatMs);
+    const way = beat % 2 === 0 ? 1 : -1;
+    balance.act(figure.id, balance.canWalk(figure, way) ? way * 0.7 : 0, MOVES[beat % MOVES.length]);
+    if (roleOf(figure.skin) !== 'dj' || beat % 2 !== 0 || this.beaten.get(figure.id) === beat) return;
+    this.beaten.set(figure.id, beat);
+    this.trick('beat', figure, add(figure.rig.parts.chest.position, { x: 0, y: -50 }));
+  }
+
+  private trick(what: Extract<SimEvent, { type: 'trick' }>['what'], figure: FigureEntity, at: Vec): void {
+    this.room.emit({ type: 'trick', what, at: { ...at }, by: figure.id });
   }
 
   private work(figure: FigureEntity, role: Role, job: Job, dtMs: number): void {
@@ -134,13 +212,15 @@ export class Characters {
     job.rest = Math.max(0, job.rest - dtMs);
     job.jabMs = Math.max(0, job.jabMs - dtMs);
     const arms = job.jabMs > 0 ? (job.dir > 0 ? 'right' : 'left') : 'down';
-    const target = this.nearest(figure, role);
+    const target = role === 'footballer' ? this.nearestBall(figure) : this.nearest(figure, role);
     if (!target) {
       balance.act(figure.id, 0, arms);
       return;
     }
-    const away = target.rig.parts.chest.position.x - figure.rig.parts.chest.position.x;
-    if (Math.abs(away) > HALF_WIDE * (figure.rig.size + target.rig.size) + ARM) {
+    const { x } = target.kind === 'thing' ? target.body.position : target.rig.parts.chest.position;
+    const wide = target.kind === 'thing' ? THING_SPECS[target.item].w / 2 : HALF_WIDE * target.rig.size;
+    const away = x - figure.rig.parts.chest.position.x;
+    if (Math.abs(away) > HALF_WIDE * figure.rig.size + wide + ARM) {
       const way = Math.sign(away);
       // The white dummy gets its breath back between throws; the other two keep coming.
       const go = (role !== 'thrower' || job.rest <= 0) && balance.canWalk(figure, way);
@@ -149,11 +229,17 @@ export class Characters {
     }
     balance.act(figure.id, 0, arms);
     if (job.rest > 0) return;
+    if (target.kind === 'thing') {
+      this.kick(figure, job, target);
+      return;
+    }
     if (role === 'boss' && roleOf(target.skin) === 'soldier' && target.health > WORN_DOWN) {
       this.windUp(figure, job, target, dtMs);
       return;
     }
     if (role === 'soldier') this.punch(figure, job, target, PUNCH.soldier, REST_MS.soldier);
+    else if (role === 'medic') this.heal(figure, job, target);
+    else if (role === 'clown') this.tieBalloon(figure, job, target);
     else this.take(figure, job, target);
   }
 
@@ -174,10 +260,12 @@ export class Characters {
     const theirs = roleOf(other.skin);
     // The boss clears its plate: it eats the fallen too.
     if (role === 'boss') return theirs !== 'boss';
+    if (role === 'medic') return !isHostile(other.skin) && other.health < other.full;
     if (isDead(other)) return false;
     if (role === 'soldier') return isHostile(other.skin);
+    if (role === 'clown') return theirs !== 'boss' && theirs !== 'clown' && this.balloonsOn(other) < BALLOONS;
     // Soldiers are too strong for the white dummy, and the boss is far too heavy.
-    return theirs === 'plain' || theirs === 'thrower';
+    return theirs !== 'soldier' && theirs !== 'boss';
   }
 
   /** The nearest dummy it wants that is within reach upwards and not already flying or in a hand. */
@@ -196,6 +284,60 @@ export class Characters {
       best = other;
     }
     return best;
+  }
+
+  private balloonsOn(figure: FigureEntity): number {
+    let count = 0;
+    for (const { rope } of this.room.balloons.values()) if (rope.b.body && figure.rig.list.includes(rope.b.body)) count++;
+    return count;
+  }
+
+  /** The nearest thing worth kicking that is down by its feet. */
+  private nearestBall(figure: FigureEntity): ThingEntity | null {
+    const from = figure.rig.parts.chest.position;
+    let best: ThingEntity | null = null;
+    let near = Infinity;
+    for (const thing of this.room.things.values()) {
+      if (!KICKABLE.has(thing.item) || this.passing.has(thing.id) || this.room.isHeld(thing)) continue;
+      const at = thing.body.position;
+      const high = from.y + 77 - at.y;
+      if (high < -20 || high > 70 || Math.abs(at.x - from.x) >= near) continue;
+      near = Math.abs(at.x - from.x);
+      best = thing;
+    }
+    return best;
+  }
+
+  /** Puts a character's arm out towards what it is dealing with, and starts its rest. */
+  private reachOut(figure: FigureEntity, role: Role, job: Job, x: number): void {
+    job.dir = x >= figure.rig.parts.chest.position.x ? 1 : -1;
+    job.jabMs = JAB_MS;
+    job.rest = REST_MS[role];
+  }
+
+  private heal(figure: FigureEntity, job: Job, target: FigureEntity): void {
+    const { position } = target.rig.parts.chest;
+    this.reachOut(figure, 'medic', job, position.x);
+    target.health = Math.min(target.full, target.health + HEAL);
+    this.trick('heal', figure, position);
+  }
+
+  private tieBalloon(figure: FigureEntity, job: Job, target: FigureEntity): void {
+    const { chest } = target.rig.parts;
+    this.reachOut(figure, 'clown', job, chest.position.x);
+    if (this.room.addBalloon({ body: chest, at: { x: 0, y: 0 } }, this.balloonsOn(target))) this.trick('balloon', figure, chest.position);
+  }
+
+  /** Always towards the further wall, so that nothing gets stuck in a corner: it passes the kicker by. */
+  private kick(figure: FigureEntity, job: Job, thing: ThingEntity): void {
+    const { body } = thing;
+    this.reachOut(figure, 'footballer', job, body.position.x);
+    const way = body.position.x < this.room.width / 2 ? 1 : -1;
+    const heft = clamp((2 / body.mass) ** 0.3, 0.5, 1);
+    this.passing.set(thing.id, { bodies: [body], group: body.collisionFilter.group, until: this.clock + PASS_MS });
+    body.collisionFilter.group = figure.rig.list[0].collisionFilter.group;
+    this.room.M.Body.setVelocity(body, { x: way * KICK.out * heft, y: -KICK.up * heft });
+    this.trick('kick', figure, body.position);
   }
 
   private punch(
@@ -232,7 +374,7 @@ export class Characters {
     // Flat on its back or front, whichever quarter turn is nearest.
     job.turn = (Math.round(chest.angle / Math.PI - 0.5 * job.dir) + 0.5 * job.dir) * Math.PI;
     // The two must not push each other over while one is on top of the other.
-    this.passing.set(victim.id, { figure: victim, group: victim.rig.list[0].collisionFilter.group, until: Infinity });
+    this.passing.set(victim.id, { bodies: victim.rig.list, group: victim.rig.list[0].collisionFilter.group, until: Infinity });
     const group = figure.rig.list[0].collisionFilter.group;
     for (const body of victim.rig.list) body.collisionFilter.group = group;
     this.room.balance.topple(victim.id);

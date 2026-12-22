@@ -23,7 +23,7 @@ export interface FigureEntity {
   health: number;
   /** What it could take when new. */
   full: number;
-  /** A soldier: it and other dummies pass through each other, so bystanders never block its way. */
+  /** A soldier or a medic: it and other dummies pass through each other, so bystanders never block its way. */
   passes: boolean;
   /** 0, rising to 1 as the boss swallows it: the view shrinks it. */
   swallowed: number;
@@ -117,6 +117,10 @@ export type SimEvent =
   /** The soldier or the boss has landed a punch; the boss has swallowed a dummy. */
   | { type: 'punch'; at: Vec; by: number; target: number }
   | { type: 'eaten'; at: Vec; by: number; target: number }
+  /** The medic has patched a dummy up, the clown tied a balloon on, the footballer kicked, or the DJ's beat gone by. */
+  | { type: 'trick'; what: 'heal' | 'balloon' | 'kick' | 'beat'; at: Vec; by: number }
+  /** Something has gone in at one portal or come out of the other. */
+  | { type: 'warp'; at: Vec }
   | { type: 'pop'; at: Vec; color: number }
   | { type: 'ignite'; at: Vec }
   | { type: 'burnout'; at: Vec }

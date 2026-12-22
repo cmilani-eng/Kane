@@ -13,7 +13,7 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
-import { BOSS_SKIN, SOLDIER_SKIN, THROWER_SKIN, type DummyChoice } from './ragdollDummies';
+import { BOSS_SKIN, roleOf, type DummyChoice } from './ragdollDummies';
 import { RagdollEffects } from './ragdollEffects';
 import type { SimEvent } from './ragdollEntities';
 import { Hands, type Told } from './ragdollHands';
@@ -291,9 +291,8 @@ export class RagdollPhysicsScene extends Phaser.Scene {
     if (this.phase !== 'play') return;
     this.sounds.click();
     this.dummy = choice;
-    if (choice === THROWER_SKIN) this.hud?.toast(t('ragdoll.toast.thrower'), true);
-    else if (choice === SOLDIER_SKIN) this.hud?.toast(t('ragdoll.toast.soldier'), true);
-    else if (choice === BOSS_SKIN) this.hud?.toast(t('ragdoll.toast.boss'), true);
+    const role = choice === 'mix' ? 'plain' : roleOf(choice);
+    if (role !== 'plain') this.hud?.toast(t(`ragdoll.toast.${role}`), true);
   }
 
   private pressButton(button: HudButton): void {
