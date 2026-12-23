@@ -175,6 +175,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   /** The little pictures on a board, and the one playing because the pointer is on it. */
   private thumbs: { key: string; movie: Movie; texture: Phaser.Textures.CanvasTexture }[] = [];
   private playingThumb: { key: string; t: number; due: number } | null = null;
+  private thumbWorld: MovieWorld3d | null | undefined;
+  private thumbScene: SceneId | null = null;
   private pressedTypeCell = false;
   private erasing = false;
   private recording = false;
@@ -354,7 +356,20 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   /** Paints one board picture at movie time `t`. */
   private paintThumb(thumb: { movie: Movie; texture: Phaser.Textures.CanvasTexture }, t: number): void {
-    paintMovieFrame(thumb.texture.getContext(), thumb.movie, t, THUMB_W, THUMB_H, this.speechLabelFor);
+    const set = thumb.movie.mode === '3d' ? this.thumbSet() : null;
+    paintMovieFrame(thumb.texture.getContext(), thumb.movie, t, THUMB_W, THUMB_H, {
+      speechText: this.speechLabelFor,
+      stage3d: set
+        ? (samples: readonly ActorSample[], scene: SceneId) => {
+            // The set is shared, so it is redressed only when the scene differs from the last picture's.
+            if (scene !== this.thumbScene) set.setBackdrop((this.thumbScene = scene));
+            set.syncActors(samples, null);
+            set.render();
+            return set.canvas;
+          }
+        : undefined,
+      headAt: set ? (id: string) => set.headAt(id) : undefined,
+    });
     thumb.texture.refresh();
   }
 
@@ -370,7 +385,25 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.paintThumb(thumb, playing.t);
   }
 
+  /** One hidden 3D set shared by a board's 3D pictures; null where 3D cannot be drawn (flat figures then). */
+  private thumbSet(): MovieWorld3d | null {
+    if (this.thumbWorld === undefined) {
+      try {
+        const set = createMovieWorld3d(document.body);
+        set.canvas.style.visibility = 'hidden';
+        set.setSize(THUMB_W, THUMB_H);
+        this.thumbWorld = set;
+      } catch {
+        this.thumbWorld = null;
+      }
+    }
+    return this.thumbWorld;
+  }
+
   private dropThumbs(): void {
+    this.thumbWorld?.dispose();
+    this.thumbWorld = undefined;
+    this.thumbScene = null;
     for (const thumb of this.thumbs) if (this.textures.exists(thumb.key)) this.textures.remove(thumb.key);
     this.thumbs = [];
     this.playingThumb = null;
