@@ -9,6 +9,7 @@ import { BRAND } from './config/brand';
 import { applyDocumentLanguage, applyPickerDocumentChrome } from './i18n';
 import { GamePickerScene } from './presentation/scenes/GamePickerScene';
 import { releaseKeyCapturesBetweenScenes } from './presentation/input/keyCaptures';
+import { showCrashScreen } from './presentation/ui/crashScreen';
 import { reportVisit } from './scoreboard/scoreboard';
 
 const parent = document.getElementById('app');
@@ -43,8 +44,32 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [GamePickerScene],
 };
 
-const game = new Phaser.Game(config);
+/** Phaser's frame loop ends for good at the first error a game throws, which froze the whole site. */
+class KaneGame extends Phaser.Game {
+  override step(time: number, delta: number): void {
+    try {
+      super.step(time, delta);
+    } catch (error) {
+      this.crash();
+      throw error; // still reported as uncaught, so the console and the smoke test see it
+    }
+  }
+
+  crash(): void {
+    if (this.isPaused) return;
+    this.pause(); // or the broken scene would run again when the player returns to this tab
+    showCrashScreen();
+  }
+}
+
+const game = new KaneGame(config);
 releaseKeyCapturesBetweenScenes(game);
+
+// After a preload, Phaser calls create() from the download callback, where step() cannot catch it.
+// A scene still marked CREATING when an error is reported is one whose create() threw.
+window.addEventListener('error', () => {
+  if (game.scene.scenes.some((scene) => scene.sys.settings.status === Phaser.Scenes.CREATING)) game.crash();
+});
 
 // Ensure Phaser canvas renders on top of Three.js canvas (used by BlobEvolution)
 const phaserCanvas = game.canvas as HTMLCanvasElement;
