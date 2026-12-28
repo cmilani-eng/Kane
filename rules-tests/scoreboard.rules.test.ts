@@ -6,6 +6,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { rulesStamp } from '../scripts/checkRules.mjs';
 import { createScoreboard } from '../src/scoreboard/scoreboard';
 import { createScoreboardRemote } from '../src/scoreboard/scoreboardRemote';
 import { MAX_SCORE, SCORE_GAME_IDS } from '../src/scoreboard/scoreboardRules';
@@ -50,6 +51,15 @@ describe('reading', () => {
   it('opens nothing else', async () => {
     await assertFails(signedOut().ref('/').once('value'));
     await assertFails(signedOut().ref('profiles/alice').once('value'));
+  });
+
+  it('answers for the stamp of these rules only, where nobody can store anything', async () => {
+    const stamp = rulesStamp(JSON.parse(readFileSync('database.rules.json', 'utf8')));
+    await assertSucceeds(signedOut().ref(`rulesStamp/${stamp}`).once('value'));
+    await assertFails(signedOut().ref('rulesStamp/not-a-stamp').once('value'));
+    await assertFails(signedOut().ref('rulesStamp').once('value'));
+    await assertFails(signedOut().ref(`rulesStamp/${stamp}`).set(1));
+    await assertFails(env.authenticatedContext('alice').database().ref(`rulesStamp/${stamp}/x`).set(1));
   });
 });
 

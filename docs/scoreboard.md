@@ -79,7 +79,7 @@ The "counted" note is information kept on the device. UK PECR covers `localStora
 
 ## Soft-launch publish checklist
 
-The repository rules already encode the public scoreboard (read totals; increment-only visitors/plays; Skate Rush tops; Blob win/loss records). Publishing them is still an **owner-only** step: Hosting deploys never push database rules. **Republish the `scoreboard` block whenever that block changes in git** (new game id under `plays`, new `record/` paths, etc.): Hosting can ship the client first, but live writes stay refused until the rules catch up.
+The repository rules already encode the public scoreboard (read totals; increment-only visitors/plays; Skate Rush tops; Blob win/loss records). Publishing them is still an **owner-only** step: Hosting deploys never push database rules. **Republish the `scoreboard` block whenever that block changes in git** (new game id under `plays`, new `record/` paths, etc.): Hosting can ship the client first, but live writes stay refused until the rules catch up. [A check warns you](#when-the-live-rules-are-out-of-date) until they do.
 
 Before trusting the sheet on the live site:
 
@@ -133,4 +133,16 @@ Then open the live site and the Scoreboard: it should show numbers. No new secre
 - `npm run test:rules` (Java 21; CI's `rules` job): [`rules-tests/scoreboard.rules.test.ts`](../rules-tests/scoreboard.rules.test.ts) checks what an unsigned request can and cannot do, and runs the site's own requests against the emulator.
 - By hand: point `VITE_FIREBASE_DATABASE_URL` at a database on this machine. The sheet then says **Test data**, and any page may add to it. (Checked with a local stand-in for the REST interface; not yet tried against `npm run emulators`.)
 
-**Adding a game:** give it an entry in `SCORES` (`scoreboardRules.ts`), add its id to the `plays` pattern in `database.rules.json`, call `reportPlay` where a round starts, and **publish the new rules** (`npm run rules:deploy`), or its plays are refused without any sign. The tests fail until the first two are done.
+**Adding a game:** give it an entry in `SCORES` (`scoreboardRules.ts`), add its id to the `plays` pattern in `database.rules.json`, call `reportPlay` where a round starts, and **publish the new rules** (`npm run rules:deploy`), or its plays are refused. The tests fail until the first two are done and the stamp below is updated.
+
+## When the live rules are out of date
+
+After each merge to `dev`, the deploy workflow's **Live database rules are up to date** job goes red if the live rules are not the ones in `database.rules.json`. The site is live either way. Publish the rules with `npm run rules:deploy`, then re-run that job or check from your machine:
+
+```bash
+npm run check:rules
+```
+
+How it works: `rulesStamp` in `database.rules.json` opens one always-empty path named after a hash of the rest of the file, and the check asks the live database for that path. It needs no key and changes nothing. When you change a rule, `npm test` fails and prints the new stamp to put there.
+
+It cannot see an edit made in the Firebase console that leaves the stamp in place. If you paste only the `scoreboard` block there, the check stays red.
