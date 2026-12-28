@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetLocaleForTests, setLocale } from '../../src/i18n';
 import { legalChrome, privacyCopy, termsCopy } from './legalCopy';
@@ -57,12 +58,24 @@ describe('legal page copy', () => {
     for (const locale of ['en-GB', 'pt-BR', 'es'] as const) {
       setLocale(locale);
       const points = privacyCopy().points;
-      expect(points).toHaveLength(6);
+      expect(points).toHaveLength(7);
       const ai = points.slice(3, 5).join(' ');
       expect(ai).toContain('OpenRouter');
       expect(ai).toContain('Ask Owl');
       expect(ai).not.toMatch(/ollama/i);
       for (const point of points) expect(point.trim().length).toBeGreaterThan(20);
     }
+  });
+
+  it('tells parents that posted movies are public, in every language', () => {
+    for (const [locale, board] of [['en-GB', 'Others’ movies'], ['pt-BR', 'Filmes dos outros'], ['es', 'Películas de otros']] as const) {
+      setLocale(locale);
+      expect(privacyCopy().points[5]).toContain(`Movie Animator (${board})`);
+    }
+  });
+
+  it('has a list item in privacy.html for every point, or legal.ts would leave the extra ones out', () => {
+    const page = readFileSync(new URL('../privacy.html', import.meta.url), 'utf8');
+    expect(page.match(/<li>/g)).toHaveLength(privacyCopy().points.length);
   });
 });
