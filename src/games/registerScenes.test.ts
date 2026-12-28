@@ -47,11 +47,13 @@ describe('ensureScenes', () => {
 });
 
 describe('lazy game modules', () => {
-  it('every game index exports registerScenes (source check — no Phaser boot)', () => {
+  // ensureScenes also gives each scene the key-capture fix, so a game must not add its own.
+  it('every game index exports registerScenes and adds its scenes with ensureScenes (source check — no Phaser boot)', () => {
     for (const game of GAME_REGISTRY) {
       const indexPath = resolve(import.meta.dirname, game.id, 'index.ts');
       const source = readFileSync(indexPath, 'utf8');
       expect(source, game.id).toMatch(/export function registerScenes\(/);
+      expect(source, game.id).toMatch(/ensureScenes\(game, \[/);
     }
   });
 });

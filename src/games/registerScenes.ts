@@ -3,6 +3,7 @@
  * Safe to call more than once — already-registered keys are skipped.
  */
 import type Phaser from 'phaser';
+import { releaseKeyCapturesOnShutdown } from '../presentation/input/keyCaptures';
 
 type SceneClass = new (...args: never[]) => Phaser.Scene;
 
@@ -21,6 +22,7 @@ export function ensureScenes(
 ): void {
   for (const [key, Scene] of scenes) {
     if (hasScene(game, key)) continue;
-    game.scene.add(key, Scene, false);
+    const scene = game.scene.add(key, Scene, false);
+    if (scene) releaseKeyCapturesOnShutdown(scene);
   }
 }

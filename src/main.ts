@@ -8,7 +8,6 @@ import Phaser from 'phaser';
 import { BRAND } from './config/brand';
 import { applyDocumentLanguage, applyPickerDocumentChrome } from './i18n';
 import { GamePickerScene } from './presentation/scenes/GamePickerScene';
-import { releaseKeyCapturesBetweenScenes } from './presentation/input/keyCaptures';
 import { showCrashScreen } from './presentation/ui/crashScreen';
 import { reportVisit } from './scoreboard/scoreboard';
 
@@ -63,7 +62,6 @@ class KaneGame extends Phaser.Game {
 }
 
 const game = new KaneGame(config);
-releaseKeyCapturesBetweenScenes(game);
 
 // After a preload, Phaser calls create() from the download callback, where step() cannot catch it.
 // A scene still marked CREATING when an error is reported is one whose create() threw.

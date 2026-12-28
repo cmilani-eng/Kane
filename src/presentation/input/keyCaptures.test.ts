@@ -2,12 +2,11 @@
  * Regression test for "I cannot type A in Echo Glade". It runs Phaser's real keyboard classes:
  * the bug was in how they behave together, so a hand-written stand-in would prove nothing.
  */
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import type Phaser from 'phaser';
 import { describe, expect, it } from 'vitest';
-import { releaseKeyCapturesBetweenScenes } from './keyCaptures';
+import { ensureScenes } from '../../games/registerScenes';
 
 // Phaser's package entry needs a browser, but these source files also run in Node. They are
 // loaded by file path because the package does not export them by name.
@@ -40,7 +39,10 @@ function kaneBattlefieldKeys(keys: Keys): void {
 const BLOB_TYPING_KEYS = codes('W', 'A', 'S', 'D', 'SPACE', 'LEFT', 'RIGHT', 'UP', 'DOWN');
 const KANE_TYPING_KEYS = [...BLOB_TYPING_KEYS, ...codes('OPEN_BRACKET', 'CLOSED_BRACKET')];
 
-/** One Phaser game: a single keyboard manager shared by every scene, with the fix installed. */
+/**
+ * One Phaser game: a single keyboard manager shared by every scene. As on the site, the games'
+ * scenes are added by ensureScenes once the game is already running.
+ */
 function bootGame() {
   const page = new EventTarget();
   const gameEvents = new EventEmitter();
@@ -54,12 +56,17 @@ function bootGame() {
   input.keyboard = manager;
   input.events.emit('boot');
 
-  const scenes: { sys: { events: typeof gameEvents } }[] = [];
+  const game = {
+    events: gameEvents,
+    input: { keyboard: manager },
+    scene: { getScene: () => null, add: (key: string) => addScene(key) },
+  };
+  const opened: Record<string, { start(register?: (keys: Keys) => void): Keys; stop(): void }> = {};
 
-  function addScene() {
+  function addScene(key: string) {
     const events = new EventEmitter();
     const pluginEvents = new EventEmitter();
-    const sys = { events, settings: { input: {} }, canInput: () => true };
+    const sys = { events, game, settings: { input: {} }, canInput: () => true };
     const keys = new KeyboardPlugin({
       systems: { game: { events: gameEvents } },
       scene: { sys },
@@ -67,8 +74,7 @@ function bootGame() {
       pluginEvents,
     }) as Keys;
     pluginEvents.emit('boot');
-    scenes.push({ sys });
-    return {
+    opened[key] = {
       /** As Phaser does on each start: the input plugin starts, then create() adds the keys. */
       start(register: (keys: Keys) => void = () => {}): Keys {
         pluginEvents.emit('start');
@@ -80,18 +86,13 @@ function bootGame() {
         events.emit('shutdown');
       },
     };
+    return { sys };
   }
 
-  const blob = addScene();
-  const kane = addScene();
-  const sats = addScene();
-
-  releaseKeyCapturesBetweenScenes({
-    events: gameEvents,
-    scene: { scenes },
-    input: { keyboard: manager },
-  } as unknown as Phaser.Game);
-  gameEvents.emit('ready');
+  const load = (key: string) => {
+    ensureScenes(game as unknown as Phaser.Game, [[key, class {} as never]]);
+    return opened[key]!;
+  };
 
   /** True when Phaser cancels the key press, so a focused text box never gets the character. */
   function isBlocked(keyCode: number): boolean {
@@ -101,7 +102,7 @@ function bootGame() {
     return press.defaultPrevented;
   }
 
-  return { blob, kane, sats, blocked: (keyCodes: number[]) => keyCodes.filter(isBlocked) };
+  return { blob: load('BlobEvolution'), kane: load('KaneBattlefield'), sats: load('SatsQuest'), blocked: (keyCodes: number[]) => keyCodes.filter(isBlocked) };
 }
 
 describe('Phaser key captures', () => {
@@ -138,10 +139,5 @@ describe('Phaser key captures', () => {
     game.kane.start(kaneBattlefieldKeys);
 
     expect(game.blocked(KANE_TYPING_KEYS)).toEqual(KANE_TYPING_KEYS);
-  });
-
-  it('is switched on for the real game', () => {
-    const main = readFileSync(resolve(import.meta.dirname, '../../main.ts'), 'utf8');
-    expect(main).toMatch(/^releaseKeyCapturesBetweenScenes\(game\);$/m);
   });
 });
