@@ -15,7 +15,7 @@ import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentatio
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
 import { NO_BANTER_YET, endMoment, startMoment, turnMoment, type BanterMoment } from './chessBanter';
-import { ChatInputBar, pointInBox, toGamePoint } from './chessChatInput';
+import { ChatInputBar, pointInBox, toGamePoint } from '../../presentation/ui/chatInputBar';
 import { RECENT_LINES, askChessBot, currentTesterNote, llmBotAvailable, type BotAnswer } from './chessBotLlm';
 import { appendChat, botReply, detectTone, privacyReply, type ChatLine } from './chessChat';
 import { drawBoard } from './chessArt';

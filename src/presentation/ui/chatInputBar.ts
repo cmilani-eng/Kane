@@ -1,7 +1,7 @@
 /**
- * Chess Masters — typing to the bot on a phone or tablet.
+ * Typing into a text box drawn on the canvas, on a phone or tablet.
  *
- * The chat box in the HUD is drawn on the canvas, so it has no keyboard of its own: a physical
+ * A chat box in a game's HUD is drawn on the canvas, so it has no keyboard of its own: a physical
  * keyboard types into it, but a touch screen never shows one. Tapping the box opens this small bar
  * instead: a real text input with a Send button, docked just above the on-screen keyboard (it
  * follows the visual viewport, which shrinks or pans when the keyboard opens). What is typed is
@@ -11,11 +11,11 @@
  * out pointer events a frame later. So the scene listens for the raw `touchend` and uses the
  * helpers below to tell whether the finger was on the box.
  *
- * Called by: src/games/chess-masters/ChessMastersScene.ts, and src/games/movie-animator/MovieAnimatorScene.ts
- * (the same bar, for typing a speech bubble)
- * Tested by: src/games/chess-masters/chessChatInput.test.ts (the maths; the bar is checked in a browser)
+ * Called by: src/games/chess-masters/ChessMastersScene.ts (chat with the bot), and
+ * src/games/movie-animator/MovieAnimatorScene.ts (speech bubbles and names)
+ * Tested by: ./chatInputBar.test.ts (the maths; the bar is checked in a browser)
  */
-import { HUB_FONT } from '../../presentation/ui/hubCardArt';
+import { HUB_FONT } from './hubCardArt';
 
 export interface Box {
   x: number;
@@ -119,7 +119,7 @@ export class ChatInputBar {
     if (this.bar && this.input && this.send) return { bar: this.bar, input: this.input, send: this.send };
 
     const bar = document.createElement('div');
-    bar.setAttribute('data-chess-chat-bar', '');
+    bar.setAttribute('data-chat-bar', '');
     Object.assign(bar.style, {
       position: 'fixed',
       left: '0',

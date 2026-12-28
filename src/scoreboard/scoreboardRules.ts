@@ -189,7 +189,7 @@ export function readTotals(raw: unknown): ScoreboardTotals {
 
 export interface ScoreRow {
   readonly game: ScoreGameId;
-  readonly title: string;
+  readonly title: MessageKey;
   readonly plays: number;
   /** One line per board for a game with a numeric top score; null otherwise. */
   readonly boards: readonly { readonly label: MessageKey; readonly best: number | null }[] | null;
@@ -203,7 +203,7 @@ const isScoreGame = (id: string): id is ScoreGameId => Object.hasOwn(SCORES, id)
 
 /** One row per game, in the order given (the registry's, as the picker shows them). */
 export function scoreRows(
-  games: readonly { readonly id: string; readonly title: string }[],
+  games: readonly { readonly id: string; readonly title: MessageKey }[],
   totals: ScoreboardTotals,
 ): ScoreRow[] {
   return games.flatMap(({ id, title }) => {

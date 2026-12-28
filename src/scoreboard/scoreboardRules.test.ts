@@ -222,7 +222,7 @@ describe('scoreRows', () => {
   });
 
   it('leaves out a game it has no definition for', () => {
-    expect(scoreRows([{ id: 'new-game', title: 'New' }], totals)).toEqual([]);
+    expect(scoreRows([{ id: 'new-game', title: 'hub.kane.title' }], totals)).toEqual([]);
   });
 });
 

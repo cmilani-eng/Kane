@@ -3,10 +3,14 @@
  * failures that used to strand players: a game that throws, and a game file a deploy removed.
  * Uses system Chrome + playwright-core (no Playwright browser download).
  *
+ * Every game in GAME_REGISTRY is opened, so a new game is covered without a change here.
+ * Needs Node 22.18 or later, which can import the TypeScript registry.
+ *
  * Usage: SMOKE_BASE=http://127.0.0.1:4173 node scripts/smokePicker.mjs
  */
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { GAME_REGISTRY } from '../src/games/registry.ts';
 
 const base = (process.env.SMOKE_BASE ?? 'http://127.0.0.1:4173').replace(/\/$/, '');
 const chromePath =
@@ -19,22 +23,6 @@ if (!chromePath) {
   console.error('smokePicker: no Chrome/Chromium found (set CHROME_PATH)');
   process.exit(1);
 }
-
-/**
- * Landing-scene checks. KaneBoot hands off to KaneMenu immediately; Kane also
- * hops into a short SP battlefield then back to the picker.
- */
-const PATHS = [
-  { game: 'chess-masters', scenes: ['ChessMasters'] },
-  { game: 'blob-evolution', scenes: ['BlobEvolution'] },
-  { game: 'movie-animator', scenes: ['MovieAnimator'] },
-  { game: 'skate-rush', scenes: ['SkateRush'] },
-  { game: 'ragdoll-physics', scenes: ['RagdollPhysics'] },
-  { game: 'zombie-run', scenes: ['ZombieRun'] },
-  { game: 'on-the-run', scenes: ['OnTheRun'] },
-  { game: 'sats-quest', scenes: ['SatsQuest'] },
-  { game: 'kane', scenes: ['KaneBoot', 'KaneMenu'], kaneBattlefieldHop: true },
-];
 
 const browser = await chromium.launch({
   executablePath: chromePath,
@@ -170,16 +158,13 @@ async function missingGameFileRecovers() {
 }
 
 try {
-  for (const { game, scenes, kaneBattlefieldHop } of PATHS) {
+  for (const { id: game, sceneKey } of GAME_REGISTRY) {
+    const isKane = game === 'kane';
     await page.goto(`${base}/?game=${game}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await waitForAnyScene(scenes);
+    await waitForAnyScene([isKane ? 'KaneMenu' : sceneKey]); // KaneBoot hands off to the menu at once
 
-    if (kaneBattlefieldHop) {
+    if (isKane) {
       // Short SP path: menu → battlefield create → picker (no full match).
-      await page.waitForFunction(
-        () => Boolean(globalThis.__KANE_GAME?.scene?.isActive?.('KaneMenu')),
-        { timeout: 20_000 },
-      );
       await page.evaluate(() => {
         const g = globalThis.__KANE_GAME;
         g.scene.start('KaneBattlefield', {
@@ -199,7 +184,7 @@ try {
     await waitForAnyScene(['GamePicker'], 15_000);
 
     console.log(
-      kaneBattlefieldHop
+      isKane
         ? `smokePicker: ok — ${game} → KaneMenu → KaneBattlefield → GamePicker`
         : `smokePicker: ok — ${game} → GamePicker`,
     );
@@ -210,7 +195,7 @@ try {
     process.exit(1);
   }
 
-  console.log(`smokePicker: ok — ${PATHS.map((p) => p.game).join(', ')}`);
+  console.log(`smokePicker: ok — all ${GAME_REGISTRY.length} games open and lead back`);
 
   await crashShowsAWayBack();
   await missingGameFileRecovers();

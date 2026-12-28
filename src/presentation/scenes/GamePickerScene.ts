@@ -17,7 +17,6 @@ import {
   setLocale,
   subscribeLocale,
   t,
-  type MessageKey,
 } from '../../i18n';
 import { clearGameSearchParam } from './pickerUrl';
 import { playSfx } from '../audio/sfx';
@@ -57,55 +56,6 @@ import {
   type PickerDensity,
   type PickerMetrics,
 } from './pickerLayout';
-
-const CARD_COLORS: Record<string, { accent: string; edge: string }> = {
-  kane: { accent: '#ffd23f', edge: '#a8791a' },
-  'blob-evolution': { accent: '#9dff6a', edge: '#4a9a2c' },
-  'skate-rush': { accent: '#ff7ac8', edge: '#a3306f' },
-  'sats-quest': { accent: '#c9a7ff', edge: '#7a52c7' },
-  'chess-masters': { accent: '#ffa24d', edge: '#b0601c' },
-  'ragdoll-physics': { accent: '#4dedc4', edge: '#1c9478' },
-  'zombie-run': { accent: '#ff7a6b', edge: '#a83a30' },
-  'on-the-run': { accent: '#6fa8ff', edge: '#2f5fb5' },
-  'movie-animator': { accent: '#ff9f43', edge: '#b85c12' },
-};
-const DEFAULT_CARD_COLORS = { accent: '#7be0ff', edge: '#328da8' };
-
-const BLURB_KEYS: Record<string, MessageKey> = {
-  kane: 'hub.kane.blurb',
-  'blob-evolution': 'hub.blob.blurb',
-  'skate-rush': 'hub.skate.blurb',
-  'sats-quest': 'hub.sats.blurb',
-  'chess-masters': 'hub.chess.blurb',
-  'ragdoll-physics': 'hub.ragdoll.blurb',
-  'zombie-run': 'hub.zombie.blurb',
-  'on-the-run': 'hub.run.blurb',
-  'movie-animator': 'hub.movie.blurb',
-};
-
-const TITLE_KEYS: Record<string, MessageKey> = {
-  kane: 'hub.kane.title',
-  'blob-evolution': 'hub.blob.title',
-  'skate-rush': 'hub.skate.title',
-  'sats-quest': 'hub.sats.title',
-  'chess-masters': 'hub.chess.title',
-  'ragdoll-physics': 'hub.ragdoll.title',
-  'zombie-run': 'hub.zombie.title',
-  'on-the-run': 'hub.run.title',
-  'movie-animator': 'hub.movie.title',
-};
-
-const TAGLINE_KEYS: Record<string, MessageKey> = {
-  kane: 'hub.kane.tagline',
-  'blob-evolution': 'hub.blob.tagline',
-  'skate-rush': 'hub.skate.tagline',
-  'sats-quest': 'hub.sats.tagline',
-  'chess-masters': 'hub.chess.tagline',
-  'ragdoll-physics': 'hub.ragdoll.tagline',
-  'zombie-run': 'hub.zombie.tagline',
-  'on-the-run': 'hub.run.tagline',
-  'movie-animator': 'hub.movie.tagline',
-};
 
 const PLAY_EDGE = 5;
 const DRAG_PX = 10;
@@ -564,7 +514,6 @@ export class GamePickerScene extends Phaser.Scene {
     viewH: number,
     density: PickerDensity,
   ): PreparedCard {
-    const colors = CARD_COLORS[game.id] ?? DEFAULT_CARD_COLORS;
     const blocked = !!game.bigScreenOnly && isPhoneSizedScreen(viewW, viewH);
     const size = cardSizes(cardW, density);
     const pad = size.pad;
@@ -575,11 +524,7 @@ export class GamePickerScene extends Phaser.Scene {
     const innerW = cardW - pad * 2;
     const inner = this.add.container(0, 0);
 
-    const titleKey = TITLE_KEYS[game.id];
-    const taglineKey = TAGLINE_KEYS[game.id];
-    const displayTitle = titleKey ? t(titleKey) : game.title;
-    const displayTagline = taglineKey ? t(taglineKey) : game.tagline;
-    const tagline = this.pill(displayTagline, PILL_FILL, HUB_PILL, -3, innerW);
+    const tagline = this.pill(t(game.tagline), PILL_FILL, HUB_PILL, -3, innerW);
     const status =
       game.status === 'live'
         ? this.pill(t('hub.live'), LIVE_FILL, HUB_ACCENT, 2.5)
@@ -607,7 +552,7 @@ export class GamePickerScene extends Phaser.Scene {
     inner.add([tagline, status]);
     y += afterPills;
 
-    const title = this.text(cardW / 2, y, displayTitle, {
+    const title = this.text(cardW / 2, y, t(game.title), {
       fontSize: `${size.titleSize}px`,
       fontStyle: 'bold',
       color: HUB_INK,
@@ -618,8 +563,7 @@ export class GamePickerScene extends Phaser.Scene {
     inner.add(title);
     y += title.height + afterTitle;
 
-    const blurb = BLURB_KEYS[game.id];
-    const desc = this.text(cardW / 2, y, blurb ? t(blurb) : game.description, {
+    const desc = this.text(cardW / 2, y, t(game.blurb), {
       fontSize: `${size.blurbSize}px`,
       color: HUB_MUTED,
       align: 'center',
@@ -643,8 +587,8 @@ export class GamePickerScene extends Phaser.Scene {
 
     return {
       game,
-      accent: colors.accent,
-      edge: colors.edge,
+      accent: game.accent,
+      edge: game.edge,
       inner,
       natH: y + size.playH + pad,
       pad,
@@ -839,8 +783,7 @@ export class GamePickerScene extends Phaser.Scene {
     if (this.starting) return;
     this.starting = true;
     playSfx('ui');
-    const titleKey = TITLE_KEYS[game.id];
-    this.showLoading(t('hub.loading', { title: titleKey ? t(titleKey) : game.title }));
+    this.showLoading(t('hub.loading', { title: t(game.title) }));
     try {
       const mod = await game.dynamicImport();
       mod.registerScenes(this.game);
