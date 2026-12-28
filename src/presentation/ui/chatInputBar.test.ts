@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dockTop, pointInBox, toGamePoint } from './chessChatInput';
+import { dockTop, pointInBox, toGamePoint } from './chatInputBar';
 
 describe('pointInBox', () => {
   const box = { x: 10, y: 20, w: 100, h: 40 };

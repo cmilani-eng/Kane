@@ -11,7 +11,7 @@ import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentatio
 import { loadFirebasePublicConfig } from '../../firebase/publicConfig';
 import { reportPlay } from '../../scoreboard/scoreboard';
 import { isLoopbackUrl } from '../../scoreboard/scoreboardRules';
-import { ChatInputBar, pointInBox, toGamePoint } from '../chess-masters/chessChatInput';
+import { ChatInputBar, pointInBox, toGamePoint } from '../../presentation/ui/chatInputBar';
 import {
   actorScale,
   drawActors2d,
