@@ -139,6 +139,15 @@ interface CardRef {
   hovered: boolean;
 }
 
+/** False when offline or the site is down: reloading then would lose the picker too. */
+async function siteAnswers(): Promise<boolean> {
+  try {
+    return (await fetch('/', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
 function hexNumber(hex: string): number {
   return Number.parseInt(hex.slice(1), 16);
 }
@@ -223,7 +232,7 @@ export class GamePickerScene extends Phaser.Scene {
     const autoGame = takeAutoStartGameId(window.location.search);
     const game = autoGame ? GAME_REGISTRY.find((g) => g.id === autoGame) : undefined;
     if (!game || this.isBlocked(game)) return;
-    this.time.delayedCall(300, () => void this.startGame(game));
+    this.time.delayedCall(300, () => void this.startGame(game, true));
   }
 
   /**
@@ -825,7 +834,8 @@ export class GamePickerScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- start
 
-  private async startGame(game: GameManifest): Promise<void> {
+  /** `freshPage`: opened by the address on page load, so a missing file is not a stale tab's. */
+  private async startGame(game: GameManifest, freshPage = false): Promise<void> {
     if (this.starting) return;
     this.starting = true;
     playSfx('ui');
@@ -837,6 +847,12 @@ export class GamePickerScene extends Phaser.Scene {
       this.scene.start(game.sceneKey);
     } catch (error) {
       console.error(`Failed to load game ${game.id}:`, error);
+      // A deploy removes the files this tab knows, and only a new page knows the new ones. That
+      // page opens the game from its address, as a fresh page, so this cannot loop.
+      if (!freshPage && (await siteAnswers())) {
+        window.location.replace(`?game=${game.id}`);
+        return;
+      }
       this.starting = false;
       this.hideLoading();
       this.showError(t('hub.loadError'));
