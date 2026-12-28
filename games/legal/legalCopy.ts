@@ -26,6 +26,7 @@ export function privacyCopy(): {
       t('legal.privacySats'),
       t('legal.privacyOwl'),
       t('legal.privacyBot'),
+      t('legal.privacyMovies'),
       t('legal.privacyContact'),
     ],
   };
