@@ -19,6 +19,7 @@
     "emulators:exec": "firebase emulators:exec --only auth,database,firestore",
     "hosting:preview": "npm run build && firebase hosting:channel:deploy kane-preview --expires 7d --only kane-web",
     "hosting:deploy": "npm run build && firebase deploy --only hosting:kane-web",
+    "rules:deploy": "firebase deploy --only database",
     "hosting:channels": "firebase hosting:channel:list"
   },
   "dependencies": {

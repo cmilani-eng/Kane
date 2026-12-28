@@ -37,6 +37,6 @@ Tapping a movie on Others' movies offers **Watch**, and either **Delete** (your 
 ## Switching it on
 
 1. Run `npm run test:rules`.
-2. Publish with `npx firebase deploy --only database --project kane-rts-game`. This leaves Firestore rules, Hosting and Functions alone.
+2. Publish with `npm run rules:deploy`. This leaves Firestore rules, Hosting and Functions alone.
 
 To switch it off again, set `".read"` and the `$id` `".write"` in the `movieBoard` block to `false` and deploy.

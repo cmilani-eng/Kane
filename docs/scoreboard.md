@@ -85,7 +85,7 @@ Before trusting the sheet on the live site:
 
 1. Privacy stub (`games/privacy.html`) must mention anonymous RTDB scoreboard traffic (it does).
 2. Compare live RTDB rules with `database.rules.json` — especially that top-level `.read` / `.write` stay false.
-3. Run `npm run test:rules`, then publish with `npx firebase deploy --only database --project kane-rts-game` (or paste only the `scoreboard` block).
+3. Publish with `npm run rules:deploy` from an up-to-date `dev` (CI has already tested the rules), or paste only the `scoreboard` block. The first time, save the live rules first: see B below.
 4. Treat totals as fun / soft-launch: they can be inflated; see "How far to trust the numbers".
 
 ## Switching it on
@@ -102,14 +102,14 @@ Then one of these:
 - **B. Deploy the repository's file.** This **replaces every live Realtime Database rule**, including those for two-player KANE lobbies and matches, profiles and stats. Use it only after comparing step 2's copy with the file. From a checkout of `dev` with the scoreboard merged:
 
   ```bash
-  npm run test:rules
+  npx firebase database:get /.settings/rules --pretty -o live-rules-backup.local
   ```
 
   ```bash
-  npx firebase deploy --only database --project kane-rts-game
+  npm run rules:deploy
   ```
 
-  `--only database` leaves Firestore rules, Hosting and Functions alone.
+  The first command saves the live rules on your machine (git ignores the file). The second publishes `database.rules.json` and leaves Firestore rules, Hosting and Functions alone. Later changes need only the second.
 
 **Check it worked.** The first command should print `null` (or the totals), and the second should still say `Permission denied`:
 
@@ -133,4 +133,4 @@ Then open the live site and the Scoreboard: it should show numbers. No new secre
 - `npm run test:rules` (Java 21; CI's `rules` job): [`rules-tests/scoreboard.rules.test.ts`](../rules-tests/scoreboard.rules.test.ts) checks what an unsigned request can and cannot do, and runs the site's own requests against the emulator.
 - By hand: point `VITE_FIREBASE_DATABASE_URL` at a database on this machine. The sheet then says **Test data**, and any page may add to it. (Checked with a local stand-in for the REST interface; not yet tried against `npm run emulators`.)
 
-**Adding a game:** give it an entry in `SCORES` (`scoreboardRules.ts`), add its id to the `plays` pattern in `database.rules.json`, call `reportPlay` where a round starts, and **publish the new rules**, or its plays are refused without any sign. The tests fail until the first two are done.
+**Adding a game:** give it an entry in `SCORES` (`scoreboardRules.ts`), add its id to the `plays` pattern in `database.rules.json`, call `reportPlay` where a round starts, and **publish the new rules** (`npm run rules:deploy`), or its plays are refused without any sign. The tests fail until the first two are done.

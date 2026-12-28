@@ -43,7 +43,7 @@ Vite's project root is the **repo root**. Inputs: `index.html`, `games/privacy.h
 2. Add the game to `src/games/registry.ts` (`GAME_REGISTRY`): scene, card colours, and the translation keys for its title, tagline and blurb, which go in `src/i18n/messages.ts` in all three languages. The type check and unit tests fail if one is missing.
 3. Add Hosting redirects in `firebase.json` for `/<id>` and `/<id>/` → `/?game=<id>`.
 4. Cover art under `public/covers/`.
-5. Scoreboard: `SCORES` in `src/scoreboard/scoreboardRules.ts` and the game list in `database.rules.json`. Unit tests fail if either misses a game.
+5. Scoreboard: `SCORES` in `src/scoreboard/scoreboardRules.ts` and the game list in `database.rules.json`. Unit tests fail if either misses a game. After the merge, publish the rules with `npm run rules:deploy`, or the live site refuses the new game's plays.
 
 The browser smoke test (`npm run test:smoke`) opens every registry game, so it needs no change.
 
