@@ -59,6 +59,35 @@ export function keepFromPhaser(sheet: Pick<EventTarget, 'addEventListener'>): vo
   }
 }
 
+type SheetState = ScoreboardState | { readonly kind: 'loading' };
+
+/** Asks for the totals and shows the answer. Kept apart from the sheet so it can be tested without a page. */
+export function createRefresh(
+  load: () => Promise<ScoreboardState>,
+  show: (state: SheetState) => void,
+): (mode: 'full' | 'silent') => Promise<void> {
+  let shown: SheetState = { kind: 'loading' };
+  let request = 0;
+  let waiting = false;
+  const set = (state: SheetState): void => {
+    shown = state;
+    show(state);
+  };
+  return async (mode) => {
+    // An answer can take longer than the gap between polls. Asking again would throw it away.
+    if (mode === 'silent' && waiting) return;
+    const asked = ++request;
+    waiting = true;
+    if (mode === 'full') set({ kind: 'loading' });
+    const answer = await load();
+    if (asked !== request) return;
+    waiting = false;
+    // A failed poll leaves the sheet as it is: the last numbers, or the error and its button.
+    if (mode === 'silent' && (answer.kind === 'error' || JSON.stringify(answer) === JSON.stringify(shown))) return;
+    set(answer);
+  };
+}
+
 export interface ScoreboardPanel {
   close(): void;
 }
@@ -210,9 +239,8 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
   centre.append(card);
   root.append(centre);
 
-  let state: ScoreboardState | { kind: 'loading' } = { kind: 'loading' };
+  let state: SheetState = { kind: 'loading' };
   let closed = false;
-  let request = 0;
   let pollTimer = 0;
 
   function render(): void {
@@ -238,25 +266,11 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
     content.replaceChildren(box);
   }
 
-  async function refresh(mode: 'full' | 'silent' = 'full'): Promise<void> {
-    const asked = ++request;
-    if (mode === 'full') {
-      state = { kind: 'loading' };
-      render();
-    }
-    const answer = await loadScoreboard();
-    if (closed || asked !== request) return;
-    if (
-      mode === 'silent' &&
-      state.kind === 'ready' &&
-      answer.kind === 'ready' &&
-      JSON.stringify(state.totals) === JSON.stringify(answer.totals)
-    ) {
-      return;
-    }
-    state = answer;
+  const refresh = createRefresh(loadScoreboard, (next) => {
+    if (closed) return;
+    state = next;
     render();
-  }
+  });
 
   function onVisibility(): void {
     if (document.visibilityState === 'visible') void refresh('silent');
