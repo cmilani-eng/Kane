@@ -8,6 +8,7 @@
  */
 
 import type Phaser from 'phaser';
+import type { MessageKey } from '../i18n';
 
 /** Module shape every game `index.ts` must export for lazy load. */
 export interface GameModule {
@@ -17,12 +18,13 @@ export interface GameModule {
 export interface GameManifest {
   /** Unique id — used for URL path, asset prefixes, and scene keys. */
   readonly id: string;
-  /** Display title. */
-  readonly title: string;
-  /** Short tagline. */
-  readonly tagline: string;
-  /** One-line description. */
-  readonly description: string;
+  /** Display title, short tagline and one-line description, as translation keys. */
+  readonly title: MessageKey;
+  readonly tagline: MessageKey;
+  readonly blurb: MessageKey;
+  /** Card border and PLAY key colour, and the darker edge under the key. */
+  readonly accent: string;
+  readonly edge: string;
   /** Release status. */
   readonly status: 'live' | 'experimental';
   /** True when the game needs a tablet or computer; its card cannot start on a phone. */
@@ -37,14 +39,16 @@ export interface GameManifest {
 
 /**
  * Registry of all games. Imported by GamePickerScene.
- * Add new games here — no other config changes needed.
+ * A new game also needs its translations, Hosting redirects and scoreboard rules: see games/PATHS.md.
  */
 export const GAME_REGISTRY: readonly GameManifest[] = [
   {
     id: 'kane',
-    title: 'KANE',
-    tagline: 'BUILD. COMMAND. CONQUER.',
-    description: 'Fantasy real-time strategy. Pick a species, build a base and crush the enemy.',
+    title: 'hub.kane.title',
+    tagline: 'hub.kane.tagline',
+    blurb: 'hub.kane.blurb',
+    accent: '#ffd23f',
+    edge: '#a8791a',
     status: 'live',
     bigScreenOnly: true,
     cover: 'covers/kane.webp',
@@ -53,9 +57,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'blob-evolution',
-    title: 'Blob Evolution 3D',
-    tagline: 'Eat. Evolve. Ascend.',
-    description: 'Start as a tiny blob and eat your way up the chain to become the Angel.',
+    title: 'hub.blob.title',
+    tagline: 'hub.blob.tagline',
+    blurb: 'hub.blob.blurb',
+    accent: '#9dff6a',
+    edge: '#4a9a2c',
     status: 'live',
     cover: 'covers/blob-evolution.webp',
     sceneKey: 'BlobEvolution',
@@ -63,9 +69,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'skate-rush',
-    title: 'Skate Rush 2D',
-    tagline: 'Skate. Flip. Survive.',
-    description: 'Endless skating across four worlds. Collect coins, upgrade your deck, flip and survive.',
+    title: 'hub.skate.title',
+    tagline: 'hub.skate.tagline',
+    blurb: 'hub.skate.blurb',
+    accent: '#ff7ac8',
+    edge: '#a3306f',
     status: 'live',
     cover: 'covers/skate-rush.webp',
     sceneKey: 'SkateRush',
@@ -73,9 +81,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'sats-quest',
-    title: 'SATs Quest',
-    tagline: 'Learn. Quest. Beat the clock.',
-    description: 'A fairy-tale quest that turns Year 6 SATs practice into boss battles against the clock.',
+    title: 'hub.sats.title',
+    tagline: 'hub.sats.tagline',
+    blurb: 'hub.sats.blurb',
+    accent: '#c9a7ff',
+    edge: '#7a52c7',
     status: 'experimental',
     cover: 'covers/sats-quest.svg',
     sceneKey: 'SatsQuest',
@@ -83,9 +93,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'chess-masters',
-    title: 'Chess Masters',
-    tagline: 'Think. Power up. Checkmate.',
-    description: 'Chess with a twist: grab power-ups, upgrade your pieces and pick your mode.',
+    title: 'hub.chess.title',
+    tagline: 'hub.chess.tagline',
+    blurb: 'hub.chess.blurb',
+    accent: '#ffa24d',
+    edge: '#b0601c',
     status: 'live',
     cover: 'covers/chess-masters.svg',
     sceneKey: 'ChessMasters',
@@ -93,9 +105,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'ragdoll-physics',
-    title: 'Ragdoll Physics',
-    tagline: 'Drop. Fling. Experiment.',
-    description: 'Drop toy dummies into the lab, set up gadgets and run your own silly experiments.',
+    title: 'hub.ragdoll.title',
+    tagline: 'hub.ragdoll.tagline',
+    blurb: 'hub.ragdoll.blurb',
+    accent: '#4dedc4',
+    edge: '#1c9478',
     status: 'live',
     cover: 'covers/ragdoll-physics.svg',
     sceneKey: 'RagdollPhysics',
@@ -103,9 +117,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'zombie-run',
-    title: 'Zombie Run',
-    tagline: 'Aim. Pop. Survive.',
-    description: 'Hold the fence with your sniper rifle as a new kind of zombie joins every wave. Grab power-ups and train on the practice range.',
+    title: 'hub.zombie.title',
+    tagline: 'hub.zombie.tagline',
+    blurb: 'hub.zombie.blurb',
+    accent: '#ff7a6b',
+    edge: '#a83a30',
     status: 'experimental',
     cover: 'covers/zombie-run.svg',
     sceneKey: 'ZombieRun',
@@ -113,9 +129,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'on-the-run',
-    title: 'On the Run',
-    tagline: 'Dash. Dodge. Escape.',
-    description: 'Grab the loot and leg it! Dodge crates across three lanes, jump the barriers and snap up power-ups in three getaways: Shop, Electronics and Crown Jewels.',
+    title: 'hub.run.title',
+    tagline: 'hub.run.tagline',
+    blurb: 'hub.run.blurb',
+    accent: '#6fa8ff',
+    edge: '#2f5fb5',
     status: 'experimental',
     cover: 'covers/on-the-run.svg',
     sceneKey: 'OnTheRun',
@@ -123,9 +141,11 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
   },
   {
     id: 'movie-animator',
-    title: 'Movie Animator',
-    tagline: 'Direct. Animate. Share.',
-    description: 'Pick 2D stickmen or 3D characters, build a short movie with scenes and objects, then post it or keep it private.',
+    title: 'hub.movie.title',
+    tagline: 'hub.movie.tagline',
+    blurb: 'hub.movie.blurb',
+    accent: '#ff9f43',
+    edge: '#b85c12',
     status: 'experimental',
     cover: 'covers/movie-animator.svg',
     sceneKey: 'MovieAnimator',

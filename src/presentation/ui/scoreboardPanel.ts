@@ -164,7 +164,7 @@ function totalsView(state: Extract<ScoreboardState, { kind: 'ready' }>): Node[] 
   for (const row of scoreRows(GAME_REGISTRY, state.totals)) {
     const line = el('tr');
     line.dataset.game = row.game;
-    const name = el('th', `${CELL} font-extrabold`, row.title);
+    const name = el('th', `${CELL} font-extrabold`, t(row.title));
     name.scope = 'row';
     line.append(
       name,

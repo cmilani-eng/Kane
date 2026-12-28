@@ -24,16 +24,3 @@ export function ensureScenes(
     game.scene.add(key, Scene, false);
   }
 }
-
-/** Scene keys each game module must register. */
-export const GAME_SCENE_KEYS = {
-  kane: ['KaneBoot', 'KaneMenu', 'KaneBattlefield'],
-  'blob-evolution': ['BlobEvolution'],
-  'skate-rush': ['SkateRush'],
-  'sats-quest': ['SatsQuest'],
-  'chess-masters': ['ChessMasters'],
-  'ragdoll-physics': ['RagdollPhysics'],
-  'zombie-run': ['ZombieRun'],
-  'on-the-run': ['OnTheRun'],
-  'movie-animator': ['MovieAnimator'],
-} as const;
