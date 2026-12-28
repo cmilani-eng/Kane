@@ -39,4 +39,4 @@ Tapping a movie on Others' movies offers **Watch**, and either **Delete** (your 
 1. Run `npm run test:rules`.
 2. Publish with `npm run rules:deploy`. This leaves Firestore rules, Hosting and Functions alone.
 
-To switch it off again, set `".read"` and the `$id` `".write"` in the `movieBoard` block to `false` and deploy.
+To switch it off again, set `".read"` and the `$id` `".write"` in the `movieBoard` block to `false`, update the stamp that `npm test` prints, and run `npm run rules:deploy`.

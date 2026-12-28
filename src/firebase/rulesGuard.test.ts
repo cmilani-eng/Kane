@@ -65,11 +65,13 @@ describe('database.rules.json', () => {
     expect(rules['.write']).toBe(false);
   });
 
-  // The one deliberate exception: the site scoreboard (docs/scoreboard.md). It holds totals
+  // The main deliberate exception: the site scoreboard (docs/scoreboard.md). It holds totals
   // only, anyone may read them, and no visitor needs a sign-in account just to be counted.
+  // The other is the stamp scripts/checkRules.mjs asks for: nobody can write there, so it is empty.
   // Each grant is listed with its exact value, so a wider one fails here. What a write may
   // change is limited by `.validate`, which rules-tests/scoreboard.rules.test.ts exercises.
   const PUBLIC_GRANTS: Record<string, unknown> = {
+    [`/rulesStamp/${Object.keys(rules.rulesStamp as object)[0]} .read`]: true,
     '/scoreboard .read': true,
     '/scoreboard/visitors .write': 'newData.exists()',
     '/scoreboard/plays/$game .write': 'newData.exists()',

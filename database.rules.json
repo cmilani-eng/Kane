@@ -2,6 +2,11 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "rulesStamp": {
+      "378f8b9ad2bf5466": {
+        ".read": true
+      }
+    },
     "scoreboard": {
       ".read": true,
       "visitors": {

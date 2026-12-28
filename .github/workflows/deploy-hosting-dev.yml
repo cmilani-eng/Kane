@@ -1,6 +1,7 @@
 # Auto-deploy Firebase Hosting when `dev` is updated (incl. PR merges into `dev`).
 # Uses secret FIREBASE_SERVICE_ACCOUNT_KANE_RTS_GAME (provisioned by Firebase Hosting GitHub integration).
-# See docs/firebase-hosting.md. Does not deploy Firestore rules.
+# See docs/firebase-hosting.md. Does not deploy any database rules; it warns when the live
+# Realtime Database rules are out of date.
 name: Deploy Hosting (dev)
 
 on:
@@ -68,3 +69,16 @@ jobs:
         # Detects a bad release, it cannot stop one: the release is already live here.
         # Retries for a few seconds in case the new headers have not reached every edge.
         run: npm run check:headers -- https://kane-rts-game.web.app
+
+  # A job of its own, so that red here does not look like a failed deploy: the site is live either
+  # way. Red means the owner still has to publish the rules (docs/scoreboard.md). Re-run it after.
+  live-rules:
+    name: Live database rules are up to date (if not, run npm run rules:deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check live database rules
+        run: npm run check:rules
