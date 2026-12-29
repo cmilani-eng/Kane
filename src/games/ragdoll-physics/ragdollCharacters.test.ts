@@ -205,15 +205,18 @@ describe('the medic', () => {
 });
 
 describe('the clown', () => {
-  it('ties on balloons until its friend floats away', () => {
+  it('ties balloons on a normal dummy until it floats away, but none on a hero', () => {
     const world = makeStandingWorld(1000, 600);
     world.addFigure(300, 520, CLOWN_SKIN);
     const friend = world.addFigure(500, 520, 0)!;
+    // Nearer, and busy with nobody.
+    const hero = world.addFigure(380, 520, SOLDIER_SKIN)!;
     let highest = Infinity;
     run(world, 1200, () => {
       highest = Math.min(highest, friend.rig.parts.chest.position.y);
     });
     expect(world.balloons.size).toBe(4);
+    expect([...world.balloons.values()].some(({ rope }) => hero.rig.list.includes(rope.b.body!))).toBe(false);
     expect(highest).toBeLessThan(250);
   }, 30_000);
 });
@@ -256,8 +259,8 @@ describe('the DJ', () => {
 });
 
 describe('the sections', () => {
-  it('have every dummy once: 7 hostile, 12 heroes and 9 plain colours besides the mix', () => {
-    expect([SECTIONS.hostile.length, SECTIONS.heroes.length, SECTIONS.normal.length]).toEqual([7, 12, 10]);
+  it('have every dummy once: 7 hostile, 10 heroes, and 9 plain colours, the clown and the DJ besides the mix', () => {
+    expect([SECTIONS.hostile.length, SECTIONS.heroes.length, SECTIONS.normal.length]).toEqual([7, 10, 12]);
     const skins = Object.values(SECTIONS).flat().filter((choice) => choice !== 'mix') as number[];
     expect(skins.sort((a, b) => a - b)).toEqual(SKINS.map((_, i) => i));
   });
@@ -292,6 +295,33 @@ describe('the fighters', () => {
     expect(hero.health).toBeGreaterThan(0);
     expect(plain.health).toBe(100);
     expect(tumbles).toBeLessThan(14);
+  }, 30_000);
+
+  it.each([
+    ['sets a normal dummy down again unharmed', 0, 0],
+    ['throws a hostile one', skinOf('ninja'), 1],
+  ])('the wrestler walks along with someone on its shoulder, and %s', (_what, skin, throws) => {
+    const world = makeStandingWorld(1300, 600);
+    const wrestler = world.addFigure(200, 520, skinOf('wrestler'))!;
+    const other = world.addFigure(280, 520, skin)!;
+    const { chest } = other.rig.parts;
+    let start: number | null = null;
+    let walked = 0;
+    let thrown = 0;
+    // Long enough for one ride; the ninja would hit it meanwhile.
+    other.chillMs = 1000;
+    run(world, 260, () => {
+      thrown += hurls(world).length;
+      const above = wrestler.rig.parts.chest.position.y - chest.position.y;
+      if (thrown || above < 25) return;
+      start ??= chestX(wrestler);
+      walked = Math.max(walked, chestX(wrestler) - start);
+      expect(Math.abs(chest.position.x - chestX(wrestler))).toBeLessThan(45);
+      expect(pinGap(other)).toBeLessThan(12);
+    });
+    expect(walked).toBeGreaterThan(150);
+    expect(thrown).toBe(throws);
+    expect(other.health === other.full).toBe(!throws);
   }, 30_000);
 
   it('the zombie turns plain dummies into zombies, one after another, and no more dummies come of it', () => {

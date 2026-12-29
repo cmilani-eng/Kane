@@ -1,6 +1,6 @@
 /**
- * Ragdoll Physics — which dummies there are to choose from, in three sections: the normal ones in
- * plain colours, the hostile ones and the heroes. What they do is in ragdollCharacters.ts. Pure.
+ * Ragdoll Physics — which dummies there are to choose from, in three sections: the normal ones
+ * (plain colours, the clown and the DJ), the hostile ones and the heroes. What they do is in ragdollCharacters.ts. Pure.
  *
  * Called by: ragdollCharacters.ts, ragdollWorld.ts, ragdollView.ts, ragdollIcons.ts, ragdollHands.ts,
  * ragdollLayout.ts, ragdollHud.ts, RagdollPhysicsScene.ts
@@ -51,17 +51,20 @@ export const DJ_SKIN = skinOf('dj');
 export type DummyChoice = 'mix' | number;
 
 const HOSTILE: readonly Character[] = ['thrower', 'boss', 'ninja', 'zombie', 'wizard', 'robot', 'vampire'];
+/** On nobody's side: just there for fun. */
+const NEUTRAL: readonly Character[] = ['clown', 'dj'];
 
 /** What there is to choose from, section by section. */
 export const SECTIONS = {
   hostile: HOSTILE.map(skinOf),
-  heroes: NAMES.filter((name) => !HOSTILE.includes(name)).map(skinOf),
-  normal: ['mix', ...Array.from({ length: COLOURS }, (_, i) => i)],
+  heroes: NAMES.filter((name) => !HOSTILE.includes(name) && !NEUTRAL.includes(name)).map(skinOf),
+  normal: ['mix', ...Array.from({ length: COLOURS }, (_, i) => i), ...NEUTRAL.map(skinOf)],
 } satisfies Record<string, readonly DummyChoice[]>;
 export type Section = keyof typeof SECTIONS;
 export const SECTION_IDS = Object.keys(SECTIONS) as Section[];
 
 export const isHostile = (skin: number): boolean => SECTIONS.hostile.includes(skin);
+export const isHero = (skin: number): boolean => SECTIONS.heroes.includes(skin);
 
 /**
  * How many times as tall as a plain dummy. The boss has five times the bulk (its width times its
