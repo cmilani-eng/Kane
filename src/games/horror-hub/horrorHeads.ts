@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint, paintGlow, paintHide, paintSignal, paintStatic } from './horrorArt';
+import { paint, paintEye, paintGlow, paintHide, paintSignal, paintStatic } from './horrorArt';
 
 export interface Head {
   readonly group: THREE.Group;
@@ -60,6 +60,28 @@ export function shine(color: number, size: number, x: number, y: number, z: numb
   made.position.set(x, y, z);
   made.scale.setScalar(size);
   return made;
+}
+
+/** An eye like an animal's, that throws the torch back at you: for a sphere turned so that its picture is at the front. */
+export function eyeball(iris: string, pupil: number, color: number): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    map: texture(paintEye(iris, pupil)),
+    emissiveMap: texture(
+      paint(512, 256, (ctx) => {
+        const glow = ctx.createRadialGradient(256, 128, 0, 256, 128, 58);
+        [[0, '#0a0a0a'], [0.33, '#141414'], [0.4, '#fff'], [0.62, '#b0b0b0'], [0.95, '#4a4a4a'], [1, '#000']].forEach(([at, tone]) => glow.addColorStop(at as number, tone as string));
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 512, 256);
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 512, 256);
+      }),
+    ),
+    emissive: 0xffffff,
+    roughness: 0.24,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+  });
 }
 
 const point = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);

@@ -9,8 +9,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintEye, paintGlow } from './horrorArt';
 import { mesh, texture } from './horrorHeads';
+import { quads, real } from './horrorKit';
 import { CELL, cellsWith, isWall, middleOf, type Cell, type Point, type Story } from './horrorRules';
-import { real } from './horrorUnknown';
 import floorUrl from './unknown/floor.webp';
 import floorBumpsUrl from './unknown/floor-bumps.webp';
 import rustUrl from './unknown/rust.webp';
@@ -61,32 +61,6 @@ export async function makeFactory(story: Story): Promise<Factory> {
     return made;
   };
 
-  /** Many flat squares in one: each has a middle, the two ways along it, and its part of the picture. */
-  const quads = (): { put(middle: number[], right: number[], up: number[], uv: [number, number, number, number], turn?: number): void; done(): THREE.BufferGeometry } => {
-    const [position, normal, uvs, index]: number[][] = [[], [], [], []];
-    return {
-      put([x, y, z], [rx, ry, rz], [ux, uy, uz], [u0, v0, u1, v1], turn = 0) {
-        const first = position!.length / 3;
-        const corners = [[-1, -1, u0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, 1, u0, v1]] as const;
-        const half = CELL / 2;
-        corners.forEach(([a, b], i) => {
-          const [, , u, v] = corners[(i + turn) % 4]!;
-          position!.push(x! + (rx! * a + ux! * b) * half, y! + (ry! * a + uy! * b) * half, z! + (rz! * a + uz! * b) * half);
-          normal!.push(ry! * uz! - rz! * uy!, rz! * ux! - rx! * uz!, rx! * uy! - ry! * ux!);
-          uvs!.push(u, v);
-        });
-        index!.push(first, first + 1, first + 2, first, first + 2, first + 3);
-      },
-      done() {
-        const made = new THREE.BufferGeometry();
-        made.setAttribute('position', new THREE.Float32BufferAttribute(position!, 3));
-        made.setAttribute('normal', new THREE.Float32BufferAttribute(normal!, 3));
-        made.setAttribute('uv', new THREE.Float32BufferAttribute(uvs!, 2));
-        made.setIndex(index!);
-        return made;
-      },
-    };
-  };
   const [walls, ground, roof] = [quads(), quads(), quads()];
   const faces: { x: number; z: number; dx: number; dz: number }[] = [];
   for (const cell of open) {

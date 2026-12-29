@@ -6,6 +6,7 @@
  * Called by: ./horrorWorld.ts, ./horrorCast.ts
  */
 import type { StoryId } from './horrorRules';
+import signalUrl from './static/signal.webp';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -45,8 +46,8 @@ function grime(ctx: Ctx, size: number, amount: number): void {
 
 const SIZE = 256;
 
-/** The last story's building is `fine` until it is not. */
-export type Room = StoryId | 'fine';
+/** The last story's building is `fine` until it is not. The others are built for real, in horrorRooms.ts. */
+export type Room = 'unknown' | 'fine';
 
 /** One wall, floor to ceiling. */
 export function paintWall(id: Room): HTMLCanvasElement {
@@ -66,43 +67,6 @@ export function paintWall(id: Room): HTMLCanvasElement {
           ctx.stroke();
         }
         return;
-      case 'static': // a shop: teal paint over cream tiles
-        box(ctx, '#3f7f86', 0, 0, SIZE, SIZE);
-        box(ctx, '#d3c7a4', 0, 150, SIZE, 106);
-        for (let y = 150; y < SIZE; y += 26) box(ctx, '#8d8468', 0, y, SIZE, 2);
-        for (let x = 0; x < SIZE; x += 32) box(ctx, '#8d8468', x, 150, 2, 106);
-        box(ctx, '#e0633f', 0, 140, SIZE, 10);
-        break;
-      case 'inside': // a house: striped wallpaper with flowers, and a skirting board
-        box(ctx, '#6d5a72', 0, 0, SIZE, SIZE);
-        for (let x = 0; x < SIZE; x += 32) box(ctx, '#7d6982', x, 0, 14, SIZE);
-        for (let y = 16; y < 220; y += 40) {
-          for (let x = 23; x < SIZE; x += 64) {
-            const at = x + ((y - 16) % 80 ? 32 : 0);
-            for (let p = 0; p < 5; p++) oval(ctx, '#b996a6', at + Math.cos(p * 1.257) * 5, y + Math.sin(p * 1.257) * 5, 3.4);
-            oval(ctx, '#d9c27c', at, y, 2.6);
-          }
-        }
-        box(ctx, '#3c2a22', 0, 228, SIZE, 28);
-        box(ctx, '#5b4234', 0, 226, SIZE, 4);
-        break;
-      case 'watching': // a party room: circus stripes over a red rail, with bunting along the top
-        for (let x = 0; x < SIZE; x += 64) {
-          box(ctx, '#c9b78c', x, 0, 32, SIZE);
-          box(ctx, '#8f2f3a', x + 32, 0, 32, SIZE);
-        }
-        box(ctx, '#3d2230', 0, 186, SIZE, 70);
-        box(ctx, '#d9a441', 0, 182, SIZE, 6);
-        ['#e8504a', '#f2c14e', '#4f9fd8', '#6fbf73'].forEach((c, i) => {
-          ctx.fillStyle = c;
-          ctx.beginPath();
-          ctx.moveTo(i * 64 + 6, 14);
-          ctx.lineTo(i * 64 + 58, 14);
-          ctx.lineTo(i * 64 + 32, 54);
-          ctx.fill();
-        });
-        box(ctx, '#2a1a1a', 0, 11, SIZE, 3);
-        break;
       case 'unknown': // a factory: rusty plates with rivets
         box(ctx, '#5a5652', 0, 0, SIZE, SIZE);
         for (let y = 0; y < SIZE; y += 128) {
@@ -126,7 +90,7 @@ export function paintWall(id: Room): HTMLCanvasElement {
           ctx.fill();
         }
     }
-    grime(ctx, SIZE, id === 'static' ? 10 : 30);
+    grime(ctx, SIZE, 30);
   });
 }
 
@@ -136,17 +100,8 @@ export function paintFloor(id: Room): HTMLCanvasElement {
       for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) box(ctx, ['#ffe3a8', '#ffd0dc', '#d4f0c0', '#cfe6ff'][y * 2 + x]!, x * 128, y * 128, 128, 128);
       return;
     }
-    if (id === 'static') {
-      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) box(ctx, (x + y) % 2 ? '#5d6670' : '#a9b1b5', x * 64, y * 64, 64, 64);
-    } else if (id === 'unknown') {
-      box(ctx, '#45423f', 0, 0, SIZE, SIZE);
-      for (let y = 0; y < SIZE; y += 16) for (let x = 0; x < SIZE; x += 16) box(ctx, '#57534e', x + (y % 32 ? 8 : 0), y + 5, 9, 3);
-    } else {
-      const [light, dark] = id === 'inside' ? ['#6b4a34', '#4c3323'] : ['#7a3a34', '#5d2926'];
-      box(ctx, dark, 0, 0, SIZE, SIZE);
-      for (let y = 0; y < 8; y++) box(ctx, light, 0, y * 32 + 2, SIZE, 28);
-      for (let y = 0; y < 8; y++) box(ctx, dark, (y * 97) % SIZE, y * 32, 3, 32);
-    }
+    box(ctx, '#45423f', 0, 0, SIZE, SIZE);
+    for (let y = 0; y < SIZE; y += 16) for (let x = 0; x < SIZE; x += 16) box(ctx, '#57534e', x + (y % 32 ? 8 : 0), y + 5, 9, 3);
     grime(ctx, SIZE, 24);
   });
 }
@@ -189,10 +144,68 @@ export function paintSign(kind: number): HTMLCanvasElement {
 export const POSTER_EYES = { y: 0.4, apart: 0.12 };
 export const PICTURES_EACH = 3;
 
-/** The pictures that hang in each building. `order` is the levers', for the poster at the party that gives it away. */
-export function paintPicture(id: Room, n: number, order: readonly number[]): HTMLCanvasElement {
+/** How big a picture is painted, in pixels. */
+export const PRINT = { w: 288, h: 360 };
+
+/** What years on a wall do to a print: it goes brown, its edges go dark, and it has been folded. `old` is 0..1. */
+function age(ctx: Ctx, w: number, h: number, old: number): void {
+  const brown = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.72);
+  brown.addColorStop(0, `rgba(120,86,40,${old * 0.12})`);
+  brown.addColorStop(1, `rgba(24,14,6,${0.25 + old * 0.45})`);
+  ctx.fillStyle = brown;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26 * old; i++) {
+    const [x, y, r] = [Math.random() * w, Math.random() * h, 3 + Math.random() ** 2 * w * 0.2];
+    const stain = ctx.createRadialGradient(x, y, r * 0.4, x, y, r);
+    stain.addColorStop(0, 'rgba(90,60,26,0.05)');
+    stain.addColorStop(0.85, 'rgba(70,44,18,0.11)');
+    stain.addColorStop(1, 'rgba(70,44,18,0)');
+    ctx.fillStyle = stain;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.lineWidth = 1;
+  for (const [fx, fy, tx, ty] of [[0, h * 0.34, w, h * 0.35], [w * 0.52, 0, w * 0.5, h]] as const) {
+    for (const [shift, tone] of [[0, `rgba(255,240,210,${0.24 * old})`], [1, `rgba(0,0,0,${0.32 * old})`]] as const) {
+      ctx.strokeStyle = tone;
+      ctx.beginPath();
+      for (let k = 0; k <= 30; k++) ctx.lineTo(fx + ((tx - fx) * k) / 30 + shift + Math.random() * 0.8, fy + ((ty - fy) * k) / 30 + shift + Math.random() * 0.8);
+      ctx.stroke();
+    }
+  }
+  for (let i = 0; i < 40 * old; i++) {
+    ctx.fillStyle = Math.random() < 0.6 ? 'rgba(235,220,190,0.35)' : 'rgba(10,6,2,0.4)';
+    ctx.fillRect(Math.random() * w, Math.random() * h, 0.6 + Math.random() * 1.4, 0.6 + Math.random() * 3);
+  }
+  for (let i = 0; i < w * h * 0.12; i++) {
+    ctx.fillStyle = `rgba(${Math.random() < 0.5 ? '255,244,220' : '0,0,0'},${Math.random() * 0.13})`;
+    ctx.fillRect(Math.random() * w, Math.random() * h, 1, 1);
+  }
+}
+
+/**
+ * The pictures that hang in each building. `order` is the levers', for the poster at the party that
+ * gives it away. With a `photo`, taken in the story itself, the picture is that, and older.
+ */
+export function paintPicture(id: StoryId | 'fine', n: number, order: readonly number[], photo?: HTMLCanvasElement): HTMLCanvasElement {
   const [w, h] = [192, 240];
-  return paint(w, h, (ctx) => {
+  return paint(PRINT.w, PRINT.h, (ctx) => {
+    if (photo) {
+      ctx.drawImage(photo, 0, 0, PRINT.w, PRINT.h);
+      if (id === 'inside') {
+        // Taken with a flash; brown, on paper with a white edge.
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(photo, 0, 0, PRINT.w, PRINT.h);
+        ctx.globalCompositeOperation = 'color';
+        box(ctx, '#8a6a42', 0, 0, PRINT.w, PRINT.h);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#a89878';
+        ctx.lineWidth = 34;
+        ctx.strokeRect(0, 0, PRINT.w, PRINT.h);
+      }
+      age(ctx, PRINT.w, PRINT.h, id === 'inside' ? 1 : 0.6);
+      return;
+    }
+    ctx.scale(PRINT.w / w, PRINT.h / h);
     if (id === 'fine') {
       box(ctx, ['#fff3b0', '#ffd6e4', '#d8f3dc'][n]!, 0, 0, w, h);
       for (let i = 0; i < 12; i++) {
@@ -306,6 +319,7 @@ export function paintPicture(id: Room, n: number, order: readonly number[]): HTM
         box(ctx, '#2a1a1a', 92, y - 24, 64, 48);
         paintSymbol(ctx, kind, 124, y, 19);
       });
+      age(ctx, w, h, 0.5);
       return;
     }
     // The clown, on every poster. The whites of the eyes only.
@@ -356,9 +370,37 @@ export function paintStatic(ctx: Ctx, w: number, h: number): void {
   snowOver(ctx, w, h, 0.75);
 }
 
+/** Photographs of a face, from a thin smile to a scream, side by side. */
+const FACES = 4;
+let faces: HTMLImageElement | null = null;
+
 /** The face looking out of a screen. `rage` 0..1 takes it from a thin wide smile to a scream. */
 export function paintSignal(ctx: Ctx, w: number, h: number, rage: number): void {
   box(ctx, '#030609', 0, 0, w, h);
+  if (!faces) {
+    faces = new Image();
+    faces.src = signalUrl;
+  }
+  if (faces.complete && faces.naturalWidth) {
+    // Now and then the wrong one, for one frame.
+    const which = Math.max(0, Math.min(FACES - 1, Math.round(rage * (FACES - 1)) + (Math.random() < 0.12 ? 1 : 0)));
+    const wide = faces.naturalWidth / FACES;
+    const near = 1.02 + rage * 0.12;
+    ctx.drawImage(faces, which * wide, 0, wide, faces.naturalHeight, w * (0.5 - near / 2 + (Math.random() - 0.5) * 0.02), h * (0.5 - near / 2), w * near, h * near);
+  } else drawFace(ctx, w, h, rage);
+
+  // The picture tears sideways, more the closer he is, and dark lines run through it.
+  for (let i = 0; i < 3; i++) {
+    const [top, deep] = [Math.random() * h, h * (0.03 + Math.random() * 0.1)];
+    ctx.drawImage(ctx.canvas, 0, top, w, deep, (Math.random() - 0.5) * w * (0.05 + rage * 0.16), top, w, deep);
+  }
+  snowOver(ctx, w, h, 0.2);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  for (let row = 0; row < h; row += 3) ctx.fillRect(0, row, w, 1);
+}
+
+/** The same, drawn, while the photographs are not here. */
+function drawFace(ctx: Ctx, w: number, h: number, rage: number): void {
   const cx = w * (0.5 + (Math.random() - 0.5) * 0.02);
   const skin = ctx.createRadialGradient(cx, h * 0.4, h * 0.08, cx, h * 0.52, h * 0.66);
   skin.addColorStop(0, '#c9d8e0');
@@ -411,14 +453,6 @@ export function paintSignal(ctx: Ctx, w: number, h: number, rage: number): void 
     ctx.fillRect(x - w * 0.009, y - lift * k * k + tall * 1.08 * bow - long, w * 0.016, long);
   }
 
-  // The picture tears sideways, more the closer he is, and dark lines run through it.
-  for (let i = 0; i < 3; i++) {
-    const [top, deep] = [Math.random() * h, h * (0.03 + Math.random() * 0.1)];
-    ctx.drawImage(ctx.canvas, 0, top, w, deep, (Math.random() - 0.5) * w * (0.05 + rage * 0.16), top, w, deep);
-  }
-  snowOver(ctx, w, h, 0.2);
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  for (let row = 0; row < h; row += 3) ctx.fillRect(0, row, w, 1);
 }
 
 /** Skin and old cloth in greys: blotches, pores and creases. It is both the colour (tinted) and the bumps. */
@@ -516,77 +550,6 @@ export function paintGlow(): HTMLCanvasElement {
     glow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, 64, 64);
-  });
-}
-
-/** A window at night, whole or with only the edges of the glass left in it. */
-export function paintWindow(broken: boolean): HTMLCanvasElement {
-  const size = 256;
-  return paint(size, size, (ctx) => {
-    const sky = ctx.createLinearGradient(0, 0, 0, size);
-    sky.addColorStop(0, broken ? '#16305c' : '#0d1a33');
-    sky.addColorStop(1, broken ? '#4a72a8' : '#1c3154');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = broken ? '#f2f6ff' : '#c9d6ea';
-    ctx.beginPath();
-    ctx.arc(182, 72, 24, 0, Math.PI * 2);
-    ctx.fill();
-    // Bare trees.
-    ctx.strokeStyle = '#04070d';
-    const branch = (x: number, y: number, turn: number, long: number): void => {
-      if (long < 7) return;
-      const [tx, ty] = [x + Math.sin(turn) * long, y - Math.cos(turn) * long];
-      ctx.lineWidth = long / 6;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
-      branch(tx, ty, turn - 0.5, long * 0.68);
-      branch(tx, ty, turn + 0.42, long * 0.72);
-    };
-    branch(66, size, 0.08, 76);
-    branch(216, size, -0.1, 50);
-
-    const bar = '#22160f';
-    if (broken) {
-      ctx.strokeStyle = 'rgba(235,245,255,0.9)';
-      ctx.fillStyle = 'rgba(190,220,255,0.5)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 28; i++) {
-        // Teeth of glass all the way round, pointing in.
-        const [side, along, deep] = [i % 4, 14 + Math.floor(i / 4) * 34, 20 + ((i * 37) % 5) * 13];
-        ctx.save();
-        ctx.translate(size / 2, size / 2);
-        ctx.rotate((side * Math.PI) / 2);
-        ctx.translate(-size / 2, -size / 2);
-        ctx.beginPath();
-        ctx.moveTo(along, 0);
-        ctx.lineTo(along + 36, 0);
-        ctx.lineTo(along + ((i * 13) % 34), 12 + deep);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.fillStyle = bar;
-      ctx.fillRect(size / 2 - 5, 0, 10, 58);
-      ctx.fillRect(0, size / 2 - 5, 44, 10);
-    } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.1)';
-      ctx.beginPath();
-      ctx.moveTo(30, 230);
-      ctx.lineTo(150, 20);
-      ctx.lineTo(196, 20);
-      ctx.lineTo(76, 230);
-      ctx.fill();
-      ctx.fillStyle = bar;
-      ctx.fillRect(size / 2 - 5, 0, 10, size);
-      ctx.fillRect(0, size / 2 - 5, size, 10);
-    }
-    ctx.strokeStyle = '#3a261a';
-    ctx.lineWidth = 26;
-    ctx.strokeRect(0, 0, size, size);
   });
 }
 
