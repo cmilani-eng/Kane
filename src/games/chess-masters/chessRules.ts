@@ -62,6 +62,7 @@ type Delta = readonly [number, number];
 const ORTHO: readonly Delta[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIAG: readonly Delta[] = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 const KNIGHT_DELTAS: readonly Delta[] = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+const CAMEL_DELTAS: readonly Delta[] = [[1, 3], [3, 1], [3, -1], [1, -3], [-1, -3], [-3, -1], [-3, 1], [-1, 3]];
 const twice = (deltas: readonly Delta[]): Delta[] => deltas.map(([f, r]) => [f * 2, r * 2]);
 
 const inside = (file: number, rank: number): boolean => file >= 0 && file < 8 && rank >= 0 && rank < 8;
@@ -91,11 +92,13 @@ function rayTable(deltas: readonly Delta[]): number[][][] {
 }
 
 const KNIGHT_TO = stepTable(KNIGHT_DELTAS);
+const CAMEL_TO = stepTable(CAMEL_DELTAS);
 const KING_TO = stepTable([...ORTHO, ...DIAG]);
 const ORTHO_TO = stepTable(ORTHO);
 const DIAG_TO = stepTable(DIAG);
 const LEAP_ORTHO_TO = stepTable(twice(ORTHO));
 const LEAP_DIAG_TO = stepTable(twice(DIAG));
+const LEAP_ANY_TO = stepTable(twice([...ORTHO, ...DIAG]));
 const ORTHO_RAYS = rayTable(ORTHO);
 const DIAG_RAYS = rayTable(DIAG);
 
@@ -142,6 +145,9 @@ export function isAttacked(pos: Position, square: number, by: Color): boolean {
   if (anyOn(board, KNIGHT_TO[square]!, knight)) return true;
   if (mask & ABILITY.amazon && anyOn(board, KNIGHT_TO[square]!, queen)) return true;
   if (mask & ABILITY.longLeap && anyOn(board, LEAP_ORTHO_TO[square]!, knight)) return true;
+  if (mask & ABILITY.camel && anyOn(board, CAMEL_TO[square]!, knight)) return true;
+  if (mask & ABILITY.paladin && anyOn(board, KNIGHT_TO[square]!, bishop)) return true;
+  if (mask & ABILITY.royalVault && anyOn(board, LEAP_ANY_TO[square]!, queen)) return true;
   if (anyOn(board, KING_TO[square]!, makePiece(by, KING))) return true;
   if (mask & ABILITY.sideSlip && anyOn(board, ORTHO_TO[square]!, bishop)) return true;
   if (mask & ABILITY.vault && anyOn(board, LEAP_DIAG_TO[square]!, bishop)) return true;
@@ -157,6 +163,7 @@ export function isAttacked(pos: Position, square: number, by: Color): boolean {
     }
   }
   const tunnel = (mask & ABILITY.tunnel) !== 0;
+  const cannon = (mask & ABILITY.cannon) !== 0;
   for (const ray of ORTHO_RAYS[square]!) {
     let passed = false;
     for (const target of ray) {
@@ -168,8 +175,8 @@ export function isAttacked(pos: Position, square: number, by: Color): boolean {
         break;
       }
       if (active === rook || active === queen) return true;
-      // A rook with Tunnel can look through one piece of its own side.
-      if (!tunnel || colorOf(piece) !== by) break;
+      // A rook with Tunnel can look through one piece of its own side, and with Cannon over any one piece.
+      if (!cannon && (!tunnel || colorOf(piece) !== by)) break;
       passed = true;
     }
   }
@@ -204,17 +211,24 @@ export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
   const steps = (from: number, squares: readonly number[]): void => {
     for (const to of squares) step(from, to);
   };
-  const slides = (from: number, rays: readonly number[][], throughOwn: boolean): void => {
+  /** Jumps of two squares. With nothing in between, the ordinary slide already reaches the square. */
+  const vaults = (from: number, squares: readonly number[]): void => {
+    for (const to of squares) if (board[(from + to) >> 1]) step(from, to);
+  };
+  const slides = (from: number, rays: readonly number[][], throughOwn = false, captureOver = false): void => {
     for (const ray of rays) {
       let passed = false;
+      let canStop = true;
       for (const to of ray) {
         const target = board[to]!;
         if (!target) {
-          quiet(from, to);
+          if (canStop) quiet(from, to);
           continue;
         }
         if (canTake(target, side)) moves.push({ type: 'move', from, to });
-        if (!throughOwn || passed || colorOf(target) !== side) break;
+        // Tunnel may stop on the far side of its own piece; Cannon may only capture there.
+        canStop = throughOwn && colorOf(target) === side;
+        if (passed || !(canStop || captureOver)) break;
         passed = true;
       }
     }
@@ -240,7 +254,9 @@ export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
         if (ahead < 0 || ahead > 63) break;
         if (!board[ahead]) {
           if (!tacticalOnly || rankOf(ahead) === lastRank) pawnMove(from, ahead);
-          if (!tacticalOnly && rankOf(from) === startRank && !board[ahead + forward]) {
+          // Charge pushes two from any rank, but never lands on the last one: a pawn promotes one step at a time.
+          const mayPush2 = rankOf(from) === startRank || (mask & ABILITY.charge && Math.abs(lastRank - rankOf(from)) > 2);
+          if (!tacticalOnly && mayPush2 && !board[ahead + forward]) {
             moves.push({ type: 'move', from, to: ahead + forward, flag: 'push2' });
           }
         } else if (mask & ABILITY.spearhead && canTake(board[ahead]!, side)) {
@@ -262,26 +278,26 @@ export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
       case KNIGHT:
         steps(from, KNIGHT_TO[from]!);
         if (mask & ABILITY.longLeap) steps(from, LEAP_ORTHO_TO[from]!);
+        if (mask & ABILITY.camel) steps(from, CAMEL_TO[from]!);
         if (mask & ABILITY.trot) {
           for (const to of KING_TO[from]!) if (!board[to]) quiet(from, to);
         }
         break;
       case BISHOP:
-        slides(from, DIAG_RAYS[from]!, false);
+        slides(from, DIAG_RAYS[from]!);
         if (mask & ABILITY.sideSlip) steps(from, ORTHO_TO[from]!);
-        if (mask & ABILITY.vault) {
-          // With nothing in between, the ordinary slide already reaches the square.
-          for (const to of LEAP_DIAG_TO[from]!) if (board[(from + to) >> 1]) step(from, to);
-        }
+        if (mask & ABILITY.vault) vaults(from, LEAP_DIAG_TO[from]!);
+        if (mask & ABILITY.paladin) steps(from, KNIGHT_TO[from]!);
         break;
       case ROOK:
-        slides(from, ORTHO_RAYS[from]!, (mask & ABILITY.tunnel) !== 0);
+        slides(from, ORTHO_RAYS[from]!, (mask & ABILITY.tunnel) !== 0, (mask & ABILITY.cannon) !== 0);
         if (mask & ABILITY.cornerStep) steps(from, DIAG_TO[from]!);
         break;
       case QUEEN:
-        slides(from, DIAG_RAYS[from]!, false);
-        slides(from, ORTHO_RAYS[from]!, false);
+        slides(from, DIAG_RAYS[from]!);
+        slides(from, ORTHO_RAYS[from]!);
         if (mask & ABILITY.amazon) steps(from, KNIGHT_TO[from]!);
+        if (mask & ABILITY.royalVault) vaults(from, LEAP_ANY_TO[from]!);
         break;
       case KING:
         steps(from, KING_TO[from]!);
@@ -547,9 +563,10 @@ export function positionKey(pos: Position): string {
   return `${String.fromCharCode(...pos.board.map((p) => p + 32))}|${pos.turn}|${pos.castling}|${epPlayable ? pos.ep : -1}|${held}|${pickups}`;
 }
 
-const ATTACK_UPGRADES: Partial<Record<PieceType, number>> = {
-  [KNIGHT]: ABILITY.longLeap,
-  [BISHOP]: ABILITY.sideSlip | ABILITY.vault,
+/** The upgrades that change what a lone knight or bishop attacks, so it may be able to give mate. */
+export const ATTACK_UPGRADES: Partial<Record<PieceType, number>> = {
+  [KNIGHT]: ABILITY.longLeap | ABILITY.camel,
+  [BISHOP]: ABILITY.sideSlip | ABILITY.vault | ABILITY.paladin,
 };
 
 /**

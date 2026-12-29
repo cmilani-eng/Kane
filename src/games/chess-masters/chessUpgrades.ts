@@ -13,13 +13,18 @@ import { seededRandom } from './chessRandom';
 export const ABILITY = {
   sidestep: 1,
   spearhead: 2,
+  charge: 512,
   trot: 4,
   longLeap: 8,
+  camel: 1024,
   sideSlip: 16,
   vault: 32,
+  paladin: 2048,
   cornerStep: 64,
   tunnel: 128,
+  cannon: 4096,
   amazon: 256,
+  royalVault: 8192,
 } as const;
 
 export type UpgradeId = keyof typeof ABILITY;
@@ -36,13 +41,18 @@ export interface UpgradeDef {
 export const UPGRADES: readonly UpgradeDef[] = [
   { id: 'sidestep', piece: PAWN, cost: 3, worth: 10 },
   { id: 'spearhead', piece: PAWN, cost: 5, worth: 25 },
+  { id: 'charge', piece: PAWN, cost: 4, worth: 15 },
   { id: 'trot', piece: KNIGHT, cost: 3, worth: 35 },
   { id: 'longLeap', piece: KNIGHT, cost: 4, worth: 70 },
+  { id: 'camel', piece: KNIGHT, cost: 5, worth: 95 },
   { id: 'sideSlip', piece: BISHOP, cost: 4, worth: 70 },
   { id: 'vault', piece: BISHOP, cost: 3, worth: 35 },
+  { id: 'paladin', piece: BISHOP, cost: 8, worth: 160 },
   { id: 'cornerStep', piece: ROOK, cost: 4, worth: 60 },
   { id: 'tunnel', piece: ROOK, cost: 5, worth: 70 },
+  { id: 'cannon', piece: ROOK, cost: 4, worth: 60 },
   { id: 'amazon', piece: QUEEN, cost: 8, worth: 220 },
+  { id: 'royalVault', piece: QUEEN, cost: 3, worth: 60 },
 ];
 
 export const UPGRADE_IDS: readonly UpgradeId[] = UPGRADES.map((u) => u.id);

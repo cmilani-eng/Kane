@@ -360,8 +360,10 @@ export class ChessHud {
       lineSpacing: 2,
       wordWrap: { width: rect.w - 8 },
     }).setOrigin(0.5, 0);
-    // Long help shrinks to fit rather than running into the buttons below.
-    if (text.height > rect.h - 2) text.setScale(Math.max(0.72, (rect.h - 2) / text.height));
+    // Long help shrinks to fit rather than running into the buttons below, and smaller text fits more on a line.
+    for (let percent = 95; percent >= 70 && text.displayHeight > rect.h - 2; percent -= 5) {
+      text.setWordWrapWidth(((rect.w - 8) * 100) / percent).setScale(percent / 100);
+    }
     root.add(text);
   }
 
