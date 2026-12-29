@@ -9,12 +9,14 @@ import {
   CALL_EVERY,
   CLEAR_SECONDS,
   FENCE_MAX,
+  HAMMER_DAMAGE,
   HEAD_DAMAGE,
   MAG_SIZE,
   POWER_SECONDS,
   RELOAD_TIME,
   REPAIR_AMOUNT,
   SHOVE_BACK,
+  SLOW_PACE,
   WAVE_REPAIR,
   WEAPONS,
   ZAP_DAMAGE,
@@ -476,5 +478,35 @@ describe('power-ups', () => {
     expect(run.fence).toBe(FENCE_MAX);
     pass(run, 0.5 + BITE_EVERY + 0.1);
     expect(run.fence).toBeLessThan(FENCE_MAX);
+  });
+
+  it('Sticky Mud halves how far zombies walk while it lasts', () => {
+    const [free, stuck] = [emptyRun(), emptyRun()];
+    const walker = place(free, 'green', 0, 0.9);
+    const slowed = place(stuck, 'green', 0, 0.9);
+    givePower(stuck, 'slow');
+    pass(free, 2);
+    pass(stuck, 2);
+    expect(0.9 - slowed.d).toBeCloseTo((0.9 - walker.d) * SLOW_PACE);
+  });
+
+  it('with Eagle Eye a body hit counts as a head shot', () => {
+    const run = emptyRun();
+    const brute = place(run, 'orange');
+    givePower(run, 'sharp');
+    expect(fire(run, () => bodyOf(brute))).toContain('head');
+    expect(brute.hp).toBe(brute.maxHp - HEAD_DAMAGE);
+    expect(run.headshots).toBe(1);
+  });
+
+  it('a Mega Hammer lands on the one zombie nearest the fence', () => {
+    const run = emptyRun();
+    givePower(run, 'hammer'); // Nobody there: nothing happens.
+    const far = place(run, 'orange', -0.5, 0.9);
+    place(run, 'orange', 0.5, 0.2);
+    givePower(run, 'hammer');
+    expect(HAMMER_DAMAGE).toBeGreaterThanOrEqual(far.maxHp);
+    expect(run.zombies).toEqual([far]);
+    expect(far.hp).toBe(far.maxHp);
   });
 });

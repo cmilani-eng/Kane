@@ -68,16 +68,20 @@ export const WAVE_REPAIR = 20;
 
 // ---------------------------------------------------------------- power-ups
 
-export const POWER_IDS = ['rapid', 'blast', 'freeze', 'double', 'repair', 'shove', 'zap', 'heavy', 'shield'] as const;
+export const POWER_IDS = ['rapid', 'blast', 'freeze', 'double', 'repair', 'shove', 'zap', 'heavy', 'shield', 'slow', 'sharp', 'hammer'] as const;
 export type PowerId = (typeof POWER_IDS)[number];
-/** Power-ups that last a while. The others (`repair`, `shove`, `zap`) act at once. */
-export const TIMED_POWERS = ['rapid', 'blast', 'freeze', 'double', 'heavy', 'shield'] as const;
+/** Power-ups that last a while. The others (`repair`, `shove`, `zap`, `hammer`) act at once. */
+export const TIMED_POWERS = ['rapid', 'blast', 'freeze', 'double', 'heavy', 'shield', 'slow', 'sharp'] as const;
 export type TimedPowerId = (typeof TIMED_POWERS)[number];
 
-export const POWER_SECONDS: Record<TimedPowerId, number> = { rapid: 8, blast: 8, freeze: 5, double: 12, heavy: 10, shield: 8 };
+export const POWER_SECONDS: Record<TimedPowerId, number> = { rapid: 8, blast: 8, freeze: 5, double: 12, heavy: 10, shield: 8, slow: 8, sharp: 8 };
 export const REPAIR_AMOUNT = 35;
 /** What Lightning takes off every zombie on the field. */
 export const ZAP_DAMAGE = 100;
+/** What a Mega Hammer takes off the one zombie nearest the fence. */
+export const HAMMER_DAMAGE = 500;
+/** How much of their pace zombies keep in Sticky Mud. */
+export const SLOW_PACE = 0.5;
 /** A Stinker's cloud: how far it reaches on the picture at arm's length, and what it takes off. */
 export const BURST_RADIUS = 120;
 export const BURST_DAMAGE = 100;
@@ -254,7 +258,7 @@ export function createRun(mode: Mode, rng: Rng, practiceKinds: readonly KindId[]
     ammo: MAG_SIZE,
     bolt: 0,
     reload: 0,
-    powers: { rapid: 0, blast: 0, freeze: 0, double: 0, heavy: 0, shield: 0 },
+    powers: { rapid: 0, blast: 0, freeze: 0, double: 0, heavy: 0, shield: 0, slow: 0, sharp: 0 },
     balloonIn: mode === 'waves' ? 9 : 5,
     dummyIn: 1.5,
     bandIn: BAND_DISTANCES.map(() => 0),
@@ -432,6 +436,12 @@ function collect(run: Run, balloon: Balloon, rng: Rng, events: RunEvent[]): void
     for (const zombie of [...run.zombies]) {
       if (run.zombies.includes(zombie)) damage(run, zombie, ZAP_DAMAGE, false, rng, events);
     }
+  } else if (power === 'hammer') {
+    const nearest = run.zombies.reduce<Zombie | null>((best, zombie) => (best && best.d <= zombie.d ? best : zombie), null);
+    if (nearest) {
+      run.shake = 0.25;
+      damage(run, nearest, HAMMER_DAMAGE, false, rng, events);
+    }
   } else for (const zombie of run.zombies) zombie.d = Math.min(1, zombie.d + SHOVE_BACK);
   if (power === 'rapid') {
     run.reload = 0;
@@ -518,8 +528,8 @@ function strike(run: Run, px: number, py: number, rng: Rng, slop: number, events
     const board = boards.find((b) => b.d < zombie.d && boardZoneAt(boardOf(b.x, b.d), px, py, slop));
     if (board) return strikeBoard(run, board, px, py, slop, rng, events);
 
-    const head = zone === 'head';
-    if (head && zombie.helmet > 0) {
+    const struck = zone === 'head';
+    if (struck && zombie.helmet > 0) {
       zombie.helmet--;
       zombie.hurt = 0.16;
       hitCounts(run, false);
@@ -527,6 +537,8 @@ function strike(run: Run, px: number, py: number, rng: Rng, slop: number, events
       events.push('clank');
       return true;
     }
+    // With Eagle Eye a hit anywhere counts as a head shot.
+    const head = struck || run.powers.sharp > 0;
     hitCounts(run, head);
     if (head) run.fx.push({ type: 'label', x: px, y: py - 14, label: 'head', age: 0 });
     events.push(head ? 'head' : 'hit');
@@ -596,7 +608,8 @@ function stepZombies(run: Run, dt: number, events: RunEvent[]): void {
     if (zombie.d > 0) {
       // A Hopper waits, then leaps: over two seconds it covers the ground of a steady walk.
       const pace = build.trick === 'hop' ? (zombie.age % HOP_EVERY < HOP_LEAP ? 3.4 : 0.2) : 1;
-      zombie.d = Math.max(0, zombie.d - build.speed * zombie.haste * pace * dt);
+      const mud = run.powers.slow > 0 ? SLOW_PACE : 1;
+      zombie.d = Math.max(0, zombie.d - build.speed * zombie.haste * pace * mud * dt);
       continue;
     }
     if (zombie.cardboard) {
