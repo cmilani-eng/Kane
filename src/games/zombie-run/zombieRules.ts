@@ -27,7 +27,7 @@ type Rng = () => number;
 
 // ---------------------------------------------------------------- the rifle
 
-export const WEAPON_IDS = ['sniper', 'scatter', 'popper'] as const;
+export const WEAPON_IDS = ['sniper', 'scatter', 'popper', 'revolver', 'cannon'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
 
 export interface Weapon {
@@ -41,11 +41,16 @@ export interface Weapon {
   readonly spread: number;
 }
 
-/** The sniper rifle hits hard and slowly, the scatter gun hurts a whole clump, the popper sprays small rounds. */
+/**
+ * The sniper rifle hits hard and slowly, the scatter gun hurts a whole clump, the popper sprays small rounds.
+ * The revolver forgives a body shot, and the cannon is one big blast and a long reload.
+ */
 export const WEAPONS: Readonly<Record<WeaponId, Weapon>> = {
   sniper: { mag: 5, bolt: 0.5, reload: 1.3, body: 50, head: 150, spread: 0 },
   scatter: { mag: 2, bolt: 0.45, reload: 1.4, body: 60, head: 90, spread: 70 },
   popper: { mag: 18, bolt: 0.11, reload: 1.8, body: 20, head: 45, spread: 0 },
+  revolver: { mag: 6, bolt: 0.3, reload: 1.5, body: 65, head: 100, spread: 0 },
+  cannon: { mag: 1, bolt: 0.5, reload: 1.8, body: 110, head: 110, spread: 115 },
 };
 
 /** The sniper rifle's own numbers: every run starts with it. */
