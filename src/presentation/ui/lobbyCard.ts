@@ -16,6 +16,7 @@ import {
   PICKER_TAG_CLASSES,
   PICKER_TITLE_CLASSES,
 } from './pickerCard';
+import { openLobbyRoom, type LobbyRoom } from './lobbyRoom';
 import {
   lobbyMapTipLine,
   lobbyMatchLengthTipLine,
@@ -122,6 +123,13 @@ export function showLobbyCard(
   card.append(close, tag, code, status, subtitle, setup, tips, quiet, joinRow, row);
   overlay.append(card);
 
+  /** Everybody in the lobby walks about in its room until the match starts or they leave. */
+  let room: LobbyRoom | null = null;
+  const leaveRoom = (): void => {
+    room?.leave();
+    room = null;
+  };
+
   /** Once a friend is seated a match is likely: fetch relay credentials before it starts. */
   let relayAsked = false;
   const refresh = (): void => {
@@ -139,6 +147,13 @@ export function showLobbyCard(
           : '#6a7f94';
     status.textContent = lobbyStatusLine(st.status, st.code, st.reason);
     create.textContent = st.status === 'hosted' ? t('pvp.start') : t('lobby.create');
+
+    const uid = getCurrentAuthUser()?.uid;
+    if (room?.code !== st.code) leaveRoom();
+    if (!room && uid && st.code) {
+      room = openLobbyRoom(st.code, uid, st.status !== 'joined');
+      status.after(room.root);
+    }
   };
 
   let done = false;
@@ -152,6 +167,7 @@ export function showLobbyCard(
     unregisterCloser = null;
     unsubscribe();
     stopGuestWatch?.();
+    leaveRoom();
     // Close an open host lobby (or stop following a join) — do not release() here;
     // release() is for match start and leaves the RTDB code joinable.
     void lobby.leave();
@@ -171,6 +187,7 @@ export function showLobbyCard(
     unregisterCloser = null;
     unsubscribe();
     stopGuestWatch?.();
+    leaveRoom();
     lobby.release();
     window.removeEventListener('keydown', onKey);
     overlay.remove();

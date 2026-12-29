@@ -20,6 +20,15 @@ applyDocumentLanguage();
 applyPickerDocumentChrome();
 reportVisit(); // counts this browser once for the site scoreboard; never blocks the page
 
+/** Firebase keeps a sign-in in this database, so a visitor who never had an account loads none of its code. */
+async function hasAccountHere(): Promise<boolean> {
+  if (!indexedDB.databases) return true; // an old browser cannot say, so look
+  return (await indexedDB.databases()).some((db) => db.name === 'firebaseLocalStorageDb');
+}
+void hasAccountHere()
+  .then(async (has) => has && (await import('./social/accountWatch')).startAccountWatch())
+  .catch((error: unknown) => console.warn('[KANE] account watch did not start', error));
+
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent,

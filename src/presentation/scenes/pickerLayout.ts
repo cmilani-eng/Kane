@@ -228,13 +228,13 @@ export function pickerMetrics(
   return chosen;
 }
 
-/** Space kept clear after the Scoreboard button on the header row. */
+/** Space kept clear after the buttons on the header row. */
 const HEADER_GAP = 12;
 
 /**
- * The header row has the Scoreboard button on the left and the language chips on the right.
+ * The header row has the buttons on the left and the language chips on the right.
  * `chipsW` is the width of the chips, `withWordW` that of the chips with the word "Language"
- * before them. On a phone the word goes first; only then is the button shrunk to fit.
+ * before them. On a phone the word goes first; only then are the buttons shrunk to fit.
  */
 export function headerFit(
   contentW: number,
