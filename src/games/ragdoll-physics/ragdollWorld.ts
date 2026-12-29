@@ -293,7 +293,7 @@ export class RagdollWorld implements Room {
     const at = this.fit({ x, y }, 22 * size, 22 * size, 44 * size, 78 * size);
     const rig = buildFigure(this.M, at.x, at.y, size);
     // Heroes walk past bystanders to get to where they are needed, so dummies do not collide with them.
-    const passes = isHero(skin) && role !== 'footballer';
+    const passes = isHero(skin);
     if (passes) for (const body of rig.list) body.collisionFilter.mask &= ~CATEGORY.figure;
     const mass = rig.list.reduce((sum, body) => sum + body.mass, 0);
     const figure: FigureEntity = {

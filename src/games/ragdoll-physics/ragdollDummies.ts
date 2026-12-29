@@ -1,6 +1,6 @@
 /**
  * Ragdoll Physics — which dummies there are to choose from, in three sections: the normal ones
- * (plain colours, the clown and the DJ), the hostile ones and the heroes. What they do is in ragdollCharacters.ts. Pure.
+ * (plain colours, the clown, the footballer and the DJ), the hostile ones and the heroes. What they do is in ragdollCharacters.ts. Pure.
  *
  * Called by: ragdollCharacters.ts, ragdollWorld.ts, ragdollView.ts, ragdollIcons.ts, ragdollHands.ts,
  * ragdollLayout.ts, ragdollHud.ts, RagdollPhysicsScene.ts
@@ -52,7 +52,7 @@ export type DummyChoice = 'mix' | number;
 
 const HOSTILE: readonly Character[] = ['thrower', 'boss', 'ninja', 'zombie', 'wizard', 'robot', 'vampire'];
 /** On nobody's side: just there for fun. */
-const NEUTRAL: readonly Character[] = ['clown', 'dj'];
+const NEUTRAL: readonly Character[] = ['clown', 'footballer', 'dj'];
 
 /** What there is to choose from, section by section. */
 export const SECTIONS = {

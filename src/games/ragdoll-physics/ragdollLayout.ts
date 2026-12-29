@@ -159,7 +159,7 @@ const TAB_H = 36;
 /** Under the tabs one row, or two where they would all be too small for a finger in one. */
 function dummyRow(width: number, top: number): Pick<RagdollLayout, 'sections' | 'dummies' | 'dummyBar'> {
   const count = Math.max(...SECTION_IDS.map((id) => SECTIONS[id].length));
-  const cols = width >= 560 ? count : Math.ceil(count / 2);
+  const cols = width >= 568 ? count : Math.ceil(count / 2);
   const w = Math.min(52, Math.floor((width - SIDE * 4 - GAP * (cols - 1)) / cols));
   const h = 44;
   const barW = cols * w + (cols - 1) * GAP + SIDE * 2;
