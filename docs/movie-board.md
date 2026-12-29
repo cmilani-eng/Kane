@@ -15,7 +15,7 @@ Like everything on the database except the scoreboard, the board needs sign-in (
 ## What keeps it safe
 
 - Nothing read from the board is trusted. Every movie is unpacked and checked field by field, and typed lines and titles go through the word filter again in the reader's browser, so a record made by hand cannot show a line the game itself would refuse.
-- The rules take only a new record of the right shape, from someone signed in. Nobody can change a post, choose its place on the board, or download more than the newest 24. Only the account that posted a movie can remove it.
+- The rules take only a new record of the right shape, from someone signed in. Nobody can change a post, choose its place on the board, or list more than the newest 24 (a single post can be read by its id, which is how the shelves below are shown). Only the account that posted a movie, or the owner, can remove it.
 
 ## What it does not do
 
@@ -33,6 +33,26 @@ Tapping a movie on Others' movies offers **Watch**, and either **Delete** (your 
 - **Report** writes `movieReports/<movie id>/<reporter's account id>: true` and hides the movie on that device from then on. Nobody can read reports from the site, and one account counts once per movie.
 
 **Acting on reports** (owner, Firebase console, Realtime Database): open `movieReports`. Each key is a movie's id with the accounts that reported it underneath. To take the movie down, delete the record with the same id under `movieBoard`, then the report.
+
+## The owner: For you, Owner's videos and Ban
+
+Others' movies has three tabs: **All movies** (the newest 24 posts), **For you** (posts the owner picked) and **Owner's videos** (the owner's own posts).
+
+**Becoming the owner.** The owner is any account listed under `movieOwners/` in the Realtime Database. Nothing on the site can write there; it is set once by hand:
+
+1. Sign in on the site with an email account (a guest works too, but only in that one browser).
+2. In the Firebase console, open **Authentication → Users** and copy that account's **User UID**.
+3. In **Realtime Database → Data**, add `movieOwners/<that UID>` with the value `true`.
+
+From then on that account sees extra keys when it taps a movie on any tab:
+
+- **Add to For you** / **Remove from For you** writes or clears `movieShelf/forYou/<movie id>`.
+- **Ban** (on someone else's post, after a confirmation) removes the post for everyone and writes `movieBanned/<poster's account id>: true`, after which the rules refuse new posts from that account. To lift a ban, delete that entry in the console.
+- The owner's own posts are added to `movieShelf/owner/` as they are posted.
+
+The rules enforce every part of this: only an account under `movieOwners` can write a shelf or a ban or remove another account's post. An account can read only its own `movieOwners` entry, and nobody can read `movieBanned` from the site.
+
+Limits: a ban stops one account. A banned guest who clears their site data becomes a new guest and can post again. A ban removes the one post; the maker's other posts stay until each is banned or deleted.
 
 ## Switching it on
 

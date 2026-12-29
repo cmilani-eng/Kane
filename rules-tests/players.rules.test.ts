@@ -27,7 +27,7 @@ beforeEach(async () => {
   await env.clearDatabase();
   await env.withSecurityRulesDisabled(async (admin) => {
     await admin.database().ref().set({
-      owners: { boss: true },
+      movieOwners: { boss: true },
       friendCodes: { AAAAAA: 'ann', BBBBBB: 'ben', DDDDDD: 'boss' },
       players: { ann: profile('ann'), ben: profile('ben') },
     });
@@ -118,8 +118,8 @@ describe('friends', () => {
 describe('bans', () => {
   it('only the owner bans, and nobody can make themselves the owner', async () => {
     await assertFails(write('ann', 'bans/ben', { on: true, at: NOW }));
-    await assertFails(write('ann', 'owners/ann', true));
-    await assertFails(write('boss', 'owners/ann', true));
+    await assertFails(write('ann', 'movieOwners/ann', true));
+    await assertFails(write('boss', 'movieOwners/ann', true));
     await assertFails(read('ann', 'bans'));
     await assertSucceeds(ban('ben'));
     await assertSucceeds(read('boss', 'bans'));

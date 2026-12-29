@@ -4,7 +4,11 @@ import {
   boardUrl,
   isOnBoard,
   markOnBoard,
+  banFromBoard,
   deleteFromBoard,
+  isBoardOwner,
+  readShelf,
+  setOnShelf,
   postToBoard,
   readBoard,
   reportOnBoard,
@@ -111,5 +115,57 @@ describe('movie board', () => {
     expect(isOnBoard('m1', storage)).toBe(true);
     expect(isOnBoard('m2', storage)).toBe(false);
     expect(isOnBoard('m1', null)).toBe(false);
+  });
+});
+
+describe('the owner\'s shelves and ban', () => {
+  const K1 = '-Aaaaaaaaaaaaaaaaaa1';
+  const K2 = '-Aaaaaaaaaaaaaaaaaa2';
+  /** A tiny database: paths to values, answering GET, PUT, POST and DELETE like the real one. */
+  function fakeDb(owner: boolean): { data: Record<string, unknown>; fetchFn: FetchLike; calls: string[] } {
+    const data: Record<string, unknown> = owner ? { 'movieOwners/me': true } : {};
+    const calls: string[] = [];
+    const fetchFn: FetchLike = async (url, init) => {
+      const path = new URL(url).pathname.replace(/^\/|\.json$/g, '');
+      calls.push(`${init.method} ${path}`);
+      if (init.method === 'PUT') data[path] = JSON.parse(String(init.body));
+      if (init.method === 'DELETE') delete data[path];
+      if (init.method === 'POST') {
+        data[`${path}/${K1}`] = JSON.parse(String(init.body));
+        return new Response(JSON.stringify({ name: K1 }));
+      }
+      const under = Object.entries(data).filter(([key]) => key.startsWith(`${path}/`));
+      const value = path in data ? data[path] : under.length ? Object.fromEntries(under.map(([key, v]) => [key.slice(path.length + 1), v])) : null;
+      return new Response(JSON.stringify(value));
+    };
+    return { data, fetchFn, calls };
+  }
+
+  it('lists the owner\'s own posts on the Owner\'s videos shelf, and nobody else\'s', async () => {
+    const mine = fakeDb(true);
+    expect(await isBoardOwner(DB, ME, mine.fetchFn)).toBe(true);
+    await postToBoard(DB, ME, movie('from the owner'), mine.fetchFn);
+    expect(mine.data[`movieShelf/owner/${K1}`]).toBe(true);
+    const shelf = await readShelf(DB, ME, 'owner', mine.fetchFn, null);
+    expect(shelf?.map((e) => [e.key, e.mine, e.uid])).toEqual([[K1, true, 'me']]);
+
+    const guest = fakeDb(false);
+    await postToBoard(DB, ME, movie('from a guest'), guest.fetchFn);
+    expect(Object.keys(guest.data).some((key) => key.startsWith('movieShelf'))).toBe(false);
+  });
+
+  it('skips shelf entries whose post is gone, and bans a post and its maker', async () => {
+    const db = fakeDb(true);
+    await postToBoard(DB, { token: 'token', uid: 'them' }, movie('clickbait'), db.fetchFn);
+    await setOnShelf(DB, ME, 'forYou', K1, true, db.fetchFn);
+    await setOnShelf(DB, ME, 'forYou', K2, true, db.fetchFn);
+    const [entry] = (await readShelf(DB, ME, 'forYou', db.fetchFn, null))!;
+    expect(entry?.uid).toBe('them');
+    expect(await banFromBoard(DB, ME, entry!, db.fetchFn)).toBe(true);
+    expect(db.data['movieBanned/them']).toBe(true);
+    expect(`movieBoard/${K1}` in db.data).toBe(false);
+    expect(`movieShelf/forYou/${K1}` in db.data).toBe(false);
+    expect(await readShelf(DB, ME, 'forYou', db.fetchFn, null)).toEqual([]);
+    expect(await setOnShelf(DB, ME, 'forYou', 'bad key', true, db.fetchFn)).toBe(false);
   });
 });

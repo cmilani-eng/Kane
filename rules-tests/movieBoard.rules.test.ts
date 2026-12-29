@@ -97,3 +97,53 @@ describe('the movie board', () => {
     await assertFails(board().orderByKey().limitToLast(BOARD_READ + 1).once('value'));
   });
 });
+
+describe('the site owner', () => {
+  const OWNER = 'owner-1';
+  let post: string;
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.database().ref(`movieOwners/${OWNER}`).set(true);
+    });
+    post = (await board().push({ c: 'abc', t: TIME, u: ME })).key!;
+  });
+
+  it('is named only from the console, and each account sees only whether it is the owner', async () => {
+    await assertFails(as(ME).ref(`movieOwners/${ME}`).set(true));
+    await assertFails(as(OWNER).ref('movieOwners/guest-2').set(true));
+    await assertFails(as(ME).ref('movieOwners').get());
+    await assertFails(as(ME).ref(`movieOwners/${OWNER}`).get());
+    expect((await as(OWNER).ref(`movieOwners/${OWNER}`).get()).val()).toBe(true);
+    expect((await as(ME).ref(`movieOwners/${ME}`).get()).val()).toBeNull();
+  });
+
+  it('alone picks what goes on a shelf, and only posts that are there', async () => {
+    const shelf = (uid: string) => as(uid).ref(`movieShelf/forYou/${post}`);
+    await assertFails(shelf(ME).set(true));
+    await assertSucceeds(shelf(OWNER).set(true));
+    await assertFails(as(OWNER).ref('movieShelf/forYou/-NoSuchPost000000000').set(true));
+    await assertFails(as(OWNER).ref(`movieShelf/other/${post}`).set(true));
+    await assertFails(shelf(OWNER).set('yes'));
+    // Everyone signed in reads a shelf and the posts on it; nobody signed out does.
+    expect(Object.keys((await as(ME).ref('movieShelf/forYou').get()).val())).toEqual([post]);
+    expect((await as('guest-2').ref(`movieBoard/${post}`).get()).val().c).toBe('abc');
+    await assertFails(env.unauthenticatedContext().database().ref('movieShelf/forYou').get());
+    await assertFails(env.unauthenticatedContext().database().ref(`movieBoard/${post}`).get());
+    await assertFails(shelf(ME).remove());
+    await assertSucceeds(shelf(OWNER).remove());
+  });
+
+  it('alone bans: the post goes for everyone and its maker cannot post again', async () => {
+    await assertFails(as('guest-2').ref(`movieBanned/${ME}`).set(true));
+    await assertFails(as('guest-2').ref(`movieBoard/${post}`).remove());
+    await assertSucceeds(as(OWNER).ref(`movieBanned/${ME}`).set(true));
+    await assertSucceeds(as(OWNER).ref(`movieBoard/${post}`).remove());
+    await assertFails(board().push({ c: 'abc', t: TIME, u: ME }));
+    await assertSucceeds(as('guest-2').ref('movieBoard').push({ c: 'abc', t: TIME, u: 'guest-2' }));
+    // The owner still cannot rewrite anyone's post, and nobody reads the ban list.
+    const other = (await as('guest-2').ref('movieBoard').push({ c: 'abc', t: TIME, u: 'guest-2' })).key!;
+    await assertFails(as(OWNER).ref(`movieBoard/${other}/c`).set('changed'));
+    await assertFails(as(ME).ref(`movieBanned/${ME}`).get());
+  });
+});

@@ -149,8 +149,9 @@ export async function sendIdea(raw: string): Promise<boolean> {
 
 // ---------------------------------------------------------------- owner only (the rules check)
 
+/** The site owner's accounts are listed under `movieOwners`; the Movie Animator reads the same list. */
 export function watchOwner(uid: string, onChange: (owner: boolean) => void): () => void {
-  return onValue(at(`owners/${uid}`), (snap) => onChange(snap.val() === true), () => onChange(false));
+  return onValue(at(`movieOwners/${uid}`), (snap) => onChange(snap.val() === true), () => onChange(false));
 }
 
 export interface AdminData {

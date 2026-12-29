@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "ec67de6b8348b968": {
+      "ef07bdbee954a894": {
         ".read": true
       }
     },
@@ -59,7 +59,7 @@
     "movieBoard": {
       ".read": "auth != null && query.orderByKey && query.limitToLast <= 24",
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists() && data.child('u').val() === auth.uid))",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && !root.child('movieBanned').child(auth.uid).exists()) || (data.exists() && !newData.exists() && (data.child('u').val() === auth.uid || root.child('movieOwners').child(auth.uid).val() === true)))",
         ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['c', 't', 'u']) && root.child('bans').child(auth.uid).child('on').val() !== true",
         "c": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16000 && newData.val().matches(/^[-_A-Za-z0-9]+$/)"
@@ -72,7 +72,8 @@
         },
         "$other": {
           ".validate": false
-        }
+        },
+        ".read": "auth != null"
       }
     },
     "movieReports": {
@@ -80,6 +81,26 @@
         "$uid": {
           ".write": "auth != null && auth.uid === $uid && newData.exists()",
           ".validate": "newData.val() === true && root.child('movieBoard').child($id).exists()"
+        }
+      }
+    },
+    "movieOwners": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "movieBanned": {
+      "$uid": {
+        ".write": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+        ".validate": "newData.val() === true"
+      }
+    },
+    "movieShelf": {
+      "$shelf": {
+        ".read": "auth != null",
+        "$id": {
+          ".write": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+          ".validate": "($shelf === 'forYou' || $shelf === 'owner') && newData.val() === true && root.child('movieBoard').child($id).exists()"
         }
       }
     },
@@ -250,18 +271,12 @@
         }
       }
     },
-    "owners": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": false
-      }
-    },
     "bans": {
-      ".read": "auth != null && root.child('owners').child(auth.uid).val() === true",
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && (root.child('owners').child(auth.uid).val() === true || (auth.uid === $uid && data.child('on').val() === false && !newData.exists()))",
-        ".validate": "newData.hasChildren(['on', 'at']) && !root.child('owners').child($uid).exists()",
+        ".write": "auth != null && (root.child('movieOwners').child(auth.uid).val() === true || (auth.uid === $uid && data.child('on').val() === false && !newData.exists()))",
+        ".validate": "newData.hasChildren(['on', 'at']) && !root.child('movieOwners').child($uid).exists()",
         "on": {
           ".validate": "newData.isBoolean()"
         },
@@ -274,7 +289,7 @@
       }
     },
     "players": {
-      ".read": "auth != null && root.child('owners').child(auth.uid).val() === true",
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
       "$uid": {
         ".read": "auth != null",
         ".write": "auth != null && auth.uid === $uid",
@@ -283,7 +298,7 @@
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
         },
         "avatar": {
-          ".validate": "newData.isString() && (newData.val().matches(/^(ink|blue|red|green|yellow|purple|orange|pink)-(ink|blue|red|green|yellow|purple|orange|pink)$/) || (newData.val() === 'owner' && root.child('owners').child(auth.uid).val() === true))"
+          ".validate": "newData.isString() && (newData.val().matches(/^(ink|blue|red|green|yellow|purple|orange|pink)-(ink|blue|red|green|yellow|purple|orange|pink)$/) || (newData.val() === 'owner' && root.child('movieOwners').child(auth.uid).val() === true))"
         },
         "code": {
           ".validate": "newData.isString() && root.child('friendCodes').child(newData.val()).val() === auth.uid"
@@ -313,9 +328,9 @@
       }
     },
     "ideas": {
-      ".read": "auth != null && root.child('owners').child(auth.uid).val() === true",
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.exists()) || (!newData.exists() && root.child('owners').child(auth.uid).val() === true))",
+        ".write": "auth != null && ((!data.exists() && newData.exists()) || (!newData.exists() && root.child('movieOwners').child(auth.uid).val() === true))",
         ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['text', 'from', 'at']) && root.child('bans').child(auth.uid).child('on').val() !== true",
         "text": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"

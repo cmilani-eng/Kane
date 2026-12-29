@@ -9,22 +9,22 @@ The picker's header has **Profile** and **Suggestions** for everybody, and **Adm
 | `friends/<me>/<them>` | `asked`, `yes` or `no` | only `<me>` reads; a `no` stops them asking again |
 | `bans/<uid>` | `on`, and when | only the owner writes; the player reads their own |
 | `ideas/<id>` | a suggestion and its sender | anyone signed in and not banned sends; only the owner reads and deletes |
-| `owners/<uid>` | `true` | nobody, from the site: set it by hand, as below |
+| `movieOwners/<uid>` | `true` for the site's owner; the [movie board](movie-board.md) uses the same list | nobody, from the site: set it by hand, as below |
 | `matches/<code>/walk/<uid>` | where a character is heading in the lobby | the lobby's two players, each their own |
 
 An avatar is one of the Movie Animator's cartoon people, stored as `<hair>-<colour>`. Nothing is uploaded, so there is no picture to moderate. `owner` is the crowned one, which the rules refuse to everybody else.
 
 ## Making an account the owner
 
-1. Publish the rules from an up-to-date `dev`: `npm run rules:deploy`.
-2. On the site, open **Profile**, log in with an email account and copy the **Player ID** at the bottom.
-3. `npx firebase database:set /owners/PLAYER_ID -d true` (or add it in the Firebase console).
+1. On the site, open **Profile**, log in with an email account and copy the **Player ID** at the bottom.
+2. In the Firebase console, under **Realtime Database → Data**, add `movieOwners/<that ID>` with the value `true`.
 
-The Admin button appears within a second or so. Use an email account: a guest one is lost with the browser's data.
+An account already listed there for the movie board needs nothing more. The Admin button appears within a second or so. None of this works until the live rules are the ones in git: see [scoreboard.md](scoreboard.md#when-the-live-rules-are-out-of-date). Use an email account: a guest one is lost with the browser's data.
 
 ## What a ban does
 
 - A banned player sees a notice instead of the site, at once if they are on it, and it stays until the owner presses **Let back in**. Then they are told once that they are back.
 - The rules refuse a banned account anything others would see: hosting or joining a lobby, walking in one, posting a movie, a profile, a friend request, a suggestion.
+- The movie board's own **Ban** key is a smaller thing: it removes that post and stops the account posting movies, with no notice, and is lifted in the console.
 - A ban is on the **account**. Somebody who clears their browser's data, or opens another browser, is a new guest and has to be banned again. Stopping that needs sign-up with an email for everybody, which the games do not ask for.
 - The check is not on the match record as a whole, because the database runs it again when anything inside changes: it would refuse the clean-up that tells a friend the banned player has left.

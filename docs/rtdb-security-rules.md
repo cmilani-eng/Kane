@@ -10,15 +10,18 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 
 | Path | Intent |
 |------|--------|
-| `movieBoard/$id` | Movie Animator's shared board ([movie-board.md](movie-board.md)): any signed-in user, a guest included, may add one packed movie in their own name; nobody may change one; only its poster may remove it; reads are the newest 24 |
+| `movieBoard/$id` | Movie Animator's shared board ([movie-board.md](movie-board.md)): any signed-in user, a guest included, may add one packed movie in their own name; nobody may change one; only its poster or an owner may remove it; a banned account may not add; lists are the newest 24, single posts by id |
 | `movieReports/$id/$uid` | A signed-in user's report of a movie on that board: their own entry only, `true` only, for a movie that exists; not readable by clients |
+| `movieOwners/$uid` | The site owner's accounts, written only in the Firebase console; each signed-in user may read only their own entry |
+| `movieShelf/$shelf/$id` | The owner's two lists of posts (`forYou`, `owner`): any signed-in user may read; only an owner may write, `true` only, for a movie that exists |
+| `movieBanned/$uid` | Accounts the owner banned from posting to the board: only an owner may write; not readable by clients |
 | `lobbies/$code` | Friend lobby create/join (`hostUid` must be `auth.uid` on create; guest may only seat themselves as `full`; host alone closes) |
 | `matches/$matchId` | Lockstep over RTDB or WebRTC: `cmd`/`ready`/`hash` (RTDB fallback), `presence`, setup/guestSpecies, and `signal` (WebRTC SDP/ICE/transport) |
 | `stats/summaries/$id` | Per-match summary write by owner (mirrors local `#/admin` payloads) |
 | `stats/daily/$day` | Daily rollup — **client read OK, client write denied** (Function/Admin SDK later) |
 | `moderation/events/$id` | Admin moderation log — **client write denied** |
 | `profiles/$uid` | Own profile only (display name, age-gate flag) |
-| `players`, `friendCodes`, `friends`, `bans`, `ideas`, `owners`, `matches/$code/walk` | Profiles, friends, bans and suggestions ([players.md](players.md)): own entries only; bans and suggestions are the owner's to read; `owners` can only be set by hand |
+| `players`, `friendCodes`, `friends`, `bans`, `ideas`, `matches/$code/walk` | Profiles, friends, bans and suggestions ([players.md](players.md)): own entries only; bans and suggestions are for the accounts in `movieOwners` to read |
 | `rulesStamp/<stamp>` | Always empty: **anyone may read**, nobody may write. It answers only while the rules in git are the live ones ([scoreboard.md](./scoreboard.md#when-the-live-rules-are-out-of-date)) |
 | `scoreboard` | Site totals: **anyone may read**; without sign-in a counter may only go up by one and a Skate Rush top score may only rise, up to a limit. Numbers only ([scoreboard.md](./scoreboard.md)) |
 
@@ -39,7 +42,7 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 ## Out of scope (this draft)
 
 - Firestore rules (see `firestore.rules`)
-- The game's own `#/admin` allowlist (still a local stub); the site's owner is `owners/<uid>`
+- The game's own `#/admin` allowlist (still a local stub); the site's owner is `movieOwners/<uid>`
 - Rate limits / App Check on public scoreboard writes
 
 ## How to validate
