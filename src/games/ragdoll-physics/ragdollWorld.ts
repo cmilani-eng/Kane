@@ -36,7 +36,7 @@ import {
 } from './ragdollEntities';
 import { Eruption } from './ragdollEruption';
 import { Storm } from './ragdollStorm';
-import { SECTIONS, fullHealth, roleOf, sizeOf } from './ragdollDummies';
+import { fullHealth, isHero, roleOf, sizeOf } from './ragdollDummies';
 import { CATEGORY, FIGURE_BOTTOM, FIGURE_TOP, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
 import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
@@ -293,7 +293,7 @@ export class RagdollWorld implements Room {
     const at = this.fit({ x, y }, 22 * size, 22 * size, 44 * size, 78 * size);
     const rig = buildFigure(this.M, at.x, at.y, size);
     // Heroes walk past bystanders to get to where they are needed, so dummies do not collide with them.
-    const passes = SECTIONS.heroes.includes(skin) && role !== 'clown' && role !== 'footballer' && role !== 'dj';
+    const passes = isHero(skin) && role !== 'footballer';
     if (passes) for (const body of rig.list) body.collisionFilter.mask &= ~CATEGORY.figure;
     const mass = rig.list.reduce((sum, body) => sum + body.mass, 0);
     const figure: FigureEntity = {
