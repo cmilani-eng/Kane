@@ -1,0 +1,473 @@
+/**
+ * Horror Hub — the Phaser scene: the four-story menu with its pictures, the age check, the words
+ * and scare meter over the 3D view, the controls, and pausing. The rules are in horrorRules.ts
+ * (plain data, tested), the 3D view in horrorWorld.ts and the sound in horrorAudio.ts.
+ *
+ * The age check asks and trusts the answer. Nothing about the player is stored or sent.
+ *
+ * Called by: ./index.ts (registry)
+ */
+import Phaser from 'phaser';
+import { isReduceMotion } from '../../database/motionPrefs';
+import { t } from '../../i18n';
+import { stopAmbientBgm } from '../../presentation/audio/bgm';
+import { playEndFanfare, playSfx } from '../../presentation/audio/sfx';
+import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
+import { createBackPill, GamePanel, type GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
+import { reportPlay } from '../../scoreboard/scoreboard';
+import { paint } from './horrorArt';
+import { HorrorAudio } from './horrorAudio';
+import {
+  bearing,
+  brainOf,
+  createGame,
+  distance,
+  itemsLeft,
+  look,
+  MAX_SCARE,
+  nextTarget,
+  STORIES,
+  stepGame,
+  type Game,
+  type Story,
+  type StoryId,
+} from './horrorRules';
+import { HorrorWorld } from './horrorWorld';
+
+/** Files in public/covers, each a view of its own story. */
+const PICTURES: Record<StoryId, string> = {
+  static: 'horror-static-man',
+  inside: 'horror-hes-inside',
+  watching: 'horror-hes-watching',
+  unknown: 'horror-unknown',
+};
+const VIGNETTE_KEY = 'horror-vignette';
+/** Radians for each pixel of mouse or thumb, and for each second on the arrow keys. */
+const MOUSE_TURN = 0.0024;
+const THUMB_TURN = 0.0062;
+const KEY_TURN = 2.1;
+const STICK_R = 56;
+/** How long he stands in front of you before the panel opens. */
+const CAUGHT_TIME = 1.6;
+const MESSAGE_MS = 4200;
+const SCARE_COLORS = [0x5ee08a, 0xffd23f, 0xff8a3c, 0xff4646];
+
+const tileKey = (id: StoryId): string => `horror-tile-${id}`;
+
+export class HorrorHubScene extends Phaser.Scene {
+  private world: HorrorWorld | null = null;
+  private audio: HorrorAudio | null = null;
+  private panel: GamePanel | null = null;
+  /** The game under way, or behind the menu an empty building to look round. */
+  private run: Game = createGame(STORIES[0]!);
+  private phase: 'menu' | 'playing' | 'paused' | 'caught' | 'over' = 'menu';
+  /** Seconds of play, for everything that moves. It stops while paused. */
+  private clock = 0;
+  private caughtFor = 0;
+  private halfView = 0.8;
+
+  private hud: Phaser.GameObjects.Container | null = null;
+  private goal!: Phaser.GameObjects.Text;
+  private meterLabel!: Phaser.GameObjects.Text;
+  private message!: Phaser.GameObjects.Text;
+  private marks!: Phaser.GameObjects.Graphics;
+  private vignette!: Phaser.GameObjects.Image;
+  private messageUntil = 0;
+
+  private keys: Partial<Record<string, Phaser.Input.Keyboard.Key>> = {};
+  private unbindBlur: (() => void) | null = null;
+  /** The walking thumb: where it went down and how far it has moved, as -1..1. */
+  private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
+  /** The pointer that is turning the view by dragging, and where it was. */
+  private drag: { id: number; x: number; y: number } | null = null;
+
+  constructor() {
+    super('HorrorHub');
+  }
+
+  preload(): void {
+    // If a picture fails to load, its card is drawn without it.
+    for (const file of Object.values(PICTURES)) {
+      if (!this.textures.exists(file)) this.load.image(file, `${import.meta.env.BASE_URL}covers/${file}.webp`);
+    }
+  }
+
+  create(): void {
+    this.clock = 0;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+    createBackPill(this, `← ${t('hub.title')}`, () => this.leave());
+    try {
+      this.world = new HorrorWorld(this.game.canvas.parentElement ?? document.body);
+    } catch (error) {
+      // Left to throw, it would freeze the whole site and not only this game.
+      console.error('Horror Hub could not start WebGL:', error);
+      this.openPanel({
+        pill: t('horror.pill'),
+        title: t('hub.horror.title'),
+        copy: t('hub.loadError'),
+        buttons: [{ label: `← ${t('hub.title')}`, onClick: () => this.leave() }],
+      });
+      return;
+    }
+    this.audio = new HorrorAudio();
+    for (const story of STORIES) this.paintTile(story);
+    this.buildHud();
+    this.bindInput();
+    this.scale.on('resize', this.layout, this);
+    this.layout();
+    this.showMenu();
+  }
+
+  private leave(): void {
+    this.scene.start('GamePicker');
+  }
+
+  // ---------------------------------------------------------------- panels
+
+  private openPanel(spec: GamePanelSpec): void {
+    this.panel?.destroy();
+    this.panel = new GamePanel(this, spec);
+  }
+
+  /** A story's picture with its name, its age and its scare level as a meter. */
+  private paintTile(story: Story): void {
+    const key = tileKey(story.id);
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const file = PICTURES[story.id];
+    this.textures.addCanvas(
+      key,
+      paint(480, 270, (ctx) => {
+        ctx.fillStyle = '#12101a';
+        ctx.fillRect(0, 0, 480, 270);
+        if (this.textures.exists(file)) ctx.drawImage(this.textures.get(file).getSourceImage() as HTMLImageElement, 0, 0, 480, 270);
+        const shade = ctx.createLinearGradient(0, 150, 0, 270);
+        shade.addColorStop(0, 'rgba(0,0,0,0)');
+        shade.addColorStop(1, 'rgba(0,0,0,0.85)');
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 150, 480, 120);
+
+        const color = `#${SCARE_COLORS[story.level - 1]!.toString(16).padStart(6, '0')}`;
+        ctx.textBaseline = 'middle';
+        ctx.font = `900 34px ${HUB_FONT}`;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(t(`horror.${story.id}.title`), 20, 214, 440);
+        for (let i = 0; i < STORIES.length; i++) {
+          ctx.fillStyle = i < story.level ? color : 'rgba(255,255,255,0.25)';
+          ctx.fillRect(20 + i * 56, 240, 48, 12);
+        }
+        ctx.beginPath();
+        ctx.arc(430, 50, 36, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.fillStyle = '#10131c';
+        ctx.textAlign = 'center';
+        ctx.font = `900 32px ${HUB_FONT}`;
+        ctx.fillText(`${story.age}+`, 430, 52);
+      }),
+    );
+  }
+
+  private showMenu(): void {
+    this.phase = 'menu';
+    this.audio?.stop();
+    this.hud?.setVisible(false);
+    this.run = createGame(STORIES[0]!);
+    this.world?.show(this.run);
+    this.openPanel({
+      pill: t('horror.pill'),
+      title: t('hub.horror.title'),
+      copy: t('horror.copy'),
+      tiles: STORIES.map((story) => ({
+        texture: tileKey(story.id),
+        label: t(`horror.level.${story.id}`),
+        onClick: () => this.showStory(story),
+      })),
+      buttons: [],
+    });
+  }
+
+  /** Keys 1 to 4 open a story, for players without a mouse or a touch screen. */
+  private readonly onNumber = (event: KeyboardEvent): void => {
+    const story = STORIES[Number(event.key) - 1];
+    if (this.phase === 'menu' && story) this.showStory(story);
+  };
+
+  /** The story, what to do, and the age check. */
+  private showStory(story: Story): void {
+    playSfx('ui');
+    this.openPanel({
+      pill: `${t(`horror.level.${story.id}`)} · ${t('horror.age', { age: story.age })}`,
+      title: t(`horror.${story.id}.title`),
+      copy: t(`horror.${story.id}.story`),
+      chain: t(`horror.${story.id}.goal`, { n: story.items }),
+      result: story.id === 'unknown' ? t('horror.fans') : undefined,
+      note: t('horror.controls'),
+      buttons: [
+        { label: t('horror.start', { age: story.age }), onClick: () => this.play(story) },
+        { label: t('horror.back'), onClick: () => this.showMenu() },
+      ],
+    });
+  }
+
+  private play(story: Story): void {
+    this.panel?.destroy();
+    this.panel = null;
+    this.run = createGame(story);
+    this.world?.show(this.run);
+    this.phase = 'playing';
+    this.caughtFor = 0;
+    this.hud?.setVisible(true);
+    this.letGo();
+    stopAmbientBgm();
+    this.audio?.start(story.id);
+    this.say(t(`horror.rule.${brainOf(this.run)}`));
+    reportPlay('horror-hub');
+    this.lockMouse();
+  }
+
+  private readonly pause = (): void => {
+    if (this.phase !== 'playing') return;
+    this.phase = 'paused';
+    this.letGo();
+    this.audio?.stop();
+    this.input.mouse?.releasePointerLock();
+    this.openPanel({
+      pill: t(`horror.${this.run.story.id}.title`),
+      title: t('horror.paused'),
+      copy: t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
+      note: t('horror.controls'),
+      buttons: [
+        { label: t('horror.continue'), onClick: () => this.unpause() },
+        { label: t('horror.menu'), onClick: () => this.showMenu() },
+      ],
+    });
+  };
+
+  private unpause(): void {
+    this.panel?.destroy();
+    this.panel = null;
+    this.phase = 'playing';
+    this.audio?.start(this.run.story.id);
+    this.lockMouse();
+  }
+
+  private finish(): void {
+    const { story, outcome } = this.run;
+    const won = outcome === 'won';
+    this.phase = 'over';
+    this.audio?.stop();
+    this.hud?.setVisible(false);
+    if (won) playEndFanfare(true);
+    this.input.mouse?.releasePointerLock();
+    this.openPanel({
+      pill: t(`horror.${story.id}.title`),
+      title: t(won ? 'horror.escaped' : 'horror.caught'),
+      copy: t(`horror.${story.id}.${won ? 'won' : 'lost'}`),
+      buttons: [
+        { label: t('horror.again'), onClick: () => this.play(story) },
+        { label: t('horror.menu'), onClick: () => this.showMenu() },
+      ],
+    });
+  }
+
+  // ---------------------------------------------------------------- words and meter
+
+  private buildHud(): void {
+    if (!this.textures.exists(VIGNETTE_KEY)) {
+      this.textures.addCanvas(
+        VIGNETTE_KEY,
+        paint(256, 256, (ctx) => {
+          const edge = ctx.createRadialGradient(128, 128, 60, 128, 128, 178);
+          edge.addColorStop(0, 'rgba(60,0,0,0)');
+          edge.addColorStop(1, 'rgba(40,0,0,0.95)');
+          ctx.fillStyle = edge;
+          ctx.fillRect(0, 0, 256, 256);
+        }),
+      );
+    }
+    const words = (size: number, color: string): Phaser.GameObjects.Text =>
+      this.add
+        .text(0, 0, '', { fontFamily: HUB_FONT, fontSize: `${size}px`, fontStyle: '800', color, stroke: '#05070c', strokeThickness: 5 })
+        .setResolution(Math.min(window.devicePixelRatio || 1, 2));
+    this.vignette = this.add.image(0, 0, VIGNETTE_KEY).setOrigin(0);
+    this.marks = this.add.graphics();
+    this.goal = words(16, HUB_INK);
+    this.meterLabel = words(12, HUB_INK).setOrigin(1, 0).setText(t('horror.meter'));
+    this.message = words(20, HUB_GOLD).setOrigin(0.5, 0).setAlign('center');
+    this.hud = this.add.container(0, 0, [this.vignette, this.marks, this.goal, this.meterLabel, this.message]).setDepth(20);
+  }
+
+  private readonly layout = (): void => {
+    const { width, height } = this.scale;
+    if (width < 1 || height < 1 || !this.world) return;
+    this.halfView = this.world.resize(width, height);
+    this.vignette.setDisplaySize(width, height);
+    this.goal.setPosition(16, 54);
+    this.meterLabel.setPosition(width - 16, 34);
+    // Under the arrow, clear of the thumbs.
+    this.message.setPosition(width / 2, 106).setWordWrapWidth(Math.min(680, width - 40));
+  };
+
+  private say(words: string): void {
+    this.message.setText(words);
+    this.messageUntil = this.clock + MESSAGE_MS / 1000;
+  }
+
+  private drawHud(): void {
+    const { run, marks } = this;
+    const { width, height } = this.scale;
+    const scare = run.scare / MAX_SCARE;
+    const total = run.items.length;
+    this.goal.setText(t(`horror.${run.story.id}.found`, { n: total - itemsLeft(run), total }));
+    this.message.setAlpha(Phaser.Math.Clamp((this.messageUntil - this.clock) * 2, 0, 1));
+    this.vignette.setAlpha(0.25 + scare * 0.75);
+
+    marks.clear();
+    const barW = Math.min(200, width * 0.36);
+    const barX = width - 16 - barW;
+    marks.fillStyle(0x05070c, 0.7).fillRoundedRect(barX - 3, 13, barW + 6, 20, 10);
+    const color = SCARE_COLORS[Math.min(SCARE_COLORS.length - 1, Math.floor(scare * SCARE_COLORS.length))]!;
+    if (scare > 0.01) marks.fillStyle(color, 1).fillRoundedRect(barX, 16, Math.max(14, barW * scare), 14, 7);
+    marks.lineStyle(2, 0xffffff, 0.55).strokeRoundedRect(barX - 3, 13, barW + 6, 20, 10);
+
+    if (run.story.arrow) {
+      // Straight at the next thing: through walls, so finding the way is still up to the player.
+      const turn = bearing(run.player, nextTarget(run));
+      const [cx, cy, sin, cos] = [width / 2, 74, Math.sin(turn), Math.cos(turn)];
+      const at = (x: number, y: number): [number, number] => [cx + x * cos - y * sin, cy + x * sin + y * cos];
+      marks.fillStyle(0x05070c, 0.55).fillCircle(cx, cy, 21);
+      marks.fillStyle(itemsLeft(run) ? 0xffd23f : 0x5ee08a, 1).fillTriangle(...at(0, -15), ...at(10, 11), ...at(-10, 11));
+    }
+    if (this.stick) {
+      marks.lineStyle(3, 0xffffff, 0.35).strokeCircle(this.stick.x, this.stick.y, STICK_R);
+      marks.fillStyle(0xffffff, 0.4).fillCircle(this.stick.x + this.stick.dx * STICK_R, this.stick.y + this.stick.dy * STICK_R, 24);
+    } else if (this.sys.game.device.input.touch && !this.input.mouse?.locked) {
+      marks.lineStyle(3, 0xffffff, 0.18).strokeCircle(88, height - 96, STICK_R);
+    }
+  }
+
+  // ---------------------------------------------------------------- controls
+
+  private bindInput(): void {
+    this.keys = (this.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') ?? {}) as typeof this.keys;
+    this.input.keyboard?.on('keydown-ESC', this.pause);
+    this.input.keyboard?.on('keydown', this.onNumber);
+    this.input.on('pointerdown', this.onDown, this);
+    this.input.on('pointermove', this.onMove, this);
+    this.input.on('pointerup', this.onUp, this);
+    this.input.on('pointerupoutside', this.onUp, this);
+    this.input.manager.events.on('pointerlockchange', this.onLockChange, this);
+    this.unbindBlur = bindClearKeysOnBlur(this.game, () => Object.values(this.keys), this.pause);
+  }
+
+  /** Lets the mouse turn the view without a button held. Dragging still works where a browser refuses. */
+  private lockMouse(): void {
+    if (this.input.activePointer.wasTouch || this.input.mouse?.locked) return;
+    Promise.resolve(this.game.canvas.requestPointerLock?.()).catch(() => {
+      if (this.phase === 'playing') this.say(t('horror.click'));
+    });
+  }
+
+  /** Esc gives the mouse back to the browser, which does not pass the key on. */
+  private onLockChange(_event: Event, locked: boolean): void {
+    if (!locked) this.pause();
+    else if (this.phase !== 'playing') this.input.mouse?.releasePointerLock();
+  }
+
+  private letGo(): void {
+    this.stick = null;
+    this.drag = null;
+  }
+
+  private onDown(pointer: Phaser.Input.Pointer): void {
+    if (this.phase !== 'playing') return;
+    if (!pointer.wasTouch) this.lockMouse();
+    if (pointer.wasTouch && !this.stick && pointer.x < this.scale.width / 2) {
+      this.stick = { id: pointer.id, x: pointer.x, y: pointer.y, dx: 0, dy: 0 };
+    } else this.drag ??= { id: pointer.id, x: pointer.x, y: pointer.y };
+  }
+
+  private onMove(pointer: Phaser.Input.Pointer): void {
+    if (this.phase !== 'playing') return;
+    if (this.input.mouse?.locked) {
+      look(this.run, -pointer.movementX * MOUSE_TURN, -pointer.movementY * MOUSE_TURN);
+    } else if (this.stick?.id === pointer.id) {
+      const [dx, dy] = [(pointer.x - this.stick.x) / STICK_R, (pointer.y - this.stick.y) / STICK_R];
+      const far = Math.max(1, Math.hypot(dx, dy));
+      Object.assign(this.stick, { dx: dx / far, dy: dy / far });
+    } else if (this.drag?.id === pointer.id) {
+      look(this.run, -(pointer.x - this.drag.x) * THUMB_TURN, -(pointer.y - this.drag.y) * THUMB_TURN);
+      Object.assign(this.drag, { x: pointer.x, y: pointer.y });
+    }
+  }
+
+  private onUp(pointer: Phaser.Input.Pointer): void {
+    if (this.stick?.id === pointer.id) this.stick = null;
+    if (this.drag?.id === pointer.id) this.drag = null;
+  }
+
+  // ---------------------------------------------------------------- every frame
+
+  override update(_time: number, delta: number): void {
+    if (!this.world) return;
+    const dt = Math.min(delta / 1000, 0.05);
+    if (this.phase !== 'paused') this.clock += dt;
+    if (this.phase === 'menu') look(this.run, dt * 0.12, 0);
+    if (this.phase === 'playing') this.step(dt);
+    if (this.phase === 'caught' && (this.caughtFor += dt) > CAUGHT_TIME) this.finish();
+    const caught = this.run.outcome === 'lost' ? this.caughtFor : null;
+    this.world.render(this.run, this.clock, caught, isReduceMotion());
+  }
+
+  private step(dt: number): void {
+    const { run } = this;
+    const held = (...names: string[]): number => (names.some((name) => this.keys[name]?.isDown) ? 1 : 0);
+    look(run, (held('LEFT') - held('RIGHT')) * KEY_TURN * dt, 0);
+    const events = stepGame(
+      run,
+      {
+        ahead: held('W', 'UP') - held('S', 'DOWN') - (this.stick?.dy ?? 0),
+        side: held('D') - held('A') + (this.stick?.dx ?? 0),
+        halfView: this.halfView,
+      },
+      dt,
+    );
+    for (const event of events) {
+      if (event === 'item') playSfx('deposit');
+      if (event === 'door') this.say(t('horror.doorOpen'));
+      if (event === 'spotted') this.say(t('horror.spotted'));
+      if (event === 'change') this.say(t(`horror.rule.${brainOf(run)}`));
+      if (event === 'door' || event === 'change') playSfx('ability');
+      if (event === 'spotted' || event === 'appear') playSfx('alert');
+      if (event === 'won') this.finish();
+      if (event === 'lost') {
+        this.phase = 'caught';
+        this.letGo();
+        this.messageUntil = 0;
+        this.audio?.caught(run.story.jump);
+      }
+    }
+    if (this.hud?.visible) this.drawHud();
+    if (this.phase !== 'playing') return;
+    const near = Math.max(0, 1 - distance(run.player, run.him) / (run.story.reach * 1.4));
+    this.audio?.update(dt, run.scare / MAX_SCARE, near, Math.sin(bearing(run.player, run.him)), run.him.walking);
+  }
+
+  private onShutdown(): void {
+    this.phase = 'menu';
+    this.scale.off('resize', this.layout, this);
+    this.input.manager.events.off('pointerlockchange', this.onLockChange, this);
+    this.input.mouse?.releasePointerLock();
+    this.unbindBlur?.();
+    this.unbindBlur = null;
+    this.panel?.destroy();
+    this.panel = null;
+    this.audio?.dispose();
+    this.audio = null;
+    this.world?.dispose();
+    this.world = null;
+    this.hud = null;
+    this.letGo();
+  }
+}

@@ -101,7 +101,9 @@
         { "source": "/on-the-run", "destination": "/?game=on-the-run", "type": 302 },
         { "source": "/on-the-run/", "destination": "/?game=on-the-run", "type": 302 },
         { "source": "/movie-animator", "destination": "/?game=movie-animator", "type": 302 },
-        { "source": "/movie-animator/", "destination": "/?game=movie-animator", "type": 302 }
+        { "source": "/movie-animator/", "destination": "/?game=movie-animator", "type": 302 },
+        { "source": "/horror-hub", "destination": "/?game=horror-hub", "type": 302 },
+        { "source": "/horror-hub/", "destination": "/?game=horror-hub", "type": 302 }
       ],
       "rewrites": [
         { "source": "/privacy", "destination": "/games/privacy.html" },
