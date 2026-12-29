@@ -30,6 +30,7 @@ const CHARACTERS = {
   scientist: 100,
   cowboy: 100,
   wrestler: 250,
+  butcher: 2000,
 };
 export type Character = keyof typeof CHARACTERS;
 export type Role = 'plain' | Character;
