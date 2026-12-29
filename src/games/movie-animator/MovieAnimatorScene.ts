@@ -53,6 +53,7 @@ import {
   sampleMovie,
   setActorAt,
   setActorPose,
+  turnActor,
   setActorSpeech,
   setDuration,
   setMusic,
@@ -911,6 +912,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       canFinish: canFinish(this.movie),
       keyframes: actorKeyframeCount(this.movie, this.selectedId),
       hasSelection: this.selectedId !== null,
+      canTurn: this.movie.actors.find((actor) => actor.id === this.selectedId)?.kind === 'character',
       erasing: this.erasing,
     };
   }
@@ -1046,6 +1048,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
       case 'key':
         this.addKeyframeHere();
         break;
+      case 'turn': {
+        const actor = this.movie.actors.find((a) => a.id === this.selectedId);
+        if (actor?.kind !== 'character') {
+          this.flash(t('movie.tip.needTurn'));
+          break;
+        }
+        this.pausePlayback();
+        this.movie = turnActor(this.movie, actor.id, this.playhead);
+        break;
+      }
       case 'erase':
         this.erasing = !this.erasing;
         if (this.erasing) this.brush = null;
