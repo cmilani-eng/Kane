@@ -8,7 +8,7 @@
  * Called by: ./HorrorHubScene.ts
  */
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
-import type { StoryId } from './horrorRules';
+import type { Noise, StoryId } from './horrorRules';
 
 interface Voice {
   /** Two notes close enough together to grate. */
@@ -65,6 +65,8 @@ const VOICE: Record<StoryId, Voice> = {
 };
 /** At least this long between shocks, or they stop being one. */
 const SHOCK_EVERY = 3;
+/** Your own feet, where he can hear them: seconds between steps, and how loud. */
+const STEPS: Record<Noise, readonly [number, number]> = { silent: [0, 0], quiet: [0.62, 0.05], hearable: [0.44, 0.13], loud: [0.27, 0.32] };
 
 export interface Heard {
   /** 0..1. */
@@ -74,6 +76,9 @@ export interface Heard {
   readonly side: number;
   readonly walking: boolean;
   readonly calm: boolean;
+  readonly noise: Noise;
+  /** Whether there are feet running about all over the building. */
+  readonly haunted: boolean;
 }
 
 export class HorrorAudio {
@@ -90,6 +95,8 @@ export class HorrorAudio {
   private untilStep = 0;
   private untilNote = 0;
   private untilShock = 0;
+  private untilMine = 0;
+  private untilFeet = 0;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -157,7 +164,7 @@ export class HorrorAudio {
     tone('sawtooth', voice.growl * 1.06, throat);
   }
 
-  update(dt: number, { scare, near, side, walking, calm }: Heard): void {
+  update(dt: number, { scare, near, side, walking, calm, noise, haunted }: Heard): void {
     if (!this.ac || !this.breath || !this.hum || !this.from) return;
     const now = this.ac.currentTime;
     this.hum.gain.setTargetAtTime(calm ? 0 : 0.045 + scare * 0.05, now, 0.4);
@@ -175,6 +182,17 @@ export class HorrorAudio {
       this.untilStep = 0.36;
       this.thud(95, near * 0.4, side, 0);
     }
+    const [every, loud] = STEPS[noise];
+    this.untilMine = loud ? this.untilMine - dt : 0.1;
+    if (loud && this.untilMine <= 0) {
+      this.untilMine = every;
+      this.thud(120 + Math.random() * 20, loud, 0, 0);
+    }
+    this.untilFeet -= dt;
+    if (haunted && this.untilFeet <= 0) {
+      this.untilFeet = 0.5 + Math.random() * 0.9;
+      this.feet();
+    }
     this.untilNote -= dt;
     const { tune, beat, warps } = this.voice;
     if (!tune.length || this.untilNote > 0 || (!calm && !warps)) return;
@@ -187,6 +205,13 @@ export class HorrorAudio {
   private ring(freq: number, volume: number, seconds: number): void {
     this.tone('triangle', freq, freq, volume, seconds, 0, 0);
     this.tone('sine', freq * 3.01, freq * 3.01, volume * 0.3, seconds * 0.5, 0, 0);
+  }
+
+  /** Somebody runs from one side of you to the other. There is nobody there. */
+  private feet(): void {
+    const [from, to] = [Math.random() * 2 - 1, Math.random() * 2 - 1];
+    const [steps, beat, loud, pitch] = [4 + Math.random() * 6, 0.16 + Math.random() * 0.28, 0.07 + Math.random() * 0.2, 70 + Math.random() * 50];
+    for (let i = 0; i < steps; i++) this.thud(pitch, loud * (0.5 + i / steps / 2), from + ((to - from) * i) / steps, i * beat);
   }
 
   private thud(freq: number, volume: number, side: number, delay: number): void {
@@ -214,7 +239,7 @@ export class HorrorAudio {
   }
 
   /** A rush of air, or of static: he has just gone from one place to another. */
-  gust(side: number, volume: number, seconds: number): void {
+  gust(side: number, volume: number, seconds: number, pitch = this.voice.hiss): void {
     const { ac, limit, noise } = this;
     if (!ac || !limit || !noise) return;
     const at = ac.currentTime;
@@ -225,8 +250,8 @@ export class HorrorAudio {
     air.buffer = noise;
     pan.pan.value = side;
     band.type = 'bandpass';
-    band.frequency.setValueAtTime(this.voice.hiss * 1.6, at);
-    band.frequency.exponentialRampToValueAtTime(this.voice.hiss * 0.5, at + seconds);
+    band.frequency.setValueAtTime(pitch * 1.6, at);
+    band.frequency.exponentialRampToValueAtTime(pitch * 0.5, at + seconds);
     gain.gain.setValueAtTime(volume, at);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
     air.connect(band).connect(gain).connect(pan).connect(limit);
@@ -249,6 +274,16 @@ export class HorrorAudio {
     this.gust(0, 0.35, 0.5);
   }
 
+  /** Every window in the house at once: the smash, and then the pieces landing. */
+  shatter(): void {
+    this.gust(-0.6, 0.5, 0.45, 4200);
+    this.gust(0.6, 0.5, 0.7, 5600);
+    for (let i = 0; i < 34; i++) {
+      const [pitch, late] = [2100 + Math.random() * 4600, Math.random() ** 2 * 1.3];
+      this.tone('triangle', pitch, pitch * 0.97, 0.02 + Math.random() * 0.045, 0.12 + Math.random() * 0.4, Math.random() * 2 - 1, late);
+    }
+  }
+
   caught(): void {
     const { cry, cryVolume } = this.voice;
     for (const freq of cry) this.tone('sawtooth', freq, freq * 1.25, cryVolume, 1.2, 0, 0.05);
@@ -262,7 +297,7 @@ export class HorrorAudio {
     this.playing = [];
     this.out?.disconnect();
     this.out = this.limit = this.hum = this.breath = this.from = null;
-    this.untilBeat = this.untilStep = this.untilNote = this.untilShock = 0;
+    this.untilBeat = this.untilStep = this.untilNote = this.untilShock = this.untilFeet = 0;
   }
 
   dispose(): void {

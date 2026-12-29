@@ -1788,8 +1788,9 @@ export const enGB = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Creep. Find. Escape.',
+  'hub.horror.warning': 'Warning: scary! Ages 6+',
   'hub.horror.blurb':
-    'Four scary first-person stories in 3D, from a bit spooky to a nightmare factory. Escape a maze, hide in a closet, get out of a party gone wrong, and keep your scare meter down.',
+    'Four horror stories in first-person 3D, with monsters that jump out at you. Escape a maze, hide in a closet, get out of a party gone wrong, and keep your scare meter down.',
   'board.why.horror': 'No score: you escape or you are caught',
   'horror.pill': 'Choose your story',
   'horror.copy':
@@ -1826,9 +1827,9 @@ export const enGB = {
   'horror.static.lost': 'Every screen in the shop switches on. Now there are two of you in there.',
   'horror.inside.title': 'He’s Inside',
   'horror.inside.story':
-    'It is late, and you are home alone with a few chores to do. That is all. So who keeps opening the front door?',
+    'It is late, and you are home alone with a few chores to do. That is all. So who is that at the window?',
   'horror.inside.goal':
-    'Do {n} chores. When the lights go out, he is inside: get in a closet and stay there until they come back on.',
+    'Do {n} chores. When the lights go out, he is inside: find a closet and stay there until they come back on. The closets move every time, and he listens, so be quiet!',
   'horror.inside.found': 'Chores: {n} / {total}',
   'horror.inside.won': 'The last chore is done and the sun is coming up. One of the closets is still shut.',
   'horror.inside.lost': 'He found you before you found a closet.',
@@ -1849,7 +1850,7 @@ export const enGB = {
   'horror.unknown.won': 'The machines go quiet. Nobody will have a bad dream tonight.',
   'horror.unknown.lost': 'The factory has a new nightmare to copy: yours.',
   'horror.wrong': 'Wrong lever! They have all gone back. Look at a poster for the order.',
-  'horror.rule.chaser': 'Now he is coming for YOU. Keep moving, and do not get cornered!',
+  'horror.rule.chaser': 'Now he is coming for YOU! Hold Shift or tap RUN, and do not get cornered!',
   'horror.chore.0': 'Washing up',
   'horror.chore.1': 'Making the bed',
   'horror.chore.2': 'Watering the plant',
@@ -1867,6 +1868,17 @@ export const enGB = {
   'horror.unknown.first': 'What a lovely day! Do your three little jobs. There is no hurry.',
   'horror.unknown.easy': 'Little jobs: {n} / {total}',
   'horror.unknown.rush': 'HURRY! Shut down every machine and find the door before the time runs out!',
+  'horror.controls.run': 'Hold Shift to run, or tap RUN.',
+  'horror.controls.crouch': 'Hold Shift to run and press C to crouch, or tap RUN and CROUCH.',
+  'horror.pad.run': 'RUN',
+  'horror.pad.crouch': 'CROUCH',
+  'horror.noise': 'NOISE METER',
+  'horror.noise.silent': 'Silent',
+  'horror.noise.quiet': 'Quiet',
+  'horror.noise.hearable': 'Hearable',
+  'horror.noise.loud': 'LOUD',
+  'horror.heard': 'He heard that!',
+  'horror.inside.dark': 'Follow the arrow to a closet. The louder you are, the sooner he finds you!',
 } as const;
 
 export type MessageKey = keyof typeof enGB;
@@ -3658,8 +3670,9 @@ export const ptBR = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Espreite. Ache. Escape.',
+  'hub.horror.warning': 'Cuidado: dá medo! 6+ anos',
   'hub.horror.blurb':
-    'Quatro histórias de terror em primeira pessoa e em 3D, de um sustinho a uma fábrica de pesadelos. Fuja de um labirinto, esconda-se no armário, saia de uma festa que deu errado e controle o medidor de susto.',
+    'Quatro histórias de terror em primeira pessoa e em 3D, com monstros que pulam em cima de você. Fuja de um labirinto, esconda-se no armário, saia de uma festa que deu errado e controle o medidor de susto.',
   'board.why.horror': 'Sem pontos: você escapa ou é pego',
   'horror.pill': 'Escolha sua história',
   'horror.copy':
@@ -3696,9 +3709,9 @@ export const ptBR = {
   'horror.static.lost': 'Todas as telas da loja se ligam. Agora vocês são dois lá dentro.',
   'horror.inside.title': 'Ele Está Aqui Dentro',
   'horror.inside.story':
-    'É tarde, e você está só em casa com algumas tarefas para fazer. É só isso. Então quem não para de abrir a porta da frente?',
+    'É tarde, e você está só em casa com algumas tarefas para fazer. É só isso. Então quem é aquele na janela?',
   'horror.inside.goal':
-    'Faça {n} tarefas. Quando as luzes se apagarem, ele está dentro da casa: entre em um armário e fique lá até elas voltarem.',
+    'Faça {n} tarefas. Quando as luzes se apagarem, ele está dentro da casa: ache um armário e fique lá até elas voltarem. Os armários mudam de lugar toda vez, e ele escuta, então não faça barulho!',
   'horror.inside.found': 'Tarefas: {n} / {total}',
   'horror.inside.won': 'A última tarefa está feita e o sol está nascendo. Um dos armários continua fechado.',
   'horror.inside.lost': 'Ele achou você antes de você achar um armário.',
@@ -3718,7 +3731,7 @@ export const ptBR = {
   'horror.unknown.won': 'As máquinas se calam. Ninguém vai ter sonhos ruins esta noite.',
   'horror.unknown.lost': 'A fábrica tem um novo pesadelo para copiar: o seu.',
   'horror.wrong': 'Alavanca errada! Todas voltaram ao início. Veja a ordem em um cartaz.',
-  'horror.rule.chaser': 'Agora ele vem atrás de VOCÊ. Não pare, e não se deixe encurralar!',
+  'horror.rule.chaser': 'Agora ele vem atrás de VOCÊ! Segure Shift ou toque em CORRER, e não se deixe encurralar!',
   'horror.chore.0': 'Lavando a louça',
   'horror.chore.1': 'Arrumando a cama',
   'horror.chore.2': 'Regando a planta',
@@ -3736,6 +3749,17 @@ export const ptBR = {
   'horror.unknown.first': 'Que dia lindo! Faça suas três tarefinhas. Não há pressa.',
   'horror.unknown.easy': 'Tarefinhas: {n} / {total}',
   'horror.unknown.rush': 'CORRA! Desligue todas as máquinas e ache a porta antes que o tempo acabe!',
+  'horror.controls.run': 'Segure Shift para correr, ou toque em CORRER.',
+  'horror.controls.crouch': 'Segure Shift para correr e aperte C para se agachar, ou toque em CORRER e AGACHAR.',
+  'horror.pad.run': 'CORRER',
+  'horror.pad.crouch': 'AGACHAR',
+  'horror.noise': 'MEDIDOR DE BARULHO',
+  'horror.noise.silent': 'Silêncio',
+  'horror.noise.quiet': 'Baixinho',
+  'horror.noise.hearable': 'Dá para ouvir',
+  'horror.noise.loud': 'ALTO!',
+  'horror.heard': 'Ele ouviu isso!',
+  'horror.inside.dark': 'Siga a seta até um armário. Quanto mais barulho você fizer, mais rápido ele acha você!',
 } satisfies Catalog;
 
 export const es = {
@@ -5523,8 +5547,9 @@ export const es = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Acecha. Busca. Escapa.',
+  'hub.horror.warning': 'Aviso: ¡da miedo! 6+ años',
   'hub.horror.blurb':
-    'Cuatro historias de miedo en primera persona y en 3D, de un pequeño susto a una fábrica de pesadillas. Escapa de un laberinto, escóndete en un armario, sal de una fiesta que acabó mal y controla el medidor de miedo.',
+    'Cuatro historias de terror en primera persona y en 3D, con monstruos que saltan sobre ti. Escapa de un laberinto, escóndete en un armario, sal de una fiesta que acabó mal y controla el medidor de miedo.',
   'board.why.horror': 'Sin puntos: escapas o te atrapan',
   'horror.pill': 'Elige tu historia',
   'horror.copy':
@@ -5562,9 +5587,9 @@ export const es = {
   'horror.static.lost': 'Todas las pantallas de la tienda se encienden. Ahora sois dos ahí dentro.',
   'horror.inside.title': 'Está Dentro',
   'horror.inside.story':
-    'Es tarde y estás a solas en casa con unas cuantas tareas que hacer. Nada más. Entonces, ¿quién abre la puerta principal una y otra vez?',
+    'Es tarde y estás a solas en casa con unas cuantas tareas que hacer. Nada más. Entonces, ¿quién es ese de la ventana?',
   'horror.inside.goal':
-    'Haz {n} tareas. Cuando se apaguen las luces, está dentro: métete en un armario y quédate ahí hasta que vuelvan.',
+    'Haz {n} tareas. Cuando se apaguen las luces, está dentro: busca un armario y quédate ahí hasta que vuelvan. Los armarios cambian de sitio cada vez, y él escucha, ¡así que no hagas ruido!',
   'horror.inside.found': 'Tareas: {n} / {total}',
   'horror.inside.won': 'La última tarea está hecha y está saliendo el sol. Uno de los armarios sigue cerrado.',
   'horror.inside.lost': 'Te encontró antes de que encontraras un armario.',
@@ -5585,7 +5610,7 @@ export const es = {
   'horror.unknown.won': 'Las máquinas callan. Esta noche nadie tendrá pesadillas.',
   'horror.unknown.lost': 'La fábrica tiene una nueva pesadilla que copiar: la tuya.',
   'horror.wrong': '¡Palanca equivocada! Todas han vuelto atrás. Mira el orden en un cartel.',
-  'horror.rule.chaser': 'Ahora viene a por TI. ¡No te pares y no dejes que te acorrale!',
+  'horror.rule.chaser': '¡Ahora viene a por TI! Mantén Shift o toca CORRER, ¡y no dejes que te acorrale!',
   'horror.chore.0': 'Fregando los platos',
   'horror.chore.1': 'Haciendo la cama',
   'horror.chore.2': 'Regando la planta',
@@ -5604,6 +5629,17 @@ export const es = {
   'horror.unknown.easy': 'Tareas pequeñas: {n} / {total}',
   'horror.unknown.rush':
     '¡DATE PRISA! ¡Apaga todas las máquinas y encuentra la puerta antes de que se acabe el tiempo!',
+  'horror.controls.run': 'Mantén Shift para correr, o toca CORRER.',
+  'horror.controls.crouch': 'Mantén Shift para correr y pulsa C para agacharte, o toca CORRER y AGACHAR.',
+  'horror.pad.run': 'CORRER',
+  'horror.pad.crouch': 'AGACHAR',
+  'horror.noise': 'MEDIDOR DE RUIDO',
+  'horror.noise.silent': 'Silencio',
+  'horror.noise.quiet': 'Bajito',
+  'horror.noise.hearable': 'Se oye',
+  'horror.noise.loud': '¡FUERTE!',
+  'horror.heard': '¡Te ha oído!',
+  'horror.inside.dark': 'Sigue la flecha hasta un armario. ¡Cuanto más ruido hagas, antes te encontrará!',
 } satisfies Catalog;
 
 export const CATALOGS = {

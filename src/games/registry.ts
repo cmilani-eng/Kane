@@ -22,6 +22,8 @@ export interface GameManifest {
   readonly title: MessageKey;
   readonly tagline: MessageKey;
   readonly blurb: MessageKey;
+  /** Shown in red on the card's picture, for a game that is not for everyone. */
+  readonly warning?: MessageKey;
   /** Card border and PLAY key colour, and the darker edge under the key. */
   readonly accent: string;
   readonly edge: string;
@@ -156,6 +158,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     title: 'hub.horror.title',
     tagline: 'hub.horror.tagline',
     blurb: 'hub.horror.blurb',
+    warning: 'hub.horror.warning',
     accent: '#b9a3ff',
     edge: '#5b3fae',
     status: 'experimental',

@@ -22,6 +22,8 @@ import {
   atWork,
   bearing,
   brainOf,
+  canCrouch,
+  canRun,
   createGame,
   distance,
   doorOpen,
@@ -31,9 +33,11 @@ import {
   look,
   MAX_SCARE,
   nextTarget,
+  NOISES,
   STORIES,
   stepGame,
   type Game,
+  type Noise,
   type Story,
   type StoryId,
 } from './horrorRules';
@@ -52,6 +56,8 @@ const MOUSE_TURN = 0.0024;
 const THUMB_TURN = 0.0062;
 const KEY_TURN = 2.1;
 const STICK_R = 56;
+/** The buttons for the right thumb. */
+const PAD_R = 36;
 /** How long he stands in front of you before the panel opens. */
 const CAUGHT_TIME = 1.9;
 const MESSAGE_MS = 4200;
@@ -84,6 +90,14 @@ export class HorrorHubScene extends Phaser.Scene {
   private vignette!: Phaser.GameObjects.Image;
   private messageUntil = 0;
   private arrowY = 80;
+  private noise!: Phaser.GameObjects.Text;
+  private noiseLabel!: Phaser.GameObjects.Text;
+  private shownNoise: Noise | null = null;
+  /** Run and crouch, for a touch screen: a tap turns one on, and another turns it off. */
+  private pads: { name: 'run' | 'crouch'; label: Phaser.GameObjects.Text }[] = [];
+  private running = false;
+  /** Also what the C key turns on and off. */
+  private crouching = false;
   /** He has been told to keep quiet in this closet already. */
   private hiding = false;
 
@@ -205,6 +219,11 @@ export class HorrorHubScene extends Phaser.Scene {
     if (this.phase === 'menu' && story) this.showStory(story);
   };
 
+  private controls(story: Story): string {
+    const more = canCrouch(story) ? t('horror.controls.crouch') : canRun(story) ? t('horror.controls.run') : '';
+    return `${t('horror.controls')} ${more}`.trim();
+  }
+
   /** The story, what to do, and the age check. */
   private showStory(story: Story): void {
     playSfx('ui');
@@ -214,7 +233,7 @@ export class HorrorHubScene extends Phaser.Scene {
       copy: t(`horror.${story.id}.story`),
       chain: t(`horror.${story.id}.goal`, { n: story.items }),
       result: story.id === 'unknown' ? t('horror.fans') : undefined,
-      note: t('horror.controls'),
+      note: this.controls(story),
       buttons: [
         { label: t('horror.start', { age: story.age }), onClick: () => this.play(story) },
         { label: t('horror.back'), onClick: () => this.showMenu() },
@@ -229,6 +248,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.world?.show(this.run);
     this.phase = 'playing';
     this.caughtFor = 0;
+    this.crouching = false;
     this.hud?.setVisible(true);
     this.letGo();
     stopAmbientBgm();
@@ -248,7 +268,7 @@ export class HorrorHubScene extends Phaser.Scene {
       pill: t(`horror.${this.run.story.id}.title`),
       title: t('horror.paused'),
       copy: this.run.story.goal === 'rush' && this.run.stage === 'danger' ? t('horror.unknown.rush') : t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
-      note: t('horror.controls'),
+      note: this.controls(this.run.story),
       buttons: [
         { label: t('horror.continue'), onClick: () => this.unpause() },
         { label: t('horror.menu'), onClick: () => this.showMenu() },
@@ -309,7 +329,14 @@ export class HorrorHubScene extends Phaser.Scene {
     this.message = words(20, HUB_GOLD).setOrigin(0.5, 0).setAlign('center');
     this.banner = words(34, '#ff3b30').setOrigin(0.5, 0).setAlign('center').setStroke('#140000', 8);
     this.work = words(17, HUB_INK).setOrigin(0.5, 1);
-    this.hud = this.add.container(0, 0, [this.vignette, this.marks, this.goal, this.meterLabel, this.message, this.banner, this.work]).setDepth(20);
+    this.noise = words(18, HUB_INK).setOrigin(1, 0);
+    this.noiseLabel = words(12, HUB_INK).setOrigin(1, 0).setText(t('horror.noise'));
+    this.shownNoise = null;
+    this.pads = (['run', 'crouch'] as const).map((name) => ({ name, label: words(12, HUB_INK).setOrigin(0.5).setText(t(`horror.pad.${name}`)) }));
+    const pads = this.pads.map(({ label }) => label);
+    this.hud = this.add
+      .container(0, 0, [this.vignette, this.marks, this.goal, this.meterLabel, this.message, this.banner, this.work, this.noise, this.noiseLabel, ...pads])
+      .setDepth(20);
   }
 
   private readonly layout = (): void => {
@@ -320,8 +347,11 @@ export class HorrorHubScene extends Phaser.Scene {
     this.goal.setPosition(16, 54);
     this.meterLabel.setPosition(width - 16, 34);
     const narrow = width < NARROW;
-    this.banner.setPosition(width / 2, narrow ? 76 : 8).setFontSize(narrow ? 28 : 38);
-    this.arrowY = narrow ? 136 : 80;
+    this.banner.setPosition(width / 2, narrow ? 108 : 8).setFontSize(narrow ? 28 : 38);
+    this.arrowY = narrow ? 166 : 80;
+    this.noiseLabel.setPosition(width - 16, 72);
+    this.noise.setPosition(width - 16, 86);
+    this.pads.forEach(({ label }, i) => label.setPosition(width - 58, height - 70 - i * 88));
     // Under the arrow, clear of the thumbs.
     this.message.setPosition(width / 2, this.arrowY + 32).setWordWrapWidth(Math.min(680, width - 40));
     this.work.setPosition(width / 2, height * 0.7);
@@ -358,6 +388,22 @@ export class HorrorHubScene extends Phaser.Scene {
     if (scare > 0.01) marks.fillStyle(color, 1).fillRoundedRect(barX, 16, Math.max(14, barW * scare), 14, 7);
     marks.lineStyle(2, 0xffffff, 0.55).strokeRoundedRect(barX - 3, 13, barW + 6, 20, 10);
 
+    const heard = !caught && canCrouch(run.story);
+    this.noise.setVisible(heard);
+    this.noiseLabel.setVisible(heard);
+    if (heard) {
+      const level = NOISES.indexOf(run.noise);
+      const wide = (barW - 12) / NOISES.length;
+      NOISES.forEach((_, i) => {
+        marks.fillStyle(0x05070c, 0.7).fillRoundedRect(barX + i * (wide + 4) - 2, 54, wide + 4, 14, 5);
+        marks.fillStyle(i <= level ? SCARE_COLORS[level]! : 0xffffff, i <= level ? 1 : 0.15).fillRoundedRect(barX + i * (wide + 4), 56, wide, 10, 4);
+      });
+      if (this.shownNoise !== run.noise) {
+        this.shownNoise = run.noise;
+        this.noise.setText(t(`horror.noise.${run.noise}`)).setColor(`#${SCARE_COLORS[level]!.toString(16).padStart(6, '0')}`);
+      }
+    }
+
     const job = caught ? null : atWork(run);
     this.work.setText(job ? t(rushing ? 'horror.chore.machine' : `horror.chore.${job.kind as 0 | 1 | 2 | 3 | 4 | 5}`) : '');
     if (job) {
@@ -375,6 +421,13 @@ export class HorrorHubScene extends Phaser.Scene {
       marks.fillStyle(0x05070c, 0.55).fillCircle(cx, cy, 21);
       marks.fillStyle(doorOpen(run) ? 0x5ee08a : run.stage === 'danger' ? 0x8fd0ff : 0xffd23f, 1).fillTriangle(...at(0, -15), ...at(10, 11), ...at(-10, 11));
     }
+    for (const { name, label } of this.pads) {
+      label.setVisible(!caught && this.hasPad(name));
+      if (!label.visible) continue;
+      const on = name === 'run' ? this.running : this.crouching;
+      marks.fillStyle(on ? 0xffd23f : 0x05070c, on ? 0.75 : 0.45).fillCircle(label.x, label.y, PAD_R);
+      marks.lineStyle(3, 0xffffff, on ? 0.9 : 0.35).strokeCircle(label.x, label.y, PAD_R);
+    }
     if (this.stick) {
       marks.lineStyle(3, 0xffffff, 0.35).strokeCircle(this.stick.x, this.stick.y, STICK_R);
       marks.fillStyle(0xffffff, 0.4).fillCircle(this.stick.x + this.stick.dx * STICK_R, this.stick.y + this.stick.dy * STICK_R, 24);
@@ -385,10 +438,22 @@ export class HorrorHubScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- controls
 
+  private hasPad(name: 'run' | 'crouch'): boolean {
+    const { story } = this.run;
+    return this.sys.game.device.input.touch && !this.input.mouse?.locked && (name === 'run' ? canRun(story) : canCrouch(story));
+  }
+
+  private readonly crouch = (): void => {
+    if (this.phase !== 'playing') return;
+    this.crouching = !this.crouching;
+    this.running = false;
+  };
+
   private bindInput(): void {
-    this.keys = (this.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') ?? {}) as typeof this.keys;
+    this.keys = (this.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT') ?? {}) as typeof this.keys;
     this.input.keyboard?.on('keydown-ESC', this.pause);
     this.input.keyboard?.on('keydown', this.onNumber);
+    this.input.keyboard?.on('keydown-C', this.crouch);
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointermove', this.onMove, this);
     this.input.on('pointerup', this.onUp, this);
@@ -414,10 +479,17 @@ export class HorrorHubScene extends Phaser.Scene {
   private letGo(): void {
     this.stick = null;
     this.drag = null;
+    this.running = false;
   }
 
   private onDown(pointer: Phaser.Input.Pointer): void {
     if (this.phase !== 'playing') return;
+    const pad = pointer.wasTouch && this.pads.find(({ name, label }) => this.hasPad(name) && Math.hypot(pointer.x - label.x, pointer.y - label.y) < PAD_R + 6);
+    if (pad) {
+      if (pad.name === 'crouch') this.crouch();
+      else [this.running, this.crouching] = [!this.running, false];
+      return;
+    }
     if (!pointer.wasTouch) this.lockMouse();
     if (pointer.wasTouch && !this.stick && pointer.x < this.scale.width / 2) {
       this.stick = { id: pointer.id, x: pointer.x, y: pointer.y, dx: 0, dy: 0 };
@@ -465,6 +537,8 @@ export class HorrorHubScene extends Phaser.Scene {
       {
         ahead: held('W', 'UP') - held('S', 'DOWN') - (this.stick?.dy ?? 0),
         side: held('D') - held('A') + (this.stick?.dx ?? 0),
+        run: this.running || held('SHIFT') > 0,
+        crouch: this.crouching,
         halfView: this.halfView,
       },
       dt,
@@ -487,6 +561,10 @@ export class HorrorHubScene extends Phaser.Scene {
           break;
         case 'danger':
           audio?.slam();
+          if (run.story.goal === 'chores') {
+            audio?.shatter();
+            this.say(t('horror.inside.dark'));
+          }
           if (run.story.goal === 'party') this.say(t('horror.watching.panic'));
           if (run.story.goal === 'rush') this.say(t('horror.unknown.rush'));
           break;
@@ -509,6 +587,10 @@ export class HorrorHubScene extends Phaser.Scene {
           audio?.shock(0.9);
           this.say(t('horror.spotted'));
           break;
+        case 'heard':
+          audio?.shock(0.4);
+          this.say(t('horror.heard'));
+          break;
         case 'seen':
           audio?.shock(near);
           break;
@@ -530,7 +612,15 @@ export class HorrorHubScene extends Phaser.Scene {
     this.hiding = inCloset;
     if (this.hud?.visible) this.drawHud();
     if (this.phase !== 'playing') return;
-    audio?.update(dt, { scare: run.scare / MAX_SCARE, near, side, walking: run.him.walking, calm: run.stage === 'calm' });
+    audio?.update(dt, {
+      scare: run.scare / MAX_SCARE,
+      near,
+      side,
+      walking: run.him.walking,
+      calm: run.stage === 'calm',
+      noise: canCrouch(run.story) ? run.noise : 'silent',
+      haunted: run.story.goal === 'chores' && run.stage === 'danger',
+    });
   }
 
   private onShutdown(): void {

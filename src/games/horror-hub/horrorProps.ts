@@ -6,9 +6,9 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint, paintSign, SYMBOLS } from './horrorArt';
+import { paint, paintMoonlight, paintSign, paintWindow, SYMBOLS } from './horrorArt';
 import { glowing, lit, mesh, shine, texture } from './horrorHeads';
-import { CELL, type Item, type StoryId } from './horrorRules';
+import { CELL, type Item, type Point, type StoryId } from './horrorRules';
 
 type Add = (color: number, w: number, h: number, d: number, x: number, y: number, z: number) => THREE.Mesh;
 
@@ -143,6 +143,73 @@ export function makeCloset(): Closet {
       swing += ((far < 1 ? 1 : 0) - swing) * 0.16;
       doors.forEach((door, i) => (door.rotation.y = (i ? 1 : -1) * swing * 1.75));
       lamp.visible = dark;
+    },
+  };
+}
+
+export interface Windows {
+  readonly group: THREE.Group;
+  /** `since` is how long ago they broke, in seconds. */
+  animate(broken: boolean, since: number): void;
+}
+
+const SHARDS_EACH = 16;
+/** By now every piece of glass is on the floor. */
+const SETTLED = 2;
+
+/** All the windows at once. Each is on a wall at `x`, `z`, and looks into the room along `dx`, `dz`. */
+export function makeWindows(spots: readonly (Point & { dx: number; dz: number })[]): Windows {
+  const group = new THREE.Group();
+  const shine = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+  const moon = new THREE.MeshBasicMaterial({ map: texture(paintMoonlight()), ...shine });
+  const glass = new THREE.MeshBasicMaterial({ color: 0xa9c8f5, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+  // No fog: in the dark they are what you find your way by.
+  const panes = (broken: boolean): THREE.InstancedMesh =>
+    new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: texture(paintWindow(broken)), fog: false }), spots.length);
+  const [whole, smashed] = [panes(false), panes(true)];
+  const moonlight = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 3.2).rotateX(-Math.PI / 2), moon, spots.length);
+  const shards = new THREE.InstancedMesh(new THREE.CircleGeometry(0.09, 3), glass, spots.length * SHARDS_EACH);
+  const at = new THREE.Object3D();
+  const put = (target: THREE.InstancedMesh, i: number): void => {
+    at.updateMatrix();
+    target.setMatrixAt(i, at.matrix);
+  };
+  spots.forEach(({ x, z, dx, dz }, i) => {
+    at.rotation.set(0, Math.atan2(dx, dz), 0);
+    at.position.set(x + dx * 0.02, 1.65, z + dz * 0.02);
+    put(whole, i);
+    put(smashed, i);
+    at.position.set(x + dx * 1.7, 0.02, z + dz * 1.7);
+    put(moonlight, i);
+  });
+  // Each piece: along the window, up it, how fast it flies in and spins, and its size.
+  const pieces = Array.from({ length: shards.count }, () => [Math.random() - 0.5, Math.random(), Math.random(), Math.random() - 0.5, Math.random()] as const);
+  for (const each of [whole, smashed, moonlight, shards]) each.frustumCulled = false;
+  group.add(whole, smashed, moonlight, shards);
+  let drawn = -1;
+  return {
+    group,
+    animate(broken, since) {
+      whole.visible = !broken;
+      smashed.visible = moonlight.visible = shards.visible = broken;
+      const age = Math.min(since, SETTLED);
+      if (!broken || age === drawn) return;
+      drawn = age;
+      pieces.forEach(([along, up, fast, spin, size], i) => {
+        const { x, z, dx, dz } = spots[Math.floor(i / SHARDS_EACH)]!;
+        const top = 0.95 + up * 1.4;
+        const lands = Math.sqrt(top / 4.9);
+        const t = Math.min(age, lands);
+        const into = 0.05 + t * (0.6 + fast * 3.4);
+        const aside = along * 1.4 * (1 + t);
+        at.position.set(x + dx * into + dz * aside, Math.max(0.025, top - 4.9 * t * t), z + dz * into - dx * aside);
+        // Flat on the floor in the end, at whatever angle it stopped.
+        at.rotation.set(t < lands ? spin * t * 22 : -Math.PI / 2, t < lands ? along * t * 18 : 0, spin * 9);
+        at.scale.setScalar(0.4 + size);
+        put(shards, i);
+      });
+      at.scale.setScalar(1);
+      shards.instanceMatrix.needsUpdate = true;
     },
   };
 }
