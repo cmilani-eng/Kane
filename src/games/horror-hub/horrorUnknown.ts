@@ -205,7 +205,7 @@ export async function theUnknown(): Promise<Monster> {
   return {
     group,
     face: () => mouth,
-    animate(time, { walking, brain, rage, to, dark, sunk = 0 }) {
+    animate(time, { walking, brain, rage, to, dark, open, sunk = 0 }) {
       const dt = clamp(time - last.time, 0, 0.1);
       last.time = time;
       // While it cannot move, not a hair of it does. Only the eyes.
@@ -219,7 +219,7 @@ export async function theUnknown(): Promise<Monster> {
       now.stretch = ease(now.stretch, hunts ? 0.34 : brain === 'watcher' ? -0.1 : 0.02, 3);
       now.tilt = ease(now.tilt, brain === 'watcher' ? 0.42 : 0, 1.5);
       const gape = Math.max(rage, hunts ? 0.45 + 0.2 * Math.sin(t * 2.3) : 0.2 + 0.12 * Math.sin(t * 1.1));
-      now.open = damp(now.open, gape, 14, dt);
+      now.open = damp(now.open, open ?? gape, open === undefined ? 14 : 34, dt);
 
       // The body hangs between the legs, breathes, and leans into the way it is going.
       const moved = Math.hypot(group.position.x - last.x, group.position.z - last.z);

@@ -21,6 +21,7 @@ import {
   jobs,
   lightsOut,
   look,
+  lunge,
   MAX_SCARE,
   middleOf,
   nextTarget,
@@ -407,7 +408,7 @@ describe('???: the rush', () => {
     expect([game.him.here, itemsLeft(game)]).toEqual([false, 3]);
     // Something is in the room for a moment, the first time.
     const first = finish(game);
-    expect(first.filter((event) => event !== 'boo')).toEqual(['item', 'item', 'home']);
+    expect(first.filter((event) => event !== 'boo' && event !== 'lunge')).toEqual(['item', 'item', 'home']);
     expect(nextTarget(game)).toBe(game.door);
     expect(seemsFine(game)).toBe(true);
     game.fright = null;
@@ -423,7 +424,7 @@ describe('???: the rush', () => {
     expect(events).toContain('door');
     game.timer = 5;
     Object.assign(game.player, { x: lie.x - 2, z: lie.z });
-    events.push(...run(game, 0.1));
+    events.push(...run(game, FRIGHTS.door[1] + 0.05));
     expect(events.filter((event) => event === 'boo' || event === 'trap')).toEqual(['boo', 'trap']);
     expect(game.door).not.toEqual(lie);
     expect(nextTarget(game)).toBe(game.door);
@@ -491,6 +492,29 @@ describe('???: the surprises', () => {
     const game = about('fine');
     expect(run(game, FRIGHTS.fine[0] + FRIGHTS.fine[1] + 0.05)).toContain('spotted');
     expect(game.him.memory).toBeGreaterThan(0);
+  });
+
+  it('end with him going for your face, once, and his mouth closing before he has gone', () => {
+    for (const kind of ['burst', 'drop', 'dark', 'fine'] as const) {
+      const game = about(kind);
+      const [before, stays] = FRIGHTS[kind];
+      let [jumps, closed] = [0, false];
+      for (let t = 0; t < before + stays + 0.1; t += DT) {
+        const events = stepGame(game, STILL, DT);
+        jumps += events.filter((event) => event === 'lunge').length;
+        const now = lunge(game, null);
+        if (events.includes('lunge')) expect(now!.hold, kind).toBeGreaterThan(0.4);
+        if (now && now.since > now.hold + 0.15) closed = true;
+        expect(game.outcome, kind).toBe('playing');
+      }
+      expect([jumps, closed], kind).toEqual([1, true]);
+      expect(game.him.wait, kind).toBeGreaterThan(0.3);
+    }
+    // And when he has really caught you: a moment in the dark first.
+    const lost = newGame('unknown');
+    expect(lunge(lost, null)).toBeNull();
+    expect(lunge(lost, 0)!.since).toBeLessThan(0);
+    expect(lunge(lost, 1)!.since).toBeGreaterThan(0);
   });
 
   it('make you look, even with your nose to a wall', () => {

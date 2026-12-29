@@ -32,6 +32,7 @@ import {
   jobs,
   lightsOut,
   look,
+  lunge,
   MAX_SCARE,
   nextTarget,
   NOISES,
@@ -568,8 +569,11 @@ export class HorrorHubScene extends Phaser.Scene {
         case 'boo':
           // Nobody says a word until it is over.
           this.messageUntil = 0;
-          if (run.fright?.kind === 'blink') audio?.slam();
-          else audio?.scream();
+          audio?.hush(1);
+          if (run.fright?.kind === 'blink' || run.fright?.kind === 'burst') audio?.slam();
+          break;
+        case 'lunge':
+          audio?.attack(0, lunge(run, null)!.hold);
           break;
         case 'trap':
           this.say(t('horror.unknown.trap'));
@@ -630,7 +634,10 @@ export class HorrorHubScene extends Phaser.Scene {
           this.phase = 'caught';
           this.letGo();
           this.messageUntil = 0;
-          audio?.caught();
+          if (run.story.goal === 'rush') {
+            const { since, hold } = lunge(run, 0)!;
+            audio?.attack(-since, hold);
+          } else audio?.caught();
       }
     }
     const inCloset = run.stage === 'danger' && hidden(run);

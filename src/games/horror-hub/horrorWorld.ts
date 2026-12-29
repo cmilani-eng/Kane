@@ -25,9 +25,11 @@ import {
   hidden,
   jobs,
   lightsOut,
+  lunge,
   middleOf,
   rage,
   seemsFine,
+  SWALLOW,
   tileAt,
   type Brain,
   type Cell,
@@ -90,6 +92,19 @@ const REAL: Light = { fog: 0x030302, thick: 0.058, ambient: 0x8b98a2, strength: 
 /** How a lamp's light reaches, and how strong it is on a good day. */
 const LAMP_AT = 10;
 const LAMP = 17;
+/** The light on the inside of his mouth. */
+const LUNGE_LIGHT = 1.6;
+
+/** A jump at your face: how near he is, 0 where he stood and 1 when there is nothing else to see, and how far his mouth has closed round you. */
+interface Leap {
+  readonly near: number;
+  readonly shut: number;
+  /** Seconds he has had you. */
+  readonly since: number;
+}
+/** From this far his mouth fills the screen, in m, and from this far for someone who has asked for less movement. */
+const FACE_TO_FACE = 0.3;
+const FACE_TO_FACE_CALM = 0.95;
 
 function freeAll(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -155,7 +170,7 @@ export class HorrorWorld {
   private readonly canvas = document.createElement('canvas');
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60);
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.02, 60);
   private readonly ambient = new THREE.HemisphereLight(0xffffff, 0x1a1410, 1);
   private readonly torch = new THREE.SpotLight(0xffffff, 0, 26, 0.62, 0.7, 1.1);
   private building: Building | null = null;
@@ -164,6 +179,10 @@ export class HorrorWorld {
   private ceiling: THREE.MeshLambertMaterial | null = null;
   /** 0..1: how far the player leans over in a closet, to see past the frame of the doors. */
   private lean = 0;
+  /** 0..1: how much of the picture is gone, inside his mouth. */
+  private shut = 0;
+  /** How far up the view goes, with nobody at your throat. */
+  private fov = FOV;
   /** How high the player's eyes are, on the way between standing and crouching. */
   private eye = EYE_H;
   /** When the windows broke. */
@@ -177,14 +196,14 @@ export class HorrorWorld {
   private readonly film = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, dark: { value: 1 } },
+      uniforms: { time: { value: 0 }, dark: { value: 1 }, shut: { value: 0 } },
       vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `varying vec2 at; uniform float time; uniform float dark;
+      fragmentShader: `varying vec2 at; uniform float time; uniform float dark; uniform float shut;
         float speck(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + time * 43.7) * 43758.5453); }
         void main() {
           float edge = smoothstep(0.45, 1.5, length(at)) * 0.82 * dark;
           float grain = speck(floor(gl_FragCoord.xy / 1.5)) * 0.05;
-          gl_FragColor = vec4(vec3(grain) * dark, edge + grain * 0.5);
+          gl_FragColor = vec4(vec3(grain) * dark * (1.0 - shut), mix(edge + grain * 0.5, 1.0, shut));
         }`,
       transparent: true,
       depthTest: false,
@@ -218,7 +237,7 @@ export class HorrorWorld {
   resize(width: number, height: number): number {
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
-    this.camera.fov = width < height ? FOV_UPRIGHT : FOV;
+    this.camera.fov = this.fov = width < height ? FOV_UPRIGHT : FOV;
     this.camera.updateProjectionMatrix();
     // A little over, because he is wider than the point he stands on.
     return Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect) + 0.08;
@@ -235,7 +254,7 @@ export class HorrorWorld {
     this.scene.background = new THREE.Color();
     this.scene.fog = new THREE.FogExp2(0, 0);
     this.torch.color.set(TORCH[story.id]);
-    this.mood = this.lean = 0;
+    this.mood = this.lean = this.shut = 0;
     this.eye = EYE_H;
     /** A material with this story's picture on it. The last building has a second, for before. */
     const painted = (draw: (room: Room) => HTMLCanvasElement, set?: (map: THREE.Texture) => void): THREE.MeshLambertMaterial => {
@@ -370,7 +389,6 @@ export class HorrorWorld {
     this.torch.map?.dispose();
     this.torch.map = real ? texture(paintBeam()) : null;
     if (real && !this.scene.environment) this.scene.environment = this.reflections();
-    this.scene.environmentIntensity = 0.5;
     this.renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     if (real) void this.makeReal(this.building, game);
   }
@@ -504,9 +522,16 @@ export class HorrorWorld {
     this.eye += ((player.crouched ? EYE_CROUCHED : EYE_H) - this.eye) * Math.min(1, dt * 9);
     this.camera.position.set(player.x, this.eye + bob, player.z);
     this.camera.rotation.set(player.pitch, player.yaw, 0);
+    this.camera.fov = this.fov;
+    this.camera.updateProjectionMatrix();
     this.lean += ((hidden(game) && caught === null ? 1 : 0) - this.lean) * Math.min(1, dt * 4);
     this.camera.translateX(-0.3 * this.lean);
-    this.light(b, game, time, caught !== null, calm);
+    const leap = b.factory ? this.leap(game, caught, calm) : null;
+    // Before he jumps, and when it is all over, there is nothing to see of him but his eyes.
+    const black = lightsOut(game) || (!!leap && caught !== null && leap.near === 0);
+    this.light(b, game, time, caught !== null, calm, black);
+    this.shut = Math.max(leap?.shut ?? 0, this.shut - dt * 3.5);
+    (this.film.material as THREE.ShaderMaterial).uniforms.shut!.value = this.shut;
 
     if (caught === null) this.stage(b, game, time, calm);
     // A statue changes only while he is walking, so he can jump straight to how he looks now.
@@ -517,13 +542,24 @@ export class HorrorWorld {
     b.him.group.position.set(him.x, 0, him.z);
     b.him.group.rotation.set(0, him.yaw, 0);
     const sunk = caught === null ? this.showHim(b, game, calm) : 0;
-    b.him.animate(time, { walking: him.walking && caught === null, brain, rage: this.mood, dark: lightsOut(game), to: this.camera.getWorldPosition(this.eyes), sunk });
-    if (caught !== null) this.comeClose(b, game, time, caught, calm);
+    if (caught !== null && leap) this.comeClose(b, game, time, 0, true);
+    if (leap) this.jumpAt(b, player.yaw, leap, time, calm);
+    const mouth = leap ? leap.near * (1 - leap.shut) : undefined;
+    b.him.animate(time, { walking: him.walking && caught === null, brain, rage: this.mood, dark: black, to: this.camera.getWorldPosition(this.eyes), sunk, open: mouth });
+    if (leap) this.bring(b, leap, calm);
+    if (caught !== null && !leap) this.comeClose(b, game, time, caught, calm);
     // From low down in front of him, so the shadows on his face run the wrong way.
     const front = b.him.group.rotation.y;
     b.himLight.position.set(b.him.group.position.x + Math.sin(front) * 0.85, 0.75, b.him.group.position.z + Math.cos(front) * 0.85);
-    b.himLight.intensity = !b.him.group.visible || seemsFine(game) || lightsOut(game) ? 0 : b.factory ? 0.45 : caught !== null ? 3.4 : 2.6;
-    if (story.id === 'unknown') b.himLight.color.set(BRAIN_LIGHT[brain]);
+    b.himLight.intensity = !b.him.group.visible || (seemsFine(game) && !leap) || black ? 0 : b.factory ? 0.45 : caught !== null ? 3.4 : 2.6;
+    if (leap && leap.near > 0) {
+      // In his mouth: a light from where you are, or it would be lost in his own shadow.
+      b.himLight.position.copy(this.eyes).y -= 0.12;
+      b.himLight.intensity = LUNGE_LIGHT * leap.near * (1 - leap.shut);
+      this.torch.intensity *= 1 - 0.88 * leap.near;
+    }
+    // A pale light in his mouth: in his own red it would look like blood.
+    if (story.id === 'unknown') b.himLight.color.set(leap?.near ? 0xd8dcc8 : BRAIN_LIGHT[brain]);
 
     if (b.arranged !== game.closets) {
       b.arrange(game.closets);
@@ -532,7 +568,6 @@ export class HorrorWorld {
     const doorAt = middleOf(closetFront(story, { col: Math.floor(game.door.x / CELL), row: Math.floor(game.door.z / CELL) }));
     b.doorParts.position.set((game.door.x + doorAt.x) / 2, 0, (game.door.z + doorAt.z) / 2);
     b.doorParts.rotation.y = Math.atan2(doorAt.x - game.door.x, doorAt.z - game.door.z);
-    const black = lightsOut(game);
     const broken = story.goal === 'chores' && game.stage === 'danger';
     if (!broken) this.brokeAt = time;
     b.windows?.animate(broken, calm ? Infinity : time - this.brokeAt);
@@ -563,12 +598,12 @@ export class HorrorWorld {
   }
 
   /** The lights: on or off for the whole building, and a torch that fails as he comes near. */
-  private light(b: Building, game: Game, time: number, caught: boolean, calm: boolean): void {
+  private light(b: Building, game: Game, time: number, caught: boolean, calm: boolean, black: boolean): void {
     const { story, him, player } = game;
     const well = seemsFine(game);
     const real = b.factory && !well;
     const now = real ? REAL : (well ? CALM : DANGER)[story.id];
-    const black = lightsOut(game);
+    this.scene.environmentIntensity = black ? 0 : 0.5;
     b.plain.visible = !real;
     b.doorPanel.visible = !real;
     if (b.factory) b.factory.root.visible = b.factory.door.visible = !!real;
@@ -588,7 +623,7 @@ export class HorrorWorld {
     const near = him.here && !well ? Math.max(0, 1 - distance(him, player) / TORCH_FAILS_AT) : 0;
     const flicker = calm ? 0.4 : 0.35 + 0.35 * Math.sin(time * 6.1) * Math.sin(time * 2.3);
     // In a closet the torch would only light up the back of the doors.
-    this.torch.intensity = caught ? (real ? 34 : 5) : black ? 0 : hidden(game) ? 0.6 : now.torch * (1 - near * flicker * (game.fright ? 0 : 1));
+    this.torch.intensity = black ? 0 : caught ? (real ? 34 : 5) : hidden(game) ? 0.6 : now.torch * (1 - near * flicker * (game.fright ? 0 : 1));
     (this.film.material as THREE.ShaderMaterial).uniforms.time!.value = calm ? 0 : Math.floor(time * 24) % 97;
     (this.film.material as THREE.ShaderMaterial).uniforms.dark!.value = well ? 0.35 : 1;
     this.lamp.intensity = 0;
@@ -615,6 +650,43 @@ export class HorrorWorld {
     this.camera.position.x += Math.sin(time * 33) * (0.008 * rumble + 0.03 * hit);
     this.camera.position.y += Math.sin(time * 41) * (0.014 * rumble + 0.04 * hit);
     this.camera.rotation.z += Math.sin(time * 27) * (0.006 * rumble + 0.03 * hit);
+  }
+
+  /** Where he is in his jump at your face, if he is about to or in the middle of one. */
+  private leap(game: Game, caught: number | null, calm: boolean): Leap | null {
+    const now = lunge(game, caught);
+    if (!now) return null;
+    const { since, hold } = now;
+    // He has let go of you: only his eyes are left.
+    if (caught !== null && since > hold + SWALLOW + 0.1) return { near: 0, shut: 0, since };
+    return {
+      near: Math.max(0, Math.min(1, since / (calm ? 0.6 : 0.13))) ** 2,
+      shut: THREE.MathUtils.smoothstep(since, hold, hold + SWALLOW),
+      since,
+    };
+  }
+
+  /** Turns him to you and throws the camera about as he hits you. */
+  private jumpAt(b: Building, yaw: number, { near, shut, since }: Leap, time: number, calm: boolean): void {
+    if (near > 0) b.him.group.rotation.y = yaw;
+    const hit = calm ? 0 : near * (1 - shut) * (0.45 + Math.exp(-since * 5));
+    this.camera.position.x += Math.sin(time * 37) * 0.028 * hit;
+    this.camera.position.y += Math.sin(time * 43 + 1) * 0.034 * hit;
+    this.camera.rotation.z += Math.sin(time * 29) * 0.085 * hit;
+    this.camera.fov = this.fov + (calm ? 0 : 15 * near);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld(true);
+    this.bring(b, { near, shut, since }, calm);
+  }
+
+  /** Moves him so that his mouth, and not his feet, is in front of your eyes. */
+  private bring(b: Building, { near, shut, since }: Leap, calm: boolean): void {
+    if (near <= 0) return;
+    b.him.group.updateMatrixWorld(true);
+    const mouth = b.him.face('hunter').getWorldPosition(this.spot.position);
+    const far = calm ? FACE_TO_FACE_CALM : FACE_TO_FACE - Math.min(0.1, since * 0.09) - shut * 0.42;
+    const to = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(far).add(this.camera.position);
+    b.him.group.position.addScaledVector(to.sub(mouth), near);
   }
 
   /** Where a fright puts him: up through the floor, down from the ceiling, or straight at you. Returns how deep he stands. */

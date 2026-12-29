@@ -85,15 +85,23 @@ const CHANGE_WAIT = 2;
  *  - door:   the way out opens, and he is what is behind it. The real one is where you came in.
  */
 export const FRIGHTS = {
-  blink: [0, 1.5],
+  blink: [0, 1.9],
   rumble: [1.8, 0],
-  burst: [0.8, 1.4],
-  drop: [0, 1.4],
-  dark: [2.6, 1.3],
-  fine: [4.5, 1.3],
-  door: [0, 1.5],
+  burst: [0.8, 1.6],
+  drop: [0, 1.5],
+  dark: [2.6, 1.9],
+  fine: [4.5, 1.6],
+  door: [0, 1.7],
 } as const;
 export type Fright = keyof typeof FRIGHTS;
+/** He shows himself, and this many seconds later he goes for your face. */
+const LUNGES_AT: Record<Fright, number> = { blink: 1.2, rumble: 0, burst: 0.32, drop: 0.2, dark: 0.65, fine: 0.25, door: 0.45 };
+/** The same when he has really caught you, and for how long he then has you. */
+const CAUGHT_LUNGE = { at: 0.45, hold: 1.1 };
+/** His mouth takes this long to close round you, at the end. */
+export const SWALLOW = 0.22;
+/** After a fright that ends with him running at you, he waits this long, so that you can see where to go. */
+const LETS_YOU_SEE = 0.45;
 /** The ones that can come at any time, shuffled for each game. */
 const DECK: readonly Fright[] = ['rumble', 'burst', 'burst', 'drop', 'drop', 'dark', 'dark', 'fine'];
 /** Seconds between them: at least, and how much longer it may be. */
@@ -347,10 +355,12 @@ export type GameEvent =
   | 'seen'
   | 'appear'
   | 'change'
-  /** The easy jobs are done. A fright begins, he shows himself, and the way out is a trap. */
+  /** The easy jobs are done. A fright begins, he shows himself, and the way out was a trap. */
   | 'home'
   | 'omen'
   | 'boo'
+  /** He goes for your face. */
+  | 'lunge'
   | 'trap'
   | 'won'
   | 'lost';
@@ -783,6 +793,18 @@ function startFright(game: Game, kind: Fright): GameEvent[] {
   return kind === 'blink' ? [] : ['omen'];
 }
 
+/**
+ * His jump at your face, now or when he has caught you (`caught` seconds ago): how long ago he
+ * began it, below 0 while he is still about to, and how long he has you before his mouth closes.
+ */
+export function lunge({ fright }: Game, caught: number | null): { since: number; hold: number } | null {
+  if (caught !== null) return { since: caught - CAUGHT_LUNGE.at, hold: CAUGHT_LUNGE.hold };
+  if (!fright?.shown) return null;
+  const [before, stays] = FRIGHTS[fright.kind];
+  const at = LUNGES_AT[fright.kind];
+  return { since: fright.for - before - at, hold: stays - at - SWALLOW };
+}
+
 /** Starts the last story's surprises, and sees them through. */
 function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   const { story, him, player, fright } = game;
@@ -810,14 +832,17 @@ function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   }
   // Whoever stares at a wall is made to look round.
   if (fright.shown && fright.for < before + TURNS_YOU && Math.abs(bearing(player, him)) > halfView * 0.3) look(game, -bearing(player, him) * Math.min(1, dt * 14), -player.pitch * Math.min(1, dt * 14));
-  if (fright.for < before + stays) return [];
+  if (fright.for < before + stays) {
+    const at = before + LUNGES_AT[fright.kind];
+    return fright.shown && fright.for >= at && fright.for - dt < at ? ['lunge'] : [];
+  }
   game.fright = null;
   game.untilFright = QUIET + game.random() * QUIET_EXTRA;
   him.here = game.stage === 'danger';
   if (!him.here) return [];
   if (fright.kind === 'fine' || fright.kind === 'door') {
-    Object.assign(him, { brain: story.brains.indexOf('hunter'), memory: MEMORY, change: CHANGE_EVERY, wait: 0, goal: null });
-    return fright.kind === 'fine' ? ['spotted'] : [];
+    Object.assign(him, { brain: story.brains.indexOf('hunter'), memory: MEMORY + LETS_YOU_SEE, change: CHANGE_EVERY, wait: LETS_YOU_SEE, goal: null });
+    return fright.kind === 'fine' ? ['spotted'] : ['trap'];
   }
   stepOut(game);
   Object.assign(him, { wait: Math.max(him.wait, 1), memory: 0, goal: null });
@@ -979,7 +1004,7 @@ function stepStage(game: Game, dt: number): GameEvent[] {
     game.fright = { kind: 'door', for: 0, shown: true };
     game.door = middleOf(cellsWith(story, 'E')[0]!);
     game.timer = Math.max(game.timer, RUN_BACK);
-    return ['boo', 'trap'];
+    return ['boo'];
   }
   if (story.goal === 'chores' && game.timer <= (him.memory > 0 ? -GIVES_UP : 0)) {
     game.stage = 'calm';

@@ -18,6 +18,8 @@ export interface Mood {
   readonly to?: THREE.Vector3;
   /** Whether there is nothing to see him by but his eyes. */
   readonly dark?: boolean;
+  /** 0..1: how far his mouth is open, when he does not decide that for himself. */
+  readonly open?: number;
   /** How far below the floor he stands: only his front half is out of it. */
   readonly sunk?: number;
 }
