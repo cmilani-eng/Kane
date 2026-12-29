@@ -3,12 +3,13 @@
  * a gold or green border and a slight tilt, pill tags, a heavy title and a 3D PLAY key.
  * Layout comes from the real canvas size and is rebuilt on resize and on locale change
  * (the canvas can be 0x0 when the scene is created). Tab / arrows move focus, Enter opens.
- * The header's Scoreboard button opens ../ui/scoreboardPanel over the cards.
+ * The header's buttons open sheets over the cards; only the site's owner gets the Admin one.
  *
  * Called by: src/main.ts (first scene). Reads: GAME_REGISTRY. Sizes: ./pickerLayout.
  */
 import Phaser from 'phaser';
 import { isReduceMotion } from '../../database/motionPrefs';
+import { isOwner } from '../../social/ownerState';
 import { GAME_REGISTRY, type GameManifest } from '../../games/registry';
 import {
   applyPickerDocumentChrome,
@@ -42,7 +43,8 @@ import {
   paintCover,
   paintTitle,
 } from '../ui/hubCardArt';
-import { showScoreboardPanel, type ScoreboardPanel } from '../ui/scoreboardPanel';
+import type { HubSheet, HubSheetOptions } from '../ui/hubSheet';
+import { showScoreboardPanel } from '../ui/scoreboardPanel';
 import { isPhoneSizedScreen } from '../ui/screenSize';
 import { takeAutoStartGameId } from './pickerAutoStart';
 import {
@@ -59,6 +61,7 @@ import {
 } from './pickerLayout';
 
 const PLAY_EDGE = 5;
+const HEADER_BUTTON_GAP = 8;
 const DRAG_PX = 10;
 
 type Fill = { color: number; alpha: number };
@@ -88,6 +91,25 @@ interface CardRef {
   tilt: number;
   blocked: boolean;
   hovered: boolean;
+}
+
+interface HeaderButton {
+  label: string;
+  /** The profile, suggestion and admin sheets need Firebase, so they are fetched when first opened. */
+  load: () => Promise<(options: HubSheetOptions) => HubSheet>;
+}
+
+function headerButtons(): HeaderButton[] {
+  const admin: HeaderButton = {
+    label: `🛡️ ${t('admin.title')}`,
+    load: async () => (await import('../ui/adminPanel')).showAdminPanel,
+  };
+  return [
+    ...(isOwner() ? [admin] : []),
+    { label: `🏆 ${t('hub.scoreboard')}`, load: async () => showScoreboardPanel },
+    { label: `🙂 ${t('hub.profile')}`, load: async () => (await import('../ui/profilePanel')).showProfilePanel },
+    { label: `💡 ${t('hub.ideas')}`, load: async () => (await import('../ui/ideasPanel')).showIdeasPanel },
+  ];
 }
 
 /** False when offline or the site is down: reloading then would lose the picker too. */
@@ -121,8 +143,10 @@ export class GamePickerScene extends Phaser.Scene {
   private localeUnsub: (() => void) | null = null;
   private loadingText: Phaser.GameObjects.Text | null = null;
   private starting = false;
-  private scoreboard: ScoreboardPanel | null = null;
-  private boardRing: Phaser.GameObjects.Graphics | null = null;
+  private sheet: HubSheet | null = null;
+  /** True from the press on a header button until its sheet is closed. */
+  private sheetOpen = false;
+  private header: { button: HeaderButton; ring: Phaser.GameObjects.Graphics }[] = [];
   /** Card pictures by URL: null while loading (the card shows a placeholder) or if it failed. */
   private covers = new Map<string, HTMLImageElement | null>();
   private closed = false;
@@ -170,7 +194,7 @@ export class GamePickerScene extends Phaser.Scene {
     this.resizeTimer = null;
     this.rebuildPoll?.remove();
     this.rebuildPoll = null;
-    this.scoreboard?.close(); // a game link can start a game while the sheet is open
+    this.sheet?.close(); // a game link can start a game while the sheet is open
     this.teardown();
   }
 
@@ -228,7 +252,7 @@ export class GamePickerScene extends Phaser.Scene {
     const metrics = pickerMetrics(width, GAME_REGISTRY.length, height);
     if (!metrics || height < 1) return; // no size yet: wait for the resize
     this.dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    const key = `${width}x${height}|${getLocale()}|${this.dpr}|${metrics.density}`;
+    const key = `${width}x${height}|${getLocale()}|${this.dpr}|${metrics.density}|${isOwner()}`;
     if (key === this.builtFor) return;
     this.builtFor = key;
     this.teardown();
@@ -245,7 +269,7 @@ export class GamePickerScene extends Phaser.Scene {
     for (const key of this.textureKeys) this.textures.remove(key);
     this.textureKeys = [];
     this.cards = [];
-    this.boardRing = null;
+    this.header = [];
   }
 
   private addArt(
@@ -326,13 +350,34 @@ export class GamePickerScene extends Phaser.Scene {
     }).setOrigin(1, 0.5);
     page.add(languageWord);
 
-    // The Scoreboard button, left on the same row: it takes no height from the cards.
-    const board = this.scoreboardButton();
+    // The buttons go left on the same row, where they take no height from the cards. On a phone
+    // only the first one fits there, and the rest get a row of their own.
+    const buttons = headerButtons().map((button, i) => this.headerButton(button, GAME_REGISTRY.length + i));
+    page.add(buttons.map((b) => b.box));
+    const rowWidth = (row: typeof buttons): number =>
+      row.reduce((sum, b) => sum + b.width + HEADER_BUTTON_GAP, -HEADER_BUTTON_GAP);
+    const place = (row: typeof buttons, scale: number, rowY: number): void => {
+      let x = left;
+      for (const b of row) {
+        b.box.setScale(scale).setPosition(x + (b.width * scale) / 2, rowY);
+        x += (b.width + HEADER_BUTTON_GAP) * scale;
+      }
+    };
     const chipsW = right - chipRight - 8;
-    const fit = headerFit(m.contentW, board.width, chipsW, right - (chipRight - 4) + languageWord.width);
+    const fitBeside = (row: typeof buttons): ReturnType<typeof headerFit> =>
+      headerFit(m.contentW, rowWidth(row), chipsW, right - (chipRight - 4) + languageWord.width);
+    let fit = fitBeside(buttons);
+    if (fit.buttonScale === 1) {
+      place(buttons, 1, chipY);
+    } else {
+      const first = buttons.slice(0, 1);
+      const rest = buttons.slice(1);
+      fit = fitBeside(first);
+      place(first, fit.buttonScale, chipY);
+      place(rest, Math.min(1, m.contentW / rowWidth(rest)), chipY + 56);
+      y += 56;
+    }
     languageWord.setVisible(fit.showLanguageWord);
-    board.box.setScale(fit.buttonScale).setPosition(left + (board.width * fit.buttonScale) / 2, chipY);
-    page.add(board.box);
     y += 48 + chrome.afterHeader;
 
     const title = paintTitle(t('hub.title'), m.titleSize, this.dpr);
@@ -373,8 +418,8 @@ export class GamePickerScene extends Phaser.Scene {
     this.maxScrollY = maxScroll(y, height);
     this.scrollY = clampScroll(this.scrollY, this.maxScrollY);
     page.setY(-this.scrollY);
-    // One past the cards is the Scoreboard button.
-    if (this.focusIndex > this.cards.length) this.focusIndex = -1;
+    // The header buttons come after the cards.
+    if (this.focusIndex >= this.cards.length + this.header.length) this.focusIndex = -1;
     for (const ref of this.cards) this.refreshCard(ref, false);
   }
 
@@ -442,10 +487,10 @@ export class GamePickerScene extends Phaser.Scene {
     return this.add.container(x, y, [face, label, zone]);
   }
 
-  // ---------------------------------------------------------------- scoreboard
+  // ---------------------------------------------------------------- header buttons
 
-  private scoreboardButton(): { box: Phaser.GameObjects.Container; width: number } {
-    const label = this.text(0, 0, `🏆 ${t('hub.scoreboard')}`, {
+  private headerButton(button: HeaderButton, slot: number): { box: Phaser.GameObjects.Container; width: number } {
+    const label = this.text(0, 0, button.label, {
       fontSize: '14px',
       fontStyle: '800',
       color: HUB_GOLD,
@@ -460,24 +505,34 @@ export class GamePickerScene extends Phaser.Scene {
     const ring = this.add.graphics();
     ring.lineStyle(3, hexNumber(HUB_ACCENT), 1);
     ring.strokeRoundedRect(-w / 2 - 4, -28, w + 8, 56, 16);
-    ring.setVisible(this.focusIndex === GAME_REGISTRY.length);
-    this.boardRing = ring;
+    ring.setVisible(this.focusIndex === slot);
+    this.header.push({ button, ring });
     const zone = this.add.zone(0, 0, w, 48).setInteractive({ useHandCursor: true });
     zone.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       if (pointer.getDistance() > DRAG_PX) return;
-      this.openScoreboard();
+      void this.openSheet(button);
     });
     return { box: this.add.container(0, 0, [face, label, ring, zone]), width: w };
   }
 
-  private openScoreboard(): void {
-    if (this.scoreboard || this.starting) return;
+  private async openSheet({ load }: HeaderButton): Promise<void> {
+    if (this.sheetOpen || this.starting) return;
+    this.sheetOpen = true;
     playSfx('ui');
-    this.scoreboard = showScoreboardPanel({
-      onClose: () => {
-        this.scoreboard = null;
-      },
-    });
+    const onClose = (): void => {
+      this.sheet = null;
+      this.sheetOpen = false;
+    };
+    try {
+      const show = await load();
+      if (this.closed) onClose(); // a game link started a game meanwhile
+      else this.sheet = show({ onClose });
+    } catch (error) {
+      console.error('Failed to load a sheet:', error);
+      onClose();
+      if (await siteAnswers()) window.location.reload(); // a deploy removed the file this tab knows
+      else this.showError(t('hub.loadError'));
+    }
   }
 
   // ---------------------------------------------------------------- cards
@@ -716,7 +771,7 @@ export class GamePickerScene extends Phaser.Scene {
   // ---------------------------------------------------------------- input
 
   private onKey(event: KeyboardEvent): void {
-    if (this.starting || this.scoreboard) return;
+    if (this.starting || this.sheetOpen) return;
     if (event.key === 'Tab') {
       event.preventDefault();
       this.moveFocus(event.shiftKey ? -1 : 1);
@@ -729,16 +784,19 @@ export class GamePickerScene extends Phaser.Scene {
       if (ref) {
         event.preventDefault();
         this.open(ref);
-      } else if (this.focusIndex === this.cards.length) {
+        return;
+      }
+      const slot = this.header[this.focusIndex - this.cards.length];
+      if (slot) {
         event.preventDefault();
-        this.openScoreboard();
+        void this.openSheet(slot.button);
       }
     }
   }
 
   private moveFocus(step: 1 | -1): void {
     const previous = this.cards[this.focusIndex];
-    const slots = this.cards.length + 1; // cards, then Scoreboard
+    const slots = this.cards.length + this.header.length;
     let index = nextFocus(this.focusIndex, slots, step);
     // Skip phone-blocked cards so Enter never lands on a no-op target.
     for (let i = 0; i < slots; i += 1) {
@@ -747,11 +805,11 @@ export class GamePickerScene extends Phaser.Scene {
       index = nextFocus(index, slots, step);
     }
     this.focusIndex = index;
-    this.boardRing?.setVisible(this.focusIndex === this.cards.length);
+    this.header.forEach(({ ring }, i) => ring.setVisible(index === this.cards.length + i));
     if (previous) this.refreshCard(previous, true);
     const next = this.cards[this.focusIndex];
     if (!next) {
-      this.scrollTo(0); // the button is at the top
+      this.scrollTo(0); // the header buttons are at the top
       return;
     }
     this.refreshCard(next, true);
@@ -777,7 +835,7 @@ export class GamePickerScene extends Phaser.Scene {
   }
 
   private open(ref: CardRef): void {
-    if (ref.blocked || this.starting || this.scoreboard) return;
+    if (ref.blocked || this.starting || this.sheetOpen) return;
     void this.startGame(ref.game);
   }
 

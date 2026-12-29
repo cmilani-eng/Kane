@@ -58,7 +58,7 @@ describe('legal page copy', () => {
     for (const locale of ['en-GB', 'pt-BR', 'es'] as const) {
       setLocale(locale);
       const points = privacyCopy().points;
-      expect(points).toHaveLength(7);
+      expect(points).toHaveLength(8);
       const ai = points.slice(3, 5).join(' ');
       expect(ai).toContain('OpenRouter');
       expect(ai).toContain('Ask Owl');

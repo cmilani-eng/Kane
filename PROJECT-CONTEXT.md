@@ -3,7 +3,7 @@
 ## Name and purpose
 Kane is a fantasy real-time strategy game (KANE — BUILD. COMMAND. CONQUER.). Local-first single-player skirmish for desktop and phone.
 
-The repo hosts more than one game. The live site is a single Phaser engine: root `/` opens `GamePickerScene`, games are listed in `src/games/registry.ts` (`GAME_REGISTRY`), and short paths such as `/kane/` are Hosting redirects to `/?game=<id>`. See `games/PATHS.md`. Kane match code stays in `src/`.
+The repo hosts more than one game. The live site is a single Phaser engine: root `/` opens `GamePickerScene`, games are listed in `src/games/registry.ts` (`GAME_REGISTRY`), and short paths such as `/kane/` are Hosting redirects to `/?game=<id>`. See `games/PATHS.md`. Kane match code stays in `src/`. Player profiles, friends, bans, the suggestion box and the owner's admin sheet are in `src/social/`; see `docs/players.md`.
 
 ## Tech stack
 TypeScript, Phaser 4, Vite, Vitest, ESLint. Firebase Auth, Firestore, and Hosting are opt-in. Ads are off.
