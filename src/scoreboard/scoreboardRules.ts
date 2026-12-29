@@ -80,6 +80,8 @@ export const SCORES = {
   'on-the-run': { kind: 'none', why: 'board.why.run' },
   // Creative studio: posting is local, not a score.
   'movie-animator': { kind: 'none', why: 'board.why.movie' },
+  // A story is escaped or not.
+  'horror-hub': { kind: 'none', why: 'board.why.horror' },
 } as const satisfies Record<string, GameScore>;
 
 export type ScoreGameId = keyof typeof SCORES;

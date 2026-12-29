@@ -151,6 +151,18 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     sceneKey: 'MovieAnimator',
     dynamicImport: () => import('./movie-animator/index.ts'),
   },
+  {
+    id: 'horror-hub',
+    title: 'hub.horror.title',
+    tagline: 'hub.horror.tagline',
+    blurb: 'hub.horror.blurb',
+    accent: '#b9a3ff',
+    edge: '#5b3fae',
+    status: 'experimental',
+    cover: 'covers/horror-hub.webp',
+    sceneKey: 'HorrorHub',
+    dynamicImport: () => import('./horror-hub/index.ts'),
+  },
 ] as const;
 
 /** Helper to find a game by id. */
