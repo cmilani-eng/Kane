@@ -148,15 +148,6 @@ function givenName(movie: Movie): string {
   return title === defaultTitle({ ...movie, title: '' }) ? '' : title;
 }
 
-/** What a movie is called on a board: its name, or its made-up title and the start of its first typed line. */
-function boardLabel(movie: Movie): string {
-  const name = givenName(movie);
-  if (name) return name;
-  const line = movie.actors.flatMap((actor) => actor.keys).find((key) => key.text)?.text;
-  const title = defaultTitle(movie);
-  return line ? `${title} “${line.length > 14 ? `${line.slice(0, 13)}…` : line}”` : title;
-}
-
 /** A long line cut down to fit the advice strip. */
 function brief(line: string): string {
   return line.length > 32 ? `${line.slice(0, 30)}…` : line;
@@ -733,7 +724,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       note: movies.length ? t(yours ? 'movie.gallery.note' : view === 'all' ? 'movie.others.note' : `movie.${view}.note`) : undefined,
       tiles: this.thumbs.map((thumb) => ({
         texture: thumb.key,
-        label: boardLabel(thumb.movie),
+        label: defaultTitle(thumb.movie),
         onClick: () => open(thumb.movie),
         onHover: (over) => {
           // Leaving puts the still picture back.
@@ -783,7 +774,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private showMine(movie: Movie, note?: string): void {
     this.openPanel({
       pill: t('movie.gallery.pill'),
-      title: boardLabel(movie),
+      title: defaultTitle(movie),
       note,
       buttons: [
         { label: t('movie.post.watch'), onClick: () => this.openMovie(movie, true), primary: true },
@@ -861,7 +852,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       : [];
     this.openPanel({
       pill: t('movie.others.pill'),
-      title: ban ? t('movie.post.banTitle') : sure ? t('movie.post.sureTitle') : boardLabel(entry.movie),
+      title: ban ? t('movie.post.banTitle') : sure ? t('movie.post.sureTitle') : defaultTitle(entry.movie),
       copy: ban ? t('movie.post.banCopy') : sure ? t('movie.post.sureCopy') : entry.mine ? t('movie.post.mine') : undefined,
       note: step === 'busy' ? t('movie.post.busy') : note,
       buttons:
