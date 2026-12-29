@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "c33d9d5b52f4cd31": {
+      "ef07bdbee954a894": {
         ".read": true
       }
     },
@@ -60,7 +60,7 @@
       ".read": "auth != null && query.orderByKey && query.limitToLast <= 24",
       "$id": {
         ".write": "auth != null && ((!data.exists() && newData.exists() && !root.child('movieBanned').child(auth.uid).exists()) || (data.exists() && !newData.exists() && (data.child('u').val() === auth.uid || root.child('movieOwners').child(auth.uid).val() === true)))",
-        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['c', 't', 'u'])",
+        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['c', 't', 'u']) && root.child('bans').child(auth.uid).child('on').val() !== true",
         "c": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16000 && newData.val().matches(/^[-_A-Za-z0-9]+$/)"
         },
@@ -108,7 +108,7 @@
       "$code": {
         ".read": "auth != null && (data.child('hostUid').val() === auth.uid || data.child('guestUid').val() === auth.uid || !data.exists() || data.child('status').val() === 'open')",
         ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (data.exists() && data.child('hostUid').val() === auth.uid) || (data.exists() && data.child('status').val() === 'open' && !data.child('guestUid').exists() && newData.child('guestUid').val() === auth.uid && newData.child('hostUid').val() === data.child('hostUid').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('status').val() === 'full' && (!data.child('protocol').exists() || newData.child('protocol').val() === data.child('protocol').val())))",
-        ".validate": "newData.hasChildren(['hostUid', 'createdAt', 'status']) && newData.child('hostUid').isString() && newData.child('createdAt').isNumber() && newData.child('status').val().matches(/^(open|full|closed)$/) && $code.matches(/^[A-Z0-9]{4,8}$/)",
+        ".validate": "newData.hasChildren(['hostUid', 'createdAt', 'status']) && newData.child('hostUid').isString() && newData.child('createdAt').isNumber() && newData.child('status').val().matches(/^(open|full|closed)$/) && $code.matches(/^[A-Z0-9]{4,8}$/) && root.child('bans').child(auth.uid).child('on').val() !== true",
         "hostUid": {
           ".validate": "newData.isString() && newData.val().length > 0 && ((!data.exists() && newData.val() === auth.uid) || (data.exists() && data.val() === newData.val()))"
         },
@@ -209,6 +209,21 @@
             ".write": "auth != null && root.child('lobbies').child($code).child('hostUid').val() === auth.uid",
             ".validate": "newData.isNumber() && newData.val() >= 4 && newData.val() <= 12 && newData.val() % 1 === 0"
           }
+        },
+        "walk": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && (root.child('lobbies').child($code).child('hostUid').val() === auth.uid || root.child('lobbies').child($code).child('guestUid').val() === auth.uid)",
+            ".validate": "newData.hasChildren(['x', 'y']) && root.child('bans').child(auth.uid).child('on').val() !== true",
+            "x": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+            },
+            "y": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     },
@@ -253,6 +268,81 @@
         },
         "updatedAt": {
           ".validate": "newData.isNumber() && newData.val() <= now"
+        }
+      }
+    },
+    "bans": {
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (root.child('movieOwners').child(auth.uid).val() === true || (auth.uid === $uid && data.child('on').val() === false && !newData.exists()))",
+        ".validate": "newData.hasChildren(['on', 'at']) && !root.child('movieOwners').child($uid).exists()",
+        "on": {
+          ".validate": "newData.isBoolean()"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "players": {
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['name', 'avatar', 'code', 'at']) && root.child('bans').child(auth.uid).child('on').val() !== true",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
+        },
+        "avatar": {
+          ".validate": "newData.isString() && (newData.val().matches(/^(ink|blue|red|green|yellow|purple|orange|pink)-(ink|blue|red|green|yellow|purple|orange|pink)$/) || (newData.val() === 'owner' && root.child('movieOwners').child(auth.uid).val() === true))"
+        },
+        "code": {
+          ".validate": "newData.isString() && root.child('friendCodes').child(newData.val()).val() === auth.uid"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "friendCodes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.val() === auth.uid && !root.child('players').child(auth.uid).exists()",
+        ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{6}$/) && root.child('bans').child(auth.uid).child('on').val() !== true"
+      }
+    },
+    "friends": {
+      "$me": {
+        ".read": "auth != null && auth.uid === $me",
+        "$them": {
+          ".write": "auth != null && ((auth.uid === $me && (!newData.exists() || newData.val() === 'no' || (newData.val() === 'yes' && data.val() === 'asked'))) || (auth.uid === $them && ((newData.val() === 'asked' && !data.exists()) || (newData.val() === 'yes' && root.child('friends').child($them).child($me).val() === 'asked') || (!newData.exists() && data.val() !== 'no'))))",
+          ".validate": "newData.isString() && newData.val().matches(/^(asked|yes|no)$/) && $me !== $them && root.child('players').child($me).exists() && root.child('players').child($them).exists() && root.child('bans').child(auth.uid).child('on').val() !== true"
+        }
+      }
+    },
+    "ideas": {
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.exists()) || (!newData.exists() && root.child('movieOwners').child(auth.uid).val() === true))",
+        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['text', 'from', 'at']) && root.child('bans').child(auth.uid).child('on').val() !== true",
+        "text": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"
+        },
+        "from": {
+          ".validate": "newData.val() === auth.uid"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }

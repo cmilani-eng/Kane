@@ -33,6 +33,8 @@ export interface FigureLook {
   readonly outline?: number;
   /** Leave the ground shadow out (dock pictures). */
   readonly noShadow?: boolean;
+  /** Body colour, when it is not the variant's own (player avatars mix hair and colour). */
+  readonly tint?: number;
 }
 
 type Mouth = 'smile' | 'open' | 'flat' | 'frown' | 'grin';
@@ -188,6 +190,31 @@ function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
         { k: 'disc', x: kx, y: ky, r: r * 0.28, c: 0x7be0ff },
       ];
     }
+    case 'crown': {
+      // The site owner's crown (src/social/avatar.ts); the movie cast never wears it.
+      const gem = (x: number, y: number, size: number, c: number): Shape => {
+        const [gx, gy] = at(x, y);
+        return { k: 'disc', x: gx, y: gy, r: r * size, c };
+      };
+      return [
+        { k: 'poly', p: arc(188, 352, 1.08), c: 0x5b2a86 },
+        {
+          k: 'poly',
+          p: [
+            ...at(-1.05, -0.45), ...at(-1.3, -1.75), ...at(-0.6, -1.15), ...at(0, -2.1),
+            ...at(0.6, -1.15), ...at(1.3, -1.75), ...at(1.05, -0.45),
+          ],
+          c: 0xffd84a,
+        },
+        { k: 'line', p: [...at(-1.0, -0.55), ...at(1.0, -0.55)], w: r * 0.36, c: 0xd99a12 },
+        gem(-1.3, -1.8, 0.17, 0x7be0ff),
+        gem(0, -2.15, 0.2, 0xff4d6d),
+        gem(1.3, -1.8, 0.17, 0x7be0ff),
+        gem(0, -1.05, 0.2, 0xff4d6d),
+        gem(-0.62, -0.55, 0.12, 0xffffff),
+        gem(0.62, -0.55, 0.12, 0xffffff),
+      ];
+    }
     case 'ink':
     default:
       // A cap with the peak pointing where the figure looks.
@@ -255,7 +282,7 @@ function faceShapes(pose: PoseId, j: FigureJoints, turned: boolean, skin: number
 
 /** A cartoon stick person `scale` tall standing at (cx, cy). */
 export function figureShapes(cx: number, cy: number, scale: number, look: FigureLook): Shape[] {
-  const color = STICK_HEX[look.variant as StickColor] ?? STICK_HEX.ink;
+  const color = look.tint ?? STICK_HEX[look.variant as StickColor] ?? STICK_HEX.ink;
   const far = shade(color, -0.28);
   const j = figureJoints(look.pose, look.phase, cx, cy, scale, look.facing ?? 1, look.stretch ?? 1);
   const limb = Math.max(3, scale * 0.078);
@@ -330,7 +357,7 @@ function ringPoints(cx: number, cy: number, r: number, from: number, to: number,
   return out;
 }
 
-function starPoints(cx: number, cy: number, outer: number, inner: number): number[] {
+export function starPoints(cx: number, cy: number, outer: number, inner: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < 10; i++) {
     const a = -Math.PI / 2 + (i * Math.PI) / 5;

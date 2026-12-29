@@ -10,21 +10,10 @@ import { GAME_REGISTRY } from '../../games/registry';
 import { getLocale, subscribeLocale, t, type MessageKey } from '../../i18n';
 import { loadScoreboard, type ScoreboardState } from '../../scoreboard/scoreboard';
 import { scoreRows, type ScoreRow } from '../../scoreboard/scoreboardRules';
+import { el, openHubSheet, sheetTitleId, type HubSheet, type HubSheetOptions } from './hubSheet';
 
 const ROOT_ID = 'kane-scoreboard';
-const TITLE_ID = 'kane-scoreboard-title';
 
-const ROOT = 'fixed inset-0 z-[10000] touch-pan-y overflow-y-auto overscroll-contain bg-kane-scrim font-sans';
-const CENTRE = 'flex min-h-full items-center justify-center p-3';
-const CARD = [
-  'box-border w-[min(640px,100%)] rounded-[24px] border border-[#ffd23f]/45',
-  'bg-[linear-gradient(145deg,#12253c,#081221)] px-4 pt-3 pb-4 text-[#f5f8ff] outline-none',
-  'shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:px-6 sm:pt-4 sm:pb-5',
-].join(' ');
-const CLOSE = [
-  'flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border-none bg-white/10',
-  'text-2xl leading-none text-[#f5f8ff] hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-[#7be0ff]',
-].join(' ');
 const RETRY = [
   'mt-3 min-h-11 cursor-pointer rounded-[14px] border-none bg-[#7be0ff] px-6 text-sm font-black uppercase',
   'text-[#06121f] shadow-[0_5px_0_#328da8] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white',
@@ -44,20 +33,6 @@ const NOTES: readonly MessageKey[] = [
 
 /** How often an open sheet reloads totals so a finished run shows without closing it. */
 export const SCOREBOARD_POLL_MS = 4000;
-
-/** The events Phaser also listens for on the whole window. */
-const PHASER_WINDOW_EVENTS = ['mousedown', 'mouseup', 'touchstart', 'touchend', 'touchcancel', 'wheel'] as const;
-
-/**
- * Stops presses at the sheet. Phaser listens for them on the window too, and works out what
- * was pressed from the position alone, so a press on the sheet would also press whatever
- * game card lies under it, and start that game.
- */
-export function keepFromPhaser(sheet: Pick<EventTarget, 'addEventListener'>): void {
-  for (const type of PHASER_WINDOW_EVENTS) {
-    sheet.addEventListener(type, (event) => event.stopPropagation(), { passive: true });
-  }
-}
 
 type SheetState = ScoreboardState | { readonly kind: 'loading' };
 
@@ -86,26 +61,6 @@ export function createRefresh(
     if (mode === 'silent' && (answer.kind === 'error' || JSON.stringify(answer) === JSON.stringify(shown))) return;
     set(answer);
   };
-}
-
-export interface ScoreboardPanel {
-  close(): void;
-}
-
-export interface ScoreboardPanelOptions {
-  /** Called once, however the sheet is closed. */
-  onClose: () => void;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text = '',
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text) node.textContent = text;
-  return node;
 }
 
 function scoreCell(row: ScoreRow, number: Intl.NumberFormat): HTMLTableCellElement {
@@ -178,7 +133,7 @@ function totalsView(state: Extract<ScoreboardState, { kind: 'ready' }>): Node[] 
   nodes.push(visitors);
 
   const table = el('table', 'w-full border-collapse text-left text-[13px] sm:text-sm');
-  table.setAttribute('aria-labelledby', TITLE_ID);
+  table.setAttribute('aria-labelledby', sheetTitleId(ROOT_ID));
   const head = el('tr');
   for (const [key, extra] of [
     ['board.game', ''],
@@ -213,39 +168,18 @@ function totalsView(state: Extract<ScoreboardState, { kind: 'ready' }>): Node[] 
   return nodes;
 }
 
-export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): ScoreboardPanel {
-  document.getElementById(ROOT_ID)?.remove();
-
-  const root = el('div', ROOT);
-  root.id = ROOT_ID;
-  const centre = el('div', CENTRE);
-  const card = el('div', CARD);
-  card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-modal', 'true');
-  card.setAttribute('aria-labelledby', TITLE_ID);
-  // The dialog itself takes the focus: a focused button would be pressed by the key that opened it.
-  card.tabIndex = -1;
-
-  const header = el('div', 'flex items-center justify-between gap-3');
-  const title = el('h2', 'm-0 text-2xl font-black tracking-tight sm:text-[28px]');
-  title.id = TITLE_ID;
-  const closeButton = el('button', CLOSE, '×');
-  closeButton.type = 'button';
-  header.append(title, closeButton);
-
-  const content = el('div');
+export function showScoreboardPanel({ onClose }: HubSheetOptions): HubSheet {
+  const sheet = openHubSheet(ROOT_ID, 'board.title', () => {
+    window.clearInterval(pollTimer);
+    unsubscribe();
+    document.removeEventListener('visibilitychange', onVisibility);
+    onClose();
+  });
+  const { root, content } = sheet;
   content.setAttribute('aria-live', 'polite');
-  card.append(header, content);
-  centre.append(card);
-  root.append(centre);
-
   let state: SheetState = { kind: 'loading' };
-  let closed = false;
-  let pollTimer = 0;
 
   function render(): void {
-    title.textContent = t('board.title');
-    closeButton.setAttribute('aria-label', t('board.close'));
     root.dataset.state = state.kind;
     if (state.kind === 'ready') {
       content.replaceChildren(...totalsView(state));
@@ -258,7 +192,7 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
       const retry = el('button', RETRY, t('board.retry'));
       retry.type = 'button';
       retry.addEventListener('click', () => {
-        card.focus(); // the button is about to go
+        sheet.focus(); // the button is about to go
         void refresh('full');
       });
       box.append(retry);
@@ -267,7 +201,7 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
   }
 
   const refresh = createRefresh(loadScoreboard, (next) => {
-    if (closed) return;
+    if (!root.isConnected) return;
     state = next;
     render();
   });
@@ -276,53 +210,10 @@ export function showScoreboardPanel({ onClose }: ScoreboardPanelOptions): Scoreb
     if (document.visibilityState === 'visible') void refresh('silent');
   }
 
-  // Keys stop here, so the picker underneath does not act on them. Tab stays inside the dialog.
-  function onKey(event: KeyboardEvent): void {
-    event.stopPropagation();
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    event.preventDefault();
-    const stops = [...card.querySelectorAll('button')];
-    const at = stops.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.shiftKey ? -1 : 1;
-    const next = at < 0 ? (event.shiftKey ? stops.length - 1 : 0) : (at + step + stops.length) % stops.length;
-    stops[next]?.focus();
-  }
-
   const unsubscribe = subscribeLocale(render);
-
-  function close(): void {
-    if (closed) return;
-    closed = true;
-    window.clearInterval(pollTimer);
-    unsubscribe();
-    document.removeEventListener('keydown', onKey);
-    document.removeEventListener('visibilitychange', onVisibility);
-    root.remove();
-    onClose();
-  }
-
-  keepFromPhaser(root);
-  closeButton.addEventListener('click', close);
-  // A press on the dimmed page around the sheet closes it; one that starts inside does not.
-  let pressedOutside = false;
-  root.addEventListener('pointerdown', (event) => {
-    pressedOutside = event.target === root || event.target === centre;
-  });
-  root.addEventListener('click', (event) => {
-    if (pressedOutside && (event.target === root || event.target === centre)) close();
-  });
-  document.addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', onVisibility);
-  pollTimer = window.setInterval(() => void refresh('silent'), SCOREBOARD_POLL_MS);
-
-  document.body.append(root);
-  card.focus();
+  const pollTimer = window.setInterval(() => void refresh('silent'), SCOREBOARD_POLL_MS);
   void refresh('full');
 
-  return { close };
+  return sheet;
 }

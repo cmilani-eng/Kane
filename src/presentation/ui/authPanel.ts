@@ -18,6 +18,7 @@ import { bootstrapCloudAccount } from '../../firebase/cloudProgression';
 import type { KaneAuthUser } from '../../firebase/types';
 import { t } from '../../i18n';
 import { playSfx } from '../audio/sfx';
+import { keepFromPhaser } from './hubSheet';
 
 export type AuthPanelMode = 'login' | 'signup' | 'reset';
 
@@ -80,6 +81,7 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
       <p class="mt-2.5 text-center text-[11px] text-kane-quiet short:mt-1.5" id="kane-auth-quiet"></p>
     </div>
   `;
+  keepFromPhaser(root);
   document.body.appendChild(root);
 
   const titleEl = root.querySelector('#kane-auth-title') as HTMLElement;
