@@ -80,7 +80,7 @@ The "counted" note is information kept on the device. UK PECR covers `localStora
 
 ## Soft-launch publish checklist
 
-The repository rules already encode the public scoreboard (read totals; increment-only visitors/plays; Skate Rush tops; Blob win/loss records). Publishing them is still an **owner-only** step: Hosting deploys never push database rules. **Republish the `scoreboard` block whenever that block changes in git** (new game id under `plays`, new `record/` paths, etc.): Hosting can ship the client first, but live writes stay refused until the rules catch up. [A check warns you](#when-the-live-rules-are-out-of-date) until they do.
+The repository rules already encode the public scoreboard (read totals; increment-only visitors/plays; Skate Rush tops; Blob win/loss records). Each merge to `dev` now publishes them after the site ([below](#when-the-live-rules-are-out-of-date)), replacing the live rules whole, so a rule edited only in the Firebase console is lost at the next merge: put it in `database.rules.json`. Publishing by hand stays possible. **Republish the `scoreboard` block whenever that block changes in git** (new game id under `plays`, new `record/` paths, etc.): Hosting can ship the client first, but live writes stay refused until the rules catch up. [A check warns you](#when-the-live-rules-are-out-of-date) until they do.
 
 Before trusting the sheet on the live site:
 
@@ -138,7 +138,7 @@ Then open the live site and the Scoreboard: it should show numbers. No new secre
 
 ## When the live rules are out of date
 
-After each merge to `dev`, the deploy workflow's **Live database rules are up to date** job goes red if the live rules are not the ones in `database.rules.json`. The site is live either way. Publish the rules with `npm run rules:deploy`, then re-run that job or check from your machine:
+After each merge to `dev`, once the site is deployed, the deploy workflow's **Publish database rules and check they are live** job publishes `database.rules.json` when the live rules differ from it, then checks that they match. The site is live either way. If the job is red the rules were not published, most likely because the deploy service account may not write database rules: give it the **Firebase Realtime Database Admin** role in Google Cloud IAM and re-run the job, or publish by hand with `npm run rules:deploy`. To check from your machine:
 
 ```bash
 npm run check:rules
