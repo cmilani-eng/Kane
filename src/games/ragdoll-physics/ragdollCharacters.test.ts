@@ -1,7 +1,7 @@
 /** The characters, hostile ones and heroes, on the real Matter.js. */
 import { describe, expect, it } from 'vitest';
 import { SKINS } from './ragdollArt';
-import { HEAL, WORN_DOWN } from './ragdollCharacters';
+import { HEAL, STRIKES, WORN_DOWN } from './ragdollCharacters';
 import { BOSS_SKIN, CLOWN_SKIN, DJ_SKIN, FOOTBALLER_SKIN, MEDIC_SKIN, SECTIONS, SOLDIER_SKIN, THROWER_SKIN, skinOf } from './ragdollDummies';
 import { isDead } from './ragdollHealth';
 import { makeStandingWorld, pinGap, run } from './ragdollTestkit.testkit';
@@ -259,8 +259,8 @@ describe('the DJ', () => {
 });
 
 describe('the sections', () => {
-  it('have every dummy once: 7 hostile, 9 heroes, and 9 plain colours, the clown, the footballer and the DJ besides the mix', () => {
-    expect([SECTIONS.hostile.length, SECTIONS.heroes.length, SECTIONS.normal.length]).toEqual([7, 9, 13]);
+  it('have every dummy once: 7 hostile, 10 heroes, and 9 plain colours, the clown, the footballer and the DJ besides the mix', () => {
+    expect([SECTIONS.hostile.length, SECTIONS.heroes.length, SECTIONS.normal.length]).toEqual([7, 10, 13]);
     const skins = Object.values(SECTIONS).flat().filter((choice) => choice !== 'mix') as number[];
     expect(skins.sort((a, b) => a - b)).toEqual(SKINS.map((_, i) => i));
   });
@@ -268,7 +268,7 @@ describe('the sections', () => {
 
 describe('the fighters', () => {
   const HOSTILE = ['ninja', 'wizard', 'robot', 'vampire'] as const;
-  const HEROES = ['knight', 'superhero', 'ice', 'firefighter', 'cowboy', 'wrestler'] as const;
+  const HEROES = ['knight', 'superhero', 'ice', 'firefighter', 'cowboy', 'wrestler', 'butcher'] as const;
 
   it.each(HOSTILE)('the %s goes for a plain dummy but not for another hostile one', (role) => {
     const world = makeStandingWorld(1300, 600);
@@ -322,6 +322,17 @@ describe('the fighters', () => {
     expect(walked).toBeGreaterThan(150);
     expect(thrown).toBe(throws);
     expect(other.health === other.full).toBe(!throws);
+  }, 30_000);
+
+  it('the butcher has twice the health of the boss, five times its blow, and wins', () => {
+    const world = makeStandingWorld(1300, 600);
+    const butcher = world.addFigure(700, 520, skinOf('butcher'))!;
+    const boss = world.addFigure(400, 480, BOSS_SKIN)!;
+    expect(butcher.full).toBe(boss.full * 2);
+    expect(STRIKES.butcher!.damage).toBe(STRIKES.boss!.damage * 5);
+    run(world, 1500);
+    expect(isDead(boss)).toBe(true);
+    expect(butcher.health).toBeGreaterThan(1500);
   }, 30_000);
 
   it('the zombie turns plain dummies into zombies, one after another, and no more dummies come of it', () => {
