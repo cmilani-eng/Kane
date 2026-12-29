@@ -162,6 +162,8 @@ export interface Keyframe {
   readonly text?: string;
   /** The id of a recorded voice clip played instead of either. */
   readonly voice?: string;
+  /** The way the player turned the character here (1 right, -1 left); unset, it faces the way it walks. */
+  readonly face?: 1 | -1;
 }
 
 export interface Actor {
@@ -210,6 +212,8 @@ export interface ActorSample {
   readonly stretch?: number;
   /** Which way the actor last travelled: 1 right, -1 left. Right when left out. */
   readonly facing?: 1 | -1;
+  /** The player turned the actor this way, so it shows even in a pose that otherwise faces the camera. */
+  readonly turned?: true;
   /** True while the actor is travelling across the stage. */
   readonly moving?: boolean;
 }
@@ -300,12 +304,14 @@ export function makeKeyframe(
   y: number,
   pose: PoseId = 'idle',
   line?: Line | string | null,
+  face?: 1 | -1,
 ): Keyframe {
   const key: Keyframe = {
     t: Math.max(0, t),
     x: clamp01(x),
     y: clamp01(y),
     pose,
+    ...(face ? { face } : {}),
   };
   if (line && typeof line === 'object' && 'voice' in line) return line.voice ? { ...key, voice: line.voice } : key;
   if (line && typeof line === 'object') {
@@ -410,7 +416,7 @@ export function setDuration(movie: Movie, duration: number): Movie {
     }
     return {
       ...actor,
-      keys: sortKeys(kept.map((k) => makeKeyframe(k.t, k.x, k.y, k.pose, keyLine(k)))),
+      keys: sortKeys(kept.map((k) => makeKeyframe(k.t, k.x, k.y, k.pose, keyLine(k), k.face))),
     };
   });
   const cues = movieCues(movie).filter((cue) => cue.t <= next);
@@ -526,7 +532,7 @@ export function setActorAt(
           ...actor,
           keys: keys.map((k) =>
             k === near
-              ? makeKeyframe(near.t, x, y, pose ?? near.pose, keyLine(near))
+              ? makeKeyframe(near.t, x, y, pose ?? near.pose, keyLine(near), near.face)
               : k,
           ),
         };
@@ -544,7 +550,7 @@ export function setActorAt(
         }
         const next = keys.slice();
         // A replaced keyframe keeps its old line; a brand-new beat starts silent.
-        next[best] = makeKeyframe(time, x, y, pose ?? keys[best]!.pose, keyLine(keys[best]!));
+        next[best] = makeKeyframe(time, x, y, pose ?? keys[best]!.pose, keyLine(keys[best]!), keys[best]!.face);
         return { ...actor, keys: sortKeys(next) };
       }
       return {
@@ -617,7 +623,7 @@ function patchActorKeys(
         : {
             ...a,
             keys: keys.map((k) =>
-              k === target ? makeKeyframe(k.t, k.x, k.y, k.pose, say) : k,
+              k === target ? makeKeyframe(k.t, k.x, k.y, k.pose, say, k.face) : k,
             ),
           },
     ),
@@ -702,14 +708,45 @@ function landing(keys: readonly Keyframe[], i: number, t: number): number {
   return 1 - 0.2 * Math.exp(-since * 7) * Math.sin(since * 22);
 }
 
-/** Which way the actor last travelled sideways by time t. */
-function facingAt(keys: readonly Keyframe[], t: number): 1 | -1 {
+/**
+ * Which way the actor faces at time t: the way it last travelled sideways, unless the player
+ * turned it at a keyframe. A turn holds through the move that starts there (so it can walk
+ * backwards) and until the next move from a keyframe that has no turn of its own.
+ */
+function facingAt(keys: readonly Keyframe[], t: number): { facing: 1 | -1; turned?: true } {
   let facing: 1 | -1 = 1;
-  for (let i = 0; i < keys.length - 1 && keys[i]!.t < t; i++) {
-    const dx = keys[i + 1]!.x - keys[i]!.x;
-    if (Math.abs(dx) > 0.01) facing = dx > 0 ? 1 : -1;
+  let turned = false;
+  for (let i = 0; i < keys.length && keys[i]!.t <= t; i++) {
+    const key = keys[i]!;
+    const next = keys[i + 1];
+    if (key.face) {
+      facing = key.face;
+      turned = true;
+    } else if (next && key.t < t && Math.abs(next.x - key.x) > 0.01) {
+      facing = next.x > key.x ? 1 : -1;
+      turned = false;
+    }
   }
-  return facing;
+  return turned ? { facing, turned } : { facing };
+}
+
+/** Turn a character to face the other way from time t on, at a keyframe there (made if need be). */
+export function turnActor(movie: Movie, actorId: string, t: number): Movie {
+  const actor = movie.actors.find((a) => a.id === actorId);
+  if (!actor || actor.kind !== 'character') return movie;
+  const time = clampTime(t, movie.duration);
+  const at = sampleActor(actor, time);
+  const face = at.facing === -1 ? 1 : -1;
+  const keyed = setActorAt(movie, actorId, time, at.x, at.y);
+  const keys = sortKeys(keyed.actors.find((a) => a.id === actorId)!.keys);
+  // The keyframe just made or found; when the actor is full of keyframes it is the nearest one.
+  const target = keys.reduce((best, k) => (Math.abs(k.t - time) < Math.abs(best.t - time) ? k : best));
+  return {
+    ...keyed,
+    actors: keyed.actors.map((a) =>
+      a.id !== actorId ? a : { ...a, keys: keys.map((k) => (k === target ? { ...k, face } : k)) },
+    ),
+  };
 }
 
 /**
@@ -726,14 +763,15 @@ export function sampleActor(actor: Actor, t: number, tempo: number = POSE_TEMPO)
 
   if (keys.length === 0) return withSay({ ...base, x: 0.5, y: 0.7, pose: 'idle' });
   const facing = facingAt(keys, t);
+  // `facing` below spreads both the way faced and whether the player chose it.
   if (t <= keys[0]!.t) {
     const k = keys[0]!;
-    return withSay({ ...base, x: k.x, y: k.y, pose: k.pose, facing });
+    return withSay({ ...base, x: k.x, y: k.y, pose: k.pose, ...facing });
   }
   const lastIndex = keys.length - 1;
   const last = keys[lastIndex]!;
   if (t >= last.t) {
-    return withSay({ ...base, x: last.x, y: last.y, pose: last.pose, facing, stretch: landing(keys, lastIndex, t) });
+    return withSay({ ...base, x: last.x, y: last.y, pose: last.pose, ...facing, stretch: landing(keys, lastIndex, t) });
   }
   let i = 0;
   while (i < keys.length - 1 && keys[i + 1]!.t < t) i += 1;
@@ -748,7 +786,7 @@ export function sampleActor(actor: Actor, t: number, tempo: number = POSE_TEMPO)
     x: clamp01(x),
     y: clamp01(y),
     pose: u < 0.5 ? a.pose : b.pose,
-    facing,
+    ...facing,
     moving: speed > 0.02,
     stretch: (1 + Math.min(0.14, speed * 0.3)) * landing(keys, i, t),
   });

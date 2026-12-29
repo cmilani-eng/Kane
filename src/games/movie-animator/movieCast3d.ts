@@ -590,7 +590,7 @@ export function applyPose(group: THREE.Group, sample: ActorSample): void {
   if (!rig) return;
   // A moonwalker faces away from the way they slide; a flier's head leads.
   const turn = sample.pose === 'moonwalk' ? -facing : facing;
-  const yaw = (p.yaw ?? 0) + (p.directional ? turn * 0.7 : 0);
+  const yaw = (p.yaw ?? 0) + (p.directional || sample.turned ? turn * 0.7 : 0);
   rig.rotation.set(p.spinX ?? 0, yaw, (p.spinZ ?? 0) * facing);
   rig.position.y = CORE + (p.lift ?? 0);
 }

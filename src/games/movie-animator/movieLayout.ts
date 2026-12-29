@@ -22,7 +22,7 @@ export interface Box {
 export const DOCK_TABS = ['scene', 'cast', 'prop', 'pose', 'say', 'fx', 'music', 'length'] as const;
 export type DockTab = (typeof DOCK_TABS)[number];
 
-export const TRANSPORT_KEYS = ['play', 'rewind', 'key', 'erase', 'finish'] as const;
+export const TRANSPORT_KEYS = ['play', 'rewind', 'key', 'turn', 'erase', 'finish'] as const;
 export type TransportKey = (typeof TRANSPORT_KEYS)[number];
 
 export interface MovieLayout {
@@ -115,8 +115,8 @@ function sidewaysLayout(w: number, h: number, cellCount: number): MovieLayout {
     });
   }
 
-  const keyW = Math.floor((inner - GAP * 4) / 5);
-  const [play, rewind, key, erase, finish] = row(5, left, transportY, keyW, transportH, GAP);
+  const keyW = Math.floor((inner - GAP * 5) / 6);
+  const [play, rewind, key, turn, erase, finish] = row(6, left, transportY, keyW, transportH, GAP);
 
   // The stage starts under the "← Games" pill and runs to the bottom of the screen.
   const stageTop = 46;
@@ -129,7 +129,7 @@ function sidewaysLayout(w: number, h: number, cellCount: number): MovieLayout {
     timeline,
     tabs,
     cells,
-    transport: { play: play!, rewind: rewind!, key: key!, erase: erase!, finish: finish! },
+    transport: { play: play!, rewind: rewind!, key: key!, turn: turn!, erase: erase!, finish: finish! },
     cellW,
     cellH,
     narrow: true,
@@ -194,8 +194,8 @@ export function movieLayout(width: number, height: number, cellCount: number): M
   y += cellsH + GAP;
 
   // Transport: the edit and playback keys on the left, Finish held apart on the right.
-  const keyW = narrow ? Math.floor((inner - GAP * 4) / 5) : 108;
-  const [play, rewind, key, erase] = row(4, side, y, keyW, transportH, GAP);
+  const keyW = narrow ? Math.floor((inner - GAP * 5) / 6) : 108;
+  const [play, rewind, key, turn, erase] = row(5, side, y, keyW, transportH, GAP);
   const finishW = narrow ? keyW : 132;
   const finish: Box = { x: side + inner - finishW, y, w: finishW, h: transportH };
 
@@ -206,7 +206,7 @@ export function movieLayout(width: number, height: number, cellCount: number): M
     timeline,
     tabs,
     cells,
-    transport: { play: play!, rewind: rewind!, key: key!, erase: erase!, finish },
+    transport: { play: play!, rewind: rewind!, key: key!, turn: turn!, erase: erase!, finish },
     cellW,
     cellH,
     narrow,

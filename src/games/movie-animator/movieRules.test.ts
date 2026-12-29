@@ -307,3 +307,30 @@ describe('movieRules', () => {
     expect(setSceneAt(movie, 20, 'sea')).toBeNull();
   });
 });
+
+describe('turning a character', () => {
+  it('faces the other way from the playhead on, and walks backwards if told to', async () => {
+    const R = await import('./movieRules');
+    let movie = R.addActor(R.emptyMovie('2d'), 'character', 'blue', 0.2, 0.7, 'c0')!;
+    const facing = (t: number): number | undefined => R.sampleActor(movie.actors[0]!, t).facing;
+    expect(facing(1)).toBe(1);
+    movie = R.turnActor(movie, 'c0', 1);
+    expect(facing(0.5)).toBe(1);
+    expect(facing(1)).toBe(-1);
+    expect(facing(3)).toBe(-1);
+    // Turning again at the same moment turns it back.
+    expect(R.sampleActor(R.turnActor(movie, 'c0', 1).actors[0]!, 2).facing).toBe(1);
+    // A walk to the right from the turned keyframe keeps the turn; the walk after it faces its own way.
+    movie = R.setActorAt(R.setActorAt(movie, 'c0', 2, 0.6, 0.7), 'c0', 3, 0.9, 0.7);
+    expect(facing(1.5)).toBe(-1);
+    expect(facing(2.5)).toBe(1);
+    // Moving or posing the turned keyframe keeps its turn, and so does saving.
+    movie = R.setActorPose(R.setActorAt(movie, 'c0', 1, 0.3, 0.6), 'c0', 1, 'wave');
+    expect(facing(1.2)).toBe(-1);
+    const { cleanMovie } = await import('./movieStore');
+    expect(R.sampleActor(cleanMovie(JSON.parse(JSON.stringify(movie)))!.actors[0]!, 1.2).facing).toBe(-1);
+    // Props do not turn.
+    const prop = R.addActor(movie, 'object', 'ball', 0.5, 0.5, 'o0')!;
+    expect(R.turnActor(prop, 'o0', 1)).toBe(prop);
+  });
+});

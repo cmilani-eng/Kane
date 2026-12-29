@@ -70,7 +70,7 @@ function cleanKeyframe(raw: unknown): Keyframe | null {
   const y = whole(k.y, 0.7);
   if (t < 0 || x < 0 || x > 1 || y < 0 || y > 1) return null;
   const say = cleanSpeech(k.say);
-  const key: Keyframe = { t, x, y, pose: cleanPose(k.pose) };
+  const key: Keyframe = { t, x, y, pose: cleanPose(k.pose), ...(k.face === 1 || k.face === -1 ? { face: k.face } : {}) };
   // A typed line is checked again on the way back in: the saved file is not trusted.
   if (typeof k.voice === 'string' && /^[a-z0-9-]{1,40}$/.test(k.voice)) return { ...key, voice: k.voice };
   const text = cleanLine(k.text);

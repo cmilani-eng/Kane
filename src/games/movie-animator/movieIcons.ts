@@ -510,6 +510,28 @@ export const TOOL_ICONS = {
       2,
     );
   },
+  turn: (ctx: CanvasRenderingContext2D) => {
+    // Two arrows, one each way.
+    for (const dir of [1, -1]) {
+      path(
+        ctx,
+        (c) => {
+          const y = dir * -6;
+          c.moveTo(-dir * 13, y - 2.5);
+          c.lineTo(dir * 4, y - 2.5);
+          c.lineTo(dir * 4, y - 7);
+          c.lineTo(dir * 14, y);
+          c.lineTo(dir * 4, y + 7);
+          c.lineTo(dir * 4, y + 2.5);
+          c.lineTo(-dir * 13, y + 2.5);
+          c.closePath();
+        },
+        dir === 1 ? '#7be0ff' : '#ffd23f',
+        '#12253c',
+        1.5,
+      );
+    }
+  },
   erase: (ctx: CanvasRenderingContext2D) => {
     ctx.save();
     ctx.rotate(-0.5);

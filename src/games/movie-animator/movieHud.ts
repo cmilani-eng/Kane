@@ -72,6 +72,8 @@ export interface HudState {
   readonly canFinish: boolean;
   readonly keyframes: number;
   readonly hasSelection: boolean;
+  /** A character is selected, so Turn has someone to turn. */
+  readonly canTurn: boolean;
   readonly erasing: boolean;
 }
 
@@ -348,6 +350,7 @@ export class MovieHud {
         label: t('movie.tool.keyframe', { n: state.keyframes }),
         look: state.hasSelection ? FACE_IDLE : FACE_OFF,
       },
+      turn: { icon: 'turn', label: t('movie.tool.turn'), look: state.canTurn ? FACE_IDLE : FACE_OFF },
       erase: { icon: 'erase', label: t('movie.tool.erase'), look: state.erasing ? FACE_ON : FACE_IDLE },
       finish: {
         icon: 'finish',
@@ -356,7 +359,7 @@ export class MovieHud {
       },
     };
     const face = faces[id];
-    const dim = (id === 'key' && !state.hasSelection) || (id === 'finish' && !state.canFinish);
+    const dim = (id === 'key' && !state.hasSelection) || (id === 'turn' && !state.canTurn) || (id === 'finish' && !state.canFinish);
     const drawn = `${face.icon}|${face.label}|${face.look.fill}|${key.hover}|${dim}`;
     if (key.drawn === drawn) return;
     key.drawn = drawn;
