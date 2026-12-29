@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   atWork,
@@ -11,11 +12,14 @@ import {
   createGame,
   distance,
   doorOpen,
+  dread,
+  FRIGHTS,
   hidden,
   isFloor,
   isWall,
   itemsLeft,
   jobs,
+  lightsOut,
   look,
   MAX_SCARE,
   middleOf,
@@ -23,9 +27,11 @@ import {
   PLAYER_SPEED,
   rage,
   RUN_SPEED,
+  seemsFine,
   STORIES,
   stepGame,
   walkLength,
+  type Fright,
   type Game,
   type GameEvent,
   type MoveInput,
@@ -83,7 +89,7 @@ describe('the stories', () => {
     s.map.forEach((line, row) => {
       expect(line).toHaveLength(width);
       for (const col of [0, width - 1]) expect(isWall(s, { col, row })).toBe(true);
-      expect(line).toMatch(/^[#.oSMIDWG]+$/);
+      expect(line).toMatch(/^[#.oSMIDWEG]+$/);
     });
     for (const line of [s.map[0]!, s.map.at(-1)!]) expect(line).toMatch(/^[#W]+$/);
     for (const tile of 'SMD') expect(cellsWith(s, tile)).toHaveLength(1);
@@ -151,7 +157,8 @@ describe('walking', () => {
       return distance(from, game.player);
     };
     for (const id of ['inside', 'watching'] as const) expect(gone(id, { run: true })).toBeGreaterThan(gone(id, {}) * 1.3);
-    for (const id of ['static', 'unknown'] as const) expect(gone(id, { run: true })).toBeCloseTo(gone(id, {}));
+    expect(gone('static', { run: true })).toBeCloseTo(gone('static', {}));
+    expect(gone('unknown', { run: true })).toBeGreaterThan(gone('unknown', {}));
     expect(gone('inside', { crouch: true })).toBeLessThan(gone('inside', {}) * 0.7);
   });
 
@@ -391,17 +398,39 @@ describe('???: the rush', () => {
         return run(game, 1.6);
       });
 
-  it('is all easy until the last easy job, and then a race', () => {
-    const game = createGame(story('unknown'), seeded());
+  /** Only what happens to the jobs, the building and him: his surprises have tests of their own. */
+  const calmly = (game: Game): Game => Object.assign(game, { untilFright: Infinity });
+
+  it('is all easy until you may go home, and then a race that ends where it began', () => {
+    const game = calmly(createGame(story('unknown'), () => 0.99));
     expect(run(game, 60)).toEqual([]);
     expect([game.him.here, itemsLeft(game)]).toEqual([false, 3]);
-    expect(finish(game)).toEqual(['item', 'item', 'item', 'danger']);
-    expect([game.him.here, itemsLeft(game)]).toEqual([true, 5]);
-    expect(nextTarget(game)).toBeNull();
-    game.him.wait = Infinity;
-    expect(finish(game).at(-1)).toBe('door');
+    // Something is in the room for a moment, the first time.
+    const first = finish(game);
+    expect(first.filter((event) => event !== 'boo')).toEqual(['item', 'item', 'home']);
+    expect(nextTarget(game)).toBe(game.door);
+    expect(seemsFine(game)).toBe(true);
+    game.fright = null;
     Object.assign(game.player, { x: game.door.x - 2, z: game.door.z });
-    expect(run(game, 0.1)).toEqual(['won']);
+    expect(run(game, 0.05)).toEqual(['danger']);
+    expect(itemsLeft(game)).toBe(5);
+    expect(nextTarget(game)).toBeNull();
+
+    Object.assign(game, { fright: null, untilFright: Infinity });
+    game.him.wait = Infinity;
+    const lie = game.door;
+    const events = finish(game);
+    expect(events).toContain('door');
+    game.timer = 5;
+    Object.assign(game.player, { x: lie.x - 2, z: lie.z });
+    events.push(...run(game, 0.1));
+    expect(events.filter((event) => event === 'boo' || event === 'trap')).toEqual(['boo', 'trap']);
+    expect(game.door).not.toEqual(lie);
+    expect(nextTarget(game)).toBe(game.door);
+    expect(game.outcome).toBe('playing');
+    game.fright = null;
+    Object.assign(game.player, { x: game.door.x + 2, z: game.door.z });
+    expect(run(game, 0.1)).toContain('won');
   });
 
   it('is lost when the clock runs out', () => {
@@ -409,6 +438,117 @@ describe('???: the rush', () => {
     Object.assign(game, { timer: 1 });
     game.him.wait = Infinity;
     expect(run(game, 1.5)).toEqual(['lost']);
+  });
+});
+
+describe('???: the surprises', () => {
+  /** In a long room, with one about to start and no brain to change. */
+  const about = (kind: Fright): Game => {
+    const game = newGame('unknown');
+    Object.assign(game, { deck: [kind], untilFright: 0.01 });
+    game.him.change = Infinity;
+    place(game.player, 11, 13);
+    look(game, -Math.PI / 2 - game.player.yaw, 0);
+    return game;
+  };
+
+  it('come in another order each time, and never stop for long', () => {
+    const decks = [1, 2, 3, 4].map((seed) => createGame(story('unknown'), seeded(seed * 7919)).deck.join());
+    expect(new Set(decks).size).toBeGreaterThan(1);
+    const game = newGame('unknown');
+    game.him.change = Infinity;
+    let shown = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      Object.assign(game, { scare: 0, outcome: 'playing' });
+      shown += stepGame(game, STILL, DT).filter((event) => event === 'boo').length;
+    }
+    expect(shown).toBeGreaterThan(2);
+  });
+
+  it('put him right in front of you, where he can do nothing yet', () => {
+    for (const kind of ['burst', 'drop', 'dark', 'fine'] as const) {
+      const game = about(kind);
+      game.scare = 84;
+      const [before, stays] = FRIGHTS[kind];
+      run(game, before + 0.1);
+      expect(game.fright, kind).toMatchObject({ kind, shown: true });
+      expect(distance(game.player, game.him), kind).toBeLessThan(2.6);
+      expect(Math.abs(bearing(game.player, game.him)), kind).toBeLessThan(0.8);
+      expect(game.scare, kind).toBeLessThan(MAX_SCARE);
+      run(game, stays - 0.3);
+      expect(game.outcome, kind).toBe('playing');
+    }
+  });
+
+  it('let you get away: he is somewhere else after it, or far enough to run from', () => {
+    for (const kind of ['burst', 'drop', 'dark'] as const) {
+      const game = about(kind);
+      run(game, FRIGHTS[kind][0] + FRIGHTS[kind][1] + 0.1);
+      expect(game.fright, kind).toBeNull();
+      expect(game.him.wait, kind).toBeGreaterThan(0.5);
+      expect(distance(game.player, game.him), kind).toBeGreaterThan(4);
+    }
+    const game = about('fine');
+    expect(run(game, FRIGHTS.fine[0] + FRIGHTS.fine[1] + 0.05)).toContain('spotted');
+    expect(game.him.memory).toBeGreaterThan(0);
+  });
+
+  it('make you look, even with your nose to a wall', () => {
+    for (const kind of ['blink', 'burst', 'drop', 'dark'] as const) {
+      const game = about(kind);
+      if (kind === 'blink') Object.assign(game, { stage: 'calm', fright: { kind, for: 0, shown: false } });
+      // Up against the near end wall of the room.
+      look(game, Math.PI, 0);
+      place(game.player, 1, 13);
+      const events = run(game, FRIGHTS[kind][0] + 3.1);
+      expect(events, kind).toContain('boo');
+      expect(Math.abs(bearing(game.player, game.him)), kind).toBeLessThan(0.5);
+      run(game, 1.5);
+      expect(game.fright, kind).toBeNull();
+    }
+  });
+
+  it('can be nothing at all', () => {
+    const game = about('rumble');
+    expect(run(game, 2)).toEqual(['omen']);
+    expect(game.fright).toBeNull();
+  });
+
+  it('lie: all is well again, and the clock waits with you', () => {
+    const game = about('fine');
+    run(game, 0.1);
+    const before = game.timer;
+    expect(seemsFine(game)).toBe(true);
+    run(game, 3);
+    expect(game.timer).toBe(before);
+    expect(game.him.here).toBe(false);
+    run(game, 2);
+    expect(seemsFine(game)).toBe(false);
+  });
+
+  it('put out every light, before the danger as well', () => {
+    const game = about('dark');
+    run(game, 0.1);
+    expect(lightsOut(game)).toBe(true);
+    run(game, 3);
+    expect(lightsOut(game)).toBe(false);
+
+    const calm = createGame(story('unknown'), seeded());
+    const [job] = jobs(calm);
+    Object.assign(calm.player, { x: job!.x, z: job!.z });
+    expect(dread(calm)).toBe(0);
+    run(calm, 1.6);
+    expect(dread(calm)).toBeGreaterThan(0);
+    expect(calm.fright?.kind).toBe('blink');
+    expect(calm.outcome).toBe('playing');
+  });
+
+  it('leave the last run for the door alone', () => {
+    const game = about('burst');
+    for (const job of jobs(game)) job.got = true;
+    game.door = middleOf(cellsWith(game.story, 'E')[0]!);
+    game.him.wait = 0;
+    expect(run(game, 5)).not.toContain('omen');
   });
 });
 
@@ -492,7 +632,7 @@ describe('a hunter', () => {
     expect(run(game, 1)).toEqual(['spotted']);
     const gained = before - distance(game.player, game.him);
     expect(gained).toBeGreaterThan(2);
-    expect(gained).toBeLessThan(3.3);
+    expect(gained).toBeLessThan(RUN_SPEED);
   });
 
   it('gives up a while after losing sight of the player', () => {
@@ -580,4 +720,13 @@ it('nobody moves during the head start, and nothing moves after the end', () => 
   const at = { ...game.player };
   expect(run(game, 1, { ...STILL, ahead: 1 })).toEqual([]);
   expect(game.player).toEqual(at);
+});
+
+describe('the creature of the last story', () => {
+  it('has twelve eyes, four legs and a round mouth', () => {
+    const file = readFileSync(new URL('./unknown/body.glb', import.meta.url));
+    const { nodes } = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12))) as { nodes: { name: string }[] };
+    const count = (pattern: RegExp): number => nodes.filter(({ name }) => pattern.test(name)).length;
+    expect([count(/^eye\d+$/), count(/^(hand|foot)[LR]$/), count(/^lip\d$/)]).toEqual([12, 4, 8]);
+  });
 });

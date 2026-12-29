@@ -79,6 +79,8 @@ export interface Heard {
   readonly noise: Noise;
   /** Whether there are feet running about all over the building. */
   readonly haunted: boolean;
+  /** Whether it is an old wet place, that drips and groans. */
+  readonly damp: boolean;
 }
 
 export class HorrorAudio {
@@ -97,6 +99,7 @@ export class HorrorAudio {
   private untilShock = 0;
   private untilMine = 0;
   private untilFeet = 0;
+  private untilDrip = 0;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -164,7 +167,7 @@ export class HorrorAudio {
     tone('sawtooth', voice.growl * 1.06, throat);
   }
 
-  update(dt: number, { scare, near, side, walking, calm, noise, haunted }: Heard): void {
+  update(dt: number, { scare, near, side, walking, calm, noise, haunted, damp }: Heard): void {
     if (!this.ac || !this.breath || !this.hum || !this.from) return;
     const now = this.ac.currentTime;
     this.hum.gain.setTargetAtTime(calm ? 0 : 0.045 + scare * 0.05, now, 0.4);
@@ -193,6 +196,13 @@ export class HorrorAudio {
       this.untilFeet = 0.5 + Math.random() * 0.9;
       this.feet();
     }
+    this.untilDrip -= dt;
+    if (damp && this.untilDrip <= 0) {
+      this.untilDrip = 0.35 + Math.random() * 2.4;
+      const where = Math.random() * 2 - 1;
+      if (Math.random() < 0.8) this.tone('sine', 900 + Math.random() * 900, 2100, 0.015 + Math.random() * 0.03, 0.09, where, 0);
+      else this.groan(where);
+    }
     this.untilNote -= dt;
     const { tune, beat, warps } = this.voice;
     if (!tune.length || this.untilNote > 0 || (!calm && !warps)) return;
@@ -212,6 +222,28 @@ export class HorrorAudio {
     const [from, to] = [Math.random() * 2 - 1, Math.random() * 2 - 1];
     const [steps, beat, loud, pitch] = [4 + Math.random() * 6, 0.16 + Math.random() * 0.28, 0.07 + Math.random() * 0.2, 70 + Math.random() * 50];
     for (let i = 0; i < steps; i++) this.thud(pitch, loud * (0.5 + i / steps / 2), from + ((to - from) * i) / steps, i * beat);
+  }
+
+  /** Old iron, a long way off, taking a weight. */
+  private groan(side: number): void {
+    const pitch = 62 + Math.random() * 60;
+    for (const [part, volume] of [[1, 0.05], [2.76, 0.028], [5.4, 0.012]] as const) this.tone('triangle', pitch * part, pitch * part * (0.8 + Math.random() * 0.12), volume, 1.6 + Math.random() * 1.4, side, Math.random() * 0.1);
+  }
+
+  /** Something big goes by under the floor. */
+  rumble(seconds: number): void {
+    this.gust(0, 0.7, seconds, 95);
+    for (let i = 0; i < seconds * 9; i++) this.thud(34 + Math.random() * 22, 0.12 + 0.3 * Math.sin((i / (seconds * 9)) * Math.PI), Math.random() - 0.5, i / 9);
+    this.groan(0);
+  }
+
+  /** He is right in front of you. Everything at once, and none of it waits its turn. */
+  scream(): void {
+    this.untilShock = SHOCK_EVERY;
+    this.gust(0, 1, 0.7, 2600);
+    this.gust(0, 0.8, 1.2, 900);
+    this.thud(41, 0.9, 0, 0);
+    for (const [from, to, volume] of [[1480, 610, 0.1], [1567, 655, 0.1], [987, 1210, 0.08], [311, 190, 0.14], [92, 44, 0.3]] as const) this.tone('sawtooth', from, to, volume, 1.25, 0, 0);
   }
 
   private thud(freq: number, volume: number, side: number, delay: number): void {
@@ -297,7 +329,7 @@ export class HorrorAudio {
     this.playing = [];
     this.out?.disconnect();
     this.out = this.limit = this.hum = this.breath = this.from = null;
-    this.untilBeat = this.untilStep = this.untilNote = this.untilShock = this.untilFeet = 0;
+    this.untilBeat = this.untilStep = this.untilNote = this.untilShock = this.untilFeet = this.untilDrip = 0;
   }
 
   dispose(): void {
