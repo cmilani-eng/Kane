@@ -200,6 +200,7 @@ export function paintMovieFrame(
             pose: sample.pose,
             phase: sample.phase,
             facing: sample.facing,
+            turned: sample.turned,
             stretch: sample.stretch,
             outline: nightScene(scene) ? 0xcfe6ff : 0x05101d,
           }),

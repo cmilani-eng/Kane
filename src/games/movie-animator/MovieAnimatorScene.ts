@@ -70,14 +70,19 @@ import {
   type SpeechId,
 } from './movieRules';
 import {
+  banFromBoard,
+  type BoardEntry,
   boardSignIn,
+  type BoardUser,
   deleteFromBoard,
+  isBoardOwner,
   isOnBoard,
   markOnBoard,
   postToBoard,
   readBoard,
+  readShelf,
   reportOnBoard,
-  type BoardEntry,
+  setOnShelf,
 } from './movieBoard';
 import { decodeMovie, linkCode } from './movieLink';
 import { MovieSounds } from './movieSounds';
@@ -121,6 +126,10 @@ const THUMB_H = 180;
 function stillTime(movie: Movie): number {
   return Math.min(1.5, movie.duration * 0.3);
 }
+
+/** The shared board's three views: every post, the owner's picks, and the owner's own posts. */
+const BOARD_VIEWS = ['forYou', 'owner', 'all'] as const;
+type BoardView = (typeof BOARD_VIEWS)[number];
 
 /** How many movies a board shows at a time. */
 const BOARD_PAGE = 4;
@@ -173,6 +182,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
   /** The box for typing a movie's name, and what to do with the name once it is sent. */
   private nameBar: ChatInputBar | null = null;
   private onName: ((name: string | null) => void) | null = null;
+  /** Which view of the shared board is open, and whether this account is the site owner. */
+  private boardView: BoardView = 'all';
+  private boardOwner = false;
   /** The little pictures on a board, and the one playing because the pointer is on it. */
   private thumbs: { key: string; movie: Movie; texture: Phaser.Textures.CanvasTexture }[] = [];
   private playingThumb: { key: string; t: number; due: number } | null = null;
@@ -697,6 +709,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     page: number,
     open: (movie: Movie) => void,
     turn: (page: number) => void,
+    view: BoardView = 'all',
   ): void {
     this.phase = phase;
     this.pausePlayback();
@@ -715,9 +728,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
     });
     this.openPanel({
       pill: t(yours ? 'movie.gallery.pill' : 'movie.others.pill'),
-      title: t(yours ? 'movie.gallery.title' : 'movie.others.title'),
+      title: t(yours ? 'movie.gallery.title' : view === 'all' ? 'movie.others.title' : `movie.${view}.title`),
       copy: movies.length ? undefined : copy,
-      note: movies.length ? t(yours ? 'movie.gallery.note' : 'movie.others.note') : undefined,
+      note: movies.length ? t(yours ? 'movie.gallery.note' : view === 'all' ? 'movie.others.note' : `movie.${view}.note`) : undefined,
       tiles: this.thumbs.map((thumb) => ({
         texture: thumb.key,
         label: boardLabel(thumb.movie),
@@ -730,6 +743,14 @@ export class MovieAnimatorScene extends Phaser.Scene {
       })),
       buttons: [
         ...(pages > 1 ? [{ label: t('movie.more'), onClick: () => turn((page + 1) % pages), newRow: true }] : []),
+        // The other two views of the shared board, as tabs.
+        ...(yours
+          ? []
+          : BOARD_VIEWS.filter((other) => other !== view).map((other, n) => ({
+              label: t(`movie.tab.${other}`),
+              onClick: () => void this.showOthers(other),
+              newRow: n === 0,
+            }))),
         { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
         yours
           ? { label: t('movie.others'), onClick: () => void this.showOthers() }
@@ -793,7 +814,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   /** Others' movies: the newest ones posted by anyone. */
-  private async showOthers(): Promise<void> {
+  private async showOthers(view: BoardView = this.boardView): Promise<void> {
+    this.boardView = view;
     const run = this.run;
     const show = (entries: readonly BoardEntry[], copy: string, page = 0): void =>
       this.showBoard(
@@ -803,53 +825,86 @@ export class MovieAnimatorScene extends Phaser.Scene {
         page,
         (movie) => this.showPost(entries.find((entry) => entry.movie === movie)!),
         (next) => show(entries, copy, next),
+        view,
       );
     if (!this.boardDb) return show([], t('movie.others.failed'));
     show([], t('movie.others.loading'));
     const user = await boardSignIn();
-    const entries = user ? await readBoard(this.boardDb, user) : null;
-    if (run !== this.run || this.phase !== 'others') return;
+    const [entries, owner] = user
+      ? await Promise.all([
+          view === 'all' ? readBoard(this.boardDb, user) : readShelf(this.boardDb, user, view),
+          isBoardOwner(this.boardDb, user),
+        ])
+      : [null, false];
+    if (run !== this.run || this.phase !== 'others' || view !== this.boardView) return;
+    this.boardOwner = owner;
     if (!entries) show([], t('movie.others.failed'));
-    else show(entries, t('movie.others.empty'));
+    else show(entries, t(view === 'all' ? 'movie.others.empty' : `movie.${view}.empty`));
   }
 
   /** One movie on the Others' board: watch it, and report it or (your own) delete it. */
-  private showPost(entry: BoardEntry, step: 'menu' | 'sure' | 'busy' = 'menu', note?: string): void {
+  private showPost(entry: BoardEntry, step: 'menu' | 'sure' | 'ban' | 'busy' = 'menu', note?: string): void {
     const back = { label: t('movie.post.back'), onClick: () => void this.showOthers(), newRow: true };
-    const sure = step === 'sure';
+    const sure = step === 'sure' || step === 'ban';
+    const ban = step === 'ban';
+    // The owner's extra keys: pick the movie for For you (or drop it), and ban someone else's.
+    const listed = this.boardView === 'forYou';
+    const ownerKeys = this.boardOwner
+      ? [
+          {
+            label: t(listed ? 'movie.post.unfeature' : 'movie.post.feature'),
+            onClick: () => void this.actOnPost(entry, listed ? 'unfeature' : 'feature'),
+            newRow: true,
+          },
+          ...(entry.mine ? [] : [{ label: t('movie.post.ban'), onClick: () => this.showPost(entry, 'ban') }]),
+        ]
+      : [];
     this.openPanel({
       pill: t('movie.others.pill'),
-      title: sure ? t('movie.post.sureTitle') : boardLabel(entry.movie),
-      copy: sure ? t('movie.post.sureCopy') : entry.mine ? t('movie.post.mine') : undefined,
+      title: ban ? t('movie.post.banTitle') : sure ? t('movie.post.sureTitle') : boardLabel(entry.movie),
+      copy: ban ? t('movie.post.banCopy') : sure ? t('movie.post.sureCopy') : entry.mine ? t('movie.post.mine') : undefined,
       note: step === 'busy' ? t('movie.post.busy') : note,
       buttons:
         step === 'busy'
           ? [back]
           : sure
-            ? [{ label: t('movie.post.yes'), onClick: () => void this.actOnPost(entry, 'delete') }, { ...back, primary: true, newRow: false }]
+            ? [
+                { label: t(ban ? 'movie.post.ban' : 'movie.post.yes'), onClick: () => void this.actOnPost(entry, ban ? 'ban' : 'delete') },
+                { ...back, primary: true, newRow: false },
+              ]
             : [
                 { label: t('movie.post.watch'), onClick: () => this.openMovie(entry.movie, false), primary: true },
                 entry.mine
                   ? { label: t('movie.post.delete'), onClick: () => this.showPost(entry, 'sure') }
                   : { label: t('movie.post.report'), onClick: () => void this.actOnPost(entry, 'report') },
+                ...ownerKeys,
                 back,
               ],
     });
   }
 
   /** Deletes the player's own post, or reports someone else's, then says how that went. */
-  private async actOnPost(entry: BoardEntry, act: 'delete' | 'report'): Promise<void> {
+  private async actOnPost(entry: BoardEntry, act: 'delete' | 'report' | 'ban' | 'feature' | 'unfeature'): Promise<void> {
     const run = this.run;
     this.showPost(entry, 'busy');
     const user = await boardSignIn();
-    const send = act === 'delete' ? deleteFromBoard : reportOnBoard;
-    const done = user !== null && (await send(this.boardDb, user, entry.key));
+    const db = this.boardDb;
+    const send = {
+      delete: (who: BoardUser) => deleteFromBoard(db, who, entry.key),
+      report: (who: BoardUser) => reportOnBoard(db, who, entry.key),
+      ban: (who: BoardUser) => banFromBoard(db, who, entry),
+      feature: (who: BoardUser) => setOnShelf(db, who, 'forYou', entry.key, true),
+      unfeature: (who: BoardUser) => setOnShelf(db, who, 'forYou', entry.key, false),
+    }[act];
+    const done = user !== null && (await send(user));
     if (run !== this.run || this.phase !== 'others') return;
-    if (act === 'delete' && !done) return this.showPost(entry, 'menu', t('movie.post.deleteFailed'));
+    // A report hides the movie here even when it could not be sent; everything else must really happen.
+    if (act !== 'report' && !done) return this.showPost(entry, 'menu', t(act === 'delete' ? 'movie.post.deleteFailed' : 'movie.post.ownerFailed'));
+    const said = ({ delete: 'deleted', report: 'reported', ban: 'banned', feature: 'featured', unfeature: 'unfeatured' } as const)[act];
     this.openPanel({
       pill: t('movie.others.pill'),
-      title: t(act === 'delete' ? 'movie.post.deleted' : 'movie.post.reported'),
-      copy: t(act === 'delete' ? 'movie.post.deletedCopy' : done ? 'movie.post.reportedCopy' : 'movie.post.hiddenCopy'),
+      title: t(`movie.post.${said}`),
+      copy: t(act === 'report' && !done ? 'movie.post.hiddenCopy' : `movie.post.${said}Copy`),
       buttons: [{ label: t('movie.post.back'), onClick: () => void this.showOthers(), primary: true }],
     });
   }

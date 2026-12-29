@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "ba6b82a1f23939e2": {
+      "c33d9d5b52f4cd31": {
         ".read": true
       }
     },
@@ -59,7 +59,7 @@
     "movieBoard": {
       ".read": "auth != null && query.orderByKey && query.limitToLast <= 24",
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists() && data.child('u').val() === auth.uid))",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && !root.child('movieBanned').child(auth.uid).exists()) || (data.exists() && !newData.exists() && (data.child('u').val() === auth.uid || root.child('movieOwners').child(auth.uid).val() === true)))",
         ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['c', 't', 'u'])",
         "c": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16000 && newData.val().matches(/^[-_A-Za-z0-9]+$/)"
@@ -72,7 +72,8 @@
         },
         "$other": {
           ".validate": false
-        }
+        },
+        ".read": "auth != null"
       }
     },
     "movieReports": {
@@ -80,6 +81,26 @@
         "$uid": {
           ".write": "auth != null && auth.uid === $uid && newData.exists()",
           ".validate": "newData.val() === true && root.child('movieBoard').child($id).exists()"
+        }
+      }
+    },
+    "movieOwners": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "movieBanned": {
+      "$uid": {
+        ".write": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+        ".validate": "newData.val() === true"
+      }
+    },
+    "movieShelf": {
+      "$shelf": {
+        ".read": "auth != null",
+        "$id": {
+          ".write": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+          ".validate": "($shelf === 'forYou' || $shelf === 'owner') && newData.val() === true && root.child('movieBoard').child($id).exists()"
         }
       }
     },
