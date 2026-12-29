@@ -46,6 +46,7 @@ const WALK: Record<Role, number> = {
   scientist: 2,
   cowboy: 2,
   wrestler: 2.2,
+  butcher: 2,
 };
 /** Between one deed and the next. Before the first it waits half as long. */
 const REST_MS: Record<Role, number> = {
@@ -69,6 +70,7 @@ const REST_MS: Record<Role, number> = {
   scientist: 2000,
   cowboy: 1500,
   wrestler: 1300,
+  butcher: 1300,
 };
 const LIFT_MS = 620;
 /** How long the wrestler has someone on its shoulder, and how close to a wall it walks with them. */
@@ -116,6 +118,8 @@ export const STRIKES: Partial<Record<Role, Strike>> = {
   firefighter: { damage: 12, out: 12, up: 3, reach: 200, zap: 'water' },
   cowboy: { damage: 20, out: 0, up: 5, reach: 300, zap: 'lasso', pull: true },
   wrestler: { damage: 40, out: 9, up: 5 },
+  // Five times the boss's blow, and as far as the axe reaches.
+  butcher: { damage: 250, out: 14, up: 8, reach: 45 },
 };
 /** The scientist: how far its cure carries, and the health it gives. */
 export const CURE = { reach: 150, health: 25 };
@@ -282,7 +286,8 @@ export class Characters {
     }
     job.rest = Math.max(0, job.rest - dtMs);
     job.jabMs = Math.max(0, job.jabMs - dtMs);
-    const arms = job.jabMs > 0 ? (job.dir > 0 ? 'right' : 'left') : 'down';
+    // The butcher's axe is in its right hand: to its left it swings from overhead.
+    const arms = job.jabMs > 0 ? (job.dir > 0 ? 'right' : role === 'butcher' ? 'up' : 'left') : 'down';
     const target = role === 'footballer' ? this.nearestBall(figure) : this.nearest(figure, role);
     if (!target) {
       balance.act(figure.id, 0, arms);

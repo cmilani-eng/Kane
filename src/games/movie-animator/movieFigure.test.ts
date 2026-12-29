@@ -68,3 +68,18 @@ describe('movieFigure', () => {
     }
   });
 });
+
+describe('a turned figure', () => {
+  it('is drawn side-on, towards the way it faces', () => {
+    const look = { variant: 'blue', pose: 'idle', phase: 0 } as const;
+    const plain = figureShapes(100, 100, 60, look);
+    const right = figureShapes(100, 100, 60, { ...look, turned: true });
+    const left = figureShapes(100, 100, 60, { ...look, turned: true, facing: -1 });
+    // One more shape (the nose), past the head on the side it faces.
+    expect(right).toHaveLength(plain.length + 1);
+    const edge = (shapes: Shape[], dir: 1 | -1): number =>
+      Math.max(...shapes.flatMap((s) => (s.k === 'disc' && s.y < 80 ? [dir * (s.x - 100)] : [])));
+    expect(edge(right, 1)).toBeGreaterThan(edge(plain, 1));
+    expect(edge(left, -1)).toBeCloseTo(edge(right, 1));
+  });
+});

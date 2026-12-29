@@ -23,6 +23,8 @@ export interface Skin {
   headband?: string;
   helmet?: string;
   hat?: keyof typeof HATS;
+  /** In its right hand. */
+  axe?: true;
   /** Every colour from head to toe, and a crown. */
   rainbow?: boolean;
 }
@@ -57,6 +59,7 @@ export const SKINS: readonly Skin[] = [
   { main: '#f4f8ff', shade: '#7fd6c2', edge: '#4a5f7d', hat: 'goggles' },
   { main: '#efbd87', shade: '#4f7fc4', edge: '#5a3413', hat: 'cowboy' },
   { main: '#ff9a4a', shade: '#2bb673', edge: '#6e3409', hat: 'wrestler' },
+  { main: '#f0a98f', shade: '#ffffff', edge: '#7a4030', hat: 'boater', axe: true },
 ];
 
 export const BALLOON_COLORS: readonly string[] = ['#ff5d73', '#ffcf3f', '#4fd1ff', '#7ee081', '#c59bff', '#ff8fd0'];
@@ -305,6 +308,14 @@ const HATS = {
     for (const x of [-4.8, 4.8]) disc(ctx, x, -0.5, 4.2, '#ffffff', '#0f5c37', 1.1);
     disc(ctx, 0, -9, 2.6, '#ffd23f', '#8a5d0c', 0.9);
   },
+  boater: (ctx: CanvasRenderingContext2D): void => {
+    roundRect(ctx, -10.5, -18, 21, 11, 2.5);
+    filled(ctx, '#ffe9b0', '#8a6a2a', 1.3);
+    ctx.fillStyle = '#3f74d1';
+    ctx.fillRect(-10, -12.4, 20, 3.6);
+    roundRect(ctx, -17.5, -8.8, 35, 3.6, 1.8);
+    filled(ctx, '#ffe9b0', '#8a6a2a', 1.3);
+  },
   headphones: (ctx: CanvasRenderingContext2D): void => {
     ctx.beginPath();
     ctx.arc(0, -1, 15.6, Math.PI, 0);
@@ -380,6 +391,21 @@ function paintHead(ctx: CanvasRenderingContext2D, skin: Skin, face: Face): void 
   for (const x of [-8.6, 8.6]) disc(ctx, x, 3.8, 2.1, 'rgba(255,90,110,0.35)');
 }
 
+/** A toy axe, held at the end of the arm. */
+function paintAxe(ctx: CanvasRenderingContext2D): void {
+  roundRect(ctx, -2, 3, 4, 39, 2);
+  filled(ctx, '#b27a47', '#5f3a18', 1.2);
+  ctx.beginPath();
+  ctx.moveTo(-3.5, 29);
+  ctx.lineTo(4, 29);
+  ctx.quadraticCurveTo(10, 28, 15, 23);
+  ctx.quadraticCurveTo(21, 33, 15, 43);
+  ctx.quadraticCurveTo(10, 38, 4, 37);
+  ctx.lineTo(-3.5, 37);
+  ctx.closePath();
+  filled(ctx, '#d9e0ee', '#4c5570', 1.5);
+}
+
 /** A limb: a rounded tube with the round toy joint showing at its top. */
 function paintLimb(ctx: CanvasRenderingContext2D, w: number, h: number, skin: Skin, band: boolean): void {
   roundRect(ctx, -w / 2, -h / 2, w, h, w / 2);
@@ -419,6 +445,7 @@ function paintPart(ctx: CanvasRenderingContext2D, part: PartName, wearing: Skin,
   } else if (part === 'armUL' || part === 'armUR' || part === 'legUL' || part === 'legUR') {
     paintLimb(ctx, w, h, skin, part.startsWith('leg'));
   } else if (part === 'armLL' || part === 'armLR') {
+    if (skin.axe && part === 'armLR') paintAxe(ctx);
     paintLimb(ctx, w, h, skin, false);
     disc(ctx, 0, h / 2 - 2.5, 5.6, skin.shade, skin.edge);
   } else {
@@ -435,7 +462,9 @@ function paintPart(ctx: CanvasRenderingContext2D, part: PartName, wearing: Skin,
 export function dummyPart(part: PartName, skin: number, face: Face = 'smile'): Sprite {
   const spec = PARTS[part];
   const colors = SKINS[skin % SKINS.length];
-  return { w: spec.w + 12, h: spec.h + 12, paint: (ctx) => paintPart(ctx, part, colors, face) };
+  // Room for the axe beyond the hand.
+  const more = colors.axe && part === 'armLR' ? { w: 30, h: 64 } : { w: 12, h: 12 };
+  return { w: spec.w + more.w, h: spec.h + more.h, paint: (ctx) => paintPart(ctx, part, colors, face) };
 }
 
 /** The same drawing, bigger. */
