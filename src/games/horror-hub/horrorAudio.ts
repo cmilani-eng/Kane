@@ -83,6 +83,37 @@ export interface Heard {
   readonly damp: boolean;
 }
 
+/**
+ * A throat that is not a person's: three voices that do not agree, one of them far too low, torn up
+ * seventy times a second, which is what tells an ear that a scream is a real one.
+ */
+function shriek(ac: BaseAudioContext, seconds: number): AudioBuffer {
+  const rate = ac.sampleRate;
+  const made = ac.createBuffer(1, Math.ceil(seconds * rate), rate);
+  const out = made.getChannelData(0);
+  const turns = [0, 0, 0];
+  // Two hollows for the breath to ring in: how much of the last two samples each keeps.
+  const hollows = [[1150, 0.985], [2900, 0.975]].map(([freq, keep]) => ({ one: 2 * keep! * Math.cos((2 * Math.PI * freq!) / rate), two: -keep! * keep!, a: 0, b: 0 }));
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    const pitch = (430 + 420 * Math.min(1, t / 0.07) - 330 * (t / seconds) ** 2) * (1 + 0.035 * Math.sin(t * 47) + 0.02 * Math.sin(t * 113));
+    let voice = 0;
+    [[1, 0.5], [1.414, 0.4], [0.093, 0.9]].forEach(([times, loud], n) => {
+      turns[n] = (turns[n]! + (pitch * times!) / rate) % 1;
+      voice += (turns[n]! * 2 - 1) * loud!;
+    });
+    let air = 0;
+    for (const hollow of hollows) {
+      const rings = (Math.random() * 2 - 1) * 0.16 + hollow.one * hollow.a + hollow.two * hollow.b;
+      [hollow.b, hollow.a] = [hollow.a, rings];
+      air += rings;
+    }
+    const torn = 0.35 + 0.65 * Math.abs(Math.sin(Math.PI * 71 * t + Math.sin(t * 19)));
+    out[i] = Math.tanh((voice * 0.8 + air * 0.8) * torn * 2.6) * Math.min(1, t / 0.004) * Math.min(1, (seconds - t) / 0.03);
+  }
+  return made;
+}
+
 export class HorrorAudio {
   private readonly ac = getAudioContext();
   private voice: Voice = VOICE.static;
@@ -100,6 +131,10 @@ export class HorrorAudio {
   private untilMine = 0;
   private untilFeet = 0;
   private untilDrip = 0;
+  /** Until then, not a sound. */
+  private hushed = 0;
+  /** His scream, made before it is needed: it takes longer than a frame. */
+  private scream: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -112,6 +147,7 @@ export class HorrorAudio {
     const { ac } = this;
     if (!ac) return;
     const voice = (this.voice = VOICE[id]);
+    if (id === 'unknown') this.scream ??= shriek(ac, 1.6);
     const out = (this.out = ac.createGain());
     out.gain.value = effectiveMasterGain();
     const limit = (this.limit = ac.createDynamicsCompressor());
@@ -170,6 +206,10 @@ export class HorrorAudio {
   update(dt: number, { scare, near, side, walking, calm, noise, haunted, damp }: Heard): void {
     if (!this.ac || !this.breath || !this.hum || !this.from) return;
     const now = this.ac.currentTime;
+    if (now < this.hushed) {
+      for (const one of [this.hum, this.breath]) one.gain.setTargetAtTime(0, now, 0.015);
+      return;
+    }
     this.hum.gain.setTargetAtTime(calm ? 0 : 0.045 + scare * 0.05, now, 0.4);
     this.breath.gain.setTargetAtTime(calm ? 0 : near ** 1.5 * 0.42, now, 0.15);
     this.from.pan.setTargetAtTime(side * 0.8, now, 0.1);
@@ -237,13 +277,32 @@ export class HorrorAudio {
     this.groan(0);
   }
 
-  /** He is right in front of you. Everything at once, and none of it waits its turn. */
-  scream(): void {
+  /** Everything stops, for this many seconds. What comes after it is twice as loud. */
+  hush(seconds: number): void {
+    this.hushed = Math.max(this.hushed, (this.ac?.currentTime ?? 0) + seconds);
+  }
+
+  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. */
+  attack(delay: number, hold: number): void {
+    const { ac, limit, scream } = this;
+    if (!ac || !limit || !scream) return;
     this.untilShock = SHOCK_EVERY;
-    this.gust(0, 1, 0.7, 2600);
-    this.gust(0, 0.8, 1.2, 900);
-    this.thud(41, 0.9, 0, 0);
-    for (const [from, to, volume] of [[1480, 610, 0.1], [1567, 655, 0.1], [987, 1210, 0.08], [311, 190, 0.14], [92, 44, 0.3]] as const) this.tone('sawtooth', from, to, volume, 1.25, 0, 0);
+    this.hush(delay + hold + 0.5);
+    const at = ac.currentTime + delay;
+    const cry = ac.createBufferSource();
+    cry.buffer = scream;
+    // His mouth closing.
+    const mouth = ac.createBiquadFilter();
+    mouth.type = 'lowpass';
+    mouth.frequency.setValueAtTime(15000, at + hold);
+    mouth.frequency.exponentialRampToValueAtTime(110, at + hold + 0.16);
+    const level = ac.createGain();
+    level.gain.value = 0.5;
+    cry.connect(mouth).connect(level).connect(limit);
+    cry.start(at);
+    cry.stop(at + hold + 0.3);
+    this.tone('sine', 120, 29, 0.5, 0.7, 0, delay);
+    this.tone('sine', 74, 24, 0.5, 0.45, 0, delay + hold + 0.08);
   }
 
   private thud(freq: number, volume: number, side: number, delay: number): void {
@@ -329,7 +388,7 @@ export class HorrorAudio {
     this.playing = [];
     this.out?.disconnect();
     this.out = this.limit = this.hum = this.breath = this.from = null;
-    this.untilBeat = this.untilStep = this.untilNote = this.untilShock = this.untilFeet = this.untilDrip = 0;
+    this.untilBeat = this.untilStep = this.untilNote = this.untilShock = this.untilFeet = this.untilDrip = this.hushed = 0;
   }
 
   dispose(): void {

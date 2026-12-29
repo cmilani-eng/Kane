@@ -8,9 +8,9 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { paint, paintEye } from './horrorArt';
 import type { Monster } from './horrorCast';
-import { mesh, texture } from './horrorHeads';
+import { eyeball, mesh } from './horrorHeads';
+import { downwards, real } from './horrorKit';
 import type { Brain } from './horrorRules';
 import bodyUrl from './unknown/body.glb?url';
 import skinUrl from './unknown/skin.webp';
@@ -26,30 +26,6 @@ const STRIDE_AT_SPEED = 0.11;
 const JUMP = 1.2;
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
-
-/** A surface from two pictures: its colours, and its bumps with how rough it is in their blue. */
-export async function real(colours: string, bumps: string, more: THREE.MeshPhysicalMaterialParameters = {}): Promise<THREE.MeshPhysicalMaterial> {
-  const load = new THREE.TextureLoader();
-  const [map, normalMap] = await Promise.all([load.loadAsync(colours), load.loadAsync(bumps)]);
-  map.colorSpace = THREE.SRGBColorSpace;
-  for (const one of [map, normalMap]) {
-    one.wrapS = one.wrapT = THREE.RepeatWrapping;
-    one.anisotropy = 8;
-  }
-  const material = new THREE.MeshPhysicalMaterial({ map, normalMap, roughness: 1, metalness: 0, ...more });
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b;')
-      .replace(
-        '#include <normal_fragment_maps>',
-        `vec3 mapN = vec3(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0, 0.0);
-         mapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));
-         mapN.xy *= normalScale;
-         normal = normalize(tbn * mapN);`,
-      );
-  };
-  return material;
-}
 
 /** Turns the first of two joined bones, and then the second, so that the end of them is at `to`. */
 interface Leg {
@@ -78,10 +54,7 @@ export async function theUnknown(): Promise<Monster> {
     // The wet film on it catches the light apart from the skin underneath.
     real(skinUrl, skinBumpsUrl, { clearcoat: 0.4, clearcoatRoughness: 0.3, normalScale: new THREE.Vector2(1.25, 1.25) }),
   ]);
-  for (const map of [skin.map!, skin.normalMap!]) {
-    map.flipY = false;
-    map.needsUpdate = true;
-  }
+  downwards(skin);
   const bone = (name: string): THREE.Object3D => scene.getObjectByName(name)!;
   const horn = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 0.55, clearcoatRoughness: 0.18 });
   for (const [name, material] of [['skin', skin], ['horn', horn]] as const) {
@@ -92,25 +65,7 @@ export async function theUnknown(): Promise<Monster> {
   const group = new THREE.Group();
   group.add(scene);
 
-  // Eyes like an animal's, that throw the torch back at you.
-  const iris = new THREE.MeshPhysicalMaterial({
-    color: 0x9d9184,
-    map: texture(paintEye('#7d5a1e', 21)),
-    emissiveMap: texture(
-      paint(512, 256, (ctx) => {
-        const glow = ctx.createRadialGradient(256, 128, 0, 256, 128, 58);
-        [[0, '#0a0a0a'], [0.33, '#141414'], [0.4, '#fff'], [0.62, '#b0b0b0'], [0.95, '#4a4a4a'], [1, '#000']].forEach(([at, tone]) => glow.addColorStop(at as number, tone as string));
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, 512, 256);
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, 512, 256);
-      }),
-    ),
-    emissive: 0xffffff,
-    roughness: 0.24,
-    clearcoat: 1,
-    clearcoatRoughness: 0.03,
-  });
+  const iris = eyeball('#7d5a1e', 21, 0x9d9184);
   const lidSkin = new THREE.MeshPhysicalMaterial({ color: 0x4a3f3a, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 });
   const eyes = Array.from({ length: 12 }, (_, i) => {
     const socket = bone(`eye${i}`);
@@ -205,7 +160,7 @@ export async function theUnknown(): Promise<Monster> {
   return {
     group,
     face: () => mouth,
-    animate(time, { walking, brain, rage, to, dark, sunk = 0 }) {
+    animate(time, { walking, brain, rage, to, dark, open, sunk = 0 }) {
       const dt = clamp(time - last.time, 0, 0.1);
       last.time = time;
       // While it cannot move, not a hair of it does. Only the eyes.
@@ -219,7 +174,7 @@ export async function theUnknown(): Promise<Monster> {
       now.stretch = ease(now.stretch, hunts ? 0.34 : brain === 'watcher' ? -0.1 : 0.02, 3);
       now.tilt = ease(now.tilt, brain === 'watcher' ? 0.42 : 0, 1.5);
       const gape = Math.max(rage, hunts ? 0.45 + 0.2 * Math.sin(t * 2.3) : 0.2 + 0.12 * Math.sin(t * 1.1));
-      now.open = damp(now.open, gape, 14, dt);
+      now.open = damp(now.open, open ?? gape, open === undefined ? 14 : 34, dt);
 
       // The body hangs between the legs, breathes, and leans into the way it is going.
       const moved = Math.hypot(group.position.x - last.x, group.position.z - last.z);
