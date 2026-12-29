@@ -100,6 +100,8 @@ const listeners = new Set<AuthListener>();
 function emit(user: KaneAuthUser | null): void {
   cached = user;
   for (const l of listeners) l(user);
+  // A first sign-in on this browser starts it here; src/main.ts starts it for a returning account.
+  if (user) void import('../social/accountWatch').then((m) => m.startAccountWatch(), () => undefined);
 }
 
 function ensureListener(): void {

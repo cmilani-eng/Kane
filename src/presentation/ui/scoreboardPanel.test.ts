@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ScoreboardState } from '../../scoreboard/scoreboard';
 import { readTotals } from '../../scoreboard/scoreboardRules';
-import { createRefresh, keepFromPhaser } from './scoreboardPanel';
+import { keepFromPhaser } from './hubSheet';
+import { createRefresh } from './scoreboardPanel';
 
 // Phaser listens for the mouse and touch on the whole window, and presses whatever game object
 // is at that position. Without this, a press on the sheet started the game card under it.

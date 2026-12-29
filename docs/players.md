@@ -1,0 +1,30 @@
+# Profiles, friends, bans and suggestions
+
+The picker's header has **Profile** and **Suggestions** for everybody, and **Admin** for the site's owner. All of it lives in the Realtime Database; [`database.rules.json`](../database.rules.json) is what enforces it, and the screens only follow. The code is `src/social/` plus the sheets in `src/presentation/ui/` (`profilePanel`, `ideasPanel`, `adminPanel`, `lobbyRoom`, `banNotice`).
+
+| Path | Holds | Who |
+|------|-------|-----|
+| `players/<uid>` | name, avatar, friend code, last saved | anyone signed in reads one; the owner reads all; you write your own |
+| `friendCodes/<code>` | whose code it is | claimed once per player, never changed |
+| `friends/<me>/<them>` | `asked`, `yes` or `no` | only `<me>` reads; a `no` stops them asking again |
+| `bans/<uid>` | `on`, and when | only the owner writes; the player reads their own |
+| `ideas/<id>` | a suggestion and its sender | anyone signed in and not banned sends; only the owner reads and deletes |
+| `owners/<uid>` | `true` | nobody, from the site: set it by hand, as below |
+| `matches/<code>/walk/<uid>` | where a character is heading in the lobby | the lobby's two players, each their own |
+
+An avatar is one of the Movie Animator's cartoon people, stored as `<hair>-<colour>`. Nothing is uploaded, so there is no picture to moderate. `owner` is the crowned one, which the rules refuse to everybody else.
+
+## Making an account the owner
+
+1. Publish the rules from an up-to-date `dev`: `npm run rules:deploy`.
+2. On the site, open **Profile**, log in with an email account and copy the **Player ID** at the bottom.
+3. `npx firebase database:set /owners/PLAYER_ID -d true` (or add it in the Firebase console).
+
+The Admin button appears within a second or so. Use an email account: a guest one is lost with the browser's data.
+
+## What a ban does
+
+- A banned player sees a notice instead of the site, at once if they are on it, and it stays until the owner presses **Let back in**. Then they are told once that they are back.
+- The rules refuse a banned account anything others would see: hosting or joining a lobby, walking in one, posting a movie, a profile, a friend request, a suggestion.
+- A ban is on the **account**. Somebody who clears their browser's data, or opens another browser, is a new guest and has to be banned again. Stopping that needs sign-up with an email for everybody, which the games do not ask for.
+- The check is not on the match record as a whole, because the database runs it again when anything inside changes: it would refuse the clean-up that tells a friend the banned player has left.

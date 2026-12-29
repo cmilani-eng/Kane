@@ -18,6 +18,7 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 | `stats/daily/$day` | Daily rollup — **client read OK, client write denied** (Function/Admin SDK later) |
 | `moderation/events/$id` | Admin moderation log — **client write denied** |
 | `profiles/$uid` | Own profile only (display name, age-gate flag) |
+| `players`, `friendCodes`, `friends`, `bans`, `ideas`, `owners`, `matches/$code/walk` | Profiles, friends, bans and suggestions ([players.md](players.md)): own entries only; bans and suggestions are the owner's to read; `owners` can only be set by hand |
 | `rulesStamp/<stamp>` | Always empty: **anyone may read**, nobody may write. It answers only while the rules in git are the live ones ([scoreboard.md](./scoreboard.md#when-the-live-rules-are-out-of-date)) |
 | `scoreboard` | Site totals: **anyone may read**; without sign-in a counter may only go up by one and a Skate Rush top score may only rise, up to a limit. Numbers only ([scoreboard.md](./scoreboard.md)) |
 
@@ -38,7 +39,7 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 ## Out of scope (this draft)
 
 - Firestore rules (see `firestore.rules`)
-- Admin allowlist enforcement inside RTDB (allowlist is still local stub / future Custom Claims)
+- The game's own `#/admin` allowlist (still a local stub); the site's owner is `owners/<uid>`
 - Rate limits / App Check on public scoreboard writes
 
 ## How to validate
