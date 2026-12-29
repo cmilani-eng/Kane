@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { chunk } from './horrorKit';
 import {
   atWork,
   bearing,
@@ -746,11 +748,49 @@ it('nobody moves during the head start, and nothing moves after the end', () => 
   expect(game.player).toEqual(at);
 });
 
+type Bone = { name: string; translation?: [number, number, number] };
+const bonesIn = (path: string): Bone[] => {
+  const file = readFileSync(new URL(path, import.meta.url));
+  return (JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12))) as { nodes: Bone[] }).nodes;
+};
+
 describe('the creature of the last story', () => {
   it('has twelve eyes, four legs and a round mouth', () => {
-    const file = readFileSync(new URL('./unknown/body.glb', import.meta.url));
-    const { nodes } = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12))) as { nodes: { name: string }[] };
+    const nodes = bonesIn('./unknown/body.glb');
     const count = (pattern: RegExp): number => nodes.filter(({ name }) => pattern.test(name)).length;
     expect([count(/^eye\d+$/), count(/^(hand|foot)[LR]$/), count(/^lip\d$/)]).toEqual([12, 4, 8]);
   });
+});
+
+describe('the sculpted people', () => {
+  const limbs = ['arm', 'fore', 'hand', 'thigh', 'shin'].flatMap((name) => [`${name}R`, `${name}L`]);
+  // How high the back starts, and where the head sits on it: horrorCast.ts moves both from there.
+  it.each([
+    ['./static/body.glb', 1.18, [0, 1.2, 0.12], ['suit', 'horn']],
+    ['./inside/body.glb', 0.98, [0, 1.02, 0.34], ['suit', 'horn', 'face', 'jaw', 'eye0', 'eye1']],
+    ['./watching/body.glb', 1.12, [0, 1.18, 0.1], ['suit', 'horn', 'face', 'jaw', 'eye0', 'eye1']],
+    ['./watching/guest.glb', 0.92, [0, 0.5, 0.02], ['guest']],
+  ] as const)('%s has everything that moves', (path, back, neck, parts) => {
+    const nodes = bonesIn(path);
+    const names = nodes.map(({ name }) => name);
+    expect(names).toEqual(expect.arrayContaining([...limbs, ...parts]));
+    const at = (name: string): readonly number[] => nodes.find((node) => node.name === name)!.translation!;
+    expect(at('spine')[1]).toBeCloseTo(back);
+    neck.forEach((value, i) => expect(at('head')[i]).toBeCloseTo(value));
+  });
+});
+
+it('a box with worn edges is the size it was asked for and shows its outside', () => {
+  const made = chunk(1, 0.5, 0.2);
+  made.computeBoundingBox();
+  expect(made.boundingBox!.max.toArray().map((v) => Math.round(v * 1000) / 1000)).toEqual([0.5, 0.25, 0.1]);
+  const [at, index] = [made.getAttribute('position'), made.index!.array];
+  let volume = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(at, index[i + k]!)) as [Vector3, Vector3, Vector3];
+    volume += a.dot(b.cross(c)) / 6;
+  }
+  // Inside out it would be below 0, and with a side missing far too small.
+  expect(volume).toBeGreaterThan(0.098);
+  expect(volume).toBeLessThan(0.1);
 });

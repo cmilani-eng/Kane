@@ -2,102 +2,20 @@
 Horror Hub: sculpts the last story's creature and writes the files the game loads:
   src/games/horror-hub/unknown/{body.glb, skin.webp, skin-bumps.webp}
 
-He is modelled as one solid (a signed distance field: bones, muscles and skin melted together), cut
-down to a light mesh, and the detail the light mesh lost is baked into its textures: in the bumps, red
-and green are the slope and blue is the roughness.
-
 Run it only to change him; the results are in the repository:
   pip install numpy scipy scikit-image fast-simplification xatlas pillow
   python scripts/sculptUnknown.py [output folder]
 """
-import json, struct, sys, time
-from multiprocessing.pool import ThreadPool
+import sys
 from pathlib import Path
 import numpy as np
-import fast_simplification, xatlas
-from PIL import Image
-from scipy.ndimage import distance_transform_edt, map_coordinates
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
-from skimage.measure import marching_cubes
+from sculpt import *
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent.parent / 'src/games/horror-hub/unknown')
-STEP = 0.006
-LOW, HIGH = np.array([-0.95, -0.03, -1.55]), np.array([0.95, 2.42, 0.78])
-TRIANGLES = 17000
-SIZE = 2048
-rng = np.random.default_rng(12)
-began = time.time()
-V = lambda *a: np.array(a, float)
-say = lambda *a: print(f'{time.time() - began:5.1f}s', *a, flush=True)
-smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+solid = Solid([-0.95, -0.03, -1.55], [0.95, 2.42, 0.78], 0.006)
+blend, bone, lump, joint = solid.blend, solid.bone, solid.lump, solid.joint
 
-# --- Noise: a smooth block of it that repeats, looked up at any scale.
-def block(n=96, feature=6.0):
-    f = np.fft.fftfreq(n)
-    r2 = f[:, None, None] ** 2 + f[None, :, None] ** 2 + f[None, None, :] ** 2
-    v = np.fft.ifftn(np.fft.fftn(rng.standard_normal((n, n, n))) * np.exp(-r2 * feature ** 2 * 6)).real
-    return (v / v.std()).astype(np.float32)
-CUBE = block()
-def noise(p, scale, seed=0):
-    """About -2..2, with bumps `1 / scale` metres apart."""
-    q = p * scale * 12 + np.array([17.3, 5.1, 40.7]) * (seed + 1)
-    return map_coordinates(CUBE, np.moveaxis(q, -1, 0), order=1, mode='grid-wrap')
-def ridges(p, scale, seed=0):
-    """1 on thin winding lines, 0 between them."""
-    return np.exp(-np.abs(noise(p, scale, seed)) * 5)
-
-# --- The solid.
-AXES = [np.arange(a, b, STEP, dtype=np.float32) for a, b in zip(LOW, HIGH)]
-solid = np.full([len(a) for a in AXES], 1.0, np.float32)
-
-def smin(a, b, k):
-    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
-    return a * h + b * (1 - h) - k * h * (1 - h)
-
-def blend(shape, low, high, k, cut=False):
-    """Melts a shape into the solid (or out of it), `k` metres soft."""
-    pad = k + 0.03
-    s = [slice(*np.clip([int((l - pad - o) / STEP), int((h + pad - o) / STEP) + 2], 0, len(a))) for l, h, o, a in zip(low, high, LOW, AXES)]
-    x, y, z = AXES[0][s[0]][:, None, None], AXES[1][s[1]][None, :, None], AXES[2][s[2]][None, None, :]
-    d = shape(x, y, z).astype(np.float32)
-    part = solid[tuple(s)]
-    solid[tuple(s)] = -smin(-part, d, k) if cut else smin(part, d, k)
-
-def bone(a, b, ra, rb, k=0.03):
-    ab = b - a
-    def shape(x, y, z):
-        t = np.clip(((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / (ab @ ab), 0, 1)
-        return np.sqrt((x - a[0] - t * ab[0]) ** 2 + (y - a[1] - t * ab[1]) ** 2 + (z - a[2] - t * ab[2]) ** 2) - (ra + (rb - ra) * t)
-    r = max(ra, rb)
-    blend(shape, np.minimum(a, b) - r, np.maximum(a, b) + r, k)
-
-def lump(c, along, long, wide, deep=None, k=0.04, cut=False, side=V(1, 0, 0)):
-    """An egg: half as long as `long` each way along `along`."""
-    w = unit(along); u = unit(side - w * (side @ w)); v = np.cross(w, u)
-    r = V(wide, deep or wide, long)
-    def shape(x, y, z):
-        p = [((x - c[0]) * e[0] + (y - c[1]) * e[1] + (z - c[2]) * e[2]) for e in (u, v, w)]
-        k0 = np.sqrt(sum((q / s) ** 2 for q, s in zip(p, r)))
-        k1 = np.sqrt(sum((q / s ** 2) ** 2 for q, s in zip(p, r)))
-        return k0 * (k0 - 1) / np.maximum(k1, 1e-6)
-    m = r.max()
-    blend(shape, c - m, c + m, k, cut)
-
-def curve(points, n):
-    """A smooth line through the points."""
-    p = np.array(points, float)
-    p = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
-    out = []
-    for t in np.linspace(0, len(points) - 1 - 1e-6, n):
-        i, f = int(t), t % 1
-        a, b, c, d = p[i:i + 4]
-        out.append(0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3))
-    return np.array(out)
-
-mirror = lambda p, s: V(p[0] * s, p[1], p[2])
 SPINE = [V(0, 1.16, -1.2), V(0, 1.31, -1.02), V(0, 1.33, -0.78), V(0, 1.42, -0.5), V(0, 1.47, -0.25), V(0, 1.47, -0.08)]
 NECK = [V(0, 1.33, -0.16), V(0, 1.58, -0.02), V(0, 1.80, 0.05), V(0, 1.93, 0.16), V(0, 1.95, 0.34)]
 SHOULDER, ELBOW, WRIST = V(0.2, 1.36, -0.16), V(0.55, 1.36, -0.34), V(0.58, 0.27, -0.04)
@@ -127,9 +45,6 @@ for i, p in enumerate(back):
     up = unit(np.cross(n, V(1, 0, 0))) * 1
     up = up if up[1] > 0 else -up
     lump(p + up * 0.012, up, 0.052 + 0.012 * np.sin(i * 2.2), 0.017, 0.022, k=0.022)
-
-def joint(c, r, k=0.025):
-    lump(c, V(0, 1, 0), r * 1.1, r, r, k=k)
 
 for s in (-1, 1):
     S, E, W = (mirror(p, s) for p in (SHOULDER, ELBOW, WRIST))
@@ -254,66 +169,14 @@ for turn, out, r in ((20, 0.328, 0.049), (46, 0.316, 0.035), (70, 0.332, 0.053),
                 bone(p, q, r2 * thick * (0.6 + 0.4 * np.sin((f + 0.5) / 8 * np.pi)), r2 * thick * (0.6 + 0.4 * np.sin((f + 1.5) / 8 * np.pi)), 0.01)
 for c, look, r in EYES:
     lump(c + look * r * 0.25, look, r * 1.35, r * 1.02, r * 0.86, k=0.008, cut=True, side=V(1, 0, 0))
-say('solid', solid.shape)
-
-def field(p):
-    return map_coordinates(solid, ((p - LOW) / STEP).T, order=1, mode='nearest')
-def slope(f, p, e):
-    return np.stack([f(p + d) - f(p - d) for d in np.eye(3) * e], -1) / (2 * e)
-
-points, faces, _, _ = marching_cubes(solid, 0, spacing=(STEP,) * 3)
-points = points + LOW
-# Keep the creature, drop any crumbs.
-graph = coo_matrix((np.ones(len(faces) * 2), (np.r_[faces[:, 0], faces[:, 1]], np.r_[faces[:, 1], faces[:, 2]])), shape=(len(points),) * 2)
-_, part = connected_components(graph, directed=False)
-faces = faces[part[faces[:, 0]] == np.bincount(part).argmax()]
-say('mesh', len(faces))
 # The face gets more of the triangles, and later more of the picture: it is what you see up close.
 heart, FACE, MORE = V(0, 1.95, 0.45), 0.42, 1.1
 def swell(p, back=False):
     r = np.linalg.norm(p - heart, axis=1, keepdims=True)
     q = np.where(r < FACE * (1 + MORE), r / (1 + MORE), r - FACE * MORE) if back else r + MORE * np.minimum(r, FACE)
     return heart + (p - heart) * q / np.maximum(r, 1e-9)
-used, faces = np.unique(faces, return_inverse=True); faces = faces.reshape(-1, 3); points = points[used]
-points, faces = swell(points), faces.astype(np.int32)
-for target, how in ((TRIANGLES * 2, 3), (TRIANGLES, 5)):
-    points, faces = fast_simplification.simplify(points.astype(np.float32), faces, target_count=target, agg=how)
-swollen, points = points.astype(float), swell(points.astype(float), back=True)
-say('light mesh', len(points), len(faces))
-
-# --- The picture: every point of it is a place on the skin, and gets the colour, shape and wetness of that place.
-apart = xatlas.Atlas()
-apart.add_mesh(swollen.astype(np.float32), faces.astype(np.uint32))
-cut = xatlas.ChartOptions(); cut.max_cost = 6; cut.normal_deviation_weight = 1.0; cut.normal_seam_weight = 1; cut.max_iterations = 3
-pack = xatlas.PackOptions(); pack.resolution = SIZE; pack.padding = 5; pack.bilinear = True
-apart.generate(cut, pack)
-old, faces, uv = apart[0]
-points, faces = points[old].astype(float), faces.astype(int)
-uv = uv.astype(float) / max(uv.max(), 1) if uv.max() > 1 else uv.astype(float)
-for _ in range(2):  # back out to the true surface, which the light mesh cuts across
-    n = unit(slope(field, points, 0.008)); points = points - n * np.clip(field(points), -0.01, 0.01)[:, None]
-normals = unit(slope(field, points, 0.012))
-say('unwrapped', len(points), 'corners', apart.chart_count, 'pieces', apart.width, apart.height, round(apart.utilization, 2))
-
-where = np.full((SIZE, SIZE), -1); weigh = np.zeros((SIZE, SIZE, 3), np.float32)
-for f, (a, b, c) in enumerate(uv[faces] * SIZE - 0.5):
-    (x0, y0), (x1, y1) = np.floor(np.minimum(np.minimum(a, b), c)).astype(int), np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 1
-    gx, gy = np.meshgrid(np.arange(max(x0, 0), min(x1, SIZE)), np.arange(max(y0, 0), min(y1, SIZE)))
-    area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
-    if abs(area) < 1e-9: continue
-    v = ((gx - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (gy - a[1])) / area
-    w = ((b[0] - a[0]) * (gy - a[1]) - (gx - a[0]) * (b[1] - a[1])) / area
-    ok = (v >= -0.02) & (w >= -0.02) & (v + w <= 1.02)
-    where[gy[ok], gx[ok]] = f
-    weigh[gy[ok], gx[ok]] = np.stack([1 - v - w, v, w], -1)[ok]
-full = where >= 0
-tri, bary = where[full], weigh[full][..., None].astype(float)
-mix = lambda values: (values[faces[tri]] * bary).sum(1)
-p, flat = mix(points), unit(mix(normals))
-for _ in range(2):
-    n = unit(slope(field, p, 0.007)); p = p - n * np.clip(field(p), -0.008, 0.008)[:, None]
-n = unit(slope(field, p, 0.007))
-say('painting', len(p), 'points,', round(full.mean() * 100), '% of the picture')
+skin = Skin(solid, 17000, 2048, swell)
+points, p, n = skin.points, skin.p, skin.n
 
 mouth = np.hypot(p[:, 0], p[:, 1] - AXIS(p[:, 2]))
 inside = smooth(0.0, -0.02, mouth - np.interp(p[:, 2], *INNER) - 0.022) * smooth(0.1, 0.14, p[:, 2]) * smooth(1.7, 1.75, p[:, 1])
@@ -328,57 +191,29 @@ def relief(q):
     grain = 0.00055 * noise(q, 50, 13) + 0.0004 * noise(q, 95, 14)
     gums = -0.0016 * ridges(q * np.array([1, 1, 0.25]), 14, 15) + 0.0003 * noise(q, 40, 16)
     return (creases + veins + warts + grain) * (1 - inside) + gums * inside
-height = relief(p)
-lean = np.stack([relief(p + d) - height for d in np.eye(3) * 0.0008], -1) / 0.0008
-rough_n = unit(n - (lean - n * (lean * n).sum(-1, keepdims=True)))
-
-# How much of the open air each place can see.
-def open_air(turn):
-    way, clear = unit(n * 1.05 + turn), np.ones(len(p))
-    for far in (0.012, 0.03, 0.07, 0.15, 0.3):
-        clear = np.minimum(clear, np.clip(field(p + n * 0.004 + way * far) / (far * 0.55) + 0.25, 0, 1))
-    return clear
-with ThreadPool(4) as pool:
-    shade = np.mean(list(pool.imap(open_air, unit(rng.standard_normal((12, 3))))), 0)
+height, facing = skin.bend(relief)
+shade = skin.shade()
 say('shade')
 
-tint = lambda *c: np.array(c)
-paint = lambda base, colour, amount: base + (colour - base) * np.clip(amount, 0, 1)[:, None]
 blot, fleck = noise(p, 1.8, 20), noise(p, 6, 21)
-skin = paint(np.tile(tint(0.50, 0.44, 0.39), (len(p), 1)), tint(0.33, 0.28, 0.29), smooth(-0.6, 1.4, blot))
-skin = paint(skin, tint(0.57, 0.53, 0.43), smooth(0.4, 1.8, noise(p, 3.5, 22)) * 0.7)
-skin = paint(skin, tint(0.43, 0.28, 0.25), smooth(0.2, 1.6, fleck) * 0.35)
+colour = paint(np.tile(tint(0.50, 0.44, 0.39), (len(p), 1)), tint(0.33, 0.28, 0.29), smooth(-0.6, 1.4, blot))
+colour = paint(colour, tint(0.57, 0.53, 0.43), smooth(0.4, 1.8, noise(p, 3.5, 22)) * 0.7)
+colour = paint(colour, tint(0.43, 0.28, 0.25), smooth(0.2, 1.6, fleck) * 0.35)
 bony = smooth(0.02, 0.0, np.min([np.linalg.norm(p * [np.sign(1), 1, 1] - mirror(j, s), axis=1) - 0.055 for s in (-1, 1) for j in (ELBOW, KNEE, HOCK, WRIST)], 0))
-skin = paint(skin, tint(0.55, 0.33, 0.29), bony * 0.5)
-skin = paint(skin, tint(0.42, 0.27, 0.26), smooth(0.24, 0.08, p[:, 1]) * 0.75)
-skin = paint(skin, tint(0.13, 0.105, 0.11), smooth(0.0, 0.9, n[:, 1] + 0.35 * blot) * smooth(1.1, 1.3, p[:, 1]) * smooth(0.45, 0.3, p[:, 2]) * 0.8)
-skin = paint(skin, tint(0.22, 0.19, 0.29), np.exp(-np.abs(noise(p + 0.02 * np.stack([noise(p, 4, 8), noise(p, 4, 9), noise(p, 4, 10)], -1), 3.2, 6)) * 9) * smooth(-0.3, 0.6, noise(p, 1.6, 7)) * 0.7)
+colour = paint(colour, tint(0.55, 0.33, 0.29), bony * 0.5)
+colour = paint(colour, tint(0.42, 0.27, 0.26), smooth(0.24, 0.08, p[:, 1]) * 0.75)
+colour = paint(colour, tint(0.13, 0.105, 0.11), smooth(0.0, 0.9, n[:, 1] + 0.35 * blot) * smooth(1.1, 1.3, p[:, 1]) * smooth(0.45, 0.3, p[:, 2]) * 0.8)
+colour = paint(colour, tint(0.22, 0.19, 0.29), np.exp(-np.abs(noise(p + 0.02 * np.stack([noise(p, 4, 8), noise(p, 4, 9), noise(p, 4, 10)], -1), 3.2, 6)) * 9) * smooth(-0.3, 0.6, noise(p, 1.6, 7)) * 0.7)
 lips = smooth(0.5, 0.6, p[:, 2]) * (1 - inside)
-skin = paint(skin, tint(0.31, 0.19, 0.185), lips * (0.75 + 0.2 * fleck))
-skin = paint(skin, paint(np.tile(tint(0.27, 0.13, 0.13), (len(p), 1)), tint(0.05, 0.018, 0.022), smooth(0.6, 0.3, p[:, 2])), inside)
-skin = skin * (1 - 0.55 * np.clip(-height / 0.0036, 0, 1))[:, None] * (0.93 + 0.05 * noise(p, 60, 23))[:, None]
-skin = skin * (0.3 + 0.7 * shade[:, None] ** 0.8)
+colour = paint(colour, tint(0.31, 0.19, 0.185), lips * (0.75 + 0.2 * fleck))
+colour = paint(colour, paint(np.tile(tint(0.27, 0.13, 0.13), (len(p), 1)), tint(0.05, 0.018, 0.022), smooth(0.6, 0.3, p[:, 2])), inside)
+colour = colour * (1 - 0.55 * np.clip(-height / 0.0036, 0, 1))[:, None] * (0.93 + 0.05 * noise(p, 60, 23))[:, None]
+colour = colour * (0.3 + 0.7 * shade[:, None] ** 0.8)
 wet = 0.56 + 0.10 * fleck - 0.20 * np.clip(-height / 0.003, 0, 1) - 0.10 * smooth(0.6, 1.8, noise(p, 2.4, 24))
 wet = np.clip(wet * (1 - 0.6 * inside) - 0.16 * lips, 0.14, 0.9)
 wet = wet + (0.9 - wet) * inside * smooth(0.32, 0.2, p[:, 2])  # nothing shines at the bottom
 
-# The shape is stored as a lean away from the light mesh's own direction.
-e1, e2 = points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]]
-d1, d2 = uv[faces[:, 1]] - uv[faces[:, 0]], uv[faces[:, 2]] - uv[faces[:, 0]]
-turn = np.sign(d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1])
-right = unit((e1 * d2[:, 1:] - e2 * d1[:, 1:]) * turn[:, None])[tri]; upward = unit((e2 * d1[:, :1] - e1 * d2[:, :1]) * turn[:, None])[tri]
-right = unit(right - flat * (right * flat).sum(-1, keepdims=True)); upward = unit(upward - flat * (upward * flat).sum(-1, keepdims=True))
-local = unit(np.stack([(rough_n * right).sum(-1), (rough_n * upward).sum(-1), np.maximum((rough_n * flat).sum(-1), 0.05)], -1))
-
-nearest = distance_transform_edt(~full, return_distances=False, return_indices=True)
-def save(name, values, size, **how):
-    image = np.zeros((SIZE, SIZE, 3)); image[full] = values
-    image = image[tuple(nearest)]  # run the colours over the seams
-    Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((size, size), Image.LANCZOS).save(OUT / name, method=6, **how)
-    say(name, (OUT / name).stat().st_size // 1024, 'kB')
-OUT.mkdir(parents=True, exist_ok=True)
-save('skin.webp', skin, 1536, quality=80)
-save('skin-bumps.webp', np.stack([local[:, 0] * 0.5 + 0.5, local[:, 1] * 0.5 + 0.5, wet], -1), 1536, quality=84)
+skin.save(OUT, 'skin', colour, facing, wet, 1536)
 
 # --- The bones, and how much each one pulls on the skin.
 JOINTS = [('body', None, V(0, 1.22, -0.7)), ('chest', 'body', V(0, 1.36, -0.32)), ('neck1', 'chest', V(0, 1.42, -0.12)), ('neck2', 'neck1', V(0, 1.66, 0.01)),
@@ -403,15 +238,7 @@ for one, (end, r) in reach.items():
     off[:, name.index(one)] = np.maximum(np.linalg.norm(points - a - t[:, None] * ab, axis=1) - r, 0)
 trunk = off[:, :6].min(1) < off[:, 7 + LIPS:].min(1)
 pull = np.exp(-(off - off.min(1, keepdims=True)) / np.where(trunk, 0.045, 0.02)[:, None])
-_, weld = np.unique(np.round(points, 6), axis=0, return_inverse=True); weld = weld.reshape(-1)  # corners the picture's seams pulled apart move as one
-links = np.r_[faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]
-links = weld[np.r_[links, links[:, ::-1]]]
-count = weld.max() + 1
-spread = coo_matrix((np.ones(len(links)), (links[:, 0], links[:, 1])), shape=(count, count)).tocsr()
-spread = spread.multiply(1 / np.maximum(spread.sum(1), 1)).tocsr()
-one = np.zeros((count, len(JOINTS))); one[weld] = pull / pull.sum(1, keepdims=True)
-for _ in range(5): one = 0.5 * one + 0.5 * (spread @ one)
-pull = one[weld]
+pull = skin.soften(pull)
 r, a = np.hypot(points[:, 0], points[:, 1] - AXIS(points[:, 2])), np.arctan2(points[:, 0], points[:, 1] - AXIS(points[:, 2])) % (2 * np.pi)
 upper = points[:, 1] > 1.6
 lip = smooth(0.5, 0.63, points[:, 2]) * upper
@@ -422,30 +249,10 @@ share = a / (2 * np.pi) * LIPS
 low = np.floor(share).astype(int)
 for i, w in ((low % LIPS, 1 - share % 1), ((low + 1) % LIPS, share % 1)):
     pull[np.arange(len(points)), name.index('lip0') + i] += lip * (w * w * (3 - 2 * w))
-best = np.argsort(-pull, 1)[:, :4]
-load = np.take_along_axis(pull, best, 1); load = load / load.sum(1, keepdims=True)
+skin.grip(pull)
 
 # --- Horn: teeth, claws and the quills down his back.
-horn = dict(p=[], n=[], c=[], j=[], w=[], f=[])
-skinned = cKDTree(points)
-def spike(root, bend, tip, r, colours, sides=7, steps=5):
-    k = np.linspace(0, 1, steps + 1)[:, None]
-    path = root * (1 - k) ** 2 + bend * 2 * k * (1 - k) + tip * k ** 2
-    way = unit(np.gradient(path, axis=0))
-    u = unit(np.cross(way, V(0.31, 0.2, 0.93) if abs(way[0] @ V(0.31, 0.2, 0.93)) < 0.9 else V(1, 0, 0))); v = np.cross(way, u)
-    ring = np.linspace(0, 2 * np.pi, sides, endpoint=False)
-    wide = r * (1 - k ** 1.25) + 0.0003
-    out = u[:, None] * np.cos(ring)[None, :, None] + v[:, None] * np.sin(ring)[None, :, None]
-    start = sum(map(len, horn['p']))
-    horn['p'].append((path[:, None] + out * wide[:, None]).reshape(-1, 3))
-    horn['n'].append(unit(out + way[:, None] * 0.18).reshape(-1, 3))
-    shades = np.stack([np.interp(k[:, 0], np.linspace(0, 1, len(colours)), [c[i] for c in colours]) for i in range(3)], -1) * rng.uniform(0.45, 1.05)
-    horn['c'].append(np.repeat(shades, sides, 0) * rng.uniform(0.72, 1.12, (len(path) * sides, 1)))
-    i = skinned.query(root)[1]
-    horn['j'].append(np.repeat(best[i:i + 1], len(path) * sides, 0)); horn['w'].append(np.repeat(load[i:i + 1], len(path) * sides, 0))
-    g = np.arange(steps * sides).reshape(steps, sides)
-    q = np.roll(g, -1, 1)
-    horn['f'].append(start + np.concatenate([np.stack([g, q, g + sides], -1), np.stack([q, q + sides, g + sides], -1)]).reshape(-1, 3))
+horn = Horn()
 TOOTH = [(0.035, 0.014, 0.011), (0.09, 0.045, 0.024), (0.27, 0.18, 0.085), (0.42, 0.32, 0.18), (0.50, 0.42, 0.28)]
 NAIL = [(0.09, 0.05, 0.035), (0.05, 0.03, 0.025), (0.02, 0.014, 0.012)]
 for ring, (z, many, long) in enumerate(zip(RINGS, (25, 24, 21, 18, 15, 12), (0.108, 0.088, 0.08, 0.068, 0.055, 0.04))):
@@ -455,53 +262,19 @@ for ring, (z, many, long) in enumerate(zip(RINGS, (25, 24, 21, 18, 15, 12), (0.1
         out, z2 = V(np.sin(q), np.cos(q), 0), z + rng.uniform(-0.006, 0.006)
         root = V(0, AXIS(z2), z2) + out * (np.interp(z2, *INNER) * 0.9 + 0.02)
         lean = V(np.cos(q), -np.sin(q), 0) * size * rng.uniform(-0.16, 0.16)
-        spike(root, root - out * size * 0.55 + V(0, 0, size * 0.4), root - out * size * 1.1 + lean + V(0, 0, size * (0.06 - 0.1 * (ring > 1))), size * 0.15, TOOTH, sides=8 if ring < 2 else 6)
+        horn.spike(skin, root, root - out * size * 0.55 + V(0, 0, size * 0.4), root - out * size * 1.1 + lean + V(0, 0, size * (0.06 - 0.1 * (ring > 1))), size * 0.15, TOOTH, sides=8 if ring < 2 else 6)
 for front, s, root, way, long, r in CLAWS:
-    spike(root, root + way * long * 0.55 + V(0, 0.012, 0), V(root[0], 0.004, root[2]) + V(way[0], 0, way[2]) * long, r, NAIL)
+    horn.spike(skin, root, root + way * long * 0.55 + V(0, 0.012, 0), V(root[0], 0.004, root[2]) + V(way[0], 0, way[2]) * long, r, NAIL)
 for i in range(64):
     c = back[1] + (back[-1] - back[1]) * rng.uniform(0, 1); c[1] = np.interp(c[2], back[:, 2], back[:, 1])
     side = rng.uniform(-0.07, 0.07)
     q = V(side, c[1] + 0.12, c[2])
-    for _ in range(12): q = q - unit(slope(field, q[None], 0.01))[0] * field(q[None])[0]
+    q = solid.onto(q[None])[0]
     way = unit(V(side * 5, 1, -0.55) + rng.normal(0, 0.12, 3)); size = rng.uniform(0.05, 0.16)
-    spike(q - way * 0.01, q + way * size * 0.55, q + way * size + V(0, 0, -size * 0.3), 0.0038, NAIL, sides=4, steps=3)
-horn = {k: np.concatenate(v) for k, v in horn.items()}
-say('horn', len(horn['f']), 'triangles')
-
-# --- One glTF file, with small numbers: a position is a share of REACH, which the bones undo.
-REACH = 2.5
-chunks, views, accessors = [], [], []
-def store(data, kind, part, count, target, stride=None, **more):
-    raw = data.tobytes(); raw += b'\0' * (-len(raw) % 4)
-    views.append(dict(buffer=0, byteOffset=sum(map(len, chunks)), byteLength=len(raw), **({'target': target} if target else {}), **({'byteStride': stride} if stride else {})))
-    chunks.append(raw)
-    accessors.append(dict(bufferView=len(views) - 1, componentType=part, count=count, type=kind, **more))
-    return len(accessors) - 1
-def corners(p, n, j, w):
-    q = np.zeros((len(p), 4), np.int16); q[:, :3] = np.round(p / REACH * 32767)
-    m = np.zeros((len(p), 4), np.int8); m[:, :3] = np.round(n * 127)
-    b = np.round(w * 255).astype(int); b[:, 0] += 255 - b.sum(1)
-    return dict(POSITION=store(q, 'VEC3', 5122, len(p), 34962, 8, normalized=True, min=q[:, :3].min(0).tolist(), max=q[:, :3].max(0).tolist()),
-                NORMAL=store(m, 'VEC3', 5120, len(p), 34962, 4, normalized=True), JOINTS_0=store(j.astype(np.uint8), 'VEC4', 5121, len(p), 34962), WEIGHTS_0=store(b.astype(np.uint8), 'VEC4', 5121, len(p), 34962, normalized=True))
-index = lambda f: store(f.astype(np.uint16).reshape(-1), 'SCALAR', 5123, f.size, 34963)
-body = corners(points, normals, best, load) | dict(TEXCOORD_0=store(np.round(uv * 65535).astype(np.uint16), 'VEC2', 5123, len(uv), 34962, normalized=True))
-colour = np.zeros((len(horn['c']), 4), np.uint8); colour[:, :3] = np.clip(horn['c'], 0, 1) * 255; colour[:, 3] = 255
-spikes = corners(horn['p'], horn['n'], horn['j'], horn['w']) | dict(COLOR_0=store(colour, 'VEC4', 5121, len(colour), 34962, normalized=True))
-undo = np.zeros((len(JOINTS), 16), np.float32)
-undo[:, [0, 5, 10]] = REACH; undo[:, 15] = 1; undo[:, 12:15] = -np.array([j[2] for j in JOINTS])
-nodes = [dict(name=n, translation=(at - (rest[up] if up else 0)).round(5).tolist(), children=[i for i, j in enumerate(JOINTS) if j[1] == n]) for n, up, at in JOINTS]
+    horn.spike(skin, q - way * 0.01, q + way * size * 0.55, q + way * size + V(0, 0, -size * 0.3), 0.0038, NAIL, sides=4, steps=3)
 # The eyes ride on the skull: `scale` is how big, and the turn is where each looks at rest.
+eyes = []
 for i, (c, look, r) in enumerate(EYES):
     half = unit(look + V(0, 0, 1)); q = np.r_[np.cross(V(0, 0, 1), half), half[2]]
-    nodes[name.index('head')]['children'].append(len(nodes))
-    nodes.append(dict(name=f'eye{i}', translation=(c - rest['head']).round(5).tolist(), rotation=q.round(5).tolist(), scale=[round(float(r), 5)] * 3))
-for n in nodes:
-    if n.get('children') == []: del n['children']
-nodes += [dict(name='skin', mesh=0, skin=0), dict(name='horn', mesh=1, skin=0)]
-doc = dict(asset=dict(version='2.0'), extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'], scene=0, scenes=[dict(nodes=[0, len(nodes) - 2, len(nodes) - 1])], nodes=nodes,
-           meshes=[dict(primitives=[dict(attributes=body, indices=index(faces))]), dict(primitives=[dict(attributes=spikes, indices=index(horn['f']))])],
-           skins=[dict(joints=list(range(len(JOINTS))), inverseBindMatrices=store(undo, 'MAT4', 5126, len(JOINTS), None))], bufferViews=views, accessors=accessors, buffers=[dict(byteLength=sum(map(len, chunks)))])
-text = json.dumps(doc, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
-data = b''.join(chunks)
-(OUT / 'body.glb').write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(text) + len(data)) + struct.pack('<II', len(text), 0x4E4F534A) + text + struct.pack('<II', len(data), 0x004E4942) + data)
-say('body.glb', (OUT / 'body.glb').stat().st_size // 1024, 'kB')
+    eyes.append(('head', dict(name=f'eye{i}', translation=c, rotation=q.round(5).tolist(), scale=[round(float(r), 5)] * 3)))
+write(OUT / 'body.glb', JOINTS, [('skin', skin)], horn.done(), eyes)
