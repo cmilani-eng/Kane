@@ -34,6 +34,7 @@ import {
   HUB_SUBTLE,
   LIVE_FILL,
   PILL_FILL,
+  WARNING_FILL,
   paintBackdrop,
   paintBlob,
   paintCardGlow,
@@ -536,6 +537,10 @@ export class GamePickerScene extends Phaser.Scene {
       const coverH = coverHeight(innerW, density);
       const picture = paintCover(this.coverFor(game), innerW, coverH, this.dpr);
       inner.add(this.addArt(picture, innerW, coverH, cardW / 2, pad + coverH / 2));
+      if (game.warning) {
+        const warning = this.pill(`⚠ ${t(game.warning)}`, WARNING_FILL, HUB_INK, 0, innerW - 12);
+        inner.add(warning.setPosition(cardW / 2, pad + coverH - warning.displayHeight / 2 - 6));
+      }
       y += coverH + afterCover;
     }
     if (tagW + 6 + staW <= innerW) {

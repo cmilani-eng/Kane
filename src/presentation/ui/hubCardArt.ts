@@ -20,6 +20,8 @@ export const HUB_ACCENT = '#7be0ff';
 export const PILL_FILL = { color: 0x78b4ff, alpha: 0.13 } as const;
 export const LIVE_FILL = { color: 0x7be0ff, alpha: 0.13 } as const;
 export const GOLD_FILL = { color: 0xffe28a, alpha: 0.13 } as const;
+/** A warning on top of a picture has to stand out from it. */
+export const WARNING_FILL = { color: 0xb3121f, alpha: 0.95 } as const;
 
 export const CARD_RADIUS = 24;
 /** Transparent margin around a painted card so its shadow and glow are not clipped. */

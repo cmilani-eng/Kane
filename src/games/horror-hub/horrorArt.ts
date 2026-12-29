@@ -518,3 +518,87 @@ export function paintGlow(): HTMLCanvasElement {
     ctx.fillRect(0, 0, 64, 64);
   });
 }
+
+/** A window at night, whole or with only the edges of the glass left in it. */
+export function paintWindow(broken: boolean): HTMLCanvasElement {
+  const size = 256;
+  return paint(size, size, (ctx) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, size);
+    sky.addColorStop(0, broken ? '#16305c' : '#0d1a33');
+    sky.addColorStop(1, broken ? '#4a72a8' : '#1c3154');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = broken ? '#f2f6ff' : '#c9d6ea';
+    ctx.beginPath();
+    ctx.arc(182, 72, 24, 0, Math.PI * 2);
+    ctx.fill();
+    // Bare trees.
+    ctx.strokeStyle = '#04070d';
+    const branch = (x: number, y: number, turn: number, long: number): void => {
+      if (long < 7) return;
+      const [tx, ty] = [x + Math.sin(turn) * long, y - Math.cos(turn) * long];
+      ctx.lineWidth = long / 6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      branch(tx, ty, turn - 0.5, long * 0.68);
+      branch(tx, ty, turn + 0.42, long * 0.72);
+    };
+    branch(66, size, 0.08, 76);
+    branch(216, size, -0.1, 50);
+
+    const bar = '#22160f';
+    if (broken) {
+      ctx.strokeStyle = 'rgba(235,245,255,0.9)';
+      ctx.fillStyle = 'rgba(190,220,255,0.5)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 28; i++) {
+        // Teeth of glass all the way round, pointing in.
+        const [side, along, deep] = [i % 4, 14 + Math.floor(i / 4) * 34, 20 + ((i * 37) % 5) * 13];
+        ctx.save();
+        ctx.translate(size / 2, size / 2);
+        ctx.rotate((side * Math.PI) / 2);
+        ctx.translate(-size / 2, -size / 2);
+        ctx.beginPath();
+        ctx.moveTo(along, 0);
+        ctx.lineTo(along + 36, 0);
+        ctx.lineTo(along + ((i * 13) % 34), 12 + deep);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = bar;
+      ctx.fillRect(size / 2 - 5, 0, 10, 58);
+      ctx.fillRect(0, size / 2 - 5, 44, 10);
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.beginPath();
+      ctx.moveTo(30, 230);
+      ctx.lineTo(150, 20);
+      ctx.lineTo(196, 20);
+      ctx.lineTo(76, 230);
+      ctx.fill();
+      ctx.fillStyle = bar;
+      ctx.fillRect(size / 2 - 5, 0, 10, size);
+      ctx.fillRect(0, size / 2 - 5, size, 10);
+    }
+    ctx.strokeStyle = '#3a261a';
+    ctx.lineWidth = 26;
+    ctx.strokeRect(0, 0, size, size);
+  });
+}
+
+/** The moon on the floor, through the four panes. */
+export function paintMoonlight(): HTMLCanvasElement {
+  return paint(64, 128, (ctx) => {
+    for (const [x, y] of [[4, 6], [35, 6], [4, 66], [35, 66]] as const) {
+      const pane = ctx.createLinearGradient(0, 128, 0, 0);
+      pane.addColorStop(0, 'rgba(150,190,255,0)');
+      pane.addColorStop(1, 'rgba(150,190,255,0.75)');
+      ctx.fillStyle = pane;
+      ctx.fillRect(x, y, 25, 54);
+    }
+  });
+}
