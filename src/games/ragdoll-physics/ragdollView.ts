@@ -7,7 +7,7 @@
  */
 import Phaser from 'phaser';
 import { LOOSE_SPRITES, balloonSprite, dummyPart, grown, rocketSprite, type Face } from './ragdollArt';
-import { sizeOf } from './ragdollDummies';
+import { roleOf, sizeOf } from './ragdollDummies';
 import { anchorPoint, type FigureEntity, type ThingEntity } from './ragdollEntities';
 import { PART_NAMES, type PartName } from './ragdollFigure';
 import { isDead } from './ragdollHealth';
@@ -179,7 +179,8 @@ export class RagdollView {
       const zoom = (left * figure.rig.size) / (sizeOf(figure.skin) * ART_SCALE);
       const middle = figure.rig.parts.chest.position;
       // In front of the boss's face, whichever of the two came first.
-      if (figure.swallowed > 0) for (const image of view.images) this.figureLayer.bringToTop(image);
+      // The wrestler's face stays in front of whoever lies across its shoulders.
+      if (figure.swallowed > 0 || roleOf(figure.skin) === 'wrestler') for (const image of view.images) this.figureLayer.bringToTop(image);
       figure.rig.list.forEach((body, i) => {
         const at = add(middle, scale(sub(body.position, middle), left));
         view.images[i].setPosition(at.x, at.y).setRotation(body.angle).setScale(zoom);

@@ -4,10 +4,11 @@
  *  - the white dummy with the red headband hoists it overhead and throws it across the room;
  *  - the rainbow boss lifts it to its mouth and swallows it (a strong one it must wear down first);
  *  - the zombie turns plain dummies into zombies;
- *  - the wrestler, a hero, throws the hostile ones as the white dummy throws everyone else;
+ *  - the wrestler, a hero, carries others along on its shoulder: it throws the hostile ones, and
+ *    sets the normal ones down again;
  *  - the fighters in STRIKES hit the other side: some from afar, some all around them at once;
  *  - the medic patches up whoever is worn down, and gets the fallen back up, but not the hostile ones;
- *  - the clown ties balloons on until its friend floats away;
+ *  - the clown ties balloons on others, but not on heroes, until they float away;
  *  - the footballer goes for loose objects instead, and kicks them across the room.
  *  - the scientist does the medic's work for everyone near it at once.
  * The DJ stays put: plain and white dummies nearby stop what they are doing and dance.
@@ -18,7 +19,7 @@
  */
 import type { Balance } from './ragdollBalance';
 import { velocityOf, type Anchor, type BalloonEntity, type Entity, type FigureEntity, type Room, type SimEvent, type SolidEntity, type ThingEntity } from './ragdollEntities';
-import { SECTIONS, isHostile, roleOf, skinOf, type Role } from './ragdollDummies';
+import { SECTIONS, isHero, isHostile, roleOf, skinOf, type Role } from './ragdollDummies';
 import { isDead } from './ragdollHealth';
 import { add, clamp, length, sub, type MBody, type Vec } from './ragdollMatter';
 import { THING_SPECS, type ThingId } from './ragdollThings';
@@ -70,6 +71,9 @@ const REST_MS: Record<Role, number> = {
   wrestler: 1300,
 };
 const LIFT_MS = 620;
+/** How long the wrestler has someone on its shoulder, and how close to a wall it walks with them. */
+const CARRY_MS = 2600;
+const WALL_GAP = 150;
 const WIND_UP_MS = 700;
 /** Half a plain dummy's width, and how much further than touching an arm reaches. */
 const HALF_WIDE = 23;
@@ -129,6 +133,7 @@ const MOVES = ['up', 'left', 'up', 'right'] as const;
 /** Chest to chest, how high the white dummy holds another; and from the boss's chest to its mouth. */
 const OVERHEAD = 72;
 const MOUTH = 25;
+const SHOULDER = 40;
 /** For this long after letting go the two pass through each other. */
 const PASS_MS = 450;
 /** How long the punching arm stays out. */
@@ -272,7 +277,7 @@ export class Characters {
     if (job.victim) {
       if (this.room.isHeld(job.victim) || (role !== 'boss' && isDead(job.victim))) this.drop(job);
       else this.lift(figure, role, job, job.victim, dtMs);
-      balance.act(figure.id, 0, job.victim ? 'up' : 'down');
+      balance.act(figure.id, job.victim && role === 'wrestler' ? this.carryWay(figure, job) : 0, job.victim ? 'up' : 'down');
       return;
     }
     job.rest = Math.max(0, job.rest - dtMs);
@@ -313,6 +318,13 @@ export class Characters {
     else this.strike(figure, role, job, target);
   }
 
+  /** With someone on its shoulder the wrestler walks on, but leaves itself room to throw. */
+  private carryWay(figure: FigureEntity, job: Job): number {
+    const { x } = figure.rig.parts.chest.position;
+    const ahead = job.dir > 0 ? this.room.width - x : x;
+    return job.ms > LIFT_MS && ahead > WALL_GAP && this.room.balance.canWalk(figure, job.dir) ? job.dir * WALK.wrestler : 0;
+  }
+
   /** The boss is slow: it raises its arms for a moment first, and lets the other one get up. */
   private windUp(figure: FigureEntity, job: Job, target: FigureEntity, dtMs: number): void {
     if (this.room.balance.stance(target.id) !== 'up') {
@@ -332,9 +344,11 @@ export class Characters {
     if (role === 'boss') return theirs !== 'boss';
     if (role === 'medic' || role === 'scientist') return !isHostile(other.skin) && other.health < other.full;
     if (isDead(other)) return false;
-    if (role === 'clown') return theirs !== 'boss' && theirs !== 'clown' && this.balloonsOn(other) < BALLOONS;
+    if (role === 'clown') return !isHero(other.skin) && theirs !== 'boss' && theirs !== 'clown' && this.balloonsOn(other) < BALLOONS;
     // The white dummy throws its own kind too, but nobody too strong for it.
     if (role === 'thrower') return theirs === 'thrower' || (!isHostile(other.skin) && other.full <= WORN_DOWN);
+    // The wrestler gives a normal dummy a ride, once that is back on its feet.
+    if (role === 'wrestler' && !isHostile(other.skin)) return !isHero(other.skin) && this.room.balance.stance(other.id) === 'up';
     // Everyone else takes on the other side.
     return isHostile(other.skin) !== HOSTILE_ROLES.has(role);
   }
@@ -350,8 +364,10 @@ export class Characters {
       // How high its chest is over the soles of this one.
       const high = from.y + 77 * figure.rig.size - at.y;
       if (high < -20 || high > 95 + 77 * Math.max(figure.rig.size, other.rig.size)) continue;
-      if (Math.abs(at.x - from.x) >= near || length(velocityOf(this.room.M, other)) > CATCH_SPEED) continue;
-      near = Math.abs(at.x - from.x);
+      // The wrestler sees to the hostile ones first.
+      const far = Math.abs(at.x - from.x) + (role === 'wrestler' && !isHostile(other.skin) ? this.room.width : 0);
+      if (far >= near || length(velocityOf(this.room.M, other)) > CATCH_SPEED) continue;
+      near = far;
       best = other;
     }
     return best;
@@ -491,8 +507,12 @@ export class Characters {
     job.ms += dtMs;
     this.room.balance.topple(victim.id);
     if (role === 'boss') victim.swallowed = clamp((job.ms / LIFT_MS - 0.5) * 2, 0, 1);
-    if (job.ms >= LIFT_MS) {
+    if (job.ms >= (role === 'wrestler' ? CARRY_MS : LIFT_MS)) {
       if (role === 'boss') this.swallow(figure, job, victim);
+      else if (role === 'wrestler' && !isHostile(victim.skin)) {
+        this.drop(job);
+        job.rest = REST_MS.wrestler;
+      }
       else this.hurl(figure, job, victim);
       return;
     }
@@ -500,7 +520,7 @@ export class Characters {
     const { Body } = this.room.M;
     const from = figure.rig.parts.chest.position;
     const { chest } = victim.rig.parts;
-    const above = role === 'boss' ? MOUTH * figure.rig.size : OVERHEAD;
+    const above = role === 'boss' ? MOUTH * figure.rig.size : role === 'wrestler' ? SHOULDER : OVERHEAD;
     const way: Vec = {
       x: clamp((from.x - chest.position.x) * 0.16, -9, 9),
       y: clamp((from.y - above - chest.position.y) * 0.16, -9, 9),
