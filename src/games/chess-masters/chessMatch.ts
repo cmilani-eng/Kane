@@ -29,8 +29,7 @@ import {
   type PowerKind,
 } from './chessCore';
 import { nextRandom } from './chessRandom';
-import { applyAction, findLegalAction, isDeadMaterial, isInCheck, positionKey, positionStatus } from './chessRules';
-import { ABILITY } from './chessUpgrades';
+import { ATTACK_UPGRADES, applyAction, findLegalAction, isDeadMaterial, isInCheck, positionKey, positionStatus } from './chessRules';
 
 export const MODES = ['classic', 'powerup', 'upgrades', 'blitz'] as const;
 export type Mode = (typeof MODES)[number];
@@ -212,7 +211,7 @@ export function canStillMate(pos: Position, side: Color): boolean {
   }
   if (mine.length === 0) return false;
   const loneMinor = mine.length === 1 && (mine[0] === KNIGHT || mine[0] === BISHOP);
-  const attackUpgrade = (pos.upgrades[side] & (ABILITY.longLeap | ABILITY.sideSlip | ABILITY.vault)) !== 0;
+  const attackUpgrade = (pos.upgrades[side] & (ATTACK_UPGRADES[mine[0]!] ?? 0)) !== 0;
   // Against a bare king, one knight or bishop is not enough.
   return !(loneMinor && theirs === 0 && !attackUpgrade);
 }
