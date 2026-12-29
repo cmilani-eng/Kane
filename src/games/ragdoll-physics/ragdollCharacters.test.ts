@@ -259,8 +259,8 @@ describe('the DJ', () => {
 });
 
 describe('the sections', () => {
-  it('have every dummy once: 7 hostile, 10 heroes, and 9 plain colours, the clown and the DJ besides the mix', () => {
-    expect([SECTIONS.hostile.length, SECTIONS.heroes.length, SECTIONS.normal.length]).toEqual([7, 10, 12]);
+  it('have every dummy once: 7 hostile, 9 heroes, and 9 plain colours, the clown, the footballer and the DJ besides the mix', () => {
+    expect([SECTIONS.hostile.length, SECTIONS.heroes.length, SECTIONS.normal.length]).toEqual([7, 9, 13]);
     const skins = Object.values(SECTIONS).flat().filter((choice) => choice !== 'mix') as number[];
     expect(skins.sort((a, b) => a - b)).toEqual(SKINS.map((_, i) => i));
   });
