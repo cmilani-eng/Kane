@@ -100,6 +100,7 @@ export function drawActors2d(
           pose: sample.pose,
           phase: sample.phase,
           facing: sample.facing,
+          turned: sample.turned,
           stretch: sample.stretch,
           outline: halo,
         }),

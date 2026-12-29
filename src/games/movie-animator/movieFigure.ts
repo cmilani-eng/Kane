@@ -26,6 +26,8 @@ export interface FigureLook {
   readonly pose: PoseId;
   readonly phase: number;
   readonly facing?: 1 | -1;
+  /** The player turned the figure, so it is drawn side-on: face pushed over, a nose, longer toes. */
+  readonly turned?: boolean;
   readonly stretch?: number;
   /** Outline colour: dark on a bright set, pale on a night one. */
   readonly outline?: number;
@@ -197,12 +199,19 @@ function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
   }
 }
 
-function faceShapes(pose: PoseId, j: FigureJoints): Shape[] {
-  const at = headSpace(j);
+function faceShapes(pose: PoseId, j: FigureJoints, turned: boolean, skin: number): Shape[] {
+  const whole = headSpace(j);
+  // Side-on, the whole face slides towards the way the figure looks.
+  const at = (x: number, y: number): [number, number] => whole(x + (turned ? 0.34 : 0), y);
   const r = j.headR;
   const ink = 0x16202f;
   const { mouth, eyes } = faceFor(pose);
   const out: Shape[] = [];
+  if (turned) {
+    // A nose poking past the head shows the way it faces even from far off.
+    const [nx, ny] = whole(1.1, 0.2);
+    out.push({ k: 'disc', x: nx, y: ny, r: r * 0.26, c: skin });
+  }
   // The face sits a little towards the way the figure looks.
   for (const ex of [-0.12, 0.52]) {
     const [x, y] = at(ex, -0.02);
@@ -270,10 +279,17 @@ export function figureShapes(cx: number, cy: number, scale: number, look: Figure
   });
   const foot = (side: 'L' | 'R', tint: number, w: number): Shape => ({
     k: 'line',
-    p: [...j[`foot${side}`], ...j[`toe${side}`]],
+    p: [...j[`foot${side}`], ...toe(side)],
     w,
     c: tint,
   });
+  // Side-on feet are longer, both pointing the way the figure faces.
+  const toe = (side: 'L' | 'R'): [number, number] => {
+    const [fx, fy] = j[`foot${side}`];
+    const [tx, ty] = j[`toe${side}`];
+    const reach = look.turned ? 1.7 : 1;
+    return [fx + (tx - fx) * reach, fy + (ty - fy) * reach];
+  };
   const spine: number[] = [...j.neck, ...j.hip];
   const waist: number[] = [j.hip[0] + (j.neck[0] - j.hip[0]) * 0.22, j.hip[1] + (j.neck[1] - j.hip[1]) * 0.22, ...j.hip];
 
@@ -298,7 +314,7 @@ export function figureShapes(cx: number, cy: number, scale: number, look: Figure
   shapes.push({ k: 'line', p: [...j.neck, ...j.head], w: limb, c: skin });
   shapes.push({ k: 'disc', x: j.head[0], y: j.head[1], r: j.headR * 1.12, c: skin });
   shapes.push(...hairShapes(look.variant, j, color));
-  shapes.push(...faceShapes(look.pose, j));
+  shapes.push(...faceShapes(look.pose, j, look.turned ?? false, skin));
   shapes.push(arm('R', shade(color, 0.12), limb));
   shapes.push({ k: 'disc', x: j.handR[0], y: j.handR[1], r: limb * 0.72, c: skin });
   return shapes;
