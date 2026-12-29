@@ -10,8 +10,11 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 
 | Path | Intent |
 |------|--------|
-| `movieBoard/$id` | Movie Animator's shared board ([movie-board.md](movie-board.md)): any signed-in user, a guest included, may add one packed movie in their own name; nobody may change one; only its poster may remove it; reads are the newest 24 |
+| `movieBoard/$id` | Movie Animator's shared board ([movie-board.md](movie-board.md)): any signed-in user, a guest included, may add one packed movie in their own name; nobody may change one; only its poster or an owner may remove it; a banned account may not add; lists are the newest 24, single posts by id |
 | `movieReports/$id/$uid` | A signed-in user's report of a movie on that board: their own entry only, `true` only, for a movie that exists; not readable by clients |
+| `movieOwners/$uid` | The site owner's accounts, written only in the Firebase console; each signed-in user may read only their own entry |
+| `movieShelf/$shelf/$id` | The owner's two lists of posts (`forYou`, `owner`): any signed-in user may read; only an owner may write, `true` only, for a movie that exists |
+| `movieBanned/$uid` | Accounts the owner banned from posting to the board: only an owner may write; not readable by clients |
 | `lobbies/$code` | Friend lobby create/join (`hostUid` must be `auth.uid` on create; guest may only seat themselves as `full`; host alone closes) |
 | `matches/$matchId` | Lockstep over RTDB or WebRTC: `cmd`/`ready`/`hash` (RTDB fallback), `presence`, setup/guestSpecies, and `signal` (WebRTC SDP/ICE/transport) |
 | `stats/summaries/$id` | Per-match summary write by owner (mirrors local `#/admin` payloads) |

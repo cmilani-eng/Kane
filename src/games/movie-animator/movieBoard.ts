@@ -13,6 +13,11 @@
  * down. Anyone signed in can report a movie: the report is filed for the site owner and the movie
  * is hidden on the reporter's own device.
  *
+ * The site owner is any account listed under `movieOwners`, which only the Firebase console can
+ * write. The owner picks posts for the For you shelf, has their own posts listed on the Owner's
+ * videos shelf, and can ban a post: it is removed for everyone and its maker can post no more.
+ * The rules enforce all of it; the game only hides the owner's keys from everyone else.
+ *
  * shortcut: a report hides the movie only for the reporter, and a guest can post as often as they
  * like; the owner reads `movieReports` and removes records in the Firebase console. Hide a movie
  * for everyone after a few reports if the board gets real traffic.
@@ -39,7 +44,12 @@ export interface BoardEntry {
   readonly movie: Movie;
   /** Posted from this account, so it can be deleted from here. */
   readonly mine: boolean;
+  /** The account that posted it (an id, not a name): what the owner's ban blocks. */
+  readonly uid: string;
 }
+
+/** The owner's two lists of posts: the ones picked for everyone, and the owner's own. */
+export type Shelf = 'forYou' | 'owner';
 
 /** Who is using the board: a sign-in token and the account's id. */
 export interface BoardUser {
@@ -148,7 +158,100 @@ export async function postToBoard(
     // The server stamps the time, so a post cannot claim to be from another day.
     body: JSON.stringify({ c: code, t: { '.sv': 'timestamp' }, u: user.uid }),
   });
-  return response ? 'posted' : 'failed';
+  if (!response) return 'failed';
+  // The owner's own posts are also listed on the Owner's videos shelf.
+  const posted = (await response.json().catch(() => null)) as { name?: unknown } | null;
+  if (typeof posted?.name === 'string' && (await isBoardOwner(databaseUrl, user, fetchFn))) {
+    await setOnShelf(databaseUrl, user, 'owner', posted.name, true, fetchFn);
+  }
+  return 'posted';
+}
+
+/** One record read off the board as an entry, or null when it is hidden here or not a sound movie. */
+async function entryOf(key: string, value: unknown, user: BoardUser, hidden: ReadonlySet<string>): Promise<BoardEntry | null> {
+  const record = value as { c?: unknown; u?: unknown } | null;
+  const code = record?.c;
+  if (hidden.has(key) || typeof code !== 'string' || code.length > BOARD_CODE_MAX) return null;
+  const movie = await decodeMovie(code);
+  return movie ? { key, movie, mine: record?.u === user.uid, uid: typeof record?.u === 'string' ? record.u : '' } : null;
+}
+
+/** True for the site owner: an account listed under `movieOwners`, which only the Firebase console can write. */
+export async function isBoardOwner(
+  databaseUrl: string,
+  user: BoardUser,
+  fetchFn: FetchLike = (url, init) => fetch(url, init),
+): Promise<boolean> {
+  const response = await send(fetchFn, boardUrl(databaseUrl, { auth: user.token }, `movieOwners/${user.uid}`), { method: 'GET' });
+  return response !== null && (await response.json().catch(() => null)) === true;
+}
+
+/** The posts on one of the owner's shelves, newest first; null when it cannot be reached. */
+export async function readShelf(
+  databaseUrl: string,
+  user: BoardUser,
+  shelf: Shelf,
+  fetchFn: FetchLike = (url, init) => fetch(url, init),
+  storage: StorageLike | null = deviceStorage(),
+): Promise<BoardEntry[] | null> {
+  const list = await send(fetchFn, boardUrl(databaseUrl, { auth: user.token }, `movieShelf/${shelf}`), { method: 'GET' });
+  if (!list) return null;
+  const ids: unknown = await list.json().catch(() => undefined);
+  if (ids === undefined) return null;
+  // Twice a board's worth is asked for, so posts since deleted do not leave the shelf short.
+  const keys = Object.keys(ids && typeof ids === 'object' ? ids : {})
+    .filter((key) => KEY_SHAPE.test(key))
+    .sort()
+    .reverse()
+    .slice(0, BOARD_READ * 2);
+  const hidden = new Set(hiddenKeys(storage));
+  const entries = await Promise.all(
+    keys.map(async (key) => {
+      const response = await send(fetchFn, boardUrl(databaseUrl, { auth: user.token }, `movieBoard/${key}`), { method: 'GET' });
+      return response ? entryOf(key, await response.json().catch(() => null), user, hidden) : null;
+    }),
+  );
+  return entries.filter((entry): entry is BoardEntry => entry !== null).slice(0, BOARD_READ);
+}
+
+/** Owner only: puts a post on a shelf or takes it off. False when it could not be done. */
+export async function setOnShelf(
+  databaseUrl: string,
+  user: BoardUser,
+  shelf: Shelf,
+  key: string,
+  on: boolean,
+  fetchFn: FetchLike = (url, init) => fetch(url, init),
+): Promise<boolean> {
+  if (!KEY_SHAPE.test(key)) return false;
+  const url = boardUrl(databaseUrl, { auth: user.token }, `movieShelf/${shelf}/${key}`);
+  const init = on ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true' } : { method: 'DELETE' };
+  return (await send(fetchFn, url, init)) !== null;
+}
+
+/**
+ * Owner only: takes a post off the board for everyone and stops the account that made it from
+ * posting again. False when the post could not be removed.
+ *
+ * shortcut: the maker's other posts stay up until each is banned or deleted; sweep them here if
+ * one account floods the board.
+ */
+export async function banFromBoard(
+  databaseUrl: string,
+  user: BoardUser,
+  entry: Pick<BoardEntry, 'key' | 'uid'>,
+  fetchFn: FetchLike = (url, init) => fetch(url, init),
+): Promise<boolean> {
+  if (/^[A-Za-z0-9]{1,128}$/.test(entry.uid)) {
+    await send(fetchFn, boardUrl(databaseUrl, { auth: user.token }, `movieBanned/${entry.uid}`), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: 'true',
+    });
+  }
+  // Off the shelves first: once the post is gone the rules no longer let it be listed, only unlisted.
+  await Promise.all((['forYou', 'owner'] as const).map((shelf) => setOnShelf(databaseUrl, user, shelf, entry.key, false, fetchFn)));
+  return deleteFromBoard(databaseUrl, user, entry.key, fetchFn);
 }
 
 /** The newest movies on the board, newest first; null when the board cannot be reached. */
@@ -169,16 +272,13 @@ export async function readBoard(
   const hidden = new Set(hiddenKeys(storage));
   const entries: BoardEntry[] = [];
   for (const [key, value] of Object.entries(data && typeof data === 'object' ? data : {})) {
-    const record = value as { c?: unknown; u?: unknown } | null;
-    const code = record?.c;
-    if (hidden.has(key) || typeof code !== 'string' || code.length > BOARD_CODE_MAX) continue;
-    const movie = await decodeMovie(code);
-    if (movie) entries.push({ key, movie, mine: record?.u === user.uid });
+    const entry = await entryOf(key, value, user, hidden);
+    if (entry) entries.push(entry);
   }
   return entries.sort((a, b) => (a.key < b.key ? 1 : -1));
 }
 
-/** Takes one of the player's own movies off the board. False when it could not be done. */
+/** Takes one of the player's own movies off the board (the owner: anyone's). False when it could not be done. */
 export async function deleteFromBoard(
   databaseUrl: string,
   user: BoardUser,
