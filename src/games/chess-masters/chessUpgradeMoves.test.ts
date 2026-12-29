@@ -13,6 +13,7 @@ import {
   otherColor,
   parseFen,
   setFrozen,
+  startPosition,
   typeOf,
   type Color,
   type PieceType,
@@ -49,6 +50,28 @@ describe('pawn upgrades', () => {
     const pos = position('4r2k/4P3/8/8/8/8/8/K7 w - - 0 1', white('spearhead'));
     expect(findLegalAction(pos, move('e7', 'e8', { promo: QUEEN }))).not.toBeNull();
   });
+
+  it('Charge advances two empty squares from any rank, but never onto the last one', () => {
+    const at = (fen: string): string[] => destinations(position(fen, white('charge')), 'e4');
+    expect(at('4k3/8/8/8/4P3/8/8/4K3 w - - 0 1')).toEqual(['e5', 'e6']);
+    expect(at('4k3/8/4p3/8/4P3/8/8/4K3 w - - 0 1')).toEqual(['e5']);
+    expect(at('4k3/8/8/4p3/4P3/8/8/4K3 w - - 0 1')).toEqual([]);
+    expect(destinations(position('7k/8/4P3/8/8/8/8/4K3 w - - 0 1', white('charge')), 'e6')).toEqual(['e7']);
+    const black = position('4k3/8/8/4p3/8/4p3/8/K7 b - - 0 1', { upgrades: [[], ['charge']] });
+    expect(destinations(black, 'e5')).toEqual(['e4']);
+    expect(destinations(black, 'e3')).toEqual(['e2']);
+  });
+
+  it('a Charge can be taken en passant', () => {
+    const pos = position('4k3/3p4/8/8/4P3/8/8/4K3 w - - 0 1', white('charge'));
+    const next = applyAction(pos, findLegalAction(pos, move('e4', 'e6'))!);
+    expect(destinations(next, 'd7')).toContain('e6');
+    const passed = position('4k3/8/3p4/8/4P3/8/8/4K3 w - - 0 1', white('charge'));
+    const after = applyAction(passed, findLegalAction(passed, move('e4', 'e6'))!);
+    expect(destinations(after, 'd6')).toEqual(['d5', 'e5']);
+    const taken = applyAction(after, findLegalAction(after, move('d6', 'e5'))!);
+    expect(taken.board[sq('e6')]).toBe(0);
+  });
 });
 
 describe('knight upgrades', () => {
@@ -67,6 +90,14 @@ describe('knight upgrades', () => {
     const fen = '8/8/8/8/3N1k2/8/8/4K3 b - - 0 1';
     expect(checks(fen)).toBe(false);
     expect(checks(fen, 'longLeap')).toBe(true);
+  });
+
+  it('Camel Jump goes three and one over anything, captures and gives check', () => {
+    const jumps = destinations(position('4k3/4r3/3P4/2PPP3/2PNP3/2PPP3/8/K7 w - - 0 1', white('camel')), 'd4');
+    expect(jumps).toEqual(expect.arrayContaining(['e7', 'c7', 'a3', 'a5', 'g3', 'g5', 'c1', 'e1']));
+    const fen = '8/4k3/8/8/3N4/8/8/4K3 b - - 0 1';
+    expect(checks(fen)).toBe(false);
+    expect(checks(fen, 'camel')).toBe(true);
   });
 });
 
@@ -90,6 +121,13 @@ describe('bishop upgrades', () => {
   it('Vault adds no second copy of a square the bishop can already slide to', () => {
     const pos = position('4k3/8/8/8/3B4/8/8/4K3 w - - 0 1', white('vault'));
     expect(pseudoMoves(pos).filter((m) => m.from === sq('d4') && m.to === sq('f6'))).toHaveLength(1);
+  });
+
+  it('Paladin jumps and gives check like a knight', () => {
+    const fen = '8/8/4k3/8/3B4/8/8/4K3 b - - 0 1';
+    expect(checks(fen)).toBe(false);
+    expect(checks(fen, 'paladin')).toBe(true);
+    expect(destinations(position('4k3/8/8/8/3B4/8/8/K7 w - - 0 1', white('paladin')), 'd4')).toContain('e6');
   });
 });
 
@@ -117,9 +155,40 @@ describe('rook upgrades', () => {
     expect(checks('4k3/8/8/4P3/8/4P3/8/K3R3 b - - 0 1', 'tunnel')).toBe(false);
     expect(checks('4k3/8/8/8/8/4p3/8/K3R3 b - - 0 1', 'tunnel')).toBe(false);
   });
+
+  it('Cannon captures over one piece of either side, and only captures there', () => {
+    for (const screen of ['p', 'P']) {
+      const fen = `4k3/4r3/8/8/8/4${screen}3/8/K3R3`;
+      expect(destinations(position(`${fen} w - - 0 1`), 'e1')).not.toContain('e7');
+      const moves = destinations(position(`${fen} w - - 0 1`, white('cannon')), 'e1');
+      expect(moves).toContain('e7');
+      expect(moves).not.toContain('e4');
+      const open = `4k3/8/8/8/8/4${screen}3/8/K3R3 b - - 0 1`;
+      expect(checks(open)).toBe(false);
+      expect(checks(open, 'cannon')).toBe(true);
+    }
+    expect(checks('4k3/8/8/4p3/8/4p3/8/K3R3 b - - 0 1', 'cannon')).toBe(false);
+  });
+
+  it('Tunnel and Cannon together list each move once', () => {
+    const pos = position('4k3/4r3/8/8/8/4P3/8/K3R3 w - - 0 1', white('tunnel', 'cannon'));
+    const ends = pseudoMoves(pos).filter((m) => m.from === sq('e1')).map((m) => m.to);
+    expect(new Set(ends).size).toBe(ends.length);
+    expect(ends).toEqual(expect.arrayContaining([sq('e4'), sq('e7')]));
+  });
 });
 
-describe('queen upgrade', () => {
+describe('queen upgrades', () => {
+  it('Royal Vault jumps two squares any way over a piece and gives check through it', () => {
+    for (const fen of ['8/8/3k4/3p4/3Q4/8/8/7K b - - 0 1', '8/8/5k2/4p3/3Q4/8/8/7K b - - 0 1']) {
+      expect(checks(fen)).toBe(false);
+      expect(checks(fen, 'royalVault')).toBe(true);
+    }
+    const moves = destinations(position('4k3/8/8/3pp3/3Q4/8/8/7K w - - 0 1', white('royalVault')), 'd4');
+    expect(moves).toEqual(expect.arrayContaining(['d6', 'f6']));
+    expect(moves).not.toContain('d7');
+  });
+
   it('Amazon jumps and gives check like a knight', () => {
     const fen = '8/8/8/4k3/8/3Q4/8/7K b - - 0 1';
     expect(checks(fen)).toBe(false);
@@ -130,6 +199,13 @@ describe('queen upgrade', () => {
 });
 
 describe('upgrades and the end of the game', () => {
+  it('starts nobody in check, even with every upgrade', () => {
+    const everything = maskOf(UPGRADE_IDS);
+    const pos = startPosition([everything, everything]);
+    expect(isInCheck(pos, 0)).toBe(false);
+    expect(isInCheck(pos, 1)).toBe(false);
+  });
+
   it('can turn a stalemate into checkmate', () => {
     const fen = '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1';
     expect(positionStatus(position(fen))).toBe('stalemate');
@@ -171,6 +247,8 @@ describe('upgrades and the end of the game', () => {
     expect(isDeadMaterial(position(knight, white('trot')))).toBe(true);
     expect(isDeadMaterial(position(knight, white('longLeap')))).toBe(false);
     expect(isDeadMaterial(position('4k3/8/8/8/8/8/8/4KB2 w - - 0 1', white('vault')))).toBe(false);
+    expect(isDeadMaterial(position(knight, white('camel')))).toBe(false);
+    expect(isDeadMaterial(position('4k3/8/8/8/8/8/8/4KB2 w - - 0 1', white('paladin')))).toBe(false);
   });
 });
 
