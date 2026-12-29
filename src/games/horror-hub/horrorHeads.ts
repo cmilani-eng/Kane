@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint, paintEye, paintGlow, paintHide, paintSignal, paintStatic } from './horrorArt';
+import { paint, paintGlow, paintHide, paintSignal, paintStatic } from './horrorArt';
 
 export interface Head {
   readonly group: THREE.Group;
@@ -307,76 +307,6 @@ export function skullHead(clown = false): Head {
       gullet.position.set(0, -0.15 - open * 0.085, 0.035);
       gullet.scale.set(0.112, 0.055 + open * 0.1, 0.112);
       for (const eye of eyes) eye.scale.setScalar((clown ? 0 : 0.055) + rage * 0.02);
-    },
-  };
-}
-
-/** One huge sore eye. Stare at it and the pupil opens, and there are teeth round the inside. */
-export function eyeHead(iris: string): Head {
-  const R = 0.33;
-  const group = new THREE.Group();
-  const bare = paintEye(iris, 0);
-  let wide = 8;
-  const eye = moving(512, 256, (ctx) => {
-    ctx.drawImage(bare, 0, 0);
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.arc(256, 128, wide, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  const ball = mesh(new THREE.SphereGeometry(R, 48, 32), new THREE.MeshPhongMaterial({ map: eye.map, specular: 0x5a5a5a, shininess: 160, emissive: 0x14110c }));
-  // A sphere's picture is centred on +x: turn it to the front.
-  ball.rotation.y = -Math.PI / 2;
-
-  const flesh = hide(0x57424a, 0.45);
-  const lash = new THREE.MeshBasicMaterial({ color: 0x050305 });
-  const lids = ([1, -1] as const).map((side) => {
-    const lid = new THREE.Group();
-    const skin = new THREE.SphereGeometry(R * 1.06, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2);
-    // Folds that run round the lid, heavier at its edge.
-    const at = skin.getAttribute('position');
-    for (let i = 0; i < at.count; i++) {
-      const k = at.getY(i) / R;
-      const fold = 1 + Math.sin(k * 26 + at.getX(i) * 9) * 0.016 + Math.exp(-k * 14) * 0.05;
-      at.setXYZ(i, at.getX(i) * fold, at.getY(i) * fold, at.getZ(i) * fold);
-    }
-    skin.computeVertexNormals();
-    const hairs = Array.from({ length: 23 }, (_, i) => {
-      const a = (i / 22 - 0.5) * 2.3;
-      const from = point(Math.sin(a) * R * 1.1, 0, Math.cos(a) * R * 1.1);
-      const to = point(Math.sin(a * 1.12) * R * 1.42, 0.05 + Math.sin(i * 4) * 0.03, Math.cos(a) * R * 1.38);
-      return bone(from, to, 0.006, 0.0008);
-    });
-    lid.add(mesh(skin, flesh), mesh(mergeGeometries(hairs), lash));
-    if (side < 0) lid.rotation.z = Math.PI;
-    group.add(lid);
-    return lid;
-  });
-
-  const fangs = mergeGeometries(
-    Array.from({ length: 22 }, (_, i) => {
-      const a = (i / 22) * Math.PI * 2;
-      const [from, to] = [0.62, 0.62 - 0.3 - Math.abs(Math.sin(i * 5.1)) * 0.14];
-      const on = (turn: number, r: number) => point(Math.cos(a) * Math.sin(turn) * r, Math.sin(a) * Math.sin(turn) * r, Math.cos(turn) * r);
-      return bone(on(from, R * 0.99), on(to, R * 1.1), 0.017, 0.001);
-    }),
-  );
-  const maw = mesh(fangs, new THREE.MeshPhongMaterial({ color: 0xc4b27c, specular: 0x999999, shininess: 70 }));
-  group.add(ball, maw);
-
-  return {
-    group,
-    animate(time, rage) {
-      wide = 8 + rage * 46 + (rage > 0.02 ? Math.sin(time * 9) * 1.5 : 0);
-      eye.tick(time);
-      // The teeth come up out of the edge of the pupil in the second half of a stare.
-      const out = THREE.MathUtils.smoothstep(rage, 0.45, 0.95);
-      maw.visible = out > 0.01;
-      maw.scale.set(1, 1, 0.8 + out * 0.2);
-      const shut = Math.max(0, 1 - Math.abs((time % 6.1) - 5.8) / 0.16) * (1 - rage);
-      const gape = 0.52 + rage * 0.42 + Math.sin(time * 0.7) * 0.03;
-      lids[0]!.rotation.x = THREE.MathUtils.lerp(-gape, 0.05, shut);
-      lids[1]!.rotation.x = THREE.MathUtils.lerp(gape + 0.06, 0, shut);
     },
   };
 }

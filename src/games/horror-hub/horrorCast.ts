@@ -1,13 +1,12 @@
 /**
- * Horror Hub — the four monsters and the party guests, built from simple shapes. Each stands on
- * y = 0 and faces +z. The last monster has three heads, and holds up the one whose rule it is
- * using, so the player can tell what to do.
+ * Horror Hub — three of the monsters and the party guests, built from simple shapes. Each stands on
+ * y = 0 and faces +z. The last story's creature is in horrorUnknown.ts.
  *
  * Called by: ./horrorWorld.ts
  */
 import * as THREE from 'three';
 import { paintBalloon, paintCostume } from './horrorArt';
-import { eyeHead, hand, hide, limb, lit, mesh, neck, screenHead, shine, skullHead, snow, texture, type Head, type Limb } from './horrorHeads';
+import { hand, hide, limb, lit, mesh, neck, screenHead, skullHead, snow, texture } from './horrorHeads';
 import type { Brain, StoryId } from './horrorRules';
 
 export interface Mood {
@@ -15,6 +14,12 @@ export interface Mood {
   readonly brain: Brain;
   /** 0..1: how worked up he is. 1 is caught. */
   readonly rage: number;
+  /** Where the player's eyes are, for a monster who follows them. */
+  readonly to?: THREE.Vector3;
+  /** Whether there is nothing to see him by but his eyes. */
+  readonly dark?: boolean;
+  /** How far below the floor he stands: only his front half is out of it. */
+  readonly sunk?: number;
 }
 
 export interface Monster {
@@ -244,104 +249,12 @@ function clown(): Monster {
   };
 }
 
-function theUnknown(): Monster {
-  const group = new THREE.Group();
-  const flesh = hide(0x3a2832, 0.22);
-  const bulk = new THREE.Group();
-  bulk.position.y = 1.12;
-  const lump = new THREE.SphereGeometry(0.52, 48, 36);
-  const points = lump.getAttribute('position');
-  for (let i = 0; i < points.count; i++) {
-    const [x, y, z] = [points.getX(i), points.getY(i), points.getZ(i)];
-    // Ribs round a swollen middle, sunk where the mouth is.
-    const ribs = 1 + Math.sin(y * 34 + Math.abs(x) * 9) * 0.035 + Math.sin(x * 8) * Math.sin(y * 7 + 1) * Math.sin(z * 8 + 2) * 0.22;
-    const sunk = z > 0 ? 1 - 0.16 * Math.exp(-(x * x + (y + 0.05) ** 2) / 0.05) : 1;
-    points.setXYZ(i, x * ribs * 0.95, y * ribs * 1.2, z * ribs * sunk);
-  }
-  lump.computeVertexNormals();
-  // A mouth that runs down the front of it, with the teeth coming in from both sides.
-  const gullet = mesh(new THREE.SphereGeometry(1, 20, 16), new THREE.MeshBasicMaterial({ color: 0x020103 }), 0, -0.04, 0.34);
-  const enamel = new THREE.MeshPhongMaterial({ color: 0xb8a878, specular: 0x888888, shininess: 60 });
-  const jaws = [-1, 1].map((side) => {
-    const jaw = new THREE.Group();
-    for (let i = 0; i < 9; i++) {
-      const k = (i / 8) * 2 - 1;
-      const fang = mesh(new THREE.ConeGeometry(0.02, 0.17 * (1 - k * k * 0.5), 6), enamel, side * 0.015, k * 0.37 - 0.04, 0.5 - k * k * 0.1);
-      fang.rotation.z = side * (Math.PI / 2 + k * 0.4 * side);
-      jaw.add(fang);
-    }
-    bulk.add(jaw);
-    return jaw;
-  });
-  bulk.add(mesh(lump, flesh), gullet);
-
-  // Pinpricks of light all over it, going out and coming back.
-  const sparks = Array.from({ length: 16 }, (_, i) => {
-    const [across, up] = [Math.sin(i * 2.4) * 1.25, Math.cos(i * 1.7) * 0.85];
-    const spark = shine(0xffd9a0, 0.05 + (i % 3) * 0.02, Math.sin(across) * Math.cos(up) * 0.58, Math.sin(up) * 0.64, Math.cos(across) * Math.cos(up) * 0.56);
-    bulk.add(spark);
-    return spark;
-  });
-
-  // It walks on hands.
-  const legs: Limb[] = [-0.5, -1.25, -2.2, 0.5, 1.25, 2.2].map((way) => {
-    const hip = new THREE.Group();
-    hip.position.y = 1.2;
-    hip.rotation.y = way;
-    const leg = limb(flesh, 0.95, 1.62, 0.07, 0, 0, 0.32);
-    const foot = hand(flesh, 1.25);
-    foot.rotation.x = -1.35;
-    leg.end.add(foot);
-    hip.add(leg.top);
-    group.add(hip);
-    return leg;
-  });
-
-  const heads: Record<string, Head> = { statue: screenHead(), hunter: skullHead(), watcher: eyeHead('#8c2a22') };
-  const order: Brain[] = ['statue', 'hunter', 'watcher'];
-  const necks = order.map(() => neck(flesh, 0.07));
-  group.add(bulk, ...order.map((brain) => heads[brain]!.group), ...necks.map((one) => one.bones));
-  const places = order.map(() => new THREE.Vector4(0, 1.6, 0, 0.6));
-  const root = at(0, 1.5, 0.05);
-
-  return {
-    group,
-    face: (brain) => heads[brain]!.group,
-    animate(time, { walking, brain, rage }) {
-      bulk.scale.setScalar(1 + Math.sin(time * 2.2) * 0.03);
-      const gape = 0.25 + Math.sin(time * 1.6) * 0.12 + rage * 0.6;
-      gullet.scale.set(0.05 + gape * 0.16, 0.4, 0.17);
-      jaws.forEach((jaw, i) => (jaw.position.x = (i ? 1 : -1) * (0.05 + gape * 0.17)));
-      sparks.forEach((spark, i) => (spark.material.opacity = Math.max(0, Math.sin(time * 0.9 + i * 2.1)) * 0.9));
-      const beat = walking ? jerky(time) * 13 : time * 1.3;
-      legs.forEach((leg, i) => {
-        const swing = Math.sin(beat + i * 2.1) * (walking ? 0.2 : 0.02);
-        leg.top.rotation.x = -2.2 + swing;
-        leg.mid.rotation.x = 2.05 - swing * 0.7;
-      });
-      order.forEach((id, i) => {
-        const lead = id === brain;
-        const side = lead ? 0 : (i - order.indexOf(brain) + 3) % 3 === 1 ? 1 : -1;
-        const sway = Math.sin(time * 1.4 + i * 2) * 0.05;
-        const place = places[i]!;
-        // The one in charge rises to the middle and leans out at you; the other two hang at its sides.
-        place.lerp(new THREE.Vector4(side * 0.66 + sway, lead ? 2.36 - rage * 0.1 : 1.72, lead ? 0.42 + rage * 0.35 : 0.3, lead ? 1.12 : 0.66), 0.06);
-        const { group: one } = heads[id]!;
-        one.position.set(place.x, place.y, place.z);
-        one.scale.setScalar(place.w);
-        one.rotation.z = -side * 0.75 + sway * 3 + (rage > 0.5 && !lead ? Math.sin(jerky(time) * 19 + i) * 0.2 : 0);
-        heads[id]!.animate(time + i, lead ? rage : 0.35 + Math.sin(time * 1.1 + i) * 0.3);
-        necks[i]!.reach(root, at(place.x, place.y - 0.12 * place.w, place.z - 0.16 * place.w));
-      });
-    },
-  };
-}
-
 export const MONSTERS: Record<StoryId, () => Monster> = {
   static: staticMan,
   inside: manInside,
   watching: clown,
-  unknown: theUnknown,
+  // Until the real one has loaded, or if it cannot be.
+  unknown: staticMan,
 };
 
 /** Someone at the party, and the balloon he turns into when he is caught. */

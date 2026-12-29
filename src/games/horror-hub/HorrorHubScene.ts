@@ -30,10 +30,12 @@ import {
   hidden,
   itemsLeft,
   jobs,
+  lightsOut,
   look,
   MAX_SCARE,
   nextTarget,
   NOISES,
+  seemsFine,
   STORIES,
   stepGame,
   type Game,
@@ -367,8 +369,8 @@ export class HorrorHubScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const scare = run.scare / MAX_SCARE;
     const total = jobs(run).length;
-    const rushing = run.story.goal === 'rush' && run.stage === 'danger';
-    this.goal.setText(t(run.story.goal === 'rush' && !rushing ? 'horror.unknown.easy' : `horror.${run.story.id}.found`, { n: total - itemsLeft(run), total }));
+    const rushing = run.story.goal === 'rush' && !seemsFine(run);
+    this.goal.setText(t(run.story.goal === 'rush' && !rushing ? 'horror.unknown.easy' : `horror.${run.story.id}.found`, { n: run.fright && !rushing && run.stage === 'danger' ? total : total - itemsLeft(run), total }));
     const left = Math.max(0, Math.ceil(run.timer));
     if (rushing) this.banner.setText(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
     else this.banner.setText(run.story.goal === 'chores' && run.stage === 'danger' ? t('horror.inside.banner') : '');
@@ -412,7 +414,7 @@ export class HorrorHubScene extends Phaser.Scene {
       marks.fillStyle(0xffd23f, 1).fillRoundedRect(x, y, Math.max(12, (180 * job.work) / run.story.work), 12, 6);
     }
 
-    const target = caught ? null : nextTarget(run);
+    const target = caught || (run.fright && lightsOut(run)) ? null : nextTarget(run);
     if (target) {
       // Straight at it, through walls, so finding the way is still up to the player.
       const turn = bearing(run.player, target);
@@ -544,12 +546,33 @@ export class HorrorHubScene extends Phaser.Scene {
       dt,
     );
     const { audio } = this;
-    const near = run.him.here ? Math.max(0, 1 - distance(run.player, run.him) / 12) : 0;
+    // In the dark you hear it breathe right beside you.
+    const near = lightsOut(run) && run.stage === 'danger' ? 0.9 : run.him.here ? Math.max(0, 1 - distance(run.player, run.him) / 12) : 0;
     const side = Math.sin(bearing(run.player, run.him));
     for (const event of events) {
       switch (event) {
         case 'item':
           playSfx('deposit');
+          break;
+        case 'home':
+          playSfx('ability');
+          this.say(t('horror.unknown.home'));
+          break;
+        case 'omen':
+          if (run.fright?.kind === 'fine') {
+            playSfx('ability');
+            this.say(t('horror.unknown.fine'));
+          } else if (run.fright?.kind === 'dark') audio?.slam();
+          else audio?.rumble(1.8);
+          break;
+        case 'boo':
+          // Nobody says a word until it is over.
+          this.messageUntil = 0;
+          if (run.fright?.kind === 'blink') audio?.slam();
+          else audio?.scream();
+          break;
+        case 'trap':
+          this.say(t('horror.unknown.trap'));
           break;
         case 'wrong':
           playSfx('build');
@@ -566,7 +589,10 @@ export class HorrorHubScene extends Phaser.Scene {
             this.say(t('horror.inside.dark'));
           }
           if (run.story.goal === 'party') this.say(t('horror.watching.panic'));
-          if (run.story.goal === 'rush') this.say(t('horror.unknown.rush'));
+          if (run.story.goal === 'rush') {
+            audio?.rumble(1);
+            this.say(t('horror.unknown.rush'));
+          }
           break;
         case 'calm':
           playSfx('ui');
@@ -617,9 +643,10 @@ export class HorrorHubScene extends Phaser.Scene {
       near,
       side,
       walking: run.him.walking,
-      calm: run.stage === 'calm',
+      calm: seemsFine(run),
       noise: canCrouch(run.story) ? run.noise : 'silent',
       haunted: run.story.goal === 'chores' && run.stage === 'danger',
+      damp: run.story.goal === 'rush' && !seemsFine(run),
     });
   }
 

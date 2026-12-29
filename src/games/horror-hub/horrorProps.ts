@@ -355,13 +355,37 @@ function machine(): Job {
   const group = new THREE.Group();
   const face = new THREE.MeshBasicMaterial({ color: 0xff5a2a });
   const [w, h, d] = [0.8, 1.3, 0.6];
-  group.add(mesh(new THREE.BoxGeometry(w, h, d), lit(0x6d747a), 0, h / 2, 0));
-  // A face on each side, so it can be seen from any way in.
+  const iron = lit(0x6d747a);
+  /** Iron, which horrorWorld.ts makes look like it when it can. */
+  const metal = (geometry: THREE.BufferGeometry, x: number, y: number, z: number): THREE.Mesh => {
+    const made = mesh(geometry, iron, x, y, z);
+    made.userData.metal = true;
+    group.add(made);
+    return made;
+  };
+  metal(new THREE.BoxGeometry(w, h, d), 0, h / 2, 0);
+  metal(new THREE.BoxGeometry(w + 0.1, 0.1, d + 0.1), 0, 0.05, 0);
+  metal(new THREE.BoxGeometry(w + 0.08, 0.07, d + 0.08), 0, h, 0);
+  metal(new THREE.CylinderGeometry(0.09, 0.09, 1.7, 14), 0.2, 2.15, 0);
+  metal(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 14), 0.2, 1.4, 0);
+  metal(new THREE.CylinderGeometry(0.17, 0.17, 0.42, 20), -0.18, 1.5, 0);
+  const wheel = metal(new THREE.TorusGeometry(0.13, 0.016, 8, 22), -0.18, 1.78, 0);
+  wheel.rotation.x = Math.PI / 2;
+  // A furnace behind bars on each side, so it can be seen from any way in.
   for (let side = 0; side < 4; side++) {
-    const panel = mesh(new THREE.PlaneGeometry((side % 2 ? d : w) * 0.78, h * 0.28), face);
-    panel.position.set(0, 1, (side % 2 ? w : d) / 2 + 0.01).applyAxisAngle(new THREE.Vector3(0, 1, 0), (side * Math.PI) / 2);
-    panel.rotation.y = (side * Math.PI) / 2;
+    const wide = (side % 2 ? d : w) * 0.72;
+    const out = (side % 2 ? w : d) / 2;
+    const turn = (side * Math.PI) / 2;
+    const put = (one: THREE.Object3D, x: number, y: number, z: number): void => {
+      one.position.set(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+      one.rotation.y = turn;
+    };
+    const panel = mesh(new THREE.PlaneGeometry(wide, h * 0.3), face);
+    put(panel, 0, 0.92, out + 0.006);
     group.add(panel);
+    for (let i = 0; i < 7; i++) put(metal(new THREE.BoxGeometry(0.022, h * 0.33, 0.03), 0, 0, 0), ((i - 3) / 6) * wide, 0.92, out + 0.025);
+    for (const y of [0.92 - h * 0.165, 0.92 + h * 0.165]) put(metal(new THREE.BoxGeometry(wide + 0.08, 0.05, 0.05), 0, 0, 0), 0, y, out + 0.02);
+    for (const x of [-1, 1]) for (const y of [0.2, 0.55]) put(metal(new THREE.SphereGeometry(0.018, 8, 6), 0, 0, 0), x * wide * 0.55, y, out);
   }
   return { group, glow: 0xff6a30, animate: () => undefined, set: (done) => void face.color.set(done ? 0x0c0f12 : 0xff5a2a) };
 }
