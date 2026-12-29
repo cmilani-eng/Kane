@@ -45,10 +45,27 @@ function grime(ctx: Ctx, size: number, amount: number): void {
 
 const SIZE = 256;
 
+/** The last story's building is `fine` until it is not. */
+export type Room = StoryId | 'fine';
+
 /** One wall, floor to ceiling. */
-export function paintWall(id: StoryId): HTMLCanvasElement {
+export function paintWall(id: Room): HTMLCanvasElement {
   return paint(SIZE, SIZE, (ctx) => {
     switch (id) {
+      case 'fine': // a playroom: blue sky, and clouds that smile a little too much
+        box(ctx, '#8fd3f4', 0, 0, SIZE, SIZE);
+        ['#ff8fa3', '#ffc46b', '#fff08a', '#9be79a'].forEach((c, i) => box(ctx, c, 0, 196 + i * 9, SIZE, 9));
+        box(ctx, '#ffffff', 0, 232, SIZE, 24);
+        for (const [x, y] of [[62, 62], [190, 128]] as const) {
+          for (const [dx, dy, r] of [[-26, 6, 18], [0, -6, 25], [26, 6, 18], [0, 10, 24]] as const) oval(ctx, '#ffffff', x + dx, y + dy, r);
+          for (const side of [-1, 1]) oval(ctx, '#2a3a4a', x + side * 9, y - 4, 3, 4);
+          ctx.strokeStyle = '#2a3a4a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(x, y + 3, 11, 0.15, Math.PI - 0.15);
+          ctx.stroke();
+        }
+        return;
       case 'static': // a shop: teal paint over cream tiles
         box(ctx, '#3f7f86', 0, 0, SIZE, SIZE);
         box(ctx, '#d3c7a4', 0, 150, SIZE, 106);
@@ -69,17 +86,22 @@ export function paintWall(id: StoryId): HTMLCanvasElement {
         box(ctx, '#3c2a22', 0, 228, SIZE, 28);
         box(ctx, '#5b4234', 0, 226, SIZE, 4);
         break;
-      case 'watching': // a gallery: dark green cloth over wooden panels
-        box(ctx, '#2f5143', 0, 0, SIZE, SIZE);
-        for (let y = 0; y < 180; y += 32) {
-          for (let x = 0; x < SIZE; x += 32) oval(ctx, '#3a6150', x + (y % 64 ? 16 : 0), y + 8, 5, 9);
+      case 'watching': // a party room: circus stripes over a red rail, with bunting along the top
+        for (let x = 0; x < SIZE; x += 64) {
+          box(ctx, '#c9b78c', x, 0, 32, SIZE);
+          box(ctx, '#8f2f3a', x + 32, 0, 32, SIZE);
         }
-        box(ctx, '#4b2f1e', 0, 180, SIZE, 76);
-        for (let x = 8; x < SIZE; x += 64) {
-          box(ctx, '#2d1b10', x, 194, 48, 48);
-          box(ctx, '#5b3a26', x + 4, 198, 40, 40);
-        }
-        box(ctx, '#b08a3e', 0, 176, SIZE, 5);
+        box(ctx, '#3d2230', 0, 186, SIZE, 70);
+        box(ctx, '#d9a441', 0, 182, SIZE, 6);
+        ['#e8504a', '#f2c14e', '#4f9fd8', '#6fbf73'].forEach((c, i) => {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.moveTo(i * 64 + 6, 14);
+          ctx.lineTo(i * 64 + 58, 14);
+          ctx.lineTo(i * 64 + 32, 54);
+          ctx.fill();
+        });
+        box(ctx, '#2a1a1a', 0, 11, SIZE, 3);
         break;
       case 'unknown': // a factory: rusty plates with rivets
         box(ctx, '#5a5652', 0, 0, SIZE, SIZE);
@@ -108,8 +130,12 @@ export function paintWall(id: StoryId): HTMLCanvasElement {
   });
 }
 
-export function paintFloor(id: StoryId): HTMLCanvasElement {
+export function paintFloor(id: Room): HTMLCanvasElement {
   return paint(SIZE, SIZE, (ctx) => {
+    if (id === 'fine') {
+      for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) box(ctx, ['#ffe3a8', '#ffd0dc', '#d4f0c0', '#cfe6ff'][y * 2 + x]!, x * 128, y * 128, 128, 128);
+      return;
+    }
     if (id === 'static') {
       for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) box(ctx, (x + y) % 2 ? '#5d6670' : '#a9b1b5', x * 64, y * 64, 64, 64);
     } else if (id === 'unknown') {
@@ -125,14 +151,66 @@ export function paintFloor(id: StoryId): HTMLCanvasElement {
   });
 }
 
-/** Where the eyes are in a gallery portrait, as fractions of the picture: horrorWorld adds pupils that follow you. */
-export const PORTRAIT_EYES = { y: 0.4, apart: 0.105 };
+/** Four shapes with a colour each, so the levers can be told apart without the colours. */
+export const SYMBOLS = ['#ff5a4f', '#55a8ff', '#ffd23f', '#5ee08a'] as const;
+
+function points(ctx: Ctx, count: number, at: (i: number) => readonly [number, number]): void {
+  ctx.beginPath();
+  for (let i = 0; i < count; i++) ctx.lineTo(...at(i));
+  ctx.fill();
+}
+
+/** Lever `kind`'s shape: a star, a moon, a square or a triangle. */
+export function paintSymbol(ctx: Ctx, kind: number, x: number, y: number, r: number): void {
+  ctx.fillStyle = SYMBOLS[kind]!;
+  if (kind === 0) {
+    points(ctx, 10, (i) => {
+      const [a, far] = [(i * Math.PI) / 5 - Math.PI / 2, i % 2 ? r * 0.45 : r];
+      return [x + Math.cos(a) * far, y + Math.sin(a) * far];
+    });
+  } else if (kind === 1) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0.9, Math.PI * 2 - 0.9);
+    ctx.quadraticCurveTo(x - r * 0.45, y, x + Math.cos(0.9) * r, y + Math.sin(0.9) * r);
+    ctx.fill();
+  } else if (kind === 2) ctx.fillRect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
+  else points(ctx, 3, (i) => [x + Math.cos((i * Math.PI * 2) / 3 - Math.PI / 2) * r, y + r * 0.2 + Math.sin((i * Math.PI * 2) / 3 - Math.PI / 2) * r]);
+}
+
+/** The sign over a lever. */
+export function paintSign(kind: number): HTMLCanvasElement {
+  return paint(96, 96, (ctx) => {
+    box(ctx, '#17141c', 0, 0, 96, 96);
+    paintSymbol(ctx, kind, 48, 48, 34);
+  });
+}
+
+/** Where the eyes are in a clown poster, as fractions of the picture: horrorWorld adds pupils that follow you. */
+export const POSTER_EYES = { y: 0.4, apart: 0.12 };
 export const PICTURES_EACH = 3;
 
-/** The pictures that hang in each building. */
-export function paintPicture(id: StoryId, n: number): HTMLCanvasElement {
+/** The pictures that hang in each building. `order` is the levers', for the poster at the party that gives it away. */
+export function paintPicture(id: Room, n: number, order: readonly number[]): HTMLCanvasElement {
   const [w, h] = [192, 240];
   return paint(w, h, (ctx) => {
+    if (id === 'fine') {
+      box(ctx, ['#fff3b0', '#ffd6e4', '#d8f3dc'][n]!, 0, 0, w, h);
+      for (let i = 0; i < 12; i++) {
+        ctx.save();
+        ctx.translate(w / 2, 116);
+        ctx.rotate((i * Math.PI) / 6);
+        box(ctx, '#ffb703', 62, -6, 24, 12);
+        ctx.restore();
+      }
+      oval(ctx, '#ffd23f', w / 2, 116, 56);
+      for (const side of [-1, 1]) oval(ctx, '#2b2b2b', w / 2 + side * 20, 104, 6, 9);
+      ctx.strokeStyle = '#2b2b2b';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(w / 2, 118, 32, 0.1, Math.PI - 0.1);
+      ctx.stroke();
+      return;
+    }
     if (id === 'static') {
       // Posters of happy televisions.
       const [back, set] = [['#f2b134', '#cf3f4f'], ['#4fb3bf', '#f2e8c9'], ['#ef7b45', '#355c7d']][n]!;
@@ -212,103 +290,221 @@ export function paintPicture(id: StoryId, n: number): HTMLCanvasElement {
       });
       return;
     }
-    // Gallery portraits: the whites of the eyes only.
-    box(ctx, ['#3b2f2a', '#26323a', '#3a2836'][n]!, 0, 0, w, h);
-    oval(ctx, 'rgba(255,220,160,0.12)', w / 2, 100, 80, 100);
-    oval(ctx, ['#1f2a22', '#46252b', '#1e2233'][n]!, w / 2, 250, 84, 86);
-    box(ctx, '#c4a184', 82, 130, 28, 48);
-    oval(ctx, '#e8e0d0', w / 2, 178, 30, 10);
-    oval(ctx, '#d2b094', w / 2, 100, 39, 52);
-    oval(ctx, ['#2b1c14', '#7f7a72', '#4d2412'][n]!, w / 2, 56, 44, 22);
-    if (n === 1) oval(ctx, '#7f7a72', w / 2, 146, 28, 22);
-    if (n === 2) for (const side of [-1, 1]) oval(ctx, '#4d2412', w / 2 + side * 42, 104, 13, 54);
-    ctx.strokeStyle = '#6b3f30';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(w / 2 - 12, 134);
-    ctx.lineTo(w / 2 + 12, 134);
-    ctx.moveTo(w / 2, 100);
-    ctx.lineTo(w / 2 - 5, 119);
-    ctx.lineTo(w / 2 + 3, 120);
-    ctx.stroke();
-    for (const side of [-1, 1]) oval(ctx, '#f7f3e8', w / 2 + side * PORTRAIT_EYES.apart * w, PORTRAIT_EYES.y * h, 12, 8);
-  });
-}
-
-/** Television snow. `face` draws Static Man's eyes and smile over it. */
-export function paintStatic(ctx: Ctx, w: number, h: number, face = false): void {
-  const snow = ctx.createImageData(w, h);
-  for (let i = 0; i < snow.data.length; i += 4) {
-    const grey = 70 + Math.random() * 150;
-    snow.data.set([grey * 0.92, grey, grey * 1.05, 255], i);
-  }
-  ctx.putImageData(snow, 0, 0);
-  if (!face) return;
-  oval(ctx, '#0a0d14', w * 0.3, h * 0.38, w * 0.09, h * 0.15);
-  oval(ctx, '#0a0d14', w * 0.7, h * 0.38, w * 0.09, h * 0.15);
-  ctx.strokeStyle = '#0a0d14';
-  ctx.lineWidth = h * 0.08;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.24, h * 0.68);
-  ctx.quadraticCurveTo(w * 0.5, h * 0.92, w * 0.76, h * 0.68);
-  ctx.stroke();
-}
-
-/** The pale face of the man inside the house: pinprick eyes and far too wide a grin. */
-export function paintGrin(): HTMLCanvasElement {
-  return paint(256, 256, (ctx) => {
-    box(ctx, '#cfcabd', 0, 0, 256, 256);
+    if (n === 0) {
+      // The way out: the levers, in order.
+      box(ctx, '#efe2bd', 0, 0, w, h);
+      ctx.strokeStyle = '#6b3b2a';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.font = '900 40px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      order.forEach((kind, i) => {
+        const y = 42 + i * 52;
+        ctx.fillStyle = '#2a1a1a';
+        ctx.fillText(String(i + 1), 54, y + 2);
+        box(ctx, '#2a1a1a', 92, y - 24, 64, 48);
+        paintSymbol(ctx, kind, 124, y, 19);
+      });
+      return;
+    }
+    // The clown, on every poster. The whites of the eyes only.
+    box(ctx, n === 1 ? '#24455c' : '#5c2440', 0, 0, w, h);
+    for (let i = 0; i < 12; i += 2) {
+      ctx.fillStyle = 'rgba(255,220,150,0.14)';
+      points(ctx, 3, (k) => (k ? [w / 2 + Math.cos(((i + k) * Math.PI) / 6) * 220, 110 + Math.sin(((i + k) * Math.PI) / 6) * 220] : [w / 2, 110]));
+    }
+    for (const side of [-1, 1]) for (let i = 0; i < 6; i++) oval(ctx, '#8a2a18', w / 2 + side * (52 + Math.sin(i * 2) * 10), 60 + i * 11, 17);
+    oval(ctx, '#d9d2c4', w / 2, 104, 52, 64);
     for (const side of [-1, 1]) {
-      const x = 128 + side * 34;
-      const socket = ctx.createRadialGradient(x, 104, 6, x, 104, 30);
-      socket.addColorStop(0, '#050407');
-      socket.addColorStop(0.7, '#15111a');
-      socket.addColorStop(1, 'rgba(207,202,189,0)');
-      ctx.fillStyle = socket;
-      ctx.fillRect(x - 32, 70, 64, 68);
-      oval(ctx, '#ffffff', x, 106, 4.5);
+      const x = w / 2 + side * POSTER_EYES.apart * w;
+      oval(ctx, '#1b2c4a', x, POSTER_EYES.y * h, 14, 31);
+      oval(ctx, '#f7f3e8', x, POSTER_EYES.y * h, 11, 9);
     }
-    ctx.fillStyle = '#0b080d';
+    ctx.fillStyle = '#9c1f1f';
     ctx.beginPath();
-    ctx.moveTo(44, 128);
-    ctx.quadraticCurveTo(128, 196, 212, 128);
-    ctx.quadraticCurveTo(128, 268, 44, 128);
+    ctx.moveTo(w / 2 - 44, 116);
+    ctx.quadraticCurveTo(w / 2, 158, w / 2 + 44, 116);
+    ctx.quadraticCurveTo(w / 2, 188, w / 2 - 44, 116);
     ctx.fill();
-    // Two rows of teeth that follow the curve, with the dark showing between and round them.
-    for (let i = -7; i <= 7; i++) {
-      const bend = 1 - (i / 8.4) ** 2;
-      box(ctx, '#f1ead2', 128 + i * 10 - 4, 134 + bend * 31, 8, bend * 15);
-      box(ctx, '#ddd4b6', 128 + i * 10 - 4, 135 + bend * 48, 8, bend * 11);
-    }
+    for (let i = -4; i <= 4; i++) box(ctx, '#e6dcb8', w / 2 + i * 8 - 3, 138 - i * i * 0.9, 6, 12);
+    oval(ctx, '#c22a2a', w / 2, 114, 11);
+    oval(ctx, '#e9dfc6', w / 2, 226, 60, 26);
   });
 }
 
-/** An eyeball wrapped round a sphere: the iris sits at the centre of the picture. */
-export function paintEye(iris: string): HTMLCanvasElement {
-  return paint(512, 256, (ctx) => {
-    box(ctx, '#ece8dc', 0, 0, 512, 256);
-    ctx.strokeStyle = 'rgba(190,90,80,0.35)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 26; i++) {
-      const angle = Math.random() * Math.PI * 2;
+/** Loose grain to lay over a picture, made once and moved about. */
+let grain: HTMLCanvasElement | null = null;
+
+function snowOver(ctx: Ctx, w: number, h: number, strength: number): void {
+  grain ??= paint(128, 128, (g) => {
+    const dots = g.createImageData(128, 128);
+    for (let i = 0; i < dots.data.length; i += 4) {
+      const grey = Math.random() * 235;
+      dots.data.set([grey * 0.9, grey, grey * 1.05, 255], i);
+    }
+    g.putImageData(dots, 0, 0);
+  });
+  ctx.globalAlpha = strength;
+  for (let y = -Math.random() * 128; y < h; y += 128) for (let x = -Math.random() * 128; x < w; x += 128) ctx.drawImage(grain, x, y);
+  ctx.globalAlpha = 1;
+}
+
+/** Television snow, and nothing else. */
+export function paintStatic(ctx: Ctx, w: number, h: number): void {
+  box(ctx, '#20262c', 0, 0, w, h);
+  snowOver(ctx, w, h, 0.75);
+}
+
+/** The face looking out of a screen. `rage` 0..1 takes it from a thin wide smile to a scream. */
+export function paintSignal(ctx: Ctx, w: number, h: number, rage: number): void {
+  box(ctx, '#030609', 0, 0, w, h);
+  const cx = w * (0.5 + (Math.random() - 0.5) * 0.02);
+  const skin = ctx.createRadialGradient(cx, h * 0.4, h * 0.08, cx, h * 0.52, h * 0.66);
+  skin.addColorStop(0, '#c9d8e0');
+  skin.addColorStop(0.5, '#7d909b');
+  skin.addColorStop(0.85, '#222d35');
+  skin.addColorStop(1, 'rgba(3,6,9,0)');
+  ctx.fillStyle = skin;
+  ctx.fillRect(0, 0, w, h);
+
+  for (const side of [-1, 1]) {
+    // Hollow eyes that sag at the outside, each with a pinprick of light a long way in.
+    const [x, y] = [cx + side * w * 0.17, h * (0.35 - rage * 0.03)];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(side * 0.35);
+    const hollow = ctx.createRadialGradient(0, 0, h * 0.08, 0, 0, h * 0.24);
+    hollow.addColorStop(0, '#000');
+    hollow.addColorStop(0.62, 'rgba(0,0,0,0.94)');
+    hollow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hollow;
+    ctx.scale(0.8, 1);
+    ctx.fillRect(-h * 0.3, -h * 0.3, h * 0.6, h * 0.6);
+    ctx.restore();
+    oval(ctx, 'rgba(255,255,255,0.35)', x, y + h * 0.02, h * 0.035);
+    oval(ctx, '#fff', x, y + h * 0.02, h * 0.018);
+    // Sunken cheeks.
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = h * 0.03;
+    ctx.beginPath();
+    ctx.moveTo(cx + side * w * 0.27, h * 0.5);
+    ctx.quadraticCurveTo(cx + side * w * 0.19, h * 0.66, cx + side * w * 0.22, h * 0.86);
+    ctx.stroke();
+  }
+
+  const [wide, tall, y] = [w * (0.27 - rage * 0.11), h * (0.05 + rage * 0.21), h * (0.74 - rage * 0.03)];
+  const lift = h * 0.1 * (1 - rage);
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  ctx.moveTo(cx - wide, y - lift);
+  ctx.bezierCurveTo(cx - wide * 0.7, y - tall * 1.3, cx + wide * 0.7, y - tall * 1.3, cx + wide, y - lift);
+  ctx.bezierCurveTo(cx + wide * 0.9, y + tall * 1.5, cx - wide * 0.9, y + tall * 1.5, cx - wide, y - lift);
+  ctx.fill();
+  for (let i = -6; i <= 6; i++) {
+    const k = i / 7;
+    const bow = 1 - k * k;
+    const x = cx + k * wide;
+    const long = h * 0.045 * (0.7 + Math.abs(Math.sin(i * 5)) * 0.6);
+    ctx.fillStyle = 'rgba(205,215,212,0.9)';
+    ctx.fillRect(x - w * 0.009, y - lift * k * k - tall * 0.95 * bow, w * 0.016, long);
+    ctx.fillRect(x - w * 0.009, y - lift * k * k + tall * 1.08 * bow - long, w * 0.016, long);
+  }
+
+  // The picture tears sideways, more the closer he is, and dark lines run through it.
+  for (let i = 0; i < 3; i++) {
+    const [top, deep] = [Math.random() * h, h * (0.03 + Math.random() * 0.1)];
+    ctx.drawImage(ctx.canvas, 0, top, w, deep, (Math.random() - 0.5) * w * (0.05 + rage * 0.16), top, w, deep);
+  }
+  snowOver(ctx, w, h, 0.2);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  for (let row = 0; row < h; row += 3) ctx.fillRect(0, row, w, 1);
+}
+
+/** Skin and old cloth in greys: blotches, pores and creases. It is both the colour (tinted) and the bumps. */
+export function paintHide(): HTMLCanvasElement {
+  return paint(SIZE, SIZE, (ctx) => {
+    box(ctx, '#bdbdbd', 0, 0, SIZE, SIZE);
+    for (let i = 0; i < 700; i++) {
+      const r = 2 + Math.random() ** 3 * 26;
+      oval(ctx, Math.random() < 0.62 ? 'rgba(20,16,20,0.09)' : 'rgba(255,255,255,0.08)', Math.random() * SIZE, Math.random() * SIZE, r, r * (0.4 + Math.random()));
+    }
+    for (let i = 0; i < 130; i++) {
+      let [x, y, turn] = [Math.random() * SIZE, Math.random() * SIZE, Math.random() * Math.PI * 2];
+      ctx.strokeStyle = `rgba(0,0,0,${0.15 + Math.random() * 0.35})`;
+      ctx.lineWidth = 0.5 + Math.random() * 1.6;
       ctx.beginPath();
-      for (let r = 118; r > 62; r -= 8) {
-        ctx.lineTo(256 + Math.cos(angle) * r + Math.random() * 8, 128 + Math.sin(angle) * r + Math.random() * 8);
+      for (let k = 0; k < 9; k++) {
+        ctx.lineTo(x, y);
+        turn += (Math.random() - 0.5) * 0.9;
+        x += Math.cos(turn) * 7;
+        y += Math.sin(turn) * 7;
       }
       ctx.stroke();
     }
-    oval(ctx, '#15120f', 256, 128, 50);
-    oval(ctx, iris, 256, 128, 46);
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    for (let i = 0; i < 40; i++) {
-      const angle = (i / 40) * Math.PI * 2;
+  });
+}
+
+/** The clown's costume: diamonds that were bright once. */
+export function paintCostume(): HTMLCanvasElement {
+  return paint(SIZE, SIZE, (ctx) => {
+    box(ctx, '#b7a77f', 0, 0, SIZE, SIZE);
+    ctx.fillStyle = '#6e1a24';
+    for (let y = 0; y <= SIZE; y += 128) {
+      for (let x = 0; x <= SIZE; x += 64) points(ctx, 4, (i) => [x + [0, 32, 0, -32][i]!, y + [-64, 0, 64, 0][i]!]);
+    }
+    grime(ctx, SIZE, 60);
+  });
+}
+
+/** What is left of a guest: a red balloon with their face on it. */
+export function paintBalloon(): HTMLCanvasElement {
+  return paint(256, 128, (ctx) => {
+    box(ctx, '#b3161c', 0, 0, 256, 128);
+    ctx.strokeStyle = '#1a0506';
+    ctx.lineWidth = 4;
+    for (const side of [-1, 1]) {
+      oval(ctx, '#f4e9dc', 128 + side * 15, 52, 8, 10);
+      oval(ctx, '#1a0506', 128 + side * 15, 54, 3);
+    }
+    oval(ctx, '#1a0506', 128, 82, 9, 13);
+  });
+}
+
+/** An eyeball wrapped round a sphere: the iris sits at the centre of the picture. `pupil` is out of 60. */
+export function paintEye(iris: string, pupil: number): HTMLCanvasElement {
+  return paint(512, 256, (ctx) => {
+    box(ctx, '#c9bfa4', 0, 0, 512, 256);
+    const sore = ctx.createRadialGradient(256, 128, 60, 256, 128, 150);
+    sore.addColorStop(0, 'rgba(120,40,30,0)');
+    sore.addColorStop(1, 'rgba(110,30,26,0.75)');
+    ctx.fillStyle = sore;
+    ctx.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 70; i++) {
+      let angle = Math.random() * Math.PI * 2;
+      ctx.strokeStyle = `rgba(120,24,20,${0.25 + Math.random() * 0.5})`;
+      ctx.lineWidth = 0.6 + Math.random() * 1.8;
       ctx.beginPath();
-      ctx.moveTo(256 + Math.cos(angle) * 20, 128 + Math.sin(angle) * 20);
-      ctx.lineTo(256 + Math.cos(angle) * 44, 128 + Math.sin(angle) * 44);
+      for (let r = 135; r > 62 + Math.random() * 30; r -= 6) {
+        angle += (Math.random() - 0.5) * 0.12;
+        ctx.lineTo(256 + Math.cos(angle) * r, 128 + Math.sin(angle) * r);
+      }
       ctx.stroke();
     }
-    oval(ctx, '#050506', 256, 128, 21);
-    oval(ctx, '#ffffff', 268, 114, 7);
+    oval(ctx, 'rgba(10,6,4,0.55)', 256, 128, 66);
+    oval(ctx, '#0d0906', 256, 128, 61);
+    oval(ctx, iris, 256, 128, 55);
+    for (let i = 0; i < 150; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const [from, to] = [10 + Math.random() * 16, 34 + Math.random() * 22];
+      ctx.strokeStyle = Math.random() < 0.6 ? 'rgba(0,0,0,0.4)' : 'rgba(255,240,190,0.28)';
+      ctx.lineWidth = 0.7 + Math.random();
+      ctx.beginPath();
+      ctx.moveTo(256 + Math.cos(angle) * from, 128 + Math.sin(angle) * from);
+      ctx.lineTo(256 + Math.cos(angle) * to, 128 + Math.sin(angle) * to);
+      ctx.stroke();
+    }
+    oval(ctx, '#000', 256, 128, pupil);
   });
 }
 

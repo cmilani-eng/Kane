@@ -19,11 +19,15 @@ import { reportPlay } from '../../scoreboard/scoreboard';
 import { paint } from './horrorArt';
 import { HorrorAudio } from './horrorAudio';
 import {
+  atWork,
   bearing,
   brainOf,
   createGame,
   distance,
+  doorOpen,
+  hidden,
   itemsLeft,
+  jobs,
   look,
   MAX_SCARE,
   nextTarget,
@@ -49,8 +53,10 @@ const THUMB_TURN = 0.0062;
 const KEY_TURN = 2.1;
 const STICK_R = 56;
 /** How long he stands in front of you before the panel opens. */
-const CAUGHT_TIME = 1.6;
+const CAUGHT_TIME = 1.9;
 const MESSAGE_MS = 4200;
+/** Narrower than this, the words over the view go one under another. */
+const NARROW = 700;
 const SCARE_COLORS = [0x5ee08a, 0xffd23f, 0xff8a3c, 0xff4646];
 
 const tileKey = (id: StoryId): string => `horror-tile-${id}`;
@@ -71,9 +77,15 @@ export class HorrorHubScene extends Phaser.Scene {
   private goal!: Phaser.GameObjects.Text;
   private meterLabel!: Phaser.GameObjects.Text;
   private message!: Phaser.GameObjects.Text;
+  /** The big red words at the top: he is inside, or the clock. */
+  private banner!: Phaser.GameObjects.Text;
+  private work!: Phaser.GameObjects.Text;
   private marks!: Phaser.GameObjects.Graphics;
   private vignette!: Phaser.GameObjects.Image;
   private messageUntil = 0;
+  private arrowY = 80;
+  /** He has been told to keep quiet in this closet already. */
+  private hiding = false;
 
   private keys: Partial<Record<string, Phaser.Input.Keyboard.Key>> = {};
   private unbindBlur: (() => void) | null = null;
@@ -221,7 +233,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.letGo();
     stopAmbientBgm();
     this.audio?.start(story.id);
-    this.say(t(`horror.rule.${brainOf(this.run)}`));
+    this.say(t(`horror.${story.id}.first`));
     reportPlay('horror-hub');
     this.lockMouse();
   }
@@ -235,7 +247,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.openPanel({
       pill: t(`horror.${this.run.story.id}.title`),
       title: t('horror.paused'),
-      copy: t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
+      copy: this.run.story.goal === 'rush' && this.run.stage === 'danger' ? t('horror.unknown.rush') : t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
       note: t('horror.controls'),
       buttons: [
         { label: t('horror.continue'), onClick: () => this.unpause() },
@@ -295,7 +307,9 @@ export class HorrorHubScene extends Phaser.Scene {
     this.goal = words(16, HUB_INK);
     this.meterLabel = words(12, HUB_INK).setOrigin(1, 0).setText(t('horror.meter'));
     this.message = words(20, HUB_GOLD).setOrigin(0.5, 0).setAlign('center');
-    this.hud = this.add.container(0, 0, [this.vignette, this.marks, this.goal, this.meterLabel, this.message]).setDepth(20);
+    this.banner = words(34, '#ff3b30').setOrigin(0.5, 0).setAlign('center').setStroke('#140000', 8);
+    this.work = words(17, HUB_INK).setOrigin(0.5, 1);
+    this.hud = this.add.container(0, 0, [this.vignette, this.marks, this.goal, this.meterLabel, this.message, this.banner, this.work]).setDepth(20);
   }
 
   private readonly layout = (): void => {
@@ -305,8 +319,12 @@ export class HorrorHubScene extends Phaser.Scene {
     this.vignette.setDisplaySize(width, height);
     this.goal.setPosition(16, 54);
     this.meterLabel.setPosition(width - 16, 34);
+    const narrow = width < NARROW;
+    this.banner.setPosition(width / 2, narrow ? 76 : 8).setFontSize(narrow ? 28 : 38);
+    this.arrowY = narrow ? 136 : 80;
     // Under the arrow, clear of the thumbs.
-    this.message.setPosition(width / 2, 106).setWordWrapWidth(Math.min(680, width - 40));
+    this.message.setPosition(width / 2, this.arrowY + 32).setWordWrapWidth(Math.min(680, width - 40));
+    this.work.setPosition(width / 2, height * 0.7);
   };
 
   private say(words: string): void {
@@ -318,8 +336,17 @@ export class HorrorHubScene extends Phaser.Scene {
     const { run, marks } = this;
     const { width, height } = this.scale;
     const scare = run.scare / MAX_SCARE;
-    const total = run.items.length;
-    this.goal.setText(t(`horror.${run.story.id}.found`, { n: total - itemsLeft(run), total }));
+    const total = jobs(run).length;
+    const rushing = run.story.goal === 'rush' && run.stage === 'danger';
+    this.goal.setText(t(run.story.goal === 'rush' && !rushing ? 'horror.unknown.easy' : `horror.${run.story.id}.found`, { n: total - itemsLeft(run), total }));
+    const left = Math.max(0, Math.ceil(run.timer));
+    if (rushing) this.banner.setText(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    else this.banner.setText(run.story.goal === 'chores' && run.stage === 'danger' ? t('horror.inside.banner') : '');
+    // Before the panic there is nothing to count, and once he has you nothing else matters.
+    const caught = this.phase === 'caught';
+    if (caught || !total) this.goal.setText('');
+    if (caught) this.banner.setText('');
+    this.banner.setAlpha(isReduceMotion() ? 1 : 0.8 + 0.2 * Math.sin(this.clock * 4));
     this.message.setAlpha(Phaser.Math.Clamp((this.messageUntil - this.clock) * 2, 0, 1));
     this.vignette.setAlpha(0.25 + scare * 0.75);
 
@@ -331,13 +358,22 @@ export class HorrorHubScene extends Phaser.Scene {
     if (scare > 0.01) marks.fillStyle(color, 1).fillRoundedRect(barX, 16, Math.max(14, barW * scare), 14, 7);
     marks.lineStyle(2, 0xffffff, 0.55).strokeRoundedRect(barX - 3, 13, barW + 6, 20, 10);
 
-    if (run.story.arrow) {
-      // Straight at the next thing: through walls, so finding the way is still up to the player.
-      const turn = bearing(run.player, nextTarget(run));
-      const [cx, cy, sin, cos] = [width / 2, 74, Math.sin(turn), Math.cos(turn)];
+    const job = caught ? null : atWork(run);
+    this.work.setText(job ? t(rushing ? 'horror.chore.machine' : `horror.chore.${job.kind as 0 | 1 | 2 | 3 | 4 | 5}`) : '');
+    if (job) {
+      const [x, y] = [width / 2 - 90, height * 0.7 + 8];
+      marks.fillStyle(0x05070c, 0.7).fillRoundedRect(x - 3, y - 3, 186, 18, 9);
+      marks.fillStyle(0xffd23f, 1).fillRoundedRect(x, y, Math.max(12, (180 * job.work) / run.story.work), 12, 6);
+    }
+
+    const target = caught ? null : nextTarget(run);
+    if (target) {
+      // Straight at it, through walls, so finding the way is still up to the player.
+      const turn = bearing(run.player, target);
+      const [cx, cy, sin, cos] = [width / 2, this.arrowY, Math.sin(turn), Math.cos(turn)];
       const at = (x: number, y: number): [number, number] => [cx + x * cos - y * sin, cy + x * sin + y * cos];
       marks.fillStyle(0x05070c, 0.55).fillCircle(cx, cy, 21);
-      marks.fillStyle(itemsLeft(run) ? 0xffd23f : 0x5ee08a, 1).fillTriangle(...at(0, -15), ...at(10, 11), ...at(-10, 11));
+      marks.fillStyle(doorOpen(run) ? 0x5ee08a : run.stage === 'danger' ? 0x8fd0ff : 0xffd23f, 1).fillTriangle(...at(0, -15), ...at(10, 11), ...at(-10, 11));
     }
     if (this.stick) {
       marks.lineStyle(3, 0xffffff, 0.35).strokeCircle(this.stick.x, this.stick.y, STICK_R);
@@ -433,25 +469,68 @@ export class HorrorHubScene extends Phaser.Scene {
       },
       dt,
     );
+    const { audio } = this;
+    const near = run.him.here ? Math.max(0, 1 - distance(run.player, run.him) / 12) : 0;
+    const side = Math.sin(bearing(run.player, run.him));
     for (const event of events) {
-      if (event === 'item') playSfx('deposit');
-      if (event === 'door') this.say(t('horror.doorOpen'));
-      if (event === 'spotted') this.say(t('horror.spotted'));
-      if (event === 'change') this.say(t(`horror.rule.${brainOf(run)}`));
-      if (event === 'door' || event === 'change') playSfx('ability');
-      if (event === 'spotted' || event === 'appear') playSfx('alert');
-      if (event === 'won') this.finish();
-      if (event === 'lost') {
-        this.phase = 'caught';
-        this.letGo();
-        this.messageUntil = 0;
-        this.audio?.caught(run.story.jump);
+      switch (event) {
+        case 'item':
+          playSfx('deposit');
+          break;
+        case 'wrong':
+          playSfx('build');
+          this.say(t('horror.wrong'));
+          break;
+        case 'door':
+          playSfx('ability');
+          this.say(t('horror.doorOpen'));
+          break;
+        case 'danger':
+          audio?.slam();
+          if (run.story.goal === 'party') this.say(t('horror.watching.panic'));
+          if (run.story.goal === 'rush') this.say(t('horror.unknown.rush'));
+          break;
+        case 'calm':
+          playSfx('ui');
+          this.say(t('horror.inside.gone'));
+          break;
+        case 'guest':
+          audio?.gust(side, 0.3, 0.4);
+          break;
+        case 'yours':
+          audio?.shock(1);
+          this.say(t('horror.rule.chaser'));
+          break;
+        case 'change':
+          audio?.shock(0.5);
+          this.say(t(`horror.rule.${brainOf(run)}`));
+          break;
+        case 'spotted':
+          audio?.shock(0.9);
+          this.say(t('horror.spotted'));
+          break;
+        case 'seen':
+          audio?.shock(near);
+          break;
+        case 'appear':
+          audio?.gust(side, 0.3, 0.9);
+          break;
+        case 'won':
+          this.finish();
+          break;
+        case 'lost':
+          this.phase = 'caught';
+          this.letGo();
+          this.messageUntil = 0;
+          audio?.caught();
       }
     }
+    const inCloset = run.stage === 'danger' && hidden(run);
+    if (inCloset && !this.hiding) this.say(t('horror.inside.hidden'));
+    this.hiding = inCloset;
     if (this.hud?.visible) this.drawHud();
     if (this.phase !== 'playing') return;
-    const near = Math.max(0, 1 - distance(run.player, run.him) / (run.story.reach * 1.4));
-    this.audio?.update(dt, run.scare / MAX_SCARE, near, Math.sin(bearing(run.player, run.him)), run.him.walking);
+    audio?.update(dt, { scare: run.scare / MAX_SCARE, near, side, walking: run.him.walking, calm: run.stage === 'calm' });
   }
 
   private onShutdown(): void {

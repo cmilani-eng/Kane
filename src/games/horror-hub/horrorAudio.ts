@@ -1,29 +1,96 @@
 /**
- * Horror Hub — the sound of being scared, made in the browser with no sound files: a low hum for
- * each building, television snow or wind that grows as he comes near, his footsteps from the
- * side he is on, and a heartbeat that follows the scare meter. Short clicks use the shared playSfx.
- * Follows the site's volume and mute.
+ * Horror Hub — the sound of being scared, made in the browser with no sound files: a sour hum for
+ * each building, his breathing and his footsteps from the side he is on, a heartbeat that follows
+ * the scare meter, and a shock when he turns up. While all is well there is a cheerful tune, and
+ * afterwards the same tune, slow and far too low. Short clicks use the shared playSfx.
+ * Follows the site's volume and mute, through a limiter, so no scare is louder than it should be.
  *
  * Called by: ./HorrorHubScene.ts
  */
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
 import type { StoryId } from './horrorRules';
 
-/** The hum's two notes, a little out of tune with each other, and the pitch of the hiss. */
-const HUM: Record<StoryId, readonly [number, number, number]> = {
-  static: [98, 147.6, 3200],
-  inside: [49, 52.2, 420],
-  watching: [65.4, 92.8, 900],
-  unknown: [41.2, 58.9, 260],
+interface Voice {
+  /** Two notes close enough together to grate. */
+  readonly hum: readonly [number, number];
+  /** His breath: the pitch of the hiss and of the growl, and breaths a second. Static Man's is a garble. */
+  readonly hiss: number;
+  readonly growl: number;
+  readonly breaths: number;
+  /** What you hear when he has you. The youngest get it lower and softer. */
+  readonly cry: readonly number[];
+  readonly cryVolume: number;
+  /** The tune, in steps of a piano key from middle C, with null for a rest, and seconds for each note. */
+  readonly tune: readonly (number | null)[];
+  readonly beat: number;
+  /** Whether the tune goes on, slow and low, once it has all gone wrong. */
+  readonly warps: boolean;
+}
+
+const VOICE: Record<StoryId, Voice> = {
+  static: { hum: [55, 58.3], hiss: 2600, growl: 92, breaths: 7.5, cry: [185, 196, 277, 554], cryVolume: 0.07, tune: [], beat: 1, warps: false },
+  inside: {
+    hum: [49, 52.2],
+    hiss: 520,
+    growl: 58,
+    breaths: 0.42,
+    cry: [311, 330, 466, 932, 988],
+    cryVolume: 0.1,
+    tune: [7, null, 4, 7, 9, null, 7, null, 5, null, 2, 5, 7, null, null, null],
+    beat: 0.42,
+    warps: false,
+  },
+  watching: {
+    hum: [65.4, 92.8],
+    hiss: 1500,
+    growl: 73,
+    breaths: 2.6,
+    cry: [349, 370, 523, 1047, 1109],
+    cryVolume: 0.1,
+    tune: [0, 7, 4, 7, 0, 7, 4, 7, 2, 7, 5, 7, 2, 7, 5, 7, 4, 12, 9, 12, 7, 4, 2, 0],
+    beat: 0.2,
+    warps: true,
+  },
+  unknown: {
+    hum: [41.2, 43.9],
+    hiss: 300,
+    growl: 44,
+    breaths: 0.3,
+    cry: [147, 311, 330, 622, 988, 1047],
+    cryVolume: 0.1,
+    tune: [12, 16, 19, 16, 12, 16, 19, null, 14, 17, 21, 17, 14, 17, 21, null],
+    beat: 0.27,
+    warps: true,
+  },
 };
+/** At least this long between shocks, or they stop being one. */
+const SHOCK_EVERY = 3;
+
+export interface Heard {
+  /** 0..1. */
+  readonly scare: number;
+  /** 0..1, how close he is, and -1..1, from the left or the right. */
+  readonly near: number;
+  readonly side: number;
+  readonly walking: boolean;
+  readonly calm: boolean;
+}
 
 export class HorrorAudio {
   private readonly ac = getAudioContext();
+  private voice: Voice = VOICE.static;
   private out: GainNode | null = null;
-  private hiss: GainNode | null = null;
+  private limit: DynamicsCompressorNode | null = null;
+  private hum: GainNode | null = null;
+  private breath: GainNode | null = null;
+  private from: StereoPannerNode | null = null;
+  private noise: AudioBuffer | null = null;
   private playing: AudioScheduledSourceNode[] = [];
   private untilBeat = 0;
   private untilStep = 0;
+  private untilNote = 0;
+  private untilShock = 0;
+  private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
   private level(): void {
@@ -34,95 +101,168 @@ export class HorrorAudio {
     this.stop();
     const { ac } = this;
     if (!ac) return;
-    const out = ac.createGain();
+    const voice = (this.voice = VOICE[id]);
+    const out = (this.out = ac.createGain());
     out.gain.value = effectiveMasterGain();
-    out.connect(ac.destination);
-    const [low, high, pitch] = HUM[id];
-    for (const freq of [low, high]) {
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      osc.type = 'triangle';
+    const limit = (this.limit = ac.createDynamicsCompressor());
+    limit.threshold.value = -14;
+    limit.ratio.value = 14;
+    limit.attack.value = 0.003;
+    limit.connect(out).connect(ac.destination);
+
+    // A param takes a connection just as a node does, but the types keep the two apart.
+    const gain = (value: number, to: AudioNode | AudioParam): GainNode => {
+      const made = ac.createGain();
+      made.gain.value = value;
+      made.connect(to as AudioNode);
+      return made;
+    };
+    const run = <T extends AudioScheduledSourceNode>(node: T): T => {
+      node.start();
+      this.playing.push(node);
+      return node;
+    };
+    const tone = (type: OscillatorType, freq: number, to: AudioNode): void => {
+      const osc = run(ac.createOscillator());
+      osc.type = type;
       osc.frequency.value = freq;
-      gain.gain.value = 0.035;
-      osc.connect(gain).connect(out);
-      osc.start();
-      this.playing.push(osc);
-    }
-    const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
-    const data = noise.getChannelData(0);
+      osc.connect(to);
+    };
+    const filter = (type: BiquadFilterType, freq: number, to: AudioNode): BiquadFilterNode => {
+      const made = ac.createBiquadFilter();
+      made.type = type;
+      made.frequency.value = freq;
+      made.connect(to);
+      return made;
+    };
+
+    this.hum = gain(0, limit);
+    for (const freq of voice.hum) tone('triangle', freq, this.hum);
+
+    // Hiss and growl go in and out together, as one breath.
+    this.from = ac.createStereoPanner();
+    this.from.connect(limit);
+    this.breath = gain(0, this.from);
+    const swell = gain(0.5, this.breath);
+    tone('sine', voice.breaths, gain(0.5, swell.gain));
+    this.noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const source = ac.createBufferSource();
-    source.buffer = noise;
-    source.loop = true;
-    const band = ac.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = pitch;
-    this.hiss = ac.createGain();
-    this.hiss.gain.value = 0;
-    source.connect(band).connect(this.hiss).connect(out);
-    source.start();
-    this.playing.push(source);
-    this.out = out;
+    const air = run(ac.createBufferSource());
+    air.buffer = this.noise;
+    air.loop = true;
+    air.connect(filter('bandpass', voice.hiss, gain(0.8, swell)));
+    const throat = filter('lowpass', voice.growl * 7, gain(0.45, swell));
+    tone('sawtooth', voice.growl, throat);
+    tone('sawtooth', voice.growl * 1.06, throat);
   }
 
-  /** `near` is 0..1, how close he is; `side` -1..1, from the left or the right; `scare` 0..1. */
-  update(dt: number, scare: number, near: number, side: number, walking: boolean): void {
-    if (!this.ac || !this.hiss) return;
-    this.hiss.gain.setTargetAtTime(0.012 + near * 0.12, this.ac.currentTime, 0.15);
+  update(dt: number, { scare, near, side, walking, calm }: Heard): void {
+    if (!this.ac || !this.breath || !this.hum || !this.from) return;
+    const now = this.ac.currentTime;
+    this.hum.gain.setTargetAtTime(calm ? 0 : 0.045 + scare * 0.05, now, 0.4);
+    this.breath.gain.setTargetAtTime(calm ? 0 : near ** 1.5 * 0.42, now, 0.15);
+    this.from.pan.setTargetAtTime(side * 0.8, now, 0.1);
+    this.untilShock -= dt;
     this.untilBeat -= dt;
     if (scare > 0.12 && this.untilBeat <= 0) {
       this.untilBeat = 1.05 - scare * 0.6;
-      this.thud(58, 0.1 + scare * 0.3, 0, 0);
-      this.thud(50, 0.07 + scare * 0.22, 0, 0.17);
+      this.thud(58, 0.14 + scare * 0.36, 0, 0);
+      this.thud(50, 0.1 + scare * 0.26, 0, 0.17);
     }
     this.untilStep -= dt;
     if (walking && near > 0 && this.untilStep <= 0) {
-      this.untilStep = 0.42;
-      this.thud(95, near * 0.3, side, 0);
+      this.untilStep = 0.36;
+      this.thud(95, near * 0.4, side, 0);
     }
+    this.untilNote -= dt;
+    const { tune, beat, warps } = this.voice;
+    if (!tune.length || this.untilNote > 0 || (!calm && !warps)) return;
+    const step = tune[this.note++ % tune.length];
+    this.untilNote = calm ? beat : beat * 3.4;
+    if (step != null) this.ring(261.6 * 2 ** ((step - (calm ? 0 : 13.4)) / 12), calm ? 0.07 : 0.05, calm ? 0.5 : 1.6);
+  }
+
+  /** One note of a music box. */
+  private ring(freq: number, volume: number, seconds: number): void {
+    this.tone('triangle', freq, freq, volume, seconds, 0, 0);
+    this.tone('sine', freq * 3.01, freq * 3.01, volume * 0.3, seconds * 0.5, 0, 0);
   }
 
   private thud(freq: number, volume: number, side: number, delay: number): void {
-    const { ac, out } = this;
-    if (!ac || !out) return;
+    this.tone('sine', freq * 1.6, freq * 0.6, volume, 0.2, side, delay);
+  }
+
+  /** A sound that slides from one pitch to another as it dies away. */
+  private tone(type: OscillatorType, from: number, to: number, volume: number, seconds: number, side: number, delay: number): void {
+    const { ac, limit } = this;
+    if (!ac || !limit) return;
     const at = ac.currentTime + delay;
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     const pan = ac.createStereoPanner();
     pan.pan.value = side;
-    osc.frequency.setValueAtTime(freq * 1.6, at);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.6, at + 0.12);
-    gain.gain.setValueAtTime(volume, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.2);
-    osc.connect(gain).connect(pan).connect(out);
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + seconds * 0.7);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume, at + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
+    osc.connect(gain).connect(pan).connect(limit);
     osc.start(at);
-    osc.stop(at + 0.22);
+    osc.stop(at + seconds + 0.05);
   }
 
-  /** He has caught you: a shriek, or for the youngest only the television switching off. */
-  caught(jump: boolean): void {
-    const { ac, out } = this;
-    if (!ac || !out) return;
+  /** A rush of air, or of static: he has just gone from one place to another. */
+  gust(side: number, volume: number, seconds: number): void {
+    const { ac, limit, noise } = this;
+    if (!ac || !limit || !noise) return;
     const at = ac.currentTime;
-    for (const freq of jump ? [311, 330, 466, 932, 988] : [660]) {
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      osc.type = jump ? 'sawtooth' : 'sine';
-      osc.frequency.setValueAtTime(freq, at);
-      osc.frequency.exponentialRampToValueAtTime(freq * (jump ? 1.25 : 0.1), at + 0.7);
-      gain.gain.setValueAtTime(jump ? 0.09 : 0.12, at);
-      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.9);
-      osc.connect(gain).connect(out);
-      osc.start(at);
-      osc.stop(at + 0.95);
-    }
+    const air = ac.createBufferSource();
+    const band = ac.createBiquadFilter();
+    const gain = ac.createGain();
+    const pan = ac.createStereoPanner();
+    air.buffer = noise;
+    pan.pan.value = side;
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(this.voice.hiss * 1.6, at);
+    band.frequency.exponentialRampToValueAtTime(this.voice.hiss * 0.5, at + seconds);
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
+    air.connect(band).connect(gain).connect(pan).connect(limit);
+    air.start(at);
+    air.stop(at + seconds);
+  }
+
+  /** He is suddenly there. `how` is 0..1. */
+  shock(how: number): void {
+    if (this.untilShock > 0) return;
+    this.untilShock = SHOCK_EVERY;
+    for (const freq of this.voice.cry) this.tone('sawtooth', freq * 1.5, freq * 1.42, 0.02 + how * 0.035, 1.3, 0, 0);
+    this.thud(44, 0.25 + how * 0.35, 0, 0);
+  }
+
+  /** The lights going, or the whole place changing at once. */
+  slam(): void {
+    this.thud(38, 0.7, 0, 0);
+    this.tone('sawtooth', 220, 28, 0.12, 1.4, 0, 0.02);
+    this.gust(0, 0.35, 0.5);
+  }
+
+  caught(): void {
+    const { cry, cryVolume } = this.voice;
+    for (const freq of cry) this.tone('sawtooth', freq, freq * 1.25, cryVolume, 1.2, 0, 0.05);
+    this.tone('square', 74, 31, cryVolume * 1.5, 1.3, 0, 0);
+    this.gust(0, cryVolume * 6, 1.1);
+    this.breath?.gain.setTargetAtTime(0, this.ac?.currentTime ?? 0, 0.2);
   }
 
   stop(): void {
     for (const node of this.playing) node.stop();
     this.playing = [];
     this.out?.disconnect();
-    this.out = this.hiss = null;
+    this.out = this.limit = this.hum = this.breath = this.from = null;
+    this.untilBeat = this.untilStep = this.untilNote = this.untilShock = 0;
   }
 
   dispose(): void {
