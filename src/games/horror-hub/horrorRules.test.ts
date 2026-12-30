@@ -377,7 +377,8 @@ describe("He's Inside: chores", () => {
       expect(game.scare).toBeGreaterThan(30);
       expect(run(game, 90)).toEqual([]);
     }
-  }, 60_000);
+    // Eleven minutes of the game: more than the usual 5 s on a busy machine.
+  }, 20000);
 
   it('is silent standing still, quiet crouching, hearable walking and loud running', () => {
     const game = newGame('inside');
