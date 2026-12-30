@@ -14,7 +14,7 @@ Code: [`src/scoreboard/`](../src/scoreboard/) (rules, REST adapter, the one entr
 
 Counting starts when the scoreboard is switched on. Nothing from before is included.
 
-Counted: only the live site (`kane-rts-game.web.app`, `kane-rts-game.firebaseapp.com`). Local development and preview channels never add to the live totals. Search robots and script-driven browsers are skipped where they identify themselves. **If a custom domain is added, add it to `LIVE_HOSTS` in `scoreboardRules.ts`**, or its visitors are not counted.
+Counted: only the live site (`kane.games`, `kane-rts-game.web.app`, `kane-rts-game.firebaseapp.com`). Local development and preview channels never add to the live totals. Search robots and script-driven browsers are skipped where they identify themselves. **If another custom domain is added, add it to `LIVE_HOSTS` in `scoreboardRules.ts`**, or its visitors are not counted.
 
 | Game | A play is | Top score | Why |
 |------|-----------|-----------|-----|
