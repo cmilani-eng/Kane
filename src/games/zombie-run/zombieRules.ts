@@ -73,18 +73,22 @@ export const WAVE_REPAIR = 20;
 
 // ---------------------------------------------------------------- power-ups
 
-export const POWER_IDS = ['rapid', 'blast', 'freeze', 'double', 'repair', 'shove', 'zap', 'heavy', 'shield', 'slow', 'sharp', 'hammer'] as const;
+export const POWER_IDS = ['rapid', 'blast', 'freeze', 'double', 'repair', 'shove', 'zap', 'heavy', 'shield', 'slow', 'sharp', 'hammer', 'thorns', 'lucky', 'treasure'] as const;
 export type PowerId = (typeof POWER_IDS)[number];
 /** Power-ups that last a while. The others (`repair`, `shove`, `zap`, `hammer`) act at once. */
-export const TIMED_POWERS = ['rapid', 'blast', 'freeze', 'double', 'heavy', 'shield', 'slow', 'sharp'] as const;
+export const TIMED_POWERS = ['rapid', 'blast', 'freeze', 'double', 'heavy', 'shield', 'slow', 'sharp', 'thorns', 'lucky'] as const;
 export type TimedPowerId = (typeof TIMED_POWERS)[number];
 
-export const POWER_SECONDS: Record<TimedPowerId, number> = { rapid: 8, blast: 8, freeze: 5, double: 12, heavy: 10, shield: 8, slow: 8, sharp: 8 };
+export const POWER_SECONDS: Record<TimedPowerId, number> = { rapid: 8, blast: 8, freeze: 5, double: 12, heavy: 10, shield: 8, slow: 8, sharp: 8, thorns: 10, lucky: 12 };
 export const REPAIR_AMOUNT = 35;
 /** What Lightning takes off every zombie on the field. */
 export const ZAP_DAMAGE = 100;
 /** What a Mega Hammer takes off the one zombie nearest the fence. */
 export const HAMMER_DAMAGE = 500;
+/** Spiky Fence: what a zombie loses each time it bites. Lucky Clover: how much sooner the next balloon comes. Treasure Chest: its points. */
+export const THORN_DAMAGE = 50;
+export const LUCKY_PACE = 3;
+export const TREASURE_POINTS = 200;
 /** How much of their pace zombies keep in Sticky Mud. */
 export const SLOW_PACE = 0.5;
 /** A Stinker's cloud: how far it reaches on the picture at arm's length, and what it takes off. */
@@ -263,7 +267,7 @@ export function createRun(mode: Mode, rng: Rng, practiceKinds: readonly KindId[]
     ammo: MAG_SIZE,
     bolt: 0,
     reload: 0,
-    powers: { rapid: 0, blast: 0, freeze: 0, double: 0, heavy: 0, shield: 0, slow: 0, sharp: 0 },
+    powers: { rapid: 0, blast: 0, freeze: 0, double: 0, heavy: 0, shield: 0, slow: 0, sharp: 0, thorns: 0, lucky: 0 },
     balloonIn: mode === 'waves' ? 9 : 5,
     dummyIn: 1.5,
     bandIn: BAND_DISTANCES.map(() => 0),
@@ -380,7 +384,7 @@ function spawnBalloonAt(run: Run, power: PowerId, x: number, y: number, vx: numb
 
 function randomPower(run: Run, rng: Rng): PowerId {
   // There is no fence to mend or guard on the practice range.
-  const pool = run.mode === 'practice' ? POWER_IDS.filter((id) => id !== 'repair' && id !== 'shield') : POWER_IDS;
+  const pool = run.mode === 'practice' ? POWER_IDS.filter((id) => id !== 'repair' && id !== 'shield' && id !== 'thorns') : POWER_IDS;
   return pool[Math.floor(rng() * pool.length)] ?? 'rapid';
 }
 
@@ -436,6 +440,7 @@ function collect(run: Run, balloon: Balloon, rng: Rng, events: RunEvent[]): void
   const power = balloon.power;
   if (isTimed(power)) run.powers[power] = POWER_SECONDS[power];
   else if (power === 'repair') run.fence = Math.min(FENCE_MAX, run.fence + REPAIR_AMOUNT);
+  else if (power === 'treasure') run.score += scoreFor(run, TREASURE_POINTS, false);
   else if (power === 'zap') {
     run.shake = 0.25;
     for (const zombie of [...run.zombies]) {
@@ -575,7 +580,7 @@ function strikeBoard(run: Run, target: Target, px: number, py: number, slop: num
 
 // ---------------------------------------------------------------- time passing
 
-function stepZombies(run: Run, dt: number, events: RunEvent[]): void {
+function stepZombies(run: Run, dt: number, rng: Rng, events: RunEvent[]): void {
   const frozen = run.powers.freeze > 0;
   for (const zombie of [...run.zombies]) {
     zombie.hurt = Math.max(0, zombie.hurt - dt);
@@ -625,6 +630,7 @@ function stepZombies(run: Run, dt: number, events: RunEvent[]): void {
     zombie.biteIn -= dt;
     if (zombie.biteIn <= 0) {
       zombie.biteIn = BITE_EVERY;
+      if (run.powers.thorns > 0) damage(run, zombie, THORN_DAMAGE, false, rng, events);
       if (run.powers.shield > 0) continue;
       run.fence = Math.max(0, run.fence - build.bite);
       run.shake = 0.25;
@@ -640,7 +646,7 @@ function stepBalloons(run: Run, dt: number, rng: Rng): void {
   }
   run.balloons = run.balloons.filter((b) => b.x > -40 && b.x < VIEW_W + 40 && b.y > -40);
   if (run.stage !== 'fight' && run.stage !== 'intro') return;
-  run.balloonIn -= dt;
+  run.balloonIn -= dt * (run.powers.lucky > 0 ? LUCKY_PACE : 1);
   if (run.balloonIn > 0) return;
   run.balloonIn = 11 + rng() * 8;
   const fromLeft = rng() < 0.5;
@@ -736,7 +742,7 @@ export function stepRun(run: Run, dt: number, rng: Rng): RunEvent[] {
   for (const fx of run.fx) fx.age += dt;
   run.fx = run.fx.filter((fx) => fx.age < FX_SECONDS[fx.type]);
 
-  stepZombies(run, dt, events);
+  stepZombies(run, dt, rng, events);
   stepBalloons(run, dt, rng);
   if (run.mode === 'practice') stepPractice(run, dt, rng);
   else stepWaves(run, dt, rng, events);
