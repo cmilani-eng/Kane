@@ -27,6 +27,7 @@ import {
   doorOpen,
   dread,
   FRIGHTS,
+  heightAt,
   hidden,
   jobs,
   lightsOut,
@@ -80,6 +81,8 @@ const TORCH: Record<StoryId, number> = { static: 0xe8f0ff, inside: 0xffe6b8, wat
 const ON_HIM: Record<StoryId, number> = { static: 0x9fc8ff, inside: 0x8ea6d8, watching: 0xffb080, unknown: 0xff5030 };
 /** The last creature's light says which rule it is using. */
 const BRAIN_LIGHT: Record<Brain, number> = { statue: 0x9fc8ff, hunter: 0xff3a20, chaser: 0xff3a20, watcher: 0xffd23f };
+/** The layers of what is upstairs and downstairs. */
+const FLOORS = { up: 1, down: 2 };
 /** The light that shines down from the nearest lamp: its colour, and how strong it is on a good day and after. */
 const OVERHEAD: Record<Exclude<StoryId, 'unknown'>, { color: number; calm: number; danger: number }> = {
   static: { color: 0xc4e2ff, calm: 170, danger: 170 },
@@ -159,7 +162,7 @@ interface Building {
   /** One for each of the game's items, in the same order. */
   readonly jobs: { job: Job; glow: THREE.Sprite }[];
   guests: Guest[];
-  readonly closets: { closet: Closet; doors: Point }[];
+  readonly closets: { closet: Closet }[];
   /** Sets the closets into the walls where the game has them now, and `arranged` is where they were last set. */
   readonly arrange: (closets: readonly Cell[]) => void;
   arranged: readonly Cell[] | null;
@@ -304,21 +307,20 @@ export class HorrorWorld {
     if (rooms) root.add(rooms.root);
     const paper = rooms ? null : this.paintRooms(plain, game, painted);
 
-    const closets = game.closets.map((_, i) => ({ closet: makeCloset(kit, i), doors: { x: 0, z: 0 } }));
+    const closets = game.closets.map((_, i) => ({ closet: makeCloset(kit, i) }));
     for (const { closet } of closets) root.add(closet.group);
     const arrange = (now: readonly Cell[]): void => {
       const gone = ({ col, row }: Cell): boolean => now.some((cell) => cell.col === col && cell.row === row);
       rooms?.arrange(gone);
       paper?.arrange(gone);
-      closets.forEach(({ closet, doors }, i) => {
+      closets.forEach(({ closet }, i) => {
         const cell = now[i];
         closet.group.visible = !!cell;
         if (!cell) return;
         const { x, z } = middleOf(cell);
         const way = middleOf(closetFront(story, cell));
-        closet.group.position.set(x, 0, z);
+        closet.group.position.set(x, heightAt(story, way), z);
         closet.group.rotation.y = Math.atan2(way.x - x, way.z - z);
-        Object.assign(doors, { x: (x + way.x) / 2, z: (z + way.z) / 2 });
       });
     };
     const windows = rooms?.windows.length ? makeWindows(kit, rooms.windows) : null;
@@ -347,14 +349,14 @@ export class HorrorWorld {
     const glowMap = texture(paintGlow());
     const todo = game.items.map((item) => {
       const job = item.when === 'locked' ? makeLockedJob(kit, game, item) : makeJob(kit, story.id, item);
-      job.group.position.set(item.x, 0, item.z);
+      job.group.position.set(item.x, heightAt(story, item), item.z);
       // Its back to the wall it stands against.
       const { x, z } = middleOf({ col: Math.floor(item.x / CELL), row: Math.floor(item.z / CELL) });
       job.group.rotation.y = Math.atan2(x - item.x, z - item.z);
       const glow = new THREE.Sprite(
         new THREE.SpriteMaterial({ map: glowMap, color: job.glow, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }),
       );
-      glow.position.set(item.x, 1.1, item.z);
+      glow.position.set(item.x, heightAt(story, item) + 1.1, item.z);
       glow.scale.setScalar(2.4);
       root.add(job.group, glow);
       return { job, glow };
@@ -506,6 +508,7 @@ export class HorrorWorld {
     const { story } = game;
     const { him } = b;
     const camera = new THREE.PerspectiveCamera(40, PRINT.w / PRINT.h, 0.05, 60);
+    camera.layers.enableAll();
     const snap = (scene: THREE.Scene): HTMLCanvasElement => {
       const ratio = this.renderer.getPixelRatio();
       this.renderer.setViewport(0, 0, PRINT.w / ratio, PRINT.h / ratio);
@@ -534,9 +537,10 @@ export class HorrorWorld {
         this.light(b, { ...calm, player: { ...calm.player, x: from.x + c * 3, z: from.z + r * 3 } }, 0, false, true, false);
         this.torch.intensity = 0;
         const [aside, far] = [(n - 1) * 0.55, [6.6, 4.4, 7.6][n]!];
-        camera.position.set(from.x - c * 0.9, 1.5, from.z - r * 0.9);
-        camera.lookAt(from.x + c * 5, 1.25, from.z + r * 5);
-        him.group.position.set(from.x + c * far + r * aside, 0, from.z + r * far + c * aside);
+        const up = heightAt(story, from);
+        camera.position.set(from.x - c * 0.9, up + 1.5, from.z - r * 0.9);
+        camera.lookAt(from.x + c * 5, up + 1.25, from.z + r * 5);
+        him.group.position.set(from.x + c * far + r * aside, up, from.z + r * far + c * aside);
         him.group.rotation.y = Math.atan2(-c, -r);
         him.animate(1 + n, { walking: false, brain: 'statue', rage: 0.02, to: camera.position });
         this.over.shadow.needsUpdate = true;
@@ -646,6 +650,22 @@ export class HorrorWorld {
    * Draws one frame. `caught` is how long ago he caught the player, in seconds, or null;
    * `calm` leaves out the head bob and the shaking.
    */
+  /** Puts all that is on one floor of the house on a layer of its own: away from the stairs, the other floor cannot be seen. */
+  private sortFloors(b: Building, cut: number): void {
+    const box = new THREE.Box3();
+    b.root.updateMatrixWorld(true);
+    for (const part of b.root.children) {
+      if (part === b.him.group) continue;
+      part.traverse((one) => {
+        // One mesh with copies all over the house is on both.
+        if (!(one instanceof THREE.Mesh) || one instanceof THREE.InstancedMesh) return;
+        one.geometry.computeBoundingBox();
+        box.copy(one.geometry.boundingBox!).applyMatrix4(one.matrixWorld);
+        one.layers.set(box.min.z > cut - 0.3 ? FLOORS.up : box.max.z < cut + 0.3 ? FLOORS.down : 0);
+      });
+    }
+  }
+
   render(game: Game, time: number, caught: number | null, calm: boolean): void {
     const b = this.building;
     if (!b) return;
@@ -659,7 +679,7 @@ export class HorrorWorld {
     this.eye += ((player.crouched ? EYE_CROUCHED : EYE_H) - this.eye) * Math.min(1, dt * 9);
     // A millimetre off: from the very middle of a room, at 45 degrees, the ends of the walls are neither
     // before nor behind the eye, and a computer without a graphics card draws them over everything.
-    this.camera.position.set(player.x + 0.001, this.eye + bob, player.z);
+    this.camera.position.set(player.x + 0.001, heightAt(story, player) + this.eye + bob, player.z);
     this.camera.rotation.set(player.pitch, player.yaw, 0);
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
@@ -683,7 +703,7 @@ export class HorrorWorld {
     const { fright } = game;
     this.mood = brain === 'statue' || fright?.shown || caught !== null ? target : this.mood + (target - this.mood) * Math.min(1, dt * 3.5);
     b.him.group.visible = him.here || caught !== null;
-    b.him.group.position.set(him.x, 0, him.z);
+    b.him.group.position.set(him.x, heightAt(story, him), him.z);
     b.him.group.rotation.set(0, him.yaw, 0);
     const sunk = caught === null ? this.showHim(b, game, calm) : 0;
     if (caught !== null && (leap || clown)) this.comeClose(b, game, time, 0, true);
@@ -701,7 +721,7 @@ export class HorrorWorld {
     if (looksIn) this.lookIn(b, game);
     // From low down in front of him, so the shadows on his face run the wrong way.
     const front = b.him.group.rotation.y;
-    b.himLight.position.set(b.him.group.position.x + Math.sin(front) * 0.85, 0.75, b.him.group.position.z + Math.cos(front) * 0.85);
+    b.himLight.position.set(b.him.group.position.x + Math.sin(front) * 0.85, heightAt(story, b.him.group.position) + 0.75, b.him.group.position.z + Math.cos(front) * 0.85);
     b.himLight.intensity = !b.him.group.visible || (seemsFine(game) && !leap) || black ? 0 : b.factory ? 0.45 : ON_HIM_STRENGTH[story.id][caught !== null ? 1 : 0];
     if (leap && leap.near > 0) {
       // In his mouth: a light from where you are, or it would be lost in his own shadow.
@@ -721,7 +741,10 @@ export class HorrorWorld {
     if (b.arranged !== game.closets) {
       b.arrange(game.closets);
       b.arranged = game.closets;
+      if (story.upstairs) this.sortFloors(b, story.upstairs * CELL);
     }
+    this.camera.layers.enableAll();
+    if (story.upstairs && Math.abs(player.x - middleOf(cellsWith(story, '^')[0]!).x) > 5) this.camera.layers.disable(player.z < story.upstairs * CELL ? FLOORS.up : FLOORS.down);
     const doorAt = middleOf(closetFront(story, { col: Math.floor(game.door.x / CELL), row: Math.floor(game.door.z / CELL) }));
     b.doorParts.position.set((game.door.x + doorAt.x) / 2, 0, (game.door.z + doorAt.z) / 2);
     b.doorParts.rotation.y = Math.atan2(doorAt.x - game.door.x, doorAt.z - game.door.z);
@@ -746,7 +769,12 @@ export class HorrorWorld {
       guest.group.visible = distance(guest.group.position, player) > 0.6;
       guest.animate(time, game.stage === 'danger', gone, stares);
     });
-    for (const { closet, doors } of b.closets) closet.animate(distance(doors, player), game.stage === 'danger');
+    const own = hidden(game) ? cellOf(player) : null;
+    b.closets.forEach(({ closet }, i) => {
+      const cell = game.closets[i];
+      const inside = !!own && !!cell && own.col === cell.col && own.row === cell.row;
+      closet.animate(inside, inside && caught !== null);
+    });
     const open = doorOpen(game);
     b.doorLamp.color.set(broken ? 0x140806 : open ? 0x33ff77 : 0xff3322);
     b.doorLight.color.set(open ? 0x33ff77 : 0xff3322);
@@ -798,7 +826,7 @@ export class HorrorWorld {
     const steady = well || story.id === 'watching';
     const power = black || caught || game.fright ? 0 : steady ? 0.94 + (calm ? 0 : 0.06 * Math.sin(time * 7.1) * Math.sin(time * 1.3)) : out ? 0.03 : 0.62 + (calm ? 0 : 0.2 * Math.sin(time * 5.3) * Math.sin(time * 1.9) + 0.08 * Math.sin(time * 11));
     if (over) {
-      this.lamp.position.set(over.x, WALL_H - 0.55, over.z);
+      this.lamp.position.set(over.x, heightAt(story, over) + WALL_H - 0.55, over.z);
       this.lamp.intensity = LAMP * power * (1 - near * 0.7) * THREE.MathUtils.smoothstep(LAMP_AT - distance(over, player), 0, 3);
     }
     b.factory?.animate(time, this.camera.position, power, this.torch.intensity / now.torch);
@@ -813,18 +841,19 @@ export class HorrorWorld {
     if (story.id === 'inside' && !well) {
       const pane = nearest(rooms.windows.map((one) => ({ ...one, x: one.x + one.dx * 0.6, z: one.z + one.dz * 0.6 })));
       if (!pane || caught) return;
-      const { x, z, dx, dz } = pane;
+      const { x, z, dx, dz, up } = pane;
       this.over.color.set(MOON.color);
-      this.over.position.set(x - dx * MOON.out - dz * 1.1, MOON.up, z - dz * MOON.out + dx * 1.1);
-      this.over.target.position.set(x + dx * 1.1, 0.5, z + dz * 1.1);
+      this.over.position.set(x - dx * MOON.out - dz * 1.1, up + MOON.up, z - dz * MOON.out + dx * 1.1);
+      this.over.target.position.set(x + dx * 1.1, up + 0.5, z + dz * 1.1);
       this.over.angle = 0.34;
       this.over.intensity = MOON.strength * THREE.MathUtils.smoothstep(14 - distance(pane, player), 0, 4);
       return;
     }
     if (!over) return;
     this.over.angle = 1.15;
-    this.over.position.set(over.x, WALL_H - (story.id === 'static' ? 0.24 : 0.5), over.z);
-    this.over.target.position.set(over.x, 0, over.z);
+    const floor = heightAt(story, over);
+    this.over.position.set(over.x, floor + WALL_H - (story.id === 'static' ? 0.24 : 0.5), over.z);
+    this.over.target.position.set(over.x, floor, over.z);
     this.over.intensity = this.lamp.intensity > 0 ? ((well ? good : danger) * this.lamp.intensity) / LAMP_AROUND : 0;
   }
 
@@ -978,11 +1007,12 @@ export class HorrorWorld {
     const free = (turn: number, wide: number): boolean => [-wide, 0, wide].every((aside) => canSee(story, player, ahead(player, turn + aside, far + 0.4)));
     const yaw = turns.find((turn) => free(turn, 0.25)) ?? turns.find((turn) => free(turn, 0)) ?? towards;
     const at = ahead(player, yaw, far);
-    b.him.group.position.set(at.x, 0, at.z);
+    const up = heightAt(story, at);
+    b.him.group.position.set(at.x, up, at.z);
     b.him.group.rotation.y = yaw;
-    this.camera.position.y += (head.y - 0.06 - this.camera.position.y) * Math.min(1, caught * 4);
+    this.camera.position.y += (up + head.y - 0.06 - this.camera.position.y) * Math.min(1, caught * 4);
     const to = ahead(player, yaw, far - head.z);
-    this.camera.lookAt(to.x, head.y - 0.06, to.z);
+    this.camera.lookAt(to.x, up + head.y - 0.06, to.z);
     if (!calm) this.camera.rotation.z = Math.sin(time * 38) * 0.045 * Math.max(0, 1 - caught * 0.8);
   }
 

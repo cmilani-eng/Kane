@@ -10,7 +10,7 @@ import { paint, paintGlow, paintPicture, PICTURES_EACH } from './horrorArt';
 import { texture } from './horrorHeads';
 import { chunk, orb, pieces, quads, ring, rod, sheet, spun, surface, wire, type Kit, type Pieces } from './horrorKit';
 import { balloon, coat, crumpled, furnish, television, WINDOW } from './horrorProps';
-import { CELL, cellsWith, closetFront, isWall, middleOf, tileAt, type Cell, type Point, type Story, type StoryId } from './horrorRules';
+import { CELL, cellsWith, closetFront, FURNITURE, heightAt, isWall, middleOf, STAIRS, tileAt, UPSTAIRS, type Cell, type Point, type Story, type StoryId } from './horrorRules';
 import houseFloorUrl from './inside/floor.webp';
 import houseFloorBumpsUrl from './inside/floor-bumps.webp';
 import houseWallUrl from './inside/wall.webp';
@@ -29,6 +29,11 @@ export const WALL_H = 3;
 export const PICTURE = { w: 0.86, h: 1.08, y: 1.68 };
 /** The little window in the door of the locked room: half as wide and high as this, round this height. */
 export const HATCH = { wide: 0.23, tall: 0.23, y: 1.62 };
+/** The same for the way into a closet. */
+const CLOSET = { wide: 0.7, tall: 1.1, y: 1.1 };
+type Hole = typeof HATCH;
+/** How steep the stairs are. They all go up along z. */
+const STEEP = UPSTAIRS / (STAIRS * CELL);
 export const SIDES = [
   [0, -1],
   [1, 0],
@@ -61,13 +66,13 @@ export interface Rooms {
   /** Where light comes from when there is any. */
   readonly lamps: readonly Point[];
   /** The windows, and which way each looks into the room. */
-  readonly windows: readonly (Point & { dx: number; dz: number })[];
+  readonly windows: readonly (Point & { dx: number; dz: number; up: number })[];
   /** The pictures with somebody in them, on the wall and which way they look. */
   readonly portraits: readonly (Point & { dx: number; dz: number })[];
   /** Puts a photograph in every picture of this sort. */
   develop(n: number, photo: HTMLCanvasElement): void;
-  /** Takes away the walls where something else stands now. */
-  arrange(gone: (wall: Cell) => boolean): void;
+  /** Makes a way through the walls a closet stands at now. */
+  arrange(closet: (wall: Cell) => boolean): void;
   /** `power` is how well the lamps are doing, 0..1. */
   animate(power: number): void;
 }
@@ -84,18 +89,27 @@ const chance = ({ col, row }: Cell, own: number): number => {
   return v - Math.floor(v);
 };
 
-/** What goes along every wall: what is at its foot, along its middle and at its top. Local z points into the room. */
-const TRIM: Record<Place, (p: Pieces, window: boolean) => void> = {
+/** The woodwork of the house: how high and how deep each board is, at what height, and how far off the wall. */
+const BOARDS = [
+  ['wood', 0x20251b, 0.17, 0.03, 0.085, 0.015],
+  ['wood', 0x20251b, 0.03, 0.045, 0.185, 0.02],
+  ['wood', 0x20251b, 0.06, 0.05, 0.95, 0.022],
+  ['plaster', 0x5a5444, 0.05, 0.14, WALL_H - 0.025, 0.07],
+  ['plaster', 0x5a5444, 0.1, 0.07, WALL_H - 0.09, 0.035],
+] as const;
+
+/** What goes along every wall: what is at its foot, along its middle and at its top. Local z points into the room. `steep` is how the wall climbs along x. */
+const TRIM: Record<Place, (p: Pieces, hole: Hole | null, steep: number) => void> = {
   static(p) {
     p.put('dull', 0x0d0d0f, chunk(CELL, 0.11, 0.018), 0, 0.055, 0.009);
   },
-  inside(p, window) {
-    p.put('wood', 0x20251b, chunk(CELL, 0.17, 0.03), 0, 0.085, 0.015);
-    p.put('wood', 0x20251b, chunk(CELL, 0.03, 0.045), 0, 0.185, 0.02);
-    // The rail stops at a window.
-    for (const side of window ? [-1, 1] : [0]) p.put('wood', 0x20251b, chunk(window ? 0.6 : CELL, 0.06, 0.05), side * 1.2, 0.95, 0.022);
-    p.put('plaster', 0x5a5444, chunk(CELL, 0.05, 0.14, 0.02), 0, WALL_H - 0.025, 0.07);
-    p.put('plaster', 0x5a5444, chunk(CELL, 0.1, 0.07, 0.03), 0, WALL_H - 0.09, 0.035);
+  inside(p, hole, steep) {
+    for (const [stuff, colour, h, d, y, z] of BOARDS) {
+      // A board stops at a window or a closet it would run across.
+      const cut = hole && Math.abs(y - hole.y) < hole.tall + 0.1 ? hole.wide : 0;
+      const long = CELL / 2 - cut;
+      for (const side of [-1, 1]) p.put(stuff, colour, chunk(long * Math.hypot(1, steep), h, d, stuff === 'plaster' ? 0.02 : 0.009), side * (cut + long / 2), y + side * steep * (cut + long / 2), z, 0, 0, Math.atan(steep));
+    }
   },
   watching(p) {
     p.put('wood', 0x1c0a0e, chunk(CELL, 0.13, 0.025), 0, 0.065, 0.012);
@@ -244,7 +258,9 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
   const [wall, floor] = [surface(wallUrl, wallBumpsUrl), surface(floorUrl, floorBumpsUrl)];
   const root = new THREE.Group();
   const open = story.map.flatMap((line, row) => [...line].map((_, col) => ({ col, row }))).filter((cell) => !isWall(story, cell));
-  const walk = open.filter((cell) => tileAt(story, cell) !== 'o');
+  const isStairs = (cell: Cell): boolean => tileAt(story, cell) === '^';
+  const walk = open.filter((cell) => !FURNITURE.includes(tileAt(story, cell)) && !isStairs(cell));
+  const up = (cell: Cell): number => heightAt(story, middleOf(cell));
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh => {
     const made = new THREE.Mesh(geometry, material);
     made.castShadow = made.receiveShadow = true;
@@ -271,8 +287,9 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
     // Boards all run the same way; the rest is turned about, so that it does not repeat.
     const turn = id === 'static' ? Math.floor(chance(cell, 3) * 4) : id === 'watching' ? Math.floor(chance(cell, 3) * 2) * 2 : 0;
     const [u, v] = id === 'inside' ? [Math.floor(chance(cell, 4) * 4) / 22, chance({ col: cell.col, row: 0 }, 5) + cell.row] : [0, 0];
-    ground.put([x, 0, z], [1, 0, 0], [0, 0, -1], [u, v, u + 1, v + 1], turn);
-    roof.put([x, WALL_H, z], [1, 0, 0], [0, 0, 1], [0, 0, 1, 1], Math.floor(chance(cell, 6) * 4));
+    const stairs = isStairs(cell);
+    if (!stairs) ground.put([x, up(cell), z], [1, 0, 0], [0, 0, -1], [u, v, u + 1, v + 1], turn);
+    roof.put([x, up(cell) + WALL_H, z], [1, 0, 0], [0, stairs ? STEEP : 0, 1], [0, 0, 1, 1], Math.floor(chance(cell, 6) * 4));
   }
   const floorMesh = add(ground.done(), floor.material);
   floorMesh.castShadow = false;
@@ -284,11 +301,27 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
   // What stands in the way, and the dark under it.
   const furniture = pieces(kit, 11);
   const under = quads();
-  cellsWith(story, 'o').forEach((cell, i) => {
+  for (const cell of cellsWith(story, '^')) {
+    // Steps of 20 cm, with a carpet that has been up and down them too often.
     const { x, z } = middleOf(cell);
-    furniture.from(x, 0, z);
-    furnish(furniture, id, i);
-    under.put([x, 0.004, z], [1, 0, 0], [0, 0, -1], [0, 0, 1, 1], 0, 1.75, 1.75);
+    const [deep, high] = [0.4, 0.4 * STEEP];
+    for (let at = Math.ceil((cell.row * CELL) / deep) * deep; at < (cell.row + 1) * CELL - 0.01; at += deep) {
+      const [y, mid] = [up(cell) + (at + deep / 2 - z) * STEEP, at + deep / 2];
+      furniture.from(x, y, mid);
+      furniture.put('wood', 0x3a1c0c, chunk(CELL, 0.035, deep + 0.03), 0, -0.018, -0.015);
+      furniture.put('wood', 0x20251b, chunk(CELL, high, 0.02), 0, -high / 2 - 0.02, -deep / 2 + 0.01);
+      furniture.put('cloth', 0x35120f, chunk(0.95, 0.012, deep + 0.045, 0.005), 0, 0.004, -0.018);
+      furniture.put('cloth', 0x35120f, chunk(0.95, high, 0.012, 0.004), 0, -high / 2, -deep / 2 - 0.004);
+      for (const s of [-1, 1]) furniture.put('metal', 0x6a5228, orb(0.018, 8, 6), s * 0.5, 0.006, -deep / 2 + 0.03);
+      furniture.put('metal', 0x6a5228, rod(0.007, 1, 6), 0, 0.012, -deep / 2 + 0.03, 0, 0, Math.PI / 2);
+    }
+  }
+  cellsWith(story, FURNITURE).forEach((cell, i) => {
+    const { x, z } = middleOf(cell);
+    const y = up(cell);
+    furniture.from(x, y, z);
+    furnish(furniture, id, i, tileAt(story, cell));
+    under.put([x, y + 0.004, z], [1, 0, 0], [0, 0, -1], [0, 0, 1, 1], 0, 1.75, 1.75);
   });
   root.add(furniture.done());
   const dark = { color: 0x000000, transparent: true, depthWrite: false };
@@ -301,45 +334,49 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
   /** In the shop, some of them are screens. */
   const isScreen = (n: number): boolean => id === 'static' && n === 0;
 
-  // The walls, and all that is on them. Made again when a closet takes a wall's place.
+  // The walls, and all that is on them. Made again when the closets move.
   let walls: THREE.Mesh | null = null;
   let along: THREE.Group | null = null;
   let shades: THREE.Mesh | null = null;
   let hanging: THREE.Mesh[] = [];
-  const arrange = (gone: (at: Cell) => boolean): void => {
+  const arrange = (closet: (at: Cell) => boolean): void => {
     const [flat, p, gloom] = [quads(), pieces(kit), quads()];
     const canvases = pictures.map(() => quads());
     for (const face of faces) {
-      if (gone(face.wall)) continue;
       const { x, z, dx, dz, cell, side } = face;
-      const right = [dz, 0, -dx];
+      const base = up(cell);
+      const steep = isStairs(cell) ? -dx * STEEP : 0;
+      const right = [dz, steep, -dx];
       const window = isWindow(face);
       const shift = id === 'static' ? Math.floor(chance(cell, side) * 20) * 0.05 : id === 'watching' ? Math.floor(chance(cell, side) * 2) * 0.5 : 0;
       /** A piece of this wall: its middle along it and up it, and half its size. */
       const part = (a: number, y: number, wide: number, tall: number): void =>
-        flat.put([x + right[0]! * a, y, z + right[2]! * a], right, [0, 1, 0], [shift + (a - wide) / CELL + 0.5, (y - tall) / WALL_H, shift + (a + wide) / CELL + 0.5, (y + tall) / WALL_H], 0, wide, tall);
-      const hole = window ? WINDOW : tileAt(story, cell) === ',' && tileAt(story, face.wall) === 'L' ? HATCH : null;
+        flat.put([x + right[0]! * a, base + y + steep * a, z + right[2]! * a], right, [0, 1, 0], [shift + (a - wide) / CELL + 0.5, (y - tall) / WALL_H, shift + (a + wide) / CELL + 0.5, (y + tall) / WALL_H], 0, wide, tall);
+      const taken = closet(face.wall);
+      const hole = window ? WINDOW : taken ? CLOSET : tileAt(story, cell) === ',' && tileAt(story, face.wall) === 'L' ? HATCH : null;
       if (hole) {
         const [w, low, high] = [hole.wide, hole.y - hole.tall, hole.y + hole.tall];
         const beside = (CELL / 2 - w) / 2;
         for (const s of [-1, 1]) part(s * (w + beside), WALL_H / 2, beside, WALL_H / 2);
-        part(0, low / 2, w, low / 2);
+        if (low > 0) part(0, low / 2, w, low / 2);
         part(0, (high + WALL_H) / 2, w, (WALL_H - high) / 2);
       } else part(0, WALL_H / 2, CELL / 2, WALL_H / 2);
-      p.from(x, 0, z, Math.atan2(dx, dz));
-      TRIM[id](p, window);
+      p.from(x, base, z, Math.atan2(dx, dz));
+      TRIM[id](p, hole, steep);
+      if (steep) continue;
       // Along the foot and the top of it, and down a corner.
       const corner = SIDES[(side + 1) % 4]!;
       const all: [number, number, number, number] = [0, 0, 1, 1];
-      gloom.put([x + dx * 0.3, 0.005, z + dz * 0.3], [-right[0]!, 0, -right[2]!], [dx, 0, dz], all, 0, CELL / 2, 0.3);
-      gloom.put([x + dx * 0.004, 0.25, z + dz * 0.004], right, [0, 1, 0], all, 0, CELL / 2, 0.25);
-      gloom.put([x + dx * 0.004, WALL_H - 0.3, z + dz * 0.004], [-right[0]!, 0, -right[2]!], [0, -1, 0], all, 0, CELL / 2, 0.3);
+      gloom.put([x + dx * 0.3, base + 0.005, z + dz * 0.3], [-right[0]!, 0, -right[2]!], [dx, 0, dz], all, 0, CELL / 2, 0.3);
+      gloom.put([x + dx * 0.004, base + 0.25, z + dz * 0.004], right, [0, 1, 0], all, 0, CELL / 2, 0.25);
+      gloom.put([x + dx * 0.004, base + WALL_H - 0.3, z + dz * 0.004], [-right[0]!, 0, -right[2]!], [0, -1, 0], all, 0, CELL / 2, 0.3);
       if (isWall(story, { col: cell.col + corner[0], row: cell.row + corner[1] })) {
         // The next side's wall is where this one ends.
         const [cx, cz] = [x + corner[0] * (CELL / 2), z + corner[1] * (CELL / 2)];
-        gloom.put([cx - corner[0] * 0.3 + dx * 0.004, WALL_H / 2, cz - corner[1] * 0.3 + dz * 0.004], [0, 1, 0], [-corner[0], 0, -corner[1]], all, 0, WALL_H / 2, 0.3);
-        gloom.put([cx - corner[0] * 0.004 + dx * 0.3, WALL_H / 2, cz - corner[1] * 0.004 + dz * 0.3], [0, -1, 0], [dx, 0, dz], all, 0, WALL_H / 2, 0.3);
+        gloom.put([cx - corner[0] * 0.3 + dx * 0.004, base + WALL_H / 2, cz - corner[1] * 0.3 + dz * 0.004], [0, 1, 0], [-corner[0], 0, -corner[1]], all, 0, WALL_H / 2, 0.3);
+        gloom.put([cx - corner[0] * 0.004 + dx * 0.3, base + WALL_H / 2, cz - corner[1] * 0.004 + dz * 0.3], [0, -1, 0], [dx, 0, dz], all, 0, WALL_H / 2, 0.3);
       }
+      if (taken) continue;
       const n = hung.indexOf(face) % PICTURES_EACH;
       if (n >= 0) {
         const { w, h, y } = PICTURE;
@@ -354,7 +391,7 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
           p.put(stuff, colour, chunk(w + 0.14, 0.07, 0.045, 0.012), 0, y + s * (h / 2 + 0.03), 0.022);
           p.put(stuff, colour, chunk(0.07, h + 0.14, 0.045, 0.012), s * (w / 2 + 0.03), y, 0.022);
         }
-        canvases[n]!.put([x + dx * 0.022, y, z + dz * 0.022], right, [0, 1, 0], all, 0, w / 2, h / 2);
+        canvases[n]!.put([x + dx * 0.022, base + y, z + dz * 0.022], right, [0, 1, 0], all, 0, w / 2, h / 2);
       } else if (tileAt(story, face.wall) === '#' && !'I,'.includes(tileAt(story, cell))) BY_WALL[id](p, (k) => chance(cell, side * 31 + k));
     }
     for (const old of [walls, along, shades, ...hanging]) {
@@ -377,7 +414,7 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
       if (isWall(story, { col: cell.col + c, row: cell.row }) || isWall(story, { col: cell.col, row: cell.row + r })) continue;
       const [px, pz] = [x + c * (CELL / 2 - 0.02), z + r * (CELL / 2 - 0.02)];
       if (id === 'static') lights.put('metal', 0x6a6c6e, chunk(0.05, WALL_H, 0.05), px, WALL_H / 2, pz);
-      else if (id === 'inside') lights.put('wood', 0x20251b, chunk(0.09, WALL_H, 0.09), px, WALL_H / 2, pz);
+      else if (id === 'inside') lights.put('wood', 0x20251b, chunk(0.09, WALL_H, 0.09), px, up({ col: cell.col + c, row: cell.row }) + WALL_H / 2, pz);
       else lights.put('metal', 0x7d5a22, rod(0.035, WALL_H, 10), px, WALL_H / 2, pz);
     }
   }
@@ -386,7 +423,7 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
     const { x, z } = middleOf(cell);
     const own = (n: number): number => chance(cell, 60 + n);
     const on = lit.includes(cell);
-    lights.from(x, 0, z);
+    lights.from(x, up(cell), z);
     if (id === 'static') {
       // A hanging ceiling, with tiles gone from it.
       for (const a of [-1, 0, 1]) {
@@ -462,7 +499,7 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
           return [x, y + 0.012 * Math.max(0, Math.sin(x * 2.1) * Math.sin(x * 0.7)), z + (v - 0.5) * wide + 0.03 * Math.sin(x * 1.3)];
         };
         const steps = Math.round((b - a) * 6);
-        lights.from(0, 0, 0);
+        lights.from(0, up(run[0]!), 0);
         for (const [wide, y, colour] of [[1.2, 0.006, 0x1a120e], [1.1, 0.009, 0x4a1a18], [0.86, 0.0105, 0x6a5a38], [0.8, 0.012, 0x35120f]] as const) lights.put('cloth', colour, sheet(steps, 1, lie(wide, y), b - a, wide));
       }
     }
@@ -470,15 +507,15 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
   const above = lights.done();
   root.add(above);
 
-  const windows = faces.filter(isWindow);
+  const windows = faces.filter(isWindow).map((face) => ({ ...face, up: up(face.cell) }));
   if (windows.length) {
     // The night, bent round behind each window.
     const map = new THREE.CanvasTexture(paintNight());
     map.colorSpace = THREE.SRGBColorSpace;
     const night = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.45, 1.45, 3.4, 24, 1, true, Math.PI / 2, Math.PI), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false }), windows.length);
     const spot = new THREE.Object3D();
-    windows.forEach(({ x, z, dx, dz }, i) => {
-      spot.position.set(x - dx * 0.05, 1.75, z - dz * 0.05);
+    windows.forEach(({ x, z, dx, dz, up: base }, i) => {
+      spot.position.set(x - dx * 0.05, base + 1.75, z - dz * 0.05);
       spot.rotation.y = Math.atan2(dx, dz);
       spot.updateMatrix();
       night.setMatrixAt(i, spot.matrix);

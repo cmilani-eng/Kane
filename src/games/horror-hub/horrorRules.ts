@@ -4,8 +4,9 @@
  *
  * Each story has its own goal:
  *  - escape: find the way out of a maze;
- *  - chores: do the housework, and hide in a closet each time the lights go out and he comes in. The
- *            closets are in different places each time, and in the dark he goes by what he hears;
+ *  - chores: last until morning in a house with an upstairs. Each time the lights go out he comes in,
+ *            and you hide in a closet. They are in different places each time, in the dark he goes by
+ *            what he hears, and one he saw you get into he opens. Housework makes the night go faster;
  *  - party:  he goes for the guests, then for you, while you pull the levers in the right order. They
  *            open a door, and behind it is a little locked room: find the notes in it, put the code
  *            together and type it into the computer before the time runs out;
@@ -144,14 +145,25 @@ const LIGHTS_ON_EXTRA = 9;
 const VISIT = 20;
 /** If he is still after you when he should leave, he gives up after this much longer. */
 const GIVES_UP = 12;
-/** Through the closet door he can fill the meter this far, as long as you make no sound. */
+/** Through the closet door he can fill the meter this far. */
 const CLOSET_SCARE = 88;
 /** How many closets there are, how many steps away one of them always is, and how far apart they are, in cells. */
-const CLOSETS = 5;
+const CLOSETS = 7;
 const CLOSET_NEAR = [1, 5] as const;
 const CLOSETS_APART = 3;
 /** He climbs in through a window this many steps from you, out of your sight. */
 const WINDOW_NEAR = [5, 10] as const;
+/** You can get into a closet from this near its doors, with them this near the middle of the view, as an angle. */
+const CLOSET_AT = 2;
+const CLOSET_FACING = 1.1;
+/** Where you are in one, and where you come out: this far into the room from the wall it stands at. */
+const IN_CLOSET = -0.3;
+const OUT_OF_CLOSET = 0.95;
+/** How much of the night a chore takes, in s of the game. */
+const CHORE_TAKES = 8;
+/** How high the upstairs is, in m, and how many cells the stairs are long. */
+export const UPSTAIRS = 3;
+export const STAIRS = 2;
 /** How often he goes to the closet you are in when he has heard nothing. */
 const LUCKY_GUESS = 0.5;
 /** While it is still a party, he comes this near behind your back, and this fast. */
@@ -214,6 +226,10 @@ export interface Story {
   readonly work: number;
   /** Seconds to do them all, for the story with a clock. */
   readonly time: number;
+  /** Seconds from midnight until morning, for the one you win by lasting that long. */
+  readonly night?: number;
+  /** The first row of the map that is upstairs. The stairs end there. */
+  readonly upstairs?: number;
   /** His speed when he is after you, and when he is only wandering. */
   readonly run: number;
   readonly walk: number;
@@ -222,7 +238,7 @@ export interface Story {
   readonly fall: number;
   /** He scares you from this far away. */
   readonly reach: number;
-  /** `#` wall, `.` floor, `o` furniture (blocks feet, not eyes), `S` you, `M` him, `I` a job, `D` door, `W` a wall with a window, `E` a wall that is the real way out, `G` guest, `,` the locked room, `L` its door from the inside. */
+  /** `#` wall, `.` floor, `o` furniture (blocks feet, not eyes), `b` a bed, `t` a tea table, `^` stairs, `S` you, `M` him, `I` a job, `D` door, `W` a wall with a window, `E` a wall that is the real way out, `G` guest, `,` the locked room, `L` its door from the inside. */
   readonly map: readonly string[];
 }
 
@@ -266,9 +282,11 @@ export const STORIES: readonly Story[] = [
     age: 10,
     level: 2,
     brains: ['hunter'],
-    items: 5,
+    items: 7,
     work: 3,
     time: 0,
+    night: 240,
+    upstairs: 16,
     run: 3.6,
     walk: 2,
     rise: 20,
@@ -287,7 +305,21 @@ export const STORIES: readonly Story[] = [
       '##....oo##..Io##',
       '##I..........o.W',
       '#......o.#....MD',
-      '####W#######W###',
+      '###.####.###W###',
+      '#...I###.#######',
+      'W.tt.###^#######',
+      '#....###^#######',
+      '########.###W###',
+      '#......#.#.....#',
+      'W..bo..#.#.bo..W',
+      '#I.....#.#.....#',
+      '###.####.####.##',
+      'W..............W',
+      '##.###.####.####',
+      '#...##...##....#',
+      'W...##...##.ob.W',
+      '#...##I..##...I#',
+      '#W######W###W###',
     ],
   },
   {
@@ -411,6 +443,10 @@ export type GameEvent =
   | 'empty'
   | 'denied'
   | 'knock'
+  /** You are in a closet, out of it again, and he knows which one you are in. */
+  | 'hid'
+  | 'out'
+  | 'opens'
   | 'won'
   | 'lost';
 
@@ -431,6 +467,8 @@ export interface Game {
     goal: Cell | null;
     /** Hunter: whether his goal is a place he heard something. */
     heard: boolean;
+    /** Hunter: whether he knows which closet you are in, and is on his way to open it. */
+    opens: boolean;
     /** Watcher: seconds until he moves on, and how long you have been staring. Statue: seconds left behind, and until he can move. Hunter: seconds he has stood listening. */
     stay: number;
     stare: number;
@@ -460,6 +498,8 @@ export interface Game {
   stage: Stage;
   /** Seconds until the stage ends, where a clock decides it. */
   timer: number;
+  /** Seconds since midnight, in the house. */
+  night: number;
   scare: number;
   outcome: 'playing' | 'won' | 'lost';
   readonly random: () => number;
@@ -475,6 +515,8 @@ export interface MoveInput {
   readonly halfView: number;
   /** A number typed at the computer, or -1 to take the last one back. */
   readonly digit?: number | undefined;
+  /** The button for closets has just been pressed. */
+  readonly use?: boolean;
 }
 
 const STEPS = [
@@ -497,8 +539,18 @@ export function isWall(story: Story, cell: Cell): boolean {
   return '#DWEL'.includes(tile);
 }
 
+/** What stands in the way of feet, but not of eyes. */
+export const FURNITURE = 'obt';
+
 export function isFloor(story: Story, cell: Cell): boolean {
-  return !isWall(story, cell) && tileAt(story, cell) !== 'o';
+  return !isWall(story, cell) && !FURNITURE.includes(tileAt(story, cell));
+}
+
+/** How high the floor is here. The upstairs is drawn beside the downstairs, not over it, so a map is still flat. */
+export function heightAt(story: Story, at: Point): number {
+  const cell = cellOf(at);
+  if (!story.upstairs || cell.row >= story.upstairs) return story.upstairs ? UPSTAIRS : 0;
+  return tileAt(story, cell) === '^' ? UPSTAIRS * (1 - (story.upstairs - at.z / CELL) / STAIRS) : 0;
 }
 
 /** Where you can run, and where you can also crouch and are heard. */
@@ -656,6 +708,7 @@ export function createGame(story: Story, random: () => number = Math.random): Ga
       memory: 0,
       goal: null,
       heard: false,
+      opens: false,
       stay: 0,
       stare: 0,
       change: CHANGE_EVERY,
@@ -676,6 +729,7 @@ export function createGame(story: Story, random: () => number = Math.random): Ga
     noise: 'silent',
     stage: story.goal === 'escape' ? 'danger' : 'calm',
     timer: story.goal === 'party' ? PARTY_TIME : LIGHTS_ON + random() * LIGHTS_ON_EXTRA,
+    night: 0,
     scare: 0,
     outcome: 'playing',
     random,
@@ -703,6 +757,40 @@ export const dread = ({ story, stage, items }: Game): number =>
 export const brainOf = (game: Game): Brain => game.story.brains[game.him.brain]!;
 const isCloset = ({ closets }: Game, cell: Cell): boolean => closets.some((closet) => sameCell(closet, cell));
 export const hidden = (game: Game): boolean => isCloset(game, cellOf(game.player));
+
+/** A place in front of a closet's wall, this far into the room, or behind it for less than 0. */
+function byCloset(story: Story, closet: Cell, out: number): Point {
+  const [from, to] = [middleOf(closet), middleOf(closetFront(story, closet))];
+  const k = 0.5 + out / CELL;
+  return { x: from.x + (to.x - from.x) * k, z: from.z + (to.z - from.z) * k };
+}
+
+/** The closet you could get into from here, if there is one. */
+export function closetInReach(game: Game): Cell | null {
+  const { story, player, closets } = game;
+  if (hidden(game)) return null;
+  const inReach = (closet: Cell): boolean => {
+    const doors = byCloset(story, closet, 0.1);
+    return distance(doors, player) < CLOSET_AT && Math.abs(bearing(player, doors)) < CLOSET_FACING && canSee(story, player, doors);
+  };
+  return closets.find(inReach) ?? null;
+}
+
+/** Into the closet in front of you, or out of the one you are in. */
+function useCloset(game: Game): GameEvent[] {
+  const { story, player, him } = game;
+  if (hidden(game)) {
+    Object.assign(player, byCloset(story, cellOf(player), OUT_OF_CLOSET));
+    him.opens = false;
+    return ['out'];
+  }
+  const closet = closetInReach(game);
+  if (!closet) return [];
+  const [back, front] = [middleOf(closet), middleOf(closetFront(story, closet))];
+  Object.assign(player, byCloset(story, closet, IN_CLOSET), { yaw: Math.atan2(back.x - front.x, back.z - front.z), pitch: 0 });
+  him.opens = him.here && him.memory > 0;
+  return him.opens ? ['hid', 'opens'] : ['hid'];
+}
 
 /** The job you are doing at this moment. */
 export function atWork(game: Game): Item | null {
@@ -733,7 +821,7 @@ export function rage(game: Game): number {
     case 'statue':
       return Math.max(0, 1 - distance(him, player) / LOOMS_AT);
     case 'hunter':
-      return him.memory > 0 ? 1 : him.heard ? 0.6 : 0;
+      return him.memory > 0 || him.opens ? 1 : him.heard ? 0.6 : 0;
     case 'chaser':
       return him.after > 0 ? 1 : 0.6;
     case 'watcher':
@@ -782,7 +870,7 @@ function blocked(game: Game, x: number, z: number): boolean {
     [x + r, z + r],
   ]
     .map(([cx, cz]) => cellOf({ x: cx!, z: cz! }))
-    .some((cell) => !isFloor(story, cell) && !isCloset(game, cell));
+    .some((cell) => !isFloor(story, cell));
   // Only on the way in, so nobody is ever stuck inside a machine, or inside a man who may not move.
   const solid: Point[] = game.him.here && brainOf(game) === 'statue' ? [...jobs(game), game.him] : jobs(game);
   return inWall || solid.some((it) => distance(it, { x, z }) < Math.min(JOB_SOLID, distance(it, player)));
@@ -790,6 +878,12 @@ function blocked(game: Game, x: number, z: number): boolean {
 
 function movePlayer(game: Game, input: MoveInput, dt: number): void {
   const { player, story } = game;
+  if (hidden(game)) {
+    // There is no room in there to do anything but look out.
+    player.crouched = false;
+    game.noise = 'silent';
+    return;
+  }
   const running = input.run && canRun(story);
   player.crouched = input.crouch && !running && canCrouch(story);
   const from = { x: player.x, z: player.z };
@@ -995,10 +1089,15 @@ function stepHim(game: Game, looking: boolean, sees: boolean, input: MoveInput, 
     case 'hunter': {
       const dark = story.goal === 'chores';
       const closet = hidden(game) ? closetFront(story, cellOf(player)) : null;
-      if (dark && ((closet && him.memory > 0) || distance(him, player) < HEARS_AT[game.noise])) {
-        // To where the noise came from, or the closet he saw you get into.
+      if (closet && him.opens) {
+        Object.assign(him, { memory: 0, heard: true, goal: closet, stay: 0 });
+        him.walking = walk(story, him, middleOf(closet), story.run, dt);
+        break;
+      }
+      if (dark && distance(him, player) < HEARS_AT[game.noise]) {
+        // To where the noise came from.
         if (!him.heard && him.memory <= 0) events.push('heard');
-        Object.assign(him, { heard: true, goal: closet ?? cellOf(player), stay: 0 });
+        Object.assign(him, { heard: true, goal: cellOf(player), stay: 0 });
       }
       if (sees) {
         if (him.memory <= 0) events.push('spotted');
@@ -1016,7 +1115,7 @@ function stepHim(game: Game, looking: boolean, sees: boolean, input: MoveInput, 
       if (him.walking) break;
       him.stay += dt;
       if (dark && him.stay < (him.heard ? LISTENS_HEARD : LISTENS)) {
-        // He listens at the doors. He never opens them.
+        // He listens at the doors. He only opens one he saw you get into.
         const doors = game.closets.find((it) => sameCell(closetFront(story, it), him.goal!));
         if (doors) him.yaw = Math.atan2(middleOf(doors).x - him.x, middleOf(doors).z - him.z);
         break;
@@ -1061,11 +1160,7 @@ function scareRate(game: Game, looking: boolean, sees: boolean): number {
   const near = 1 - distance(him, player) / story.reach;
   if (!him.here || (him.wait > 0 && game.stage !== 'locked') || game.stage === 'calm' || game.fright) return -story.fall;
   if (game.stage === 'locked') return game.scare < FRIGHT_MOST ? story.rise * 0.3 : 0;
-  if (hidden(game) && near > 0) {
-    // Every sound you make in there brings him closer to opening the door.
-    if (game.noise !== 'silent') return story.rise * near * 2;
-    return game.scare < CLOSET_SCARE ? story.rise * near : 0;
-  }
+  if (hidden(game) && near > 0) return game.scare < CLOSET_SCARE ? story.rise * near : 0;
   if (!sees) return -story.fall;
   if (brainOf(game) === 'watcher') return looking ? story.rise : story.rise * 0.2;
   return near > 0 ? story.rise * near : -story.fall;
@@ -1094,18 +1189,15 @@ function stepStage(game: Game, dt: number): GameEvent[] {
   const arrive = (): GameEvent[] => {
     game.stage = 'danger';
     const from = story.goal === 'party' ? him : story.goal === 'chores' ? wayIn(game) : middleOf(cellsWith(story, 'M')[0]!);
-    Object.assign(him, { x: from.x, z: from.z, here: true, memory: 0, goal: null, heard: false, stay: 0, unseen: 0 });
-    if (story.goal === 'chores') {
-      game.closets = moveClosets(story, game.player, game.closets, game.random);
-      // Someone in the doorway of one that has gone would be stuck in the wall.
-      if (blocked(game, game.player.x, game.player.z)) Object.assign(game.player, middleOf(cellOf(game.player)));
-    }
+    Object.assign(him, { x: from.x, z: from.z, here: true, memory: 0, goal: null, heard: false, opens: hidden(game), stay: 0, unseen: 0 });
+    if (story.goal === 'chores') game.closets = moveClosets(story, game.player, game.closets, game.random);
     him.wait = story.goal === 'party' ? CHANGE_WAIT : HEAD_START;
     game.timer = story.goal === 'chores' ? VISIT : story.time;
     // The lights have hardly gone when the floor does.
     if (story.goal === 'rush') game.fright = { kind: 'burst', for: 0.4, shown: false };
     if (story.goal === 'party') game.untilFright = DECKS.party!.quiet;
-    return ['danger'];
+    // Nobody sits out the whole night in one closet.
+    return him.opens ? ['danger', 'opens'] : ['danger'];
   };
   if (game.stage === 'calm') {
     const over = game.timer <= 0 || (story.goal === 'rush' && distance(game.door, player) < NEARLY_HOME);
@@ -1131,9 +1223,9 @@ function stepStage(game: Game, dt: number): GameEvent[] {
     game.timer = Math.max(game.timer, RUN_BACK);
     return ['boo'];
   }
-  if (story.goal === 'chores' && game.timer <= (him.memory > 0 ? -GIVES_UP : 0)) {
+  if (story.goal === 'chores' && game.timer <= (him.memory > 0 || him.opens ? -GIVES_UP : 0)) {
     game.stage = 'calm';
-    him.here = false;
+    him.here = him.opens = false;
     game.timer = LIGHTS_ON + game.random() * LIGHTS_ON_EXTRA;
     return ['calm'];
   }
@@ -1170,6 +1262,7 @@ function stepJobs(game: Game, dt: number): GameEvent[] {
     if (done && game.stage === 'locked' && jobs(game).filter((item) => item.got && item.note !== undefined).length === DARK_AT) return ['item', ...startFright(game, 'dark')];
   }
   if (!done) return [];
+  if (story.goal === 'chores') game.night += CHORE_TAKES;
   if (story.goal === 'rush') {
     if (game.stage === 'danger' && game.random() < MACHINE_BITES) game.untilFright = 0.5;
     if (game.stage === 'calm' && itemsLeft(game) === 0) {
@@ -1217,10 +1310,11 @@ function stepLocked(game: Game, digit: number | undefined, dt: number): GameEven
 export function stepGame(game: Game, input: MoveInput, dt: number): GameEvent[] {
   if (game.outcome !== 'playing') return [];
   const { story, player, him } = game;
+  const events: GameEvent[] = input.use ? useCloset(game) : [];
   movePlayer(game, input, dt);
 
-  const events: GameEvent[] = stepJobs(game, dt);
-  const finished = story.goal === 'chores' ? itemsLeft(game) === 0 : doorOpen(game) && doorReal(game) && distance(game.door, player) < DOOR_AT;
+  events.push(...stepJobs(game, dt));
+  const finished = story.night ? (game.night += dt) >= story.night : doorOpen(game) && doorReal(game) && distance(game.door, player) < DOOR_AT;
   if (finished) {
     game.outcome = 'won';
     return [...events, 'won'];
@@ -1241,7 +1335,8 @@ export function stepGame(game: Game, input: MoveInput, dt: number): GameEvent[] 
   // A statue cannot so much as lift a hand until he thaws, so you can squeeze past.
   const canTouch = him.here && him.wait <= 0 && !game.fright && game.stage === 'danger' && !hidden(game) && brain !== 'watcher' && !(brain === 'statue' && him.stare > 0);
   const late = onTheClock(game) && game.timer <= 0;
-  if ((canTouch && distance(him, player) < TOUCH_AT) || late || game.scare >= MAX_SCARE) {
+  const opened = him.opens && him.wait <= 0 && distance(him, middleOf(closetFront(story, cellOf(player)))) < 0.05;
+  if (opened || (canTouch && distance(him, player) < TOUCH_AT) || late || game.scare >= MAX_SCARE) {
     game.scare = MAX_SCARE;
     game.outcome = 'lost';
     events.push('lost');
