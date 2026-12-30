@@ -93,6 +93,9 @@ export const POWER_ICONS: Readonly<Record<PowerId, string>> = {
   slow: '🐌',
   sharp: '🎯',
   hammer: '🔨',
+  thorns: '🌵',
+  lucky: '🍀',
+  treasure: '💰',
 };
 const POWER_COLOURS: Readonly<Record<PowerId, string>> = {
   rapid: '#ffd23f',
@@ -107,6 +110,9 @@ const POWER_COLOURS: Readonly<Record<PowerId, string>> = {
   slow: '#c9a06b',
   sharp: '#ff8fd0',
   hammer: '#b8c4d6',
+  thorns: '#b08968',
+  lucky: '#4fd68a',
+  treasure: '#f0b030',
 };
 
 export const SCOPE_RADIUS = 76;

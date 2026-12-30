@@ -39,7 +39,7 @@ export const BOSS_IDS = ['rainbow', 'titan', 'frost', 'twister', 'shadow', 'magm
  * The special zombies. They are in no wave's line-up: every wave has an even chance of sending
  * one of them, picked at random (see zombieWaves.ts).
  */
-export const SPECIAL_IDS = ['ninja', 'vampire', 'knight', 'robot', 'clown', 'pinata', 'pirate', 'yeti', 'astronaut', 'chef'] as const;
+export const SPECIAL_IDS = ['ninja', 'vampire', 'knight', 'robot', 'clown', 'pinata', 'pirate', 'yeti', 'astronaut', 'chef', 'wizard', 'fairy', 'viking', 'cowboy'] as const;
 
 /** Every kind, in index order: the normal ones, then the bosses, then the special ones. */
 export const KIND_IDS = [...NORMAL_IDS, ...BOSS_IDS, ...SPECIAL_IDS] as const;
@@ -142,6 +142,10 @@ const SPECS: Record<KindId, KindSpec> = {
   pirate: { class: 'tricky', special: true, hp: 200, speed: 0.065, size: 1.05, bite: 7, points: 80, trick: 'weave', weight: 0, cap: 1, debut: 1, skin: '#9fd18b', dark: '#4f7f3f', shirt: '#b3312c' },
   yeti: { class: 'tough', special: true, hp: 300, speed: 0.035, size: 1.35, bite: 12, points: 100, trick: 'rage', weight: 0, cap: 1, debut: 1, skin: '#eef6ff', dark: '#8fb0d0', shirt: '#cfe3f5' },
   astronaut: { class: 'weird', special: true, hp: 200, speed: 0.06, size: 1, bite: 6, points: 90, trick: 'hop', weight: 0, cap: 1, debut: 1, skin: '#8fdc7a', dark: '#3f8f2b', shirt: '#f1f3f7' },
+  wizard: { class: 'weird', special: true, hp: 200, speed: 0.035, size: 1.05, bite: 5, points: 110, trick: 'call', weight: 0, cap: 1, debut: 1, skin: '#a7b8f0', dark: '#4a3f9a', shirt: '#5b3fa8' },
+  fairy: { class: 'weird', special: true, hp: 150, speed: 0.05, size: 0.9, bite: 4, points: 100, trick: 'heal', weight: 0, cap: 1, debut: 1, skin: '#f7b6e6', dark: '#b0559a', shirt: '#8fe3c0' },
+  viking: { class: 'tough', special: true, hp: 350, speed: 0.04, size: 1.25, bite: 11, points: 100, trick: 'helmet', weight: 0, cap: 1, debut: 1, skin: '#d9b38c', dark: '#8a5a2b', shirt: '#7a4a2a' },
+  cowboy: { class: 'tricky', special: true, hp: 150, speed: 0.075, size: 1, bite: 6, points: 80, trick: 'dodge', weight: 0, cap: 1, debut: 1, skin: '#c4d98a', dark: '#6b7f3a', shirt: '#b5651d' },
   chef: { class: 'weird', special: true, hp: 200, speed: 0.05, size: 1.1, bite: 6, points: 80, trick: 'burst', weight: 0, cap: 1, debut: 1, skin: '#b9e08a', dark: '#5f8a36', shirt: '#ffffff' },
 };
 
