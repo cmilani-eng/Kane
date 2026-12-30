@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGS } from '../../i18n/messages';
+import { CATALOGS } from '../../i18n';
 
 describe('placement Esc cancel hints', () => {
   it('mentions Esc on the place cost strip and armed title', () => {
