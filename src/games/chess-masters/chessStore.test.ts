@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STORAGE_KEY,
   buyUpgrade,
+  claimPoints,
   emptyProgress,
   finishGame,
   loadProgress,
@@ -84,6 +85,17 @@ describe('chess progress', () => {
     expect(lost.earned).toBe(5);
     expect(lost.progress).toMatchObject({ points: START_POINTS + 5, losses: 1 });
     expect(finishGame(start, { level: 'medium', result: 'draw', captured: [] }).progress.draws).toBe(1);
+  });
+
+  it('lets a win by checkmate claim 1, 5 or 10 points more, and no other end', () => {
+    const start = emptyProgress();
+    const mate = { result: 'win' as const, captured: [], checkmate: true };
+    expect((['easy', 'medium', 'hard'] as const).map((level) => finishGame(start, { ...mate, level }).claim)).toEqual([1, 5, 10]);
+    expect(finishGame(start, { ...mate, level: 'hard', handPicked: true }).claim).toBe(1);
+    expect(finishGame(start, { ...mate, level: 'hard', result: 'loss' }).claim).toBe(0);
+    expect(finishGame(start, { ...mate, level: 'hard', checkmate: false }).claim).toBe(0);
+    expect(claimPoints(start, 10).points).toBe(START_POINTS + 10);
+    expect(claimPoints({ ...start, points: 9995 }, 10).points).toBe(9999);
   });
 });
 
