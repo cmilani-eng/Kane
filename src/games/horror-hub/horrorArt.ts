@@ -377,6 +377,11 @@ let faces: HTMLImageElement | null = null;
 /** The face looking out of a screen. `rage` 0..1 takes it from a thin wide smile to a scream. */
 export function paintSignal(ctx: Ctx, w: number, h: number, rage: number): void {
   box(ctx, '#030609', 0, 0, w, h);
+  if (rage < 0) {
+    // Just switched off: the last of the picture, going out.
+    oval(ctx, '#cfe0ee', w / 2, h / 2, Math.max(0.1, h * 0.05 * (1 + rage)));
+    return;
+  }
   if (!faces) {
     faces = new Image();
     faces.src = signalUrl;
@@ -385,14 +390,16 @@ export function paintSignal(ctx: Ctx, w: number, h: number, rage: number): void 
     // Now and then the wrong one, for one frame.
     const which = Math.max(0, Math.min(FACES - 1, Math.round(rage * (FACES - 1)) + (Math.random() < 0.12 ? 1 : 0)));
     const wide = faces.naturalWidth / FACES;
-    const near = 1.02 + rage * 0.12;
-    ctx.drawImage(faces, which * wide, 0, wide, faces.naturalHeight, w * (0.5 - near / 2 + (Math.random() - 0.5) * 0.02), h * (0.5 - near / 2), w * near, h * near);
+    // Past 1 he comes right up to the glass, mouth first.
+    const past = Math.max(0, rage - 1);
+    const near = 1.02 + (rage - past) * 0.12 + past * 1.5;
+    ctx.drawImage(faces, which * wide, 0, wide, faces.naturalHeight, w * (0.5 - near / 2 + (Math.random() - 0.5) * 0.02), h * (0.5 - near * (0.5 + 0.24 * Math.min(1, past * 2))), w * near, h * near);
   } else drawFace(ctx, w, h, rage);
 
   // The picture tears sideways, more the closer he is, and dark lines run through it.
   for (let i = 0; i < 3; i++) {
     const [top, deep] = [Math.random() * h, h * (0.03 + Math.random() * 0.1)];
-    ctx.drawImage(ctx.canvas, 0, top, w, deep, (Math.random() - 0.5) * w * (0.05 + rage * 0.16), top, w, deep);
+    ctx.drawImage(ctx.canvas, 0, top, w, deep, (Math.random() - 0.5) * w * (0.05 + Math.min(1, rage) * 0.16), top, w, deep);
   }
   snowOver(ctx, w, h, 0.2);
   ctx.fillStyle = 'rgba(0,0,0,0.3)';

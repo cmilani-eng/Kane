@@ -9,7 +9,7 @@
  */
 import { getLocale, type LocaleId } from '../../i18n';
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
-import { CLOWN, type Noise, type StoryId } from './horrorRules';
+import { BITE, CLOWN, EATEN, SCREEN, STAB, type Noise, type StoryId } from './horrorRules';
 
 interface Voice {
   /** Two notes close enough together to grate. */
@@ -18,9 +18,9 @@ interface Voice {
   readonly hiss: number;
   readonly growl: number;
   readonly breaths: number;
-  /** What you hear when he has you. The youngest get it lower and softer. */
+  /** The notes of a shock, and how fast his scream is played: below 1 comes out of a bigger throat. */
   readonly cry: readonly number[];
-  readonly cryVolume: number;
+  readonly deep: number;
   /** The tune, in steps of a piano key from middle C, with null for a rest, and seconds for each note. */
   readonly tune: readonly (number | null)[];
   readonly beat: number;
@@ -29,14 +29,14 @@ interface Voice {
 }
 
 const VOICE: Record<StoryId, Voice> = {
-  static: { hum: [55, 58.3], hiss: 2600, growl: 92, breaths: 7.5, cry: [185, 196, 277, 554], cryVolume: 0.07, tune: [], beat: 1, warps: false },
+  static: { hum: [55, 58.3], hiss: 2600, growl: 92, breaths: 7.5, cry: [185, 196, 277, 554], deep: 0.84, tune: [], beat: 1, warps: false },
   inside: {
     hum: [49, 52.2],
     hiss: 520,
     growl: 58,
     breaths: 0.42,
     cry: [311, 330, 466, 932, 988],
-    cryVolume: 0.1,
+    deep: 0.66,
     tune: [7, null, 4, 7, 9, null, 7, null, 5, null, 2, 5, 7, null, null, null],
     beat: 0.42,
     warps: false,
@@ -47,7 +47,7 @@ const VOICE: Record<StoryId, Voice> = {
     growl: 73,
     breaths: 2.6,
     cry: [349, 370, 523, 1047, 1109],
-    cryVolume: 0.1,
+    deep: 1,
     tune: [0, 7, 4, 7, 0, 7, 4, 7, 2, 7, 5, 7, 2, 7, 5, 7, 4, 12, 9, 12, 7, 4, 2, 0],
     beat: 0.2,
     warps: true,
@@ -58,7 +58,7 @@ const VOICE: Record<StoryId, Voice> = {
     growl: 44,
     breaths: 0.3,
     cry: [147, 311, 330, 622, 988, 1047],
-    cryVolume: 0.1,
+    deep: 0.88,
     tune: [12, 16, 19, 16, 12, 16, 19, null, 14, 17, 21, 17, 14, 17, 21, null],
     beat: 0.27,
     warps: true,
@@ -289,7 +289,7 @@ export class HorrorAudio {
     const { ac } = this;
     if (!ac) return;
     const voice = (this.voice = VOICE[id]);
-    if (id === 'unknown' || id === 'watching') this.scream ??= shriek(ac, 1.6);
+    this.scream ??= shriek(ac, 1.6);
     if (id === 'watching') this.laughter ??= laugh(ac, 2.4, 390);
     if (id === 'inside') this.croaking ??= croak(ac, 2.6);
     if (id === 'unknown') this.whispering ??= whisper(ac, NEVER_SAFE[getLocale()]);
@@ -444,6 +444,7 @@ export class HorrorAudio {
 
   /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. */
   attack(delay: number, hold: number): void {
+    const { deep } = this.voice;
     const { ac, limit, scream } = this;
     if (!ac || !limit || !scream) return;
     this.untilShock = SHOCK_EVERY;
@@ -451,6 +452,7 @@ export class HorrorAudio {
     const at = ac.currentTime + delay;
     const cry = ac.createBufferSource();
     cry.buffer = scream;
+    cry.playbackRate.value = deep;
     // His mouth closing.
     const mouth = ac.createBiquadFilter();
     mouth.type = 'lowpass';
@@ -529,7 +531,7 @@ export class HorrorAudio {
   }
 
   /** The clown has you: a note or two in the dark, a laugh going round you, his jaw, nothing at all, and then his scream. */
-  clownCaught(): void {
+  private byClown(): void {
     const { dark, looks, has, end } = CLOWN;
     this.slam();
     this.hush(end);
@@ -542,6 +544,75 @@ export class HorrorAudio {
     for (let i = 0; i < 16; i++) this.tone('sawtooth', 74 + i * 3.4, 60, 0.05 + i * 0.002, 0.05, 0, creak + (i / 16) ** 0.8 * 0.6);
     this.attack(looks, has - looks);
     this.giggle(0.7, 0.3, 0.58, has + 0.12);
+  }
+
+  /** Whoever has you, all of it from beginning to end. */
+  caught(id: StoryId): void {
+    this.breath?.gain.setTargetAtTime(0, this.ac?.currentTime ?? 0, 0.1);
+    if (id === 'watching') this.byClown();
+    else if (id === 'unknown') this.byTeeth();
+    else if (id === 'inside') this.byClaws();
+    else this.byStatic();
+  }
+
+  /** The set goes off with a click, and there is nothing. Then he comes back, and so does all the noise. */
+  private byStatic(): void {
+    const { off, back, gone, end } = SCREEN;
+    this.hush(end);
+    this.attack(0, 0.35);
+    this.gust(0, 0.5, off, 2600);
+    this.tone('square', 1900, 60, 0.3, 0.05, 0, off);
+    this.tone('sine', 9000, 5200, 0.05, back - off, 0, off);
+    this.gust(0, 1.5, gone - back, 3400, back);
+    for (const freq of this.voice.cry) this.tone('sawtooth', freq, freq * 1.25, 0.08, gone - back, 0, back);
+    this.attack(back, gone - back - 0.1);
+  }
+
+  /** His throat, and every nail he has, coming up past your ears. Then nothing, while he holds them there. Then one hand, and the other. */
+  private byClaws(): void {
+    const { comes, shows, drawn, first, last, end } = STAB;
+    this.hush(end);
+    this.attack(0, comes);
+    // As long as it takes him, and not a moment longer.
+    this.throat(this.croaking, 0, 0.24, 2.6 / (drawn - comes), comes, 9000);
+    for (let i = 0; i < 10; i++) {
+      const [side, at] = [i % 2 ? 0.8 : -0.8, shows + (i / 10) * (drawn - shows)];
+      this.tone('triangle', 2300 + i * 210, 3100 + i * 260, 0.05, 0.2, side, at);
+      this.gust(side, 0.14, 0.08, 5200, at);
+    }
+    for (const [side, at] of [[-0.3, first], [0, last]] as const) {
+      this.gust(side, 1, 0.13, 3800, at - 0.1);
+      this.tone('sawtooth', 2600, 160, 0.3, 0.14, side, at - 0.05);
+      this.thud(48, 0.8, side, at);
+      this.thud(95, 0.6, side, at);
+      this.gust(side, 1.2, 0.22, 420, at);
+    }
+    this.attack(first, last - first);
+  }
+
+  /** Teeth on teeth in the dark, nearer and faster. Then it bites, and bites, and swallows. */
+  private byTeeth(): void {
+    const { dark, eyes, bites, gone, end } = EATEN;
+    this.slam();
+    this.hush(end);
+    this.gust(0, 0.5, bites - dark, 260, dark);
+    for (let at = eyes, i = 0; at < bites - 0.12; at += 0.13 - 0.007 * i++) this.tone('square', 420 - i * 9, 90, 0.12 + i * 0.012, 0.035, i % 2 ? 0.5 : -0.5, at);
+    this.attack(bites, gone - bites - 0.25);
+    for (let at = bites; at < gone - 0.2; at += BITE) {
+      this.thud(58, 0.9, 0, at + 0.04);
+      this.gust(0, 1.1, 0.14, 900, at + 0.02);
+    }
+    // And down.
+    this.tone('sine', 130, 26, 0.8, 0.6, 0, gone - 0.05);
+  }
+
+  /** In the dark, somebody comes up behind you, from one side and then from the other. */
+  behindYou(): void {
+    if (this.croaking) this.throat(this.croaking, -0.8, 0.55, 0.8, 0.5, 6000);
+    for (let i = 0; i < 6; i++) {
+      this.thud(64, 0.16 + i * 0.07, i % 2 ? 0.7 : -0.7, 0.35 + i * 0.36);
+      this.gust(i % 2 ? 0.7 : -0.7, 0.06 + i * 0.035, 0.28, undefined, 0.4 + i * 0.36);
+    }
   }
 
   private ringAt(delay: number, step: number): void {
@@ -573,10 +644,10 @@ export class HorrorAudio {
   }
 
   /** A rush of air, or of static: he has just gone from one place to another. */
-  gust(side: number, volume: number, seconds: number, pitch = this.voice.hiss): void {
+  gust(side: number, volume: number, seconds: number, pitch = this.voice.hiss, delay = 0): void {
     const { ac, limit, noise } = this;
     if (!ac || !limit || !noise) return;
-    const at = ac.currentTime;
+    const at = ac.currentTime + delay;
     const air = ac.createBufferSource();
     const band = ac.createBiquadFilter();
     const gain = ac.createGain();
@@ -604,8 +675,10 @@ export class HorrorAudio {
   /** The lights going, or the whole place changing at once. */
   slam(): void {
     this.thud(38, 0.7, 0, 0);
-    this.tone('sawtooth', 220, 28, 0.12, 1.4, 0, 0.02);
-    this.gust(0, 0.35, 0.5);
+    // The part of it a small speaker can play.
+    this.thud(105, 0.7, 0, 0);
+    this.tone('sawtooth', 220, 28, 0.2, 1.4, 0, 0.02);
+    this.gust(0, 0.8, 0.4, 900);
   }
 
   /** Every window in the house at once: the smash, and then the pieces landing. */
@@ -616,19 +689,6 @@ export class HorrorAudio {
       const [pitch, late] = [2100 + Math.random() * 4600, Math.random() ** 2 * 1.3];
       this.tone('triangle', pitch, pitch * 0.97, 0.02 + Math.random() * 0.045, 0.12 + Math.random() * 0.4, Math.random() * 2 - 1, late);
     }
-  }
-
-  /** His cry as he has you. With `stab`, his nails go in that many seconds from now. */
-  caught(stab?: number): void {
-    const { cry, cryVolume } = this.voice;
-    if (stab !== undefined) {
-      this.tone('sawtooth', 2600, 240, cryVolume * 1.2, 0.14, 0, stab - 0.05);
-      this.thud(52, cryVolume * 4, 0, stab);
-    }
-    for (const freq of cry) this.tone('sawtooth', freq, freq * 1.25, cryVolume, 1.2, 0, 0.05);
-    this.tone('square', 74, 31, cryVolume * 1.5, 1.3, 0, 0);
-    this.gust(0, cryVolume * 6, 1.1);
-    this.breath?.gain.setTargetAtTime(0, this.ac?.currentTime ?? 0, 0.2);
   }
 
   stop(): void {
