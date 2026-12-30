@@ -33,7 +33,7 @@ export const NORMAL_IDS = [
 
 /** A boss comes every `BOSS_EVERY` waves: these, in this order, then round again. */
 export const BOSS_EVERY = 5;
-export const BOSS_IDS = ['rainbow', 'frost', 'shadow', 'magma', 'ghost', 'surgeon'] as const;
+export const BOSS_IDS = ['rainbow', 'titan', 'frost', 'twister', 'shadow', 'magma', 'ghost', 'surgeon'] as const;
 
 /**
  * The special zombies. They are in no wave's line-up: every wave has an even chance of sending
@@ -128,6 +128,8 @@ const SPECS: Record<KindId, KindSpec> = {
   magenta: { class: 'weird', hp: 200, speed: 0.035, size: 1.05, bite: 5, points: 45, trick: 'call', weight: 1, cap: 2, debut: 1, skin: '#e85ad8', dark: '#8f2485', shirt: '#2e1a3d' },
   gold: { class: 'weird', hp: 100, speed: 0.1, size: 0.95, bite: 2, points: 60, trick: 'loot', weight: 0.5, cap: 2, debut: 1, skin: '#ffd23f', dark: '#b8860b', shirt: '#7a1f1f' },
   rainbow: { class: 'tough', hp: 1000, speed: 0.018, size: 2.3, bite: 30, points: 300, trick: 'none', weight: 0, cap: 1, debut: 1, boss: true, skin: '#9be36b', dark: '#3f8f2b', shirt: '#ff5d5d' },
+  titan: { class: 'tough', hp: 1000, speed: 0.017, size: 2.2, bite: 30, points: 325, trick: 'helmet', weight: 0, cap: 1, debut: 1, boss: true, skin: '#9fb39a', dark: '#566b52', shirt: '#6b4a2f' },
+  twister: { class: 'tricky', hp: 1000, speed: 0.017, size: 2.1, bite: 30, points: 375, trick: 'weave', weight: 0, cap: 1, debut: 1, boss: true, skin: '#6fe3ff', dark: '#1f8fb0', shirt: '#ffd23f' },
   magma: { class: 'tough', hp: 1000, speed: 0.014, size: 2.2, bite: 30, points: 450, trick: 'rage', weight: 0, cap: 1, debut: 1, boss: true, skin: '#ff7043', dark: '#8a2a12', shirt: '#33201c' },
   ghost: { class: 'tricky', hp: 1000, speed: 0.018, size: 2.1, bite: 30, points: 500, trick: 'fade', weight: 0, cap: 1, debut: 1, boss: true, skin: '#e8e4ff', dark: '#8f86c9', shirt: '#5a4fa3' },
   surgeon: { class: 'weird', hp: 1000, speed: 0.016, size: 2.2, bite: 30, points: 550, trick: 'heal', weight: 0, cap: 1, debut: 1, boss: true, skin: '#a8f0c6', dark: '#2f9a6a', shirt: '#f4fbff' },

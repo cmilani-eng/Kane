@@ -1779,6 +1779,8 @@ export const enGB = {
   'zombie.kind.magma': 'Magma Mega Rager',
   'zombie.kind.ghost': 'Ghost King',
   'zombie.kind.surgeon': 'Mega Medic',
+  'zombie.kind.titan': 'Bucket Titan',
+  'zombie.kind.twister': 'Twister Giant',
   'zombie.about.magma':
     'A boss that gets faster every time it is hit. Once you start shooting, do not stop.',
   'zombie.about.ghost':
@@ -1832,6 +1834,8 @@ export const enGB = {
   'zombie.about.rainbow':
     'The first boss: slow, enormous, and it smashes the fence. A different boss comes every 5 waves.',
   'zombie.about.frost': 'A boss that stands still, then leaps a long way. Hit it hard while it waits.',
+  'zombie.about.titan': 'A giant with a bucket on its head: the bucket soaks up the first two headshots.',
+  'zombie.about.twister': 'A boss that sways from side to side across the lane. Wait for the turn, then shoot.',
   'zombie.about.shadow':
     'A boss that keeps calling Green Shamblers as she walks. Bring her down fast.',
   'zombie.power.rapid': 'Rapid Fire',
