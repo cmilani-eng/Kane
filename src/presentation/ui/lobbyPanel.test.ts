@@ -6,6 +6,9 @@ import {
 } from '../../database/matchSummary';
 import { mapCopy, resetLocaleForTests, setLocale, t } from '../../i18n';
 import {
+  fitLobbyTips,
+  LOBBY_TIP_FONTS,
+  type LobbyTipFont,
   lobbyDifficultyTipLine,
   lobbyFactionTipLine,
   lobbyMapTipLine,
@@ -130,3 +133,51 @@ describe('lobby status copy', () => {
   });
 });
 
+
+/** Fake text measure: wraps every `wrap` chars, line box = size + 3, plus spacing between rows. */
+function fakeMeasure(wrap = 20) {
+  return (text: string, font: LobbyTipFont): number => {
+    if (!text) return 0;
+    const rows = text
+      .split('\n')
+      .reduce((n, line) => n + Math.max(1, Math.ceil(line.length / wrap)), 0);
+    return rows * (font.size + 3) + (rows - 1) * font.lineSpacing;
+  };
+}
+
+describe('lobby tip fit', () => {
+  const big = LOBBY_TIP_FONTS[0];
+  const small = LOBBY_TIP_FONTS[LOBBY_TIP_FONTS.length - 1];
+
+  it('keeps every tip at the largest font when there is room', () => {
+    const fit = fitLobbyTips(['a', 'b', 'c'], 200, fakeMeasure());
+    expect(fit.lines).toEqual(['a', 'b', 'c']);
+    expect(fit.font).toBe(big);
+  });
+
+  it('drops tips that would run past the room, in order', () => {
+    const tips = Array.from({ length: 26 }, (_, i) => `tip ${i}`);
+    const measure = fakeMeasure();
+    const fit = fitLobbyTips(tips, 40, measure);
+    expect(fit.lines).toEqual(['tip 0', 'tip 1']);
+    expect(measure(fit.lines.join('\n'), fit.font)).toBeLessThanOrEqual(40);
+  });
+
+  it('skips a tip that wraps too tall but keeps a shorter one after it', () => {
+    const long = 'x'.repeat(50);
+    const fit = fitLobbyTips(['setup', long, 'short'], 40, fakeMeasure());
+    expect(fit.lines).toEqual(['setup', 'short']);
+  });
+
+  it('steps down a font size when that fits more tips', () => {
+    // Two rows: 12px needs 15 + 4 + 15 = 34, 11px needs 14 + 2 + 14 = 30.
+    const fit = fitLobbyTips(['a', 'b', 'c'], 31, fakeMeasure());
+    expect(fit.lines).toEqual(['a', 'b']);
+    expect(fit.font).toBe(small);
+  });
+
+  it('shows nothing when there is no room', () => {
+    expect(fitLobbyTips(['a'], 0, fakeMeasure()).lines).toEqual([]);
+    expect(fitLobbyTips(['a'], 10, fakeMeasure()).lines).toEqual([]);
+  });
+});

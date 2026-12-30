@@ -122,6 +122,56 @@ export function lobbyMatchLengthTipLine(limit = 8): string {
   return t('lobby.matchLengthAvg', { n: mins });
 }
 
+export interface LobbyTipFont {
+  /** Font size in px. */
+  size: number;
+  /** Extra px between lines. */
+  lineSpacing: number;
+}
+
+/**
+ * Tip fonts to try, largest first. 11px matches the quiet note, the smallest
+ * copy already on the panel.
+ */
+export const LOBBY_TIP_FONTS: readonly LobbyTipFont[] = [
+  { size: 12, lineSpacing: 4 },
+  { size: 11, lineSpacing: 2 },
+];
+
+/** Space kept between the tip block and the subtitle above / room code below. */
+const LOBBY_TIP_GAP = 4;
+
+export interface LobbyTipFit {
+  lines: string[];
+  font: LobbyTipFont;
+}
+
+/**
+ * Picks which tips to show, and at which font, so the block is no taller than
+ * `maxHeight`. Tips keep their order; one that would overflow is skipped so a
+ * shorter one after it can still fit. The font that shows the most tips wins,
+ * the larger one on a tie. `measure` returns the rendered height of the given
+ * newline-joined text at a font (wrapping included).
+ */
+export function fitLobbyTips(
+  tips: readonly string[],
+  maxHeight: number,
+  measure: (text: string, font: LobbyTipFont) => number,
+  fonts: readonly LobbyTipFont[] = LOBBY_TIP_FONTS,
+): LobbyTipFit {
+  let best: LobbyTipFit = { lines: [], font: fonts[0] };
+  if (maxHeight <= 0) return best;
+  for (const font of fonts) {
+    const lines: string[] = [];
+    for (const tip of tips) {
+      if (measure([...lines, tip].join('\n'), font) <= maxHeight) lines.push(tip);
+    }
+    if (lines.length > best.lines.length) best = { lines, font };
+    if (lines.length === tips.length) break;
+  }
+  return best;
+}
+
 export function showLobbyPanel(scene: Phaser.Scene, onClose: () => void): void {
   const { width, height } = scene.scale;
   const lobby = getLobbySession();
@@ -178,7 +228,17 @@ export function showLobbyPanel(scene: Phaser.Scene, onClose: () => void): void {
     .setOrigin(0.5)
     .setDepth(302);
 
-  const tipStack = [
+  const codeText = scene.add
+    .text(cx, short ? top + 148 : cy - 22, '————', {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: short ? '28px' : '40px',
+      color: '#f0c75e',
+      fontStyle: 'bold',
+    })
+    .setOrigin(0.5)
+    .setDepth(302);
+
+  const tips = [
     lobbySetupLine(),
     lobbyFactionTipLine(),
     lobbyLastFactionTipLine(),
@@ -205,30 +265,24 @@ export function showLobbyPanel(scene: Phaser.Scene, onClose: () => void): void {
     lobbyRecordTipLine(),
     lobbyWinRateTipLine(),
     lobbyMatchLengthTipLine(),
-  ]
-    .filter(Boolean)
-    .join('\n');
+  ].filter((line): line is string => Boolean(line));
+  // Tips hang from the subtitle and stop above the room code. Only the tips
+  // that fit are shown, so a long match history can't spill over either.
+  const tipTop = subtitle.getBounds().bottom + LOBBY_TIP_GAP;
+  const tipRoom = codeText.getBounds().top - LOBBY_TIP_GAP - tipTop;
   const mapTip = scene.add
-    .text(cx, top + 106, tipStack, {
+    .text(cx, tipTop, '', {
       fontFamily: 'system-ui, sans-serif',
-      fontSize: '12px',
       color: '#a8c8c0',
       align: 'center',
       wordWrap: { width: panelW - 40 },
-      lineSpacing: 4,
     })
-    .setOrigin(0.5)
+    .setOrigin(0.5, 0)
     .setDepth(302);
-
-  const codeText = scene.add
-    .text(cx, short ? top + 148 : cy - 22, '————', {
-      fontFamily: 'Georgia, "Times New Roman", serif',
-      fontSize: short ? '28px' : '40px',
-      color: '#f0c75e',
-      fontStyle: 'bold',
-    })
-    .setOrigin(0.5)
-    .setDepth(302);
+  const setTips = (text: string, font: LobbyTipFont): number =>
+    mapTip.setFontSize(font.size).setLineSpacing(font.lineSpacing).setText(text).height;
+  const tipFit = fitLobbyTips(tips, tipRoom, setTips);
+  setTips(tipFit.lines.join('\n'), tipFit.font);
 
   const statusText = scene.add
     .text(cx, short ? top + 184 : cy + 24, '', {
