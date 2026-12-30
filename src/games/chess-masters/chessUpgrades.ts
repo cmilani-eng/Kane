@@ -1,13 +1,13 @@
 /**
  * Chess Masters — piece upgrades: what each ability costs, how points are earned, and which
- * upgrades the computer takes. An upgrade belongs to a piece type and a side: all of that
+ * upgrades the computer takes, plus the prices of the Workshop's power-ups. An upgrade belongs to a piece type and a side: all of that
  * side's knights (including a promoted one) get a knight upgrade. The king has none.
  * How each ability moves is in chessRules.ts. Every number here is a balance choice.
  *
  * Called by: chessRules.ts, chessAi.ts, chessMatch.ts, chessStore.ts, ChessMastersScene.ts
  * Tested by: src/games/chess-masters/chessUpgrades.test.ts
  */
-import { BISHOP, KNIGHT, PAWN, QUEEN, ROOK, type PieceType } from './chessCore';
+import { BISHOP, KNIGHT, PAWN, QUEEN, ROOK, SHOP_POWERS, type PieceType, type ShopPower, type Stock } from './chessCore';
 import { seededRandom } from './chessRandom';
 
 export const ABILITY = {
@@ -25,6 +25,8 @@ export const ABILITY = {
   cannon: 4096,
   amazon: 256,
   royalVault: 8192,
+  cannonQueen: 16384,
+  pregnant: 32768,
 } as const;
 
 export type UpgradeId = keyof typeof ABILITY;
@@ -53,6 +55,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
   { id: 'cannon', piece: ROOK, cost: 4, worth: 60 },
   { id: 'amazon', piece: QUEEN, cost: 8, worth: 220 },
   { id: 'royalVault', piece: QUEEN, cost: 3, worth: 60 },
+  { id: 'cannonQueen', piece: QUEEN, cost: 6, worth: 130 },
+  { id: 'pregnant', piece: QUEEN, cost: 9, worth: 200 },
 ];
 
 export const UPGRADE_IDS: readonly UpgradeId[] = UPGRADES.map((u) => u.id);
@@ -101,17 +105,19 @@ export function computerBudget(level: Level, playerValue: number): number {
 export function computerUpgrades(level: Level, playerValue: number, seed: number): UpgradeId[] {
   const budget = computerBudget(level, playerValue);
   let bestSpend = -1;
-  let best: UpgradeId[][] = [];
-  for (let subset = 0; subset < 1 << UPGRADE_IDS.length; subset++) {
-    const ids = UPGRADE_IDS.filter((_, i) => (subset & (1 << i)) !== 0);
-    const spend = costOf(ids);
+  // Subsets are bit masks here: there are 65,536 of them, too many to build a list for each.
+  let best: number[] = [];
+  for (let subset = 0; subset < 1 << UPGRADES.length; subset++) {
+    let spend = 0;
+    for (let i = 0; i < UPGRADES.length; i++) if (subset & (1 << i)) spend += UPGRADES[i]!.cost;
     if (spend > budget || spend < bestSpend) continue;
     if (spend > bestSpend) best = [];
     bestSpend = spend;
-    best.push(ids);
+    best.push(subset);
   }
   const random = seededRandom(seed);
-  return best[Math.floor(random() * best.length)] ?? [];
+  const chosen = best[Math.floor(random() * best.length)] ?? 0;
+  return UPGRADE_IDS.filter((_, i) => (chosen & (1 << i)) !== 0);
 }
 
 /** Buy one upgrade out of a budget; a refusal leaves the picks unchanged. */
@@ -124,4 +130,15 @@ export function pickUpgrade(
   const { cost } = upgradeById(id);
   if (points < cost) return { picks: [...picks], points, result: 'short' };
   return { picks: UPGRADE_IDS.filter((u) => u === id || picks.includes(u)), points: points - cost, result: 'bought' };
+}
+
+/** What one of each Workshop power-up costs. It is used up when it is played. */
+export const POWER_PRICES: Stock = { sniper: 2, recruit: 2, turncoat: 5, knighthood: 3 };
+
+export const stockCost = (stock: Stock): number => SHOP_POWERS.reduce((sum, kind) => sum + stock[kind] * POWER_PRICES[kind], 0);
+
+/** Buy one more power-up out of a budget; there is no limit on how many. */
+export function pickPower(stock: Stock, points: number, kind: ShopPower): { stock: Stock; points: number; result: 'bought' | 'short' } {
+  if (points < POWER_PRICES[kind]) return { stock, points, result: 'short' };
+  return { stock: { ...stock, [kind]: stock[kind] + 1 }, points: points - POWER_PRICES[kind], result: 'bought' };
 }

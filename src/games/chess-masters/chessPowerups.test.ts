@@ -1,6 +1,6 @@
 /** The power-up rules, one promise at a time, then a fuzz test of the ones that must never break. */
 import { describe, expect, it } from 'vitest';
-import { KING, POWER_KINDS, colorOf, isFrozen, otherColor, shieldTurns, typeOf, type Position } from './chessCore';
+import { KING, POWER_KINDS, colorOf, emptyInventory, isFrozen, otherColor, shieldTurns, typeOf, type Position } from './chessCore';
 import { createMatch, playAction, type Match } from './chessMatch';
 import { seededRandom } from './chessRandom';
 import { applyAction, findLegalAction, heldCount, isInCheck, legalActions, legalMoves, positionStatus } from './chessRules';
@@ -292,7 +292,7 @@ describe('collecting', () => {
     });
     const action = kind === 'double' ? move('a1', 'a4', { double: true }) : teleport('a1', 'a4');
     const after = playAction(matchAt(pos), action)!.match.pos;
-    expect(after.held[0]).toEqual({ shield: 2, freeze: 1, double: 0, teleport: 0 });
+    expect(after.held[0]).toEqual({ ...emptyInventory(), shield: 2, freeze: 1 });
   });
 
   it('passes over a collectable without picking it up', () => {
@@ -310,7 +310,7 @@ describe('random power-up games never break the rules', () => {
     for (let game = 0; game < 60; game++) {
       let match = createMatch({ mode: 'powerup', seed: game + 1 });
       // Hand out power-ups so the unusual rules come up often.
-      const stocked = { shield: 1, freeze: 1, double: 1, teleport: 0 };
+      const stocked = { ...emptyInventory(), shield: 1, freeze: 1, double: 1 };
       match = { ...match, pos: { ...match.pos, held: [stocked, { ...stocked, teleport: 1 }] } };
       for (let ply = 0; ply < 90 && !match.outcome; ply++) {
         const actions = legalActions(match.pos);

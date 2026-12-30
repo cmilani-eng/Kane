@@ -53,10 +53,22 @@ export const CASTLE_WQ = 2;
 export const CASTLE_BK = 4;
 export const CASTLE_BQ = 8;
 
-export const POWER_KINDS = ['shield', 'freeze', 'double', 'teleport'] as const;
-export type PowerKind = (typeof POWER_KINDS)[number];
+/** Power-ups that appear on the board in Power-Up games. */
+export const ORB_POWERS = ['shield', 'freeze', 'double', 'teleport'] as const;
+export type OrbPower = (typeof ORB_POWERS)[number];
+/** Power-ups bought in the Workshop for Upgrades games, as many as the points allow. */
+export const SHOP_POWERS = ['sniper', 'recruit', 'turncoat', 'knighthood'] as const;
+export type ShopPower = (typeof SHOP_POWERS)[number];
+export const POWER_KINDS = [...ORB_POWERS, ...SHOP_POWERS] as const;
+export type PowerKind = OrbPower | ShopPower;
+/** The ones played by pointing at a single square. */
+export const AIMED_POWERS = ['shield', 'freeze', ...SHOP_POWERS] as const;
+export type AimedPower = (typeof AIMED_POWERS)[number];
+
+export type Stock = Readonly<Record<ShopPower, number>>;
+export const emptyStock = (): Stock => ({ sniper: 0, recruit: 0, turncoat: 0, knighthood: 0 });
 export type Inventory = Readonly<Record<PowerKind, number>>;
-export const emptyInventory = (): Inventory => ({ shield: 0, freeze: 0, double: 0, teleport: 0 });
+export const emptyInventory = (): Inventory => ({ shield: 0, freeze: 0, double: 0, teleport: 0, ...emptyStock() });
 
 /** Collectables lying on the board: square → kind. They never block a piece. */
 export type Pickups = Readonly<Record<number, PowerKind>>;
@@ -96,8 +108,7 @@ export interface MoveAction {
 
 export type Action =
   | MoveAction
-  | { type: 'shield'; target: number }
-  | { type: 'freeze'; target: number }
+  | { type: AimedPower; target: number }
   | { type: 'teleport'; from: number; to: number };
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';

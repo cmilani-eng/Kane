@@ -9,18 +9,20 @@
  */
 import { t } from '../../i18n';
 import type { GamePanelSpec } from '../../presentation/ui/gamePanel';
-import { BLACK, PAWN, WHITE, otherColor, type Color, type PieceType } from './chessCore';
+import { BLACK, PAWN, WHITE, emptyStock, otherColor, type Color, type PieceType, type Stock } from './chessCore';
 import { TIME_CONTROLS } from './chessClock';
 import type { Mode } from './chessMatch';
-import { draftTitle, lineupPanel, modesPanel, readyPanel, setupPanel, shopPanel } from './chessPanels';
-import { buyUpgrade, refundUpgrades, upgradesInUse, type Progress } from './chessStore';
-import { upgradeName, upgradeNames, upgradeSides } from './chessText';
+import { draftTitle, lineupPanel, modesPanel, readyPanel, setupPanel, shopPanel, type ShopTab } from './chessPanels';
+import { buyPower, buyUpgrade, refundUpgrades, upgradesInUse, type Progress } from './chessStore';
+import { powerName, upgradeName, upgradeNames, upgradeSides } from './chessText';
 import {
   DRAFT_BUDGET,
   UPGRADE_IDS,
   computerUpgrades,
   costOf,
+  pickPower,
   pickUpgrade,
+  stockCost,
   type Level,
   type UpgradeId,
 } from './chessUpgrades';
@@ -33,6 +35,8 @@ export interface GameSetup {
   human: Color;
   /** Upgrades for [white, black]. */
   upgrades: [UpgradeId[], UpgradeId[]];
+  /** Upgrades games: the power-ups [white, black] bring. Against the computer only the player has any. */
+  powers?: [Stock, Stock];
   /** The player chose the computer's upgrades for this game, so it earns no points. */
   handPicked?: boolean;
 }
@@ -63,6 +67,17 @@ export function dealUpgrades(
 /** The set with one upgrade switched the other way, in the usual order. */
 const toggled = (picks: readonly UpgradeId[], id: UpgradeId): UpgradeId[] =>
   UPGRADE_IDS.filter((u) => picks.includes(u) !== (u === id));
+
+/** One player's picks before a two-player game. */
+interface Picks {
+  ids: readonly UpgradeId[];
+  powers: Stock;
+}
+
+const NO_PICKS: Picks = { ids: [], powers: emptyStock() };
+
+const stockMessage = (result: 'bought' | 'short', name: string, n: number): string =>
+  t(result === 'bought' ? 'chess.shop.stocked' : 'chess.shop.short', { name, n });
 
 export interface MenuHost {
   progress(): Progress;
@@ -117,27 +132,36 @@ export class ChessMenus {
   }
 
   /** Spend saved points. Only games against the computer use what is bought here. */
-  workshop(piece: PieceType, message: string): void {
+  workshop(tab: ShopTab, message: string): void {
     const { host } = this;
-    const { owned, points } = host.progress();
+    const { owned, points, powers } = host.progress();
+    const note = t(tab === 'powers' ? 'chess.shop.powersNote' : 'chess.shop.earn');
     host.open(
       shopPanel(
-        { title: t('chess.shop.title'), picks: owned, points, piece, message, note: t('chess.shop.earn') },
+        { title: t('chess.shop.title'), picks: owned, powers, points, tab, message, note },
         {
-          onPiece: (next) => this.workshop(next, ''),
+          onTab: (next) => this.workshop(next, ''),
           onBuy: (id) => {
             const { progress, result } = buyUpgrade(host.progress(), id);
             if (result === 'bought') {
               host.remember(progress);
               host.sound('ability');
             }
-            this.workshop(piece, t(`chess.shop.${result}`, { name: upgradeName(id) }));
+            this.workshop(tab, t(`chess.shop.${result}`, { name: upgradeName(id) }));
+          },
+          onBuyPower: (kind) => {
+            const { progress, result } = buyPower(host.progress(), kind);
+            if (result === 'bought') {
+              host.remember(progress);
+              host.sound('ability');
+            }
+            this.workshop(tab, stockMessage(result, powerName(kind), progress.powers[kind]));
           },
           clear: {
             label: t('chess.shop.refund'),
             onClick: () => {
               host.remember(refundUpgrades(host.progress()));
-              this.workshop(piece, t('chess.shop.refunded'));
+              this.workshop(tab, t('chess.shop.refunded'));
             },
           },
           done: { label: t('chess.shop.done'), onClick: () => this.opponents('upgrades') },
@@ -161,7 +185,7 @@ export class ChessMenus {
   private againstComputer(level: Level): void {
     this.host.remember({ level });
     const human: Color = this.host.progress().playAs === 'white' ? WHITE : BLACK;
-    this.setup = { ...this.setup, vsComputer: true, level, human, upgrades: [[], []], handPicked: undefined };
+    this.setup = { ...this.setup, vsComputer: true, level, human, upgrades: [[], []], powers: undefined, handPicked: undefined };
     if (this.setup.mode !== 'upgrades') {
       this.host.start(this.setup);
       return;
@@ -171,10 +195,13 @@ export class ChessMenus {
     this.ready();
   }
 
-  /** Both sides' upgrades, from what is saved now. */
+  /** Both sides' upgrades and the player's power-ups, from what is saved now. */
   private deal(): void {
     const progress = this.host.progress();
-    this.setup = dealUpgrades(this.setup, upgradesInUse(progress), this.dealSeed, progress.foePicks);
+    this.setup = {
+      ...dealUpgrades(this.setup, upgradesInUse(progress), this.dealSeed, progress.foePicks),
+      powers: this.setup.human === WHITE ? [progress.powers, emptyStock()] : [emptyStock(), progress.powers],
+    };
   }
 
   /** Against the computer: switch your bought upgrades on or off. */
@@ -236,36 +263,43 @@ export class ChessMenus {
   }
 
   private twoPlayers(): void {
-    this.setup = { ...this.setup, vsComputer: false, upgrades: [[], []], handPicked: undefined };
-    if (this.setup.mode === 'upgrades') this.draft(WHITE, PAWN, [], '');
+    this.setup = { ...this.setup, vsComputer: false, upgrades: [[], []], powers: undefined, handPicked: undefined };
+    if (this.setup.mode === 'upgrades') this.draft(WHITE, PAWN, NO_PICKS, '');
     else this.host.start(this.setup);
   }
 
-  /** Two players pick in turn from equal budgets. Tapping a pick again gives it back. */
-  private draft(color: Color, piece: PieceType, picks: UpgradeId[], message: string): void {
-    const points = DRAFT_BUDGET - costOf(picks);
+  /** Two players pick in turn from equal budgets. Tapping an upgrade again gives it back. */
+  private draft(color: Color, tab: ShopTab, picked: Picks, message: string): void {
+    const { ids, powers } = picked;
+    const points = DRAFT_BUDGET - costOf(ids) - stockCost(powers);
     this.host.open(
       shopPanel(
-        { title: draftTitle(color), picks, points, piece, message, note: t('chess.draft.note', { n: DRAFT_BUDGET }) },
+        { title: draftTitle(color), picks: ids, powers, points, tab, message, note: t('chess.draft.note', { n: DRAFT_BUDGET }) },
         {
-          onPiece: (next) => this.draft(color, next, picks, ''),
+          onTab: (next) => this.draft(color, next, picked, ''),
           onBuy: (id) => {
-            if (picks.includes(id)) {
-              this.draft(color, piece, picks.filter((u) => u !== id), '');
+            if (ids.includes(id)) {
+              this.draft(color, tab, { ids: ids.filter((u) => u !== id), powers }, '');
               return;
             }
-            const bought = pickUpgrade(picks, points, id);
+            const bought = pickUpgrade(ids, points, id);
             if (bought.result === 'bought') this.host.sound('ability');
-            this.draft(color, piece, bought.picks, t(`chess.shop.${bought.result}`, { name: upgradeName(id) }));
+            this.draft(color, tab, { ids: bought.picks, powers }, t(`chess.shop.${bought.result}`, { name: upgradeName(id) }));
           },
-          clear: { label: t('chess.draft.clear'), onClick: () => this.draft(color, piece, [], '') },
+          onBuyPower: (kind) => {
+            const bought = pickPower(powers, points, kind);
+            if (bought.result === 'bought') this.host.sound('ability');
+            this.draft(color, tab, { ids, powers: bought.stock }, stockMessage(bought.result, powerName(kind), bought.stock[kind]));
+          },
+          clear: { label: t('chess.draft.clear'), onClick: () => this.draft(color, tab, NO_PICKS, '') },
           done: {
             label: t(color === WHITE ? 'chess.draft.next' : 'chess.draft.start'),
             onClick: () => {
               const upgrades: GameSetup['upgrades'] = [this.setup.upgrades[0], this.setup.upgrades[1]];
-              upgrades[color] = picks;
-              this.setup = { ...this.setup, upgrades };
-              if (color === WHITE) this.draft(BLACK, PAWN, [], '');
+              upgrades[color] = [...ids];
+              const [white, black] = this.setup.powers ?? [emptyStock(), emptyStock()];
+              this.setup = { ...this.setup, upgrades, powers: color === WHITE ? [powers, black] : [white, powers] };
+              if (color === WHITE) this.draft(BLACK, PAWN, NO_PICKS, '');
               else this.ready();
             },
           },
@@ -276,14 +310,14 @@ export class ChessMenus {
 
   /** Before an Upgrades game, both sides' new moves are laid out. Against the computer, either can be changed. */
   private ready(): void {
-    const sides = upgradeSides(this.setup).map(({ who, ids }) => ({ who, list: upgradeNames(ids) }));
+    const sides = upgradeSides(this.setup).map(({ who, ids, powers }) => ({ who, list: upgradeNames(ids, powers) }));
     const { vsComputer, handPicked } = this.setup;
     this.host.open(
       readyPanel(
         { sides, handPicked },
         {
           onStart: () => this.host.start(this.setup),
-          onBack: () => (vsComputer ? this.opponents('upgrades') : this.draft(WHITE, PAWN, [], '')),
+          onBack: () => (vsComputer ? this.opponents('upgrades') : this.draft(WHITE, PAWN, NO_PICKS, '')),
           choose: vsComputer ? { onMine: () => this.myUpgrades(PAWN), onTheirs: () => this.computerLineup(PAWN) } : undefined,
         },
       ),

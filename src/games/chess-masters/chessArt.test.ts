@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AMAZON_QUEEN, PIECE_SHAPES, SPEAR_PAWN, shapeFor, starredUpgrades, type PieceShape } from './chessPieceShapes';
+import { AMAZON_QUEEN, CANNON_QUEEN, PIECE_SHAPES, PREGNANT_QUEEN, SPEAR_PAWN, shapeFor, starredUpgrades, type PieceShape } from './chessPieceShapes';
 import { KNIGHT, PAWN, POWER_KINDS, QUEEN } from './chessCore';
 import { maskOf } from './chessUpgrades';
 import { POWER_COLORS, drawBotAvatar } from './chessArt';
@@ -55,6 +55,14 @@ describe('chess art', () => {
     expect(starredUpgrades(QUEEN, maskOf(['amazon']))).toEqual([]);
   });
 
+  it('draws the Cannon Queen and the Pregnant Queen, and stars the ones that do not fit in the drawing', () => {
+    expect(shapeFor(QUEEN, maskOf(['cannonQueen']))).toBe(CANNON_QUEEN);
+    expect(shapeFor(QUEEN, maskOf(['pregnant']))).toBe(PREGNANT_QUEEN);
+    for (const shape of [CANNON_QUEEN, PREGNANT_QUEEN]) for (const d of allPaths(shape)) expect(d).toMatch(/^M-?\d/);
+    expect(starredUpgrades(QUEEN, maskOf(['pregnant']))).toEqual([]);
+    expect(starredUpgrades(QUEEN, maskOf(['cannonQueen', 'pregnant', 'royalVault']))).toEqual(['royalVault', 'pregnant']);
+  });
+
   it('keeps the star for upgrades the drawing does not already show', () => {
     expect(starredUpgrades(PAWN, maskOf(['spearhead']))).toEqual([]);
     expect(starredUpgrades(PAWN, maskOf(['spearhead', 'sidestep']))).toEqual(['sidestep']);
@@ -62,7 +70,7 @@ describe('chess art', () => {
   });
 
   it('colours every power-up differently', () => {
-    expect(new Set(POWER_KINDS.map((k) => POWER_COLORS[k])).size).toBe(4);
+    expect(new Set(POWER_KINDS.map((k) => POWER_COLORS[k])).size).toBe(POWER_KINDS.length);
   });
 
   it('has a bot portrait drawer for Easy, Medium and Hard', () => {
