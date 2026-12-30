@@ -574,7 +574,8 @@ export const TAB_ICONS = {
   music: (ctx: CanvasRenderingContext2D) => {
     ctx.save();
     ctx.scale(1.25, 1.25);
-    quavers(ctx, '#ffd23f');
+    // Not yellow: the open tab behind it is.
+    quavers(ctx, '#ff6b9d');
     ctx.restore();
   },
   length: lengthCellIcon(8),
