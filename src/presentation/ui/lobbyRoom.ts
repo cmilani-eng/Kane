@@ -5,21 +5,20 @@
  *
  * Called by: ./lobbyCard.ts. Tested by: lobbyRoom.test.ts
  */
-import { paintShapes } from '../../games/movie-animator/movieShapes';
 import { t } from '../../i18n';
-import { avatarShapes, DEFAULT_AVATAR } from '../../social/avatar';
+import { DEFAULT_AVATAR, drawAvatar } from '../../social/avatar';
 import { askFriend, joinRoom, watchFriends, watchPlayer, type FriendState, type Player, type Spot } from '../../social/social';
 import { el, SHEET_NOTE, SHEET_PLAIN, sheetButton, type HubSheet } from './hubSheet';
 import { showProfilePanel } from './profilePanel';
 
 const W = 440;
 const H = 200;
-const SIZE = 84;
+const SIZE = 126;
 /** Room widths a second. */
 const SPEED = 0.3;
 /** Held keys move the spot every frame; it is sent no more often than this. */
 const SEND_MS = 120;
-const STRIDE_MS = 620;
+const STRIDE_MS = 820;
 
 const KEYS: Record<string, Spot> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -35,7 +34,7 @@ export function stepTowards(from: Spot, to: Spot, reach: number): Spot {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const far = Math.hypot(dx, dy);
-  return far <= reach ? to : { x: from.x + (dx / far) * reach, y: from.y + (dy / far) * reach };
+  return far === 0 || far <= reach ? to : { x: from.x + (dx / far) * reach, y: from.y + (dy / far) * reach };
 }
 
 /** Where a spot is drawn: the feet stay on the ground, below the sky and inside the edges. */
@@ -188,14 +187,11 @@ export function openLobbyRoom(code: string, uid: string, host: boolean): LobbyRo
     });
     drawn.sort((a, b) => a.spot.y - b.spot.y); // nearer characters stand in front
     for (const { id, walker, walking, spot } of drawn) {
-      paintShapes(
-        ctx,
-        avatarShapes(walker.player?.avatar ?? DEFAULT_AVATAR, spot.x, spot.y, SIZE, {
-          walking,
-          phase: (now % STRIDE_MS) / STRIDE_MS,
-          facing: walker.facing,
-        }),
-      );
+      drawAvatar(ctx, walker.player?.avatar ?? DEFAULT_AVATAR, spot.x, spot.y, SIZE, {
+        walking,
+        phase: (now % STRIDE_MS) / STRIDE_MS,
+        facing: walker.facing,
+      });
       const name = walker.player?.name || (id === uid ? t('lobby.you') : t('social.noName'));
       ctx.font = '800 13px system-ui, sans-serif';
       ctx.textAlign = 'center';

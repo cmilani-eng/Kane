@@ -12,7 +12,15 @@ The picker's header has **Profile** and **Suggestions** for everybody, and **Adm
 | `movieOwners/<uid>` | `true` for the site's owner; the [movie board](movie-board.md) uses the same list | nobody, from the site: set it by hand, as below |
 | `matches/<code>/walk/<uid>` | where a character is heading in the lobby | the lobby's two players, each their own |
 
-An avatar is one of the Movie Animator's cartoon people, stored as `<hair>-<colour>`. Nothing is uploaded, so there is no picture to moderate. `owner` is the crowned one, which the rules refuse to everybody else.
+An avatar is one of eight people and a shirt colour, stored as `<person>-<colour>`; both parts are colour names, which is what the rules check. Nothing is uploaded, so there is no picture to moderate. `owner` is the crowned one, which the rules refuse to everybody else.
+
+The pictures are in `src/social/people/`, drawn by `src/social/avatar.ts`:
+
+- `<person>-face.webp`: the portrait, 320 × 320, and to its right the same shirt alone, in white. The site dyes that shirt and lays it on top.
+- `<person>-walk.webp`: nine frames of 176 × 256, facing right (standing, then eight of a stride), and under them the shirts alone.
+- `owner-*.webp` have no separate shirt.
+
+They are invented people, made in Blender from [MakeHuman](http://www.makehumancommunity.org/) bodies, hair and clothes that are all CC0 (public domain), so they need no credit.
 
 ## Making an account the owner
 

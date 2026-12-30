@@ -237,7 +237,7 @@ export const enGB = {
   'legal.privacyMovies':
     'Movie Animator (Others’ movies): a movie that a player posts can be watched by everyone who visits the site. We store the movie, with its title and typed lines, the time it was posted and an account ID in Google Realtime Database. No player name goes with it, and recorded voices are never sent. A player who is not signed in gets a guest account (an ID, no name or email) the first time they post or open Others’ movies. A word filter blocks many rude words, email addresses, links and phone numbers, but it cannot catch everything, so please do not put real names, schools or addresses in a movie. A movie stays up until it is deleted. The account that posted it can delete it, but a guest who clears their browser data no longer can. Anyone can report a movie: it is hidden on their device, and the report is stored with their account ID for the site owner to check.',
   'legal.privacyPlayers':
-    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a cartoon character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. To have any of this deleted, contact the site owner.',
+    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a ready-made character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. To have any of this deleted, contact the site owner.',
   'legal.privacyContact': 'Contact: project owner (Cassio) via the repo.',
   'legal.termsTitle': 'Terms of use (stub)',
   'legal.termsMeta':
@@ -1646,8 +1646,8 @@ export const enGB = {
   'social.nameHint': 'Other players can see it, so do not use your real name.',
   'social.nameBad': 'Pick another name: no rude words, links or phone numbers.',
   'social.noName': 'Player',
-  'social.hair': 'Hair and hats',
-  'social.color': 'Colour',
+  'social.person': 'Character',
+  'social.color': 'Shirt colour',
   'social.ownerAvatar': 'Owner’s crown: only you can wear it',
   'social.save': 'Save',
   'social.saved': 'Saved!',
@@ -2226,7 +2226,7 @@ export const ptBR = {
   'legal.privacyMovies':
     'Movie Animator (Filmes dos outros): um filme publicado por um jogador pode ser visto por todos que visitam o site. Guardamos o filme, com o título e as falas digitadas, a hora da publicação e um ID de conta no Realtime Database do Google. Nenhum nome de jogador vai junto, e as vozes gravadas nunca são enviadas. Quem não fez login recebe uma conta de visitante (um ID, sem nome nem e-mail) na primeira vez que publica ou abre Filmes dos outros. Um filtro bloqueia muitos palavrões, e-mails, links e telefones, mas não pega tudo, então não coloque nomes reais, escolas ou endereços em um filme. O filme fica no ar até ser apagado. A conta que o publicou pode apagá-lo, mas um visitante que limpar os dados do navegador não pode mais. Qualquer pessoa pode denunciar um filme: ele fica escondido no aparelho dela, e a denúncia é guardada com o ID da conta para o dono do site verificar.',
   'legal.privacyPlayers':
-    'Perfis, amigos e sugestões: quem salva um perfil escolhe um nome de jogador e um personagem de desenho (sem fotos). Outros jogadores conectados podem ver os dois. Guardamos isso no Google Realtime Database com um ID de conta, um código de amigo, a lista de amigos e a hora do último salvamento. A caixa de sugestões envia o texto, a hora e o ID de conta para o dono do site. Quem não está conectado recebe uma conta de convidado (um ID, sem e-mail) na primeira vez que salva um perfil ou envia uma sugestão. Um filtro bloqueia muitos palavrões, links e telefones, mas não pega tudo, então não use nomes verdadeiros. Se o dono banir uma conta, guardamos isso e a hora. Para apagar qualquer um desses dados, fale com o dono do site.',
+    'Perfis, amigos e sugestões: quem salva um perfil escolhe um nome de jogador e um personagem pronto (sem fotos). Outros jogadores conectados podem ver os dois. Guardamos isso no Google Realtime Database com um ID de conta, um código de amigo, a lista de amigos e a hora do último salvamento. A caixa de sugestões envia o texto, a hora e o ID de conta para o dono do site. Quem não está conectado recebe uma conta de convidado (um ID, sem e-mail) na primeira vez que salva um perfil ou envia uma sugestão. Um filtro bloqueia muitos palavrões, links e telefones, mas não pega tudo, então não use nomes verdadeiros. Se o dono banir uma conta, guardamos isso e a hora. Para apagar qualquer um desses dados, fale com o dono do site.',
   'legal.privacyContact': 'Contato: dono do projeto (Cassio), pelo repositório.',
   'legal.termsTitle': 'Termos de uso (rascunho)',
   'legal.termsMeta':
@@ -3634,8 +3634,8 @@ export const ptBR = {
   'social.nameHint': 'Outros jogadores podem ver, então não use seu nome verdadeiro.',
   'social.nameBad': 'Escolha outro nome: sem palavrões, links ou telefones.',
   'social.noName': 'Jogador',
-  'social.hair': 'Cabelos e chapéus',
-  'social.color': 'Cor',
+  'social.person': 'Personagem',
+  'social.color': 'Cor da camisa',
   'social.ownerAvatar': 'Coroa do dono: só você pode usar',
   'social.save': 'Salvar',
   'social.saved': 'Salvo!',
@@ -4209,7 +4209,7 @@ export const es = {
   'legal.privacyMovies':
     'Movie Animator (Películas de otros): una película publicada por un jugador puede verla cualquiera que visite el sitio. Guardamos la película, con su título y las frases escritas, la hora de publicación y un ID de cuenta en Realtime Database de Google. No va ningún nombre de jugador, y las voces grabadas nunca se envían. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin nombre ni correo) la primera vez que publica o abre Películas de otros. Un filtro bloquea muchas palabrotas, correos, enlaces y teléfonos, pero no lo detecta todo, así que no pongas nombres reales, colegios ni direcciones en una película. La película sigue publicada hasta que se borra. La cuenta que la publicó puede borrarla, pero un invitado que borre los datos del navegador ya no podrá. Cualquiera puede denunciar una película: se oculta en su aparato, y la denuncia se guarda con el ID de su cuenta para que el dueño del sitio la revise.',
   'legal.privacyPlayers':
-    'Perfiles, amigos y sugerencias: quien guarda un perfil elige un nombre de jugador y un personaje de dibujos (sin fotos). Otros jugadores conectados pueden verlos. Los guardamos en Google Realtime Database con un ID de cuenta, un código de amigo, la lista de amigos y la hora del último guardado. El buzón de sugerencias envía el texto, la hora y el ID de cuenta al dueño del sitio. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin correo) la primera vez que guarda un perfil o envía una sugerencia. Un filtro bloquea muchas groserías, enlaces y teléfonos, pero no puede detectarlo todo, así que no uses nombres reales. Si el dueño expulsa una cuenta, guardamos eso y la hora. Para borrar cualquiera de estos datos, contacta con el dueño del sitio.',
+    'Perfiles, amigos y sugerencias: quien guarda un perfil elige un nombre de jugador y un personaje ya hecho (sin fotos). Otros jugadores conectados pueden verlos. Los guardamos en Google Realtime Database con un ID de cuenta, un código de amigo, la lista de amigos y la hora del último guardado. El buzón de sugerencias envía el texto, la hora y el ID de cuenta al dueño del sitio. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin correo) la primera vez que guarda un perfil o envía una sugerencia. Un filtro bloquea muchas groserías, enlaces y teléfonos, pero no puede detectarlo todo, así que no uses nombres reales. Si el dueño expulsa una cuenta, guardamos eso y la hora. Para borrar cualquiera de estos datos, contacta con el dueño del sitio.',
   'legal.privacyContact': 'Contacto: dueño del proyecto (Cassio), por el repositorio.',
   'legal.termsTitle': 'Términos de uso (borrador)',
   'legal.termsMeta':
@@ -5616,8 +5616,8 @@ export const es = {
   'social.nameHint': 'Otros jugadores pueden verlo, así que no uses tu nombre real.',
   'social.nameBad': 'Elige otro nombre: sin groserías, enlaces ni teléfonos.',
   'social.noName': 'Jugador',
-  'social.hair': 'Pelo y sombreros',
-  'social.color': 'Color',
+  'social.person': 'Personaje',
+  'social.color': 'Color de la camiseta',
   'social.ownerAvatar': 'Corona del dueño: solo tú puedes llevarla',
   'social.save': 'Guardar',
   'social.saved': '¡Guardado!',
