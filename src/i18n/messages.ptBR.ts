@@ -225,7 +225,7 @@ export const ptBR = {
     'Kane é um RTS de fantasia gratuito no navegador. No modo local, guardamos os contadores da partida e os rascunhos opcionais de idade e admin neste aparelho (localStorage). Nenhum SDK de anúncio é carregado enquanto os anúncios estão desligados. O placar opcional do site pode enviar totais anónimos (visitas, partidas, tops do Skate Rush) ao Realtime Database do Google só no host ao vivo — sem nomes, contas ou texto livre; ver docs/scoreboard.md.',
   'legal.privacySale': 'Não há venda de dados pessoais neste rascunho.',
   'legal.privacyAuth':
-    'Auth por e-mail ou anónimo e um perfil na nuvem estão disponíveis quando o Firebase está configurado; o jogo como visitante fica neste aparelho.',
+    'Entrar com e-mail, com o Google ou como visitante e um perfil na nuvem estão disponíveis quando o Firebase está configurado; o jogo como visitante fica neste aparelho. Se você continuar com o Google, ele nos dá o nome, o e-mail e o link da foto dessa conta; os outros jogadores nunca os veem.',
   'legal.privacySats':
     'O progresso do SATs Quest pode ficar neste aparelho ou sincronizar com sessão iniciada — as respostas não são guardadas para publicidade. A UI do SATs Quest permanece em inglês britânico de propósito.',
   'legal.privacyOwl':
@@ -235,7 +235,7 @@ export const ptBR = {
   'legal.privacyMovies':
     'Movie Animator (Filmes dos outros): um filme publicado por um jogador pode ser visto por todos que visitam o site. Guardamos o filme, com o título e as falas digitadas, a hora da publicação e um ID de conta no Realtime Database do Google. Nenhum nome de jogador vai junto, e as vozes gravadas nunca são enviadas. Quem não fez login recebe uma conta de visitante (um ID, sem nome nem e-mail) na primeira vez que publica ou abre Filmes dos outros. Um filtro bloqueia muitos palavrões, e-mails, links e telefones, mas não pega tudo, então não coloque nomes reais, escolas ou endereços em um filme. O filme fica no ar até ser apagado. A conta que o publicou pode apagá-lo, mas um visitante que limpar os dados do navegador não pode mais. Qualquer pessoa pode denunciar um filme: ele fica escondido no aparelho dela, e a denúncia é guardada com o ID da conta para o dono do site verificar.',
   'legal.privacyPlayers':
-    'Perfis, amigos e sugestões: quem salva um perfil escolhe um nome de jogador e um personagem pronto (sem fotos). Outros jogadores conectados podem ver os dois. Guardamos isso no Google Realtime Database com um ID de conta, um código de amigo, a lista de amigos e a hora do último salvamento. A caixa de sugestões envia o texto, a hora e o ID de conta para o dono do site. Quem não está conectado recebe uma conta de convidado (um ID, sem e-mail) na primeira vez que salva um perfil ou envia uma sugestão. Um filtro bloqueia muitos palavrões, links e telefones, mas não pega tudo, então não use nomes verdadeiros. Se o dono banir uma conta, guardamos isso e a hora. Para apagar qualquer um desses dados, fale com o dono do site.',
+    'Perfis, amigos e sugestões: quem salva um perfil escolhe um nome de jogador e um personagem de desenho (sem fotos). Outros jogadores conectados podem ver os dois. Guardamos isso no Google Realtime Database com um ID de conta, um código de amigo, a lista de amigos e a hora do último salvamento. A caixa de sugestões envia o texto, a hora e o ID de conta para o dono do site. Quem não está conectado recebe uma conta de convidado (um ID, sem e-mail) na primeira vez que salva um perfil ou envia uma sugestão. Um filtro bloqueia muitos palavrões, links e telefones, mas não pega tudo, então não use nomes verdadeiros. Se o dono banir uma conta, guardamos isso e a hora. Para apagar qualquer um desses dados, fale com o dono do site.',
   'legal.privacyContact': 'Contato: dono do projeto (Cassio), pelo repositório.',
   'legal.termsTitle': 'Termos de uso (rascunho)',
   'legal.termsMeta':
@@ -392,7 +392,10 @@ export const ptBR = {
   'auth.displayPlaceholder': 'Comandante',
   'auth.email': 'E-mail',
   'auth.password': 'Senha',
+  'auth.show': 'Mostrar',
+  'auth.hide': 'Ocultar',
   'auth.sendReset': 'Enviar link',
+  'auth.google': 'Continuar com o Google',
   'auth.guest': 'Jogar como convidado',
   'auth.guestLocal': 'Jogar como convidado (só local)',
   'auth.forgot': 'Esqueceu a senha?',
@@ -409,6 +412,7 @@ export const ptBR = {
   'auth.errMissingEmail': 'Informe o e-mail primeiro.',
   'auth.errNotAllowed': 'Esse método de entrada está desativado no Firebase Console.',
   'auth.errCredentialInUse': 'Esse e-mail já está ligado a outra conta — tente Entrar.',
+  'auth.errPopup': 'O navegador bloqueou a janela do Google. Permita pop-ups neste site e tente de novo.',
   'auth.errGeneric': 'Algo deu errado. Tente de novo.',
   'help.title': 'Controles',
   'help.sub': 'Toque e teclado',
@@ -1653,8 +1657,8 @@ export const ptBR = {
   'social.nameHint': 'Outros jogadores podem ver, então não use seu nome verdadeiro.',
   'social.nameBad': 'Escolha outro nome: sem palavrões, links ou telefones.',
   'social.noName': 'Jogador',
-  'social.person': 'Personagem',
-  'social.color': 'Cor da camisa',
+  'social.hair': 'Cabelos e chapéus',
+  'social.color': 'Cor',
   'social.ownerAvatar': 'Coroa do dono: só você pode usar',
   'social.save': 'Salvar',
   'social.saved': 'Salvo!',
