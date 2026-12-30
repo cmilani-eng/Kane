@@ -8,7 +8,7 @@
  * Called by: ./HorrorHubScene.ts
  */
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
-import type { Noise, StoryId } from './horrorRules';
+import { CLOWN, type Noise, type StoryId } from './horrorRules';
 
 interface Voice {
   /** Two notes close enough together to grate. */
@@ -114,6 +114,68 @@ function shriek(ac: BaseAudioContext, seconds: number): AudioBuffer {
   return made;
 }
 
+/** A mouth: hollows for a sound to ring in, each with its pitch, how much of the last sample it keeps, and how loud it is. */
+function mouth(rate: number, shape: readonly (readonly [number, number, number])[]): (source: number) => number {
+  const hollows = shape.map(([freq, keep, loud]) => ({ one: 2 * keep * Math.cos((2 * Math.PI * freq) / rate), two: -keep * keep, loud, a: 0, b: 0 }));
+  return (source) => {
+    let voice = 0;
+    for (const hollow of hollows) {
+      const rings = source + hollow.one * hollow.a + hollow.two * hollow.b;
+      [hollow.b, hollow.a] = [hollow.a, rings];
+      voice += rings * hollow.loud;
+    }
+    return voice;
+  };
+}
+
+/**
+ * The noise the man in the house makes: a throat that has forgotten how to talk. One wet click after
+ * another, faster and faster, and then slower, with the breath going in and never out.
+ */
+function croak(ac: BaseAudioContext, seconds: number): AudioBuffer {
+  const rate = ac.sampleRate;
+  const made = ac.createBuffer(1, Math.ceil(seconds * rate), rate);
+  const out = made.getChannelData(0);
+  const throat = mouth(rate, [[230, 0.994, 1], [640, 0.99, 0.8], [1180, 0.986, 0.5], [2550, 0.97, 0.3]]);
+  let [next, push] = [0, 0];
+  for (let i = 0; i < out.length; i++) {
+    const spent = i / out.length;
+    const swell = Math.sin(spent * Math.PI);
+    if (i >= next) {
+      push = 0.5 + Math.random() * 0.6;
+      next = i + (rate / (9 + 27 * swell ** 1.5)) * (0.75 + Math.random() * 0.5);
+    }
+    push *= 0.93;
+    out[i] = Math.tanh(throat((push + (Math.random() * 2 - 1) * (0.012 + 0.03 * push)) * 0.055) * 2.2) * Math.min(1, swell * 4);
+  }
+  return made;
+}
+
+/**
+ * A laugh that runs down like a toy: a voice in short breaths, each lower than the last, and
+ * further and further apart. `pitch` is where it starts, in Hz.
+ */
+function laugh(ac: BaseAudioContext, seconds: number, pitch: number): AudioBuffer {
+  const rate = ac.sampleRate;
+  const made = ac.createBuffer(1, Math.ceil(seconds * rate), rate);
+  const out = made.getChannelData(0);
+  // The hollows of a mouth that says "ha".
+  const throat = mouth(rate, [[890, 0.988, 1], [1380, 0.984, 0.7], [2900, 0.978, 0.35]]);
+  let [turn, breath] = [0, 0];
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    const spent = t / seconds;
+    breath += (6.4 - 3.8 * spent) / rate;
+    const p = breath % 1;
+    turn = (turn + (pitch * (1 - 0.34 * spent) * (1.12 - 0.3 * p) * (1 + 0.02 * Math.sin(t * 61))) / rate) % 1;
+    const push = Math.min(1, p / 0.06) * Math.exp(-p * 4.6);
+    const air = Math.random() * 2 - 1;
+    const source = ((turn < 0.4 ? Math.sin((turn / 0.4) * Math.PI) : 0) - 0.25 + air * (0.18 + 0.5 * Math.exp(-p * 26))) * push * 0.05;
+    out[i] = Math.tanh(throat(source) * 1.5) * Math.min(1, (seconds - t) / 0.1);
+  }
+  return made;
+}
+
 export class HorrorAudio {
   private readonly ac = getAudioContext();
   private voice: Voice = VOICE.static;
@@ -131,10 +193,15 @@ export class HorrorAudio {
   private untilMine = 0;
   private untilFeet = 0;
   private untilDrip = 0;
+  private untilCroak = 0;
   /** Until then, not a sound. */
   private hushed = 0;
   /** His scream, made before it is needed: it takes longer than a frame. */
   private scream: AudioBuffer | null = null;
+  /** The clown's laugh, made then too. */
+  private laughter: AudioBuffer | null = null;
+  /** And the noise the man in the house makes. */
+  private croaking: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -147,7 +214,10 @@ export class HorrorAudio {
     const { ac } = this;
     if (!ac) return;
     const voice = (this.voice = VOICE[id]);
-    if (id === 'unknown') this.scream ??= shriek(ac, 1.6);
+    if (id === 'unknown' || id === 'watching') this.scream ??= shriek(ac, 1.6);
+    if (id === 'watching') this.laughter ??= laugh(ac, 2.4, 390);
+    if (id === 'inside') this.croaking ??= croak(ac, 2.6);
+    this.untilCroak = 2;
     const out = (this.out = ac.createGain());
     out.gain.value = effectiveMasterGain();
     const limit = (this.limit = ac.createDynamicsCompressor());
@@ -236,6 +306,12 @@ export class HorrorAudio {
       this.untilFeet = 0.5 + Math.random() * 0.9;
       this.feet();
     }
+    this.untilCroak -= dt;
+    if (haunted && this.untilCroak <= 0) {
+      // From wherever he is: dull through the walls, and clear when he is in the room.
+      this.untilCroak = 4 + Math.random() * 4.5;
+      this.croak(side, 0.2 + near * 0.42, near);
+    }
     this.untilDrip -= dt;
     if (damp && this.untilDrip <= 0) {
       this.untilDrip = 0.35 + Math.random() * 2.4;
@@ -303,6 +379,81 @@ export class HorrorAudio {
     cry.stop(at + hold + 0.3);
     this.tone('sine', 120, 29, 0.5, 0.7, 0, delay);
     this.tone('sine', 74, 24, 0.5, 0.45, 0, delay + hold + 0.08);
+  }
+
+  /** He laughs, from this side. `slow` below 1 is a bigger and more tired throat, and through a door there is less of it. */
+  giggle(side: number, volume: number, slow = 1, delay = 0, door = false): void {
+    this.throat(this.laughter, side, volume, slow, delay, door ? 700 : 9000);
+  }
+
+  /** The man in the house, from this side. `near` 0..1 is how clear it is. */
+  croak(side: number, volume: number, near: number): void {
+    this.untilCroak = Math.max(this.untilCroak, 3);
+    this.throat(this.croaking, side, volume, 0.86 + Math.random() * 0.2, 0, 420 + near * 6000);
+  }
+
+  /** The door of a closet. An old hinge sticks and slips just as his throat does, only faster. */
+  creak(): void {
+    this.throat(this.croaking, 0, 0.3, 3.2 + Math.random() * 0.6, 0, 9000);
+    this.thud(110, 0.5, 0, 0.7);
+  }
+
+  private throat(sound: AudioBuffer | null, side: number, volume: number, slow: number, delay: number, clear: number): void {
+    const { ac, limit } = this;
+    if (!ac || !limit || !sound) return;
+    const voice = ac.createBufferSource();
+    voice.buffer = sound;
+    voice.playbackRate.value = slow;
+    const muffle = ac.createBiquadFilter();
+    muffle.type = 'lowpass';
+    muffle.frequency.value = clear;
+    const level = ac.createGain();
+    level.gain.value = volume;
+    const pan = ac.createStereoPanner();
+    pan.pan.value = Math.max(-1, Math.min(1, side));
+    voice.connect(muffle).connect(level).connect(pan).connect(limit);
+    voice.start(ac.currentTime + delay);
+  }
+
+  /** Both fists on the door of the locked room. */
+  knock(side: number): void {
+    for (const [late, loud] of [[0, 0.7], [0.21, 0.55], [0.46, 0.8]] as const) {
+      this.thud(62, loud, side, late);
+      this.tone('triangle', 310, 90, loud * 0.16, 0.09, side, late);
+    }
+    this.giggle(side, 0.3, 0.8, 0.9, true);
+  }
+
+  /** A clock on the wall. Near the end it is all you hear. */
+  tick(late: boolean, even: boolean): void {
+    this.tone('square', even ? 1900 : 1500, 700, late ? 0.06 : 0.018, 0.035, 0, 0);
+    if (late) this.thud(70, 0.2, 0, 0);
+  }
+
+  /** The music box stops in the middle of a note, and nobody breathes. */
+  windDown(): void {
+    this.hush(2.6);
+    for (const [i, step] of [7, 5, 2].entries()) this.tone('triangle', 261.6 * 2 ** (step / 12), 261.6 * 2 ** ((step - 3) / 12), 0.06, 0.6, 0, i * 0.24);
+  }
+
+  /** The clown has you: a note or two in the dark, a laugh going round you, his jaw, nothing at all, and then his scream. */
+  clownCaught(): void {
+    const { dark, looks, has, end } = CLOWN;
+    this.slam();
+    this.hush(end);
+    this.giggle(-0.9, 0.34, 0.74, 0.35);
+    this.ringAt(dark + 0.1, 4);
+    this.ringAt(dark + 0.75, -1);
+    // His neck, click by click, and then his jaw coming loose.
+    for (const at of [0.36, 0.46, 0.56]) this.tone('square', 190, 70, 0.16, 0.03, 0, dark + at * (looks - dark));
+    const creak = dark + 0.62 * (looks - dark);
+    for (let i = 0; i < 16; i++) this.tone('sawtooth', 74 + i * 3.4, 60, 0.05 + i * 0.002, 0.05, 0, creak + (i / 16) ** 0.8 * 0.6);
+    this.attack(looks, has - looks);
+    this.giggle(0.7, 0.3, 0.58, has + 0.12);
+  }
+
+  private ringAt(delay: number, step: number): void {
+    this.tone('triangle', 261.6 * 2 ** (step / 12), 261.6 * 2 ** ((step - 0.4) / 12), 0.07, 1.1, 0, delay);
   }
 
   private thud(freq: number, volume: number, side: number, delay: number): void {

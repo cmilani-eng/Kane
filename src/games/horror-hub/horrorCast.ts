@@ -40,7 +40,9 @@ export interface Mood {
   /** Whether there is nothing to see him by but his eyes. */
   readonly dark?: boolean;
   /** 0..1: how far his mouth is open, when he does not decide that for himself. */
-  readonly open?: number;
+  readonly open?: number | undefined;
+  /** The clown: whether he has stopped pretending to be one. */
+  readonly bare?: boolean;
   /** How far below the floor he stands: only his front half is out of it. */
   readonly sunk?: number;
 }
@@ -143,34 +145,54 @@ function moveManInside({ group, spine, head, arms, legs, live }: Rig): Monster {
   };
 }
 
+/** How the clown goes on all fours: how far he bends down, how low he is, and in how many jerks a second he moves. */
+const CRAWL = { bend: 1.25, low: 0.72, jerks: 13 };
+
 function moveClown({ group, spine, head, arms, legs, live }: Rig): Monster {
+  const hip = legs[0]!.top.position.y;
+  /** 0..1: how far down on all fours he is. */
+  let down = 0;
+  let last = 0;
   return {
     group,
     face: () => head,
     animate(time, mood) {
-      const { walking, rage } = mood;
+      const { walking, rage, bare = false } = mood;
+      const crawls = bare && walking ? 1 : 0;
+      // Down at once when time has jumped: he was out of sight.
+      down += (crawls - down) * (Math.abs(time - last) > 0.3 ? 1 : Math.min(1, (time - last) * 7));
+      last = time;
       const pace = time * lerp(5, 10.5, rage);
       const step = walking ? Math.sin(pace) : 0;
       const caught = rage >= 1 && !walking;
       // At the party he stands quite still, with his head on one side. Later his neck comes out of the ruff.
-      const lean = lerp(0, caught ? 0.24 : 0.5, rage);
+      const lean = lerp(lerp(0, caught ? 0.24 : 0.5, rage), CRAWL.bend, down);
+      const scuttle = Math.sin((Math.floor(time * CRAWL.jerks) / CRAWL.jerks) * 15) * 0.45;
       spine.rotation.x = lean;
-      spine.rotation.z = step * 0.1;
-      spine.position.y = 1.12 + Math.abs(step) * 0.07;
-      head.position.set(0, 1.18 + rage * 0.1, 0.1 + rage * 0.2);
-      head.rotation.set(-lean, 0, lerp(0.38, 0, rage) * Math.sin(time * 0.45) + (rage > 0.5 ? Math.sin(jerky(time) * 21) * 0.13 : 0));
+      spine.rotation.z = lerp(step * 0.1, scuttle * 0.2, down);
+      spine.position.y = lerp(1.12 + Math.abs(step) * 0.07, CRAWL.low, down);
+      head.position.set(0, 1.18 + rage * 0.1, 0.1 + rage * 0.2 * (1 - down));
+      // On all fours his face is the wrong way up, and now and then it goes all the way round.
+      const round = Math.sin(time * 0.9) > 0.93 ? jerky(time) * 14 : 0;
+      const held = mood.open !== undefined;
+      const tilt = bare && !walking && !held ? 0.85 * Math.sign(Math.sin(time * 0.37)) * (1 - rage) : 0;
+      head.rotation.set(-lean, 0, lerp(held ? 0 : lerp(0.38, 0, rage) * Math.sin(time * 0.45) + tilt + (rage > 0.5 ? Math.sin(jerky(time) * 21) * 0.13 : 0), Math.PI + round + scuttle * 0.3, down));
       arms.forEach((arm, i) => {
         const side = i ? 1 : -1;
         const swing = Math.sin(pace + i * Math.PI);
-        arm.top.rotation.x = -lean + lerp(-0.1, -1.35 + (walking ? swing * 0.35 : 0), rage);
-        arm.top.rotation.z = side * lerp(0.22, 0.42, rage);
-        arm.mid.rotation.x = lerp(-0.5, -0.45, rage);
-        arm.end.rotation.x = lerp(0.1, -0.35, rage);
+        arm.top.rotation.x = lerp(-lean + lerp(-0.1, -1.35 + (walking ? swing * 0.35 : 0), rage), -CRAWL.bend - 0.35 + side * scuttle, down);
+        arm.top.rotation.z = side * lerp(lerp(0.22, 0.42, rage), 0.55, down);
+        arm.mid.rotation.x = lerp(lerp(-0.5, -0.45, rage), -0.25, down);
+        arm.mid.rotation.z = -side * 0.45 * down;
+        arm.end.rotation.x = lerp(lerp(0.1, -0.35, rage), 0.9, down);
       });
       legs.forEach((leg, i) => {
-        const swing = (i ? 1 : -1) * step * 0.75;
-        leg.top.rotation.x = swing;
-        leg.mid.rotation.x = Math.max(0, swing) * 1.1;
+        const side = i ? 1 : -1;
+        const swing = side * step * 0.75;
+        leg.top.position.y = lerp(hip, CRAWL.low, down);
+        leg.top.rotation.x = lerp(swing, -1 - side * scuttle * 0.8, down);
+        leg.top.rotation.z = side * 0.75 * down;
+        leg.mid.rotation.x = lerp(Math.max(0, swing) * 1.1, 1.75 + side * scuttle * 0.4, down);
       });
       live(time, rage, mood);
     },
@@ -383,13 +405,35 @@ export async function realMonster(id: Who, kit: Kit): Promise<Monster> {
     return eye;
   });
   const aim = new THREE.Vector3();
+  // Deep in the clown's mouth there is somebody else.
+  const within = (id === 'watching' ? [-1, 1] : []).map((side) => {
+    const eye = mesh(new THREE.SphereGeometry(0.012, 22, 16), new THREE.MeshPhysicalMaterial({ color: 0xa89c86, emissive: 0x3a3226, roughness: 0.15, clearcoat: 1 }), side * 0.022);
+    eye.add(mesh(new THREE.SphereGeometry(0.0042, 12, 8).scale(1, 1, 0.6), new THREE.MeshBasicMaterial({ color: 0x000000 }), 0, 0, 0.0095));
+    scene.getObjectByName('head')!.add(eye);
+    return eye;
+  });
+  const [skin, cloth, ring] = [(face ?? suit).color.clone(), suit.color.clone(), iris.emissive.clone()];
+  const [white, gone] = [iris.color.clone(), { eye: new THREE.Color(0x030303), glow: new THREE.Color(0xffffff), skin: new THREE.Color(0.42, 0.47, 0.46), cloth: new THREE.Color(0.3, 0.28, 0.3) }];
+  /** 0..1: how much of the clown has gone out of him. */
+  let bared = 0;
   return MOVES[id]({
     ...rig,
     group,
-    live(time, rage, { to, dark }) {
+    live(time, rage, { to, dark, open, bare = false }) {
       // Never quite still, even when it is closed.
-      jaw.rotation.x = lerp(-0.33, 0.2, Math.max(rage, 0.07 + Math.sin(time * 1.7) * 0.04)) + (rage > 0.6 ? Math.sin(time * 27) * 0.02 : 0);
-      iris.emissiveIntensity = dark ? 6 : id === 'inside' ? 1.1 + rage * 1.4 : 0.08 + rage * 0.3;
+      const wide = Math.max(open ?? rage, 0.07 + Math.sin(time * 1.7) * 0.04);
+      jaw.rotation.x = lerp(-0.33, open === undefined ? 0.2 : 0.35, wide) + (wide > 0.6 ? Math.sin(time * 27) * 0.02 : 0);
+      if (id === 'watching') {
+        // Far wider than a mouth goes.
+        jaw.scale.y = open === undefined ? 1 : 1 + 1.4 * open * open;
+        within.forEach((eye) => eye.position.setY(-0.155).setZ(lerp(0.075, 0.1, THREE.MathUtils.smoothstep(open ?? 0, 0.82, 1))));
+        bared += ((bare ? 1 : 0) - bared) * 0.08;
+        face!.color.lerpColors(skin, gone.skin, bared);
+        suit.color.lerpColors(cloth, gone.cloth, bared);
+        iris.color.lerpColors(white, gone.eye, bared);
+        iris.emissive.lerpColors(ring, gone.glow, bared);
+      }
+      iris.emissiveIntensity = dark ? 6 : id === 'inside' ? 1.1 + rage * 1.4 : lerp(0.08 + rage * 0.3, 1.1, bared);
       if (!to) return;
       group.updateMatrixWorld(true);
       for (const eye of eyes) {
@@ -402,7 +446,8 @@ export async function realMonster(id: Who, kit: Kit): Promise<Monster> {
 
 export interface Guest {
   readonly group: THREE.Group;
-  animate(time: number, running: boolean, caught: boolean): void;
+  /** `stares`: the music has stopped, and they stand quite still. */
+  animate(time: number, running: boolean, caught: boolean, stares: boolean): void;
 }
 
 /** Someone in plain shapes, for while the real ones are on their way. */
@@ -434,18 +479,18 @@ function moveGuest(n: number, { group: person, arms, legs }: Omit<Rig, 'head' | 
   group.add(person, balloon);
   return {
     group,
-    animate(time, running, caught) {
+    animate(time, running, caught, stares) {
       person.visible = !caught;
       balloon.visible = caught;
       balloon.position.y = Math.sin(time * 1.3 + n) * 0.06;
-      balloon.rotation.y = Math.sin(time * 0.4 + n) * 0.8;
+      balloon.rotation.y = Math.sin(time * 0.4 + n) * 0.12;
       // Dancing, or running with their hands in the air.
-      const beat = Math.sin(time * (running ? 12 : 5) + n * 2);
+      const beat = stares ? 0 : Math.sin(time * (running ? 12 : 5) + n * 2);
       person.position.y = Math.abs(beat) * (running ? 0.05 : 0.07);
-      person.rotation.y = running ? 0 : Math.sin(time * 1.2 + n) * 0.7;
+      person.rotation.y = running || stares ? 0 : Math.sin(time * 1.2 + n) * 0.7;
       arms.forEach((arm, i) => {
-        arm.top.rotation.z = (i ? 1 : -1) * (running ? 2.6 : 1.1 + beat * 0.5);
-        arm.mid.rotation.z = (i ? 1 : -1) * (running ? 0.2 : 0.5 - beat * 0.4);
+        arm.top.rotation.z = (i ? 1 : -1) * (running ? 2.6 : stares ? 0.12 : 1.1 + beat * 0.5);
+        arm.mid.rotation.z = (i ? 1 : -1) * (running ? 0.2 : stares ? 0 : 0.5 - beat * 0.4);
       });
       legs.forEach((leg, i) => (leg.top.rotation.x = (i ? 1 : -1) * beat * (running ? 0.9 : 0.15)));
     },
