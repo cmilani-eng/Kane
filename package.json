@@ -21,6 +21,7 @@
     "hosting:preview": "npm run build && firebase hosting:channel:deploy kane-preview --expires 7d --only kane-web",
     "hosting:deploy": "npm run build && firebase deploy --only hosting:kane-web",
     "rules:deploy": "vitest run scripts/checkRules.test.ts && firebase deploy --only database",
+    "owner:add": "node scripts/addOwner.mjs",
     "hosting:channels": "firebase hosting:channel:list"
   },
   "dependencies": {
