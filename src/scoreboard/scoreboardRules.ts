@@ -240,7 +240,7 @@ export function scoreRows(
 // ---------------------------------------------------------------- who may add to them
 
 /** The only pages whose visitors, plays and scores count towards the live totals. */
-export const LIVE_HOSTS: readonly string[] = ['kane-rts-game.web.app', 'kane-rts-game.firebaseapp.com'];
+export const LIVE_HOSTS: readonly string[] = ['kane.games', 'kane-rts-game.web.app', 'kane-rts-game.firebaseapp.com'];
 
 /** Search robots and page testers run the page's scripts too; they are not visitors. */
 const ROBOT = /googlebot|bingbot|[a-z]+bot\/|\bbot\b|crawler|spider|headlesschrome|lighthouse|bingpreview/i;
