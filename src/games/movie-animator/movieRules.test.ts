@@ -6,6 +6,7 @@ import {
   SPEECH_MUTE,
   addActor,
   canFinish,
+  STAR_CAST,
   characterVariantFor,
   defaultTitle,
   emptyMovie,
@@ -62,6 +63,10 @@ describe('movieRules', () => {
     expect(characterVariantFor('2d', 'nope')).toBe('ink');
     expect(characterVariantFor('3d', 'strong')).toBe('strong');
     expect(characterVariantFor('3d', 'nope')).toBe('normal');
+    for (const star of STAR_CAST) {
+      expect(characterVariantFor('2d', star)).toBe(star);
+      expect(characterVariantFor('3d', star)).toBe(star);
+    }
 
     let movie = emptyMovie('2d');
     movie = addActor(movie, 'character', 'red', 0.2, 0.7, 'c1')!;

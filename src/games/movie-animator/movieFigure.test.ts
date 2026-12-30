@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { figureShapes, objectShapes } from './movieFigure';
-import { OBJECT_KINDS, POSES, STICK_COLORS } from './movieRules';
+import { OBJECT_KINDS, POSES, STAR_CAST, STICK_COLORS } from './movieRules';
 import type { Shape } from './movieShapes';
+
+const CAST = [...STICK_COLORS, ...STAR_CAST];
 
 function numbers(shapes: readonly Shape[]): number[] {
   const out: number[] = [];
@@ -16,7 +18,7 @@ function numbers(shapes: readonly Shape[]): number[] {
 
 describe('movieFigure', () => {
   it('draws every pose of every character with real numbers', () => {
-    for (const variant of STICK_COLORS) {
+    for (const variant of CAST) {
       for (const pose of POSES) {
         for (const phase of [0, 0.25, 0.6]) {
           const shapes = figureShapes(100, 100, 60, { variant, pose, phase });
@@ -28,8 +30,15 @@ describe('movieFigure', () => {
   });
 
   it('gives each character a look of its own', () => {
-    const looks = STICK_COLORS.map((variant) => JSON.stringify(figureShapes(0, 0, 60, { variant, pose: 'idle', phase: 0 })));
-    expect(new Set(looks).size).toBe(STICK_COLORS.length);
+    const looks = CAST.map((variant) => JSON.stringify(figureShapes(0, 0, 60, { variant, pose: 'idle', phase: 0 })));
+    expect(new Set(looks).size).toBe(CAST.length);
+  });
+
+  it('stands the tall one on the same ground, head and shoulders above the rest', () => {
+    const ys = (variant: string): number[] =>
+      figureShapes(0, 0, 100, { variant, pose: 'idle', phase: 0 }).flatMap((s) => (s.k === 'line' ? s.p.filter((_, i) => i % 2) : []));
+    expect(Math.max(...ys('tall'))).toBeCloseTo(Math.max(...ys('blue')));
+    expect(Math.min(...ys('tall'))).toBeLessThan(Math.min(...ys('blue')) - 20);
   });
 
   it('mirrors a figure that faces the other way', () => {
