@@ -7,10 +7,12 @@ import {
   POWER_IDS,
   SPAWN_Z,
   createRun,
+  isObstacle,
   jump,
   makeRow,
   moveLane,
   scoreOf,
+  shownLane,
   stepRun,
   type Item,
   type ItemKind,
@@ -25,7 +27,6 @@ function seeded(seed: number): () => number {
   return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
 }
 
-const isObstacle = (item: Item): boolean => item.kind === 'crate' || item.kind === 'barrier';
 const isPower = (item: Item): boolean => (POWER_IDS as readonly string[]).includes(item.kind);
 
 function rows(mode: ModeId, n: number): Item[][] {
@@ -79,14 +80,61 @@ describe('On the Run modes', () => {
     }
   });
 
-  it('always leaves a lane open', () => {
+  it('always leaves a lane open, unless the row is lasers to jump', () => {
     for (const id of MODE_IDS) {
       for (const row of rows(id, 500)) {
         const blocked = new Set(row.filter(isObstacle).map((item) => item.lane));
         expect(blocked.size).toBeGreaterThan(0);
-        expect(blocked.size).toBeLessThan(LANES);
+        if (row[0].kind === 'laser') expect(row.map((item) => `${item.kind}${item.lane}`)).toEqual(['laser0', 'laser1', 'laser2']);
+        else expect(blocked.size).toBeLessThan(LANES);
       }
     }
+  });
+
+  it('has more lasers and trolleys the harder the getaway', () => {
+    const counts = MODE_IDS.map((id) => {
+      const made = rows(id, 2000);
+      return { lasers: made.filter((row) => row[0].kind === 'laser').length, carts: made.flat().filter((item) => item.kind === 'cart').length };
+    });
+    for (const key of ['lasers', 'carts'] as const) {
+      expect(counts[0][key]).toBeGreaterThan(0);
+      expect(counts[0][key]).toBeLessThan(counts[1][key]);
+      expect(counts[1][key]).toBeLessThan(counts[2][key]);
+    }
+  });
+
+  it('rolls a trolley in from an open lane beside it, at most one a row', () => {
+    for (const id of MODE_IDS) {
+      for (const row of rows(id, 500)) {
+        const carts = row.filter((item) => item.kind === 'cart');
+        expect(carts.length).toBeLessThanOrEqual(1);
+        for (const cart of carts) {
+          expect(Math.abs(cart.from! - cart.lane)).toBe(1);
+          expect(row.some((item) => isObstacle(item) && item.lane === cart.from)).toBe(false);
+          // Far away it is still in the lane it started in; near the runner it is in its own.
+          expect(shownLane({ ...cart, z: SPAWN_Z })).toBe(cart.from);
+          expect(shownLane({ ...cart, z: 50 })).toBeCloseTo((cart.from! + cart.lane) / 2);
+          expect(shownLane({ ...cart, z: 20 })).toBe(cart.lane);
+        }
+      }
+    }
+  });
+
+  it('never sends two rows of lasers running', () => {
+    const run = createRun('jewels');
+    run.lives = 1e9;
+    const rng = seeded(11);
+    let lasers = 0;
+    for (let i = 0; i < 60 * 120; i++) {
+      stepRun(run, 1 / 60, rng);
+      const rowsAhead = [...new Set(run.items.filter((item) => item.z > 0 && isObstacle(item)).map((item) => Math.round(item.z * 10)))].sort((a, b) => a - b);
+      const isLaser = (z10: number): boolean => run.items.some((item) => item.kind === 'laser' && Math.round(item.z * 10) === z10);
+      rowsAhead.forEach((z10, at) => {
+        if (at > 0 && isLaser(z10)) expect(isLaser(rowsAhead[at - 1])).toBe(false);
+      });
+      lasers += run.items.filter((item) => item.kind === 'laser' && item.z > SPAWN_Z - 2).length;
+    }
+    expect(lasers).toBeGreaterThan(0);
   });
 });
 
@@ -118,6 +166,18 @@ describe('On the Run rules', () => {
     const crate = facing('jewels', 'crate');
     jump(crate);
     expect(step(crate)).toEqual(['over']);
+  });
+
+  it('a laser must be jumped, and a trolley must be dodged', () => {
+    const laser = facing('jewels', 'laser');
+    jump(laser);
+    expect(step(laser)).toEqual([]);
+    expect(step(facing('jewels', 'laser'))).toEqual(['over']);
+
+    const cart = facing('jewels', 'cart');
+    jump(cart);
+    expect(step(cart)).toEqual(['over']);
+    expect(step(facing('jewels', 'cart', 0))).toEqual([]);
   });
 
   it('a shield takes one knock', () => {
