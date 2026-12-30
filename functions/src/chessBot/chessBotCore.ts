@@ -86,10 +86,11 @@ export interface BoardFacts {
 }
 
 export const BOT_LIMITS = {
-  /** Lines per signed-in child per day (chat replies plus unprompted remarks). */
+  /** Most lines per child per day (chat replies plus remarks); on a small account `userShare` keeps it lower. */
   perUserPerDay: 100,
-  /** Global daily cap: the cost ceiling across all children. */
-  globalPerDay: 5000,
+  userShare: 0.05,
+  /** The rest is kept for Ask Owl, which shares the account. */
+  gameShare: 0.5,
   timeoutMs: 6000,
   /** Includes the model's reasoning tokens, so keep headroom over the one-line reply. */
   maxOutputTokens: 500,

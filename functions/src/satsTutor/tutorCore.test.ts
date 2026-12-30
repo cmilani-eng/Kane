@@ -198,8 +198,15 @@ describe('daily caps', () => {
   });
 
   it('stops a child after their daily limit and everyone after the global cap', () => {
-    expect(usageDecision(0, 0)).toBe('ok');
-    expect(usageDecision(TUTOR_LIMITS.perUserPerDay, 0)).toBe('user-limit');
-    expect(usageDecision(0, TUTOR_LIMITS.globalPerDay)).toBe('global-limit');
+    const ask = (user: number, account: number, callsPerDay: number) =>
+      usageDecision({ user, game: account, account }, callsPerDay, TUTOR_LIMITS);
+    // A free account: 50 calls a day, so 5 each and at least ten children get help.
+    expect(ask(4, 49, 50)).toBe('ok');
+    expect(ask(5, 5, 50)).toBe('user-limit');
+    expect(ask(0, 50, 50)).toBe('global-limit');
+    // After buying credit: 1,000 a day, and the usual 20 each.
+    expect(ask(19, 999, 1000)).toBe('ok');
+    expect(ask(20, 20, 1000)).toBe('user-limit');
+    expect(ask(0, 0, 0)).toBe('global-limit');
   });
 });
