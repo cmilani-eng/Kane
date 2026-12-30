@@ -1,4 +1,4 @@
-import { applyDocumentLanguage, t } from '../../src/i18n';
+import { applyDocumentLanguage, getLocale, loadLocale, t } from '../../src/i18n';
 import { legalChrome, privacyCopy, termsCopy } from './legalCopy';
 
 function setText(id: string, value: string): void {
@@ -17,6 +17,7 @@ function setPoints(points: string[]): void {
   }
 }
 
+await loadLocale(getLocale());
 applyDocumentLanguage();
 const chrome = legalChrome();
 setText('hub-back', chrome.games);

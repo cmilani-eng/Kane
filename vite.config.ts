@@ -88,6 +88,7 @@ export default defineConfig({
   },
   test: {
     root: repoRoot,
+    setupFiles: ['src/i18n/testSetup.ts'],
     include: ['src/**/*.test.ts', 'games/**/*.test.ts', 'scripts/**/*.test.ts', 'functions/src/**/*.test.ts'],
   },
 });
