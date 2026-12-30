@@ -16,6 +16,9 @@ import {
   RELOAD_TIME,
   REPAIR_AMOUNT,
   SHOVE_BACK,
+  LUCKY_PACE,
+  THORN_DAMAGE,
+  TREASURE_POINTS,
   SLOW_PACE,
   WAVE_REPAIR,
   WEAPONS,
@@ -528,5 +531,29 @@ describe('power-ups', () => {
     expect(HAMMER_DAMAGE).toBeGreaterThanOrEqual(far.maxHp);
     expect(run.zombies).toEqual([far]);
     expect(far.hp).toBe(far.maxHp);
+  });
+
+  it('with a Spiky Fence a zombie that bites hurts itself', () => {
+    const run = emptyRun();
+    const biter = place(run, 'orange', 0, 0);
+    givePower(run, 'thorns');
+    pass(run, 1.5);
+    expect(run.fence).toBeLessThan(FENCE_MAX);
+    expect((biter.maxHp - biter.hp) % THORN_DAMAGE).toBe(0);
+    expect(biter.hp).toBeLessThan(biter.maxHp);
+  });
+
+  it('a Lucky Clover brings the next balloon sooner, and a Treasure Chest pays out at once', () => {
+    const [plain, lucky] = [emptyRun(), emptyRun()];
+    plain.balloonIn = lucky.balloonIn = 9;
+    givePower(lucky, 'lucky');
+    pass(plain, 2);
+    pass(lucky, 2);
+    expect(plain.balloonIn).toBeLessThan(9);
+    expect(9 - lucky.balloonIn).toBeCloseTo((9 - plain.balloonIn) * LUCKY_PACE);
+
+    const rich = emptyRun();
+    givePower(rich, 'treasure');
+    expect(rich.score).toBe(TREASURE_POINTS);
   });
 });
