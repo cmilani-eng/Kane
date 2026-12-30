@@ -373,7 +373,6 @@ export class ChessMastersScene extends Phaser.Scene {
     if (!this.recorded && human !== null) {
       const result = winner === null ? 'draw' : winner === human ? 'win' : 'loss';
       const done = finishGame(this.progress, {
-        mode: match.mode,
         level: this.setup.level,
         result,
         captured: match.captured[human],
@@ -381,7 +380,7 @@ export class ChessMastersScene extends Phaser.Scene {
       });
       this.remember(done.progress);
       this.banter(endMoment(match.outcome, human), match.turns, true);
-      if (match.mode === 'upgrades') this.earned = { earned: done.earned, total: done.progress.points };
+      this.earned = { earned: done.earned, total: done.progress.points };
     }
     this.recorded = true;
     playSfx(winner !== null && (human === null || winner === human) ? 'victory' : 'defeat');
@@ -399,8 +398,7 @@ export class ChessMastersScene extends Phaser.Scene {
           title: endTitle(outcome, human),
           reason: endReason(outcome, human),
           points: this.earned,
-          handPicked: human !== null && this.setup.handPicked,
-          workshop: human !== null && this.setup.mode === 'upgrades',
+          workshop: human !== null,
         },
         {
           onAgain: () => this.playAgain(),

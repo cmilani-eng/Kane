@@ -37,7 +37,7 @@ export interface GameSetup {
   upgrades: [UpgradeId[], UpgradeId[]];
   /** Upgrades games: the power-ups [white, black] bring. Against the computer only the player has any. */
   powers?: [Stock, Stock];
-  /** The player chose the computer's upgrades for this game, so it earns no points. */
+  /** The player chose the computer's upgrades for this game, so it pays as Easy does. */
   handPicked?: boolean;
 }
 

@@ -11,7 +11,6 @@
 import { loadJson, saveJson, type StorageLike } from '../../storage/deviceJsonStore';
 import { SHOP_POWERS, emptyStock, type PieceType, type ShopPower, type Stock } from './chessCore';
 import { TIME_CONTROLS, type TimeControlId } from './chessClock';
-import type { Mode } from './chessMatch';
 import {
   LEVELS,
   START_POINTS,
@@ -135,15 +134,14 @@ export function refundUpgrades(progress: Progress): Progress {
 }
 
 /**
- * Record a game against the computer. Only Upgrades games earn points, and none when the player
- * hand-picked the computer's upgrades, so that points cannot be farmed against a weak set.
+ * Record a game against the computer. Every mode earns points. When the player hand-picked the
+ * computer's upgrades it pays as Easy does, so that points cannot be farmed against a weak set.
  */
 export function finishGame(
   progress: Progress,
-  game: { mode: Mode; level: Level; result: GameResult; captured: readonly PieceType[]; handPicked?: boolean },
+  game: { level: Level; result: GameResult; captured: readonly PieceType[]; handPicked?: boolean },
 ): { progress: Progress; earned: number } {
-  const pays = game.mode === 'upgrades' && !game.handPicked;
-  const earned = pays ? pointsEarned(game.captured, game.result, game.level) : 0;
+  const earned = pointsEarned(game.captured, game.result, game.handPicked ? 'easy' : game.level);
   return {
     progress: {
       ...progress,
