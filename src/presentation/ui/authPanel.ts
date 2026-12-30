@@ -69,6 +69,7 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
 
   let mode: AuthPanelMode = opts.mode ?? 'login';
   let busy = false;
+  let showPass = false;
 
   const root = document.createElement('div');
   root.id = ROOT_ID;
@@ -151,13 +152,29 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
     if (mode !== 'reset') {
       fieldsEl.innerHTML += `
         <label class="${LABEL}" for="kane-auth-pass">${t('auth.password')}</label>
-        <input class="${INPUT}" id="kane-auth-pass" type="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" minlength="6" required />
+        <div class="relative">
+          <input class="${INPUT} pr-20 short:pr-20 [&::-ms-reveal]:hidden" id="kane-auth-pass" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" autocapitalize="off" spellcheck="false" minlength="6" required />
+          <button class="${BUTTON} absolute inset-y-0 right-0 bg-transparent px-3 text-xs font-bold text-kane-ice" id="kane-auth-show" type="button"></button>
+        </div>
       `;
     }
 
     for (const [id, value] of kept) {
       const input = document.getElementById(id) as HTMLInputElement | null;
       if (input) input.value = value;
+    }
+    const show = document.getElementById('kane-auth-show');
+    if (show) {
+      const paint = (): void => {
+        (document.getElementById('kane-auth-pass') as HTMLInputElement).type = showPass ? 'text' : 'password';
+        show.textContent = t(showPass ? 'auth.hide' : 'auth.show');
+        show.setAttribute('aria-label', `${show.textContent} ${t('auth.password')}`);
+      };
+      show.onclick = () => {
+        showPass = !showPass;
+        paint();
+      };
+      paint();
     }
 
     actionsEl.innerHTML = '';
