@@ -840,11 +840,11 @@ const CHORES: readonly ((kit: Kit) => Job)[] = [
     for (let i = 0; i < 46; i++) {
       const [a, long] = [i * 2.399, 0.14 + ((i * 7) % 9) * 0.035];
       const at = (r: number, off: number): [number, number, number] => [0.12 + Math.sin(a + off) * r * 1.2, 0.534 + (i % 3) * 0.001, -0.03 + Math.cos(a + off) * Math.min(r, 0.25)];
-      was.put('gloss', 0x060504, wire([at(0.02, 0), at(long * 0.4, 0.3), at(long * 0.75, 0.1), at(long, 0.5)], 0.0025, 10, 4));
+      was.put('dull', 0x020202, wire([at(0.02, 0), at(long * 0.4, 0.3), at(long * 0.75, 0.1), at(long, 0.5)], 0.0025, 10, 4));
     }
     is.put('dull', 0x2a241a, ring(0.302, 0.005, 40, 5).rotateX(Math.PI / 2).scale(2, 1, 1), 0, 0.42, -0.05);
     is.put('metal', 0x5a5850, rod(0.03, 0.006, 16), -0.4, 0.165, -0.05);
-    for (let i = 0; i < 9; i++) is.put('gloss', 0x060504, wire([[-0.4, 0.17, -0.05], [-0.36 + 0.02 * (i % 4), 0.168, -0.05 + Math.sin(i) * 0.06], [-0.26 + 0.03 * (i % 3), 0.168, -0.05 + Math.sin(i * 1.7) * 0.09]], 0.0025, 10, 4));
+    for (let i = 0; i < 9; i++) is.put('dull', 0x020202, wire([[-0.4, 0.17, -0.05], [-0.36 + 0.02 * (i % 4), 0.168, -0.05 + Math.sin(i) * 0.06], [-0.26 + 0.03 * (i % 3), 0.168, -0.05 + Math.sin(i * 1.7) * 0.09]], 0.0025, 10, 4));
   }),
   // Rock the cradle. Somebody tucked a doll in.
   chore((p, was, is) => {
