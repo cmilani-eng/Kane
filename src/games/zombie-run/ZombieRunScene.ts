@@ -352,7 +352,7 @@ export class ZombieRunScene extends Phaser.Scene {
     }
     const run = this.run;
     if (this.phase !== 'playing' || !run) return;
-    // 1, 2, 3: the weapons, in order.
+    // The number keys: the weapons, in order.
     const picked = event.code.startsWith('Digit') ? WEAPON_IDS[Number(event.code.slice(5)) - 1] : undefined;
     if (picked) {
       this.playEvents(switchWeapon(run, picked), true);

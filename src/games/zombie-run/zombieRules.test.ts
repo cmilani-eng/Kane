@@ -167,6 +167,26 @@ describe('the rifle', () => {
     expect(far.hp).toBe(far.maxHp - WEAPONS.popper.body);
     expect(run.bolt).toBe(WEAPONS.popper.bolt);
   });
+
+  it('has a revolver that forgives a body shot, and a one-round cannon with the widest blast', () => {
+    const run = emptyRun();
+    const front = place(run, 'orange', 0, 0.3);
+    const beside = place(run, 'orange', 0.12, 0.3);
+    switchWeapon(run, 'revolver');
+    fire(run, () => bodyOf(front));
+    expect(front.hp).toBe(front.maxHp - WEAPONS.revolver.body);
+    expect(WEAPONS.revolver.body).toBeGreaterThan(BODY_DAMAGE);
+    expect(WEAPONS.revolver.head).toBeLessThan(HEAD_DAMAGE);
+
+    front.hp = front.maxHp;
+    switchWeapon(run, 'cannon');
+    fire(run, () => bodyOf(front));
+    expect(front.hp).toBe(front.maxHp - WEAPONS.cannon.body * 2);
+    expect(beside.hp).toBe(beside.maxHp - WEAPONS.cannon.body);
+    // One round, so every shot is followed by a reload.
+    expect(run.reload).toBe(WEAPONS.cannon.reload);
+    expect(WEAPONS.cannon.spread).toBeGreaterThan(WEAPONS.scatter.spread);
+  });
 });
 
 describe('shooting zombies', () => {
