@@ -50,10 +50,14 @@ export const FREE_MODELS = [
   'google/gemma-4-31b-it:free',
 ] as const;
 
+/** Calls a day a free OpenRouter account gets, for both games together (1,000 once $10 of credit has been bought). */
+export const FREE_CALLS_PER_DAY = 50;
+
 export const TUTOR_LIMITS = {
+  /** Most calls per child per day; on a small account `userShare` keeps it lower. */
   perUserPerDay: 20,
-  /** Global daily cap: the cost ceiling across all children. */
-  globalPerDay: 2000,
+  userShare: 0.1,
+  gameShare: 1,
   timeoutMs: 8000,
   /** Includes the model's reasoning tokens, so keep some headroom over the visible reply. */
   maxOutputTokens: 700,
@@ -301,13 +305,26 @@ export function dayKey(nowMs: number): string {
 
 export type UsageDecision = 'ok' | 'user-limit' | 'global-limit';
 
+/** How one game may spend the account's daily calls, as parts of the whole. */
+export interface UsageShares {
+  readonly perUserPerDay: number;
+  /** Part one child may use. */
+  readonly userShare: number;
+  /** Part this game may use. */
+  readonly gameShare: number;
+}
+
+/**
+ * May this child make one more call? `callsPerDay` is what the OpenRouter account allows, and
+ * both games spend it, so `accountCount` is today's calls from the two together.
+ */
 export function usageDecision(
-  userCount: number,
-  globalCount: number,
-  limits: { readonly perUserPerDay: number; readonly globalPerDay: number } = TUTOR_LIMITS,
+  counts: { readonly user: number; readonly game: number; readonly account: number },
+  callsPerDay: number,
+  shares: UsageShares,
 ): UsageDecision {
-  if (globalCount >= limits.globalPerDay) return 'global-limit';
-  if (userCount >= limits.perUserPerDay) return 'user-limit';
+  if (counts.account >= callsPerDay || counts.game >= callsPerDay * shares.gameShare) return 'global-limit';
+  if (counts.user >= Math.min(shares.perUserPerDay, callsPerDay * shares.userShare)) return 'user-limit';
   return 'ok';
 }
 
