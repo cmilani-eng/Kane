@@ -282,18 +282,23 @@ export async function readBoard(
 
 /**
  * Owner only: lists on the Owner's videos shelf the owner's own posts that it lacks, such as the
- * ones posted before the account was made the owner. `shelved` is what the shelf holds now.
- * Returns how many it added.
+ * ones posted before the account was made the owner. `shelved` is what the shelf holds now, and
+ * `posted` the movies this device saved as posted, some perhaps from a guest account it had
+ * before the owner logged in. Returns how many it added.
  */
 export async function shelveOwnPosts(
   databaseUrl: string,
   user: BoardUser,
   shelved: readonly BoardEntry[],
+  posted: readonly Movie[],
   fetchFn: FetchLike = (url, init) => fetch(url, init),
 ): Promise<number> {
   // shortcut: only the newest posts the board reads are looked at, read further back if the owner's older posts must be found.
   const board = (await readBoard(databaseUrl, user, fetchFn, null)) ?? [];
-  const missing = board.filter((entry) => entry.mine && !shelved.some((one) => one.key === entry.key));
+  // Compared whole, never by id: ids can be read off the board, and a copied one would list a stranger's movie.
+  const ours = new Set(await Promise.all(posted.map((movie) => encodeMovie(movie))));
+  const own = await Promise.all(board.map(async (entry) => entry.mine || ours.has(await encodeMovie(entry.movie))));
+  const missing = board.filter((entry, n) => own[n] && !shelved.some((one) => one.key === entry.key));
   const added = await Promise.all(missing.map((entry) => setOnShelf(databaseUrl, user, 'owner', entry.key, true, fetchFn)));
   return added.filter(Boolean).length;
 }

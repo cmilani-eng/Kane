@@ -15,7 +15,9 @@ import {
   reportOnBoard,
   type FetchLike,
 } from './movieBoard';
-import { addActor, emptyMovie, setActorSpeech } from './movieRules';
+import { encodeMovie } from './movieLink';
+import { addActor, emptyMovie, setActorSpeech, setVisibility } from './movieRules';
+import { emptyLibrary, loadLibrary, postMovie, saveLibrary } from './movieStore';
 
 const DB = 'https://example-db.test/';
 const ME = { token: 'token', uid: 'me' };
@@ -160,12 +162,25 @@ describe('the owner\'s shelves and ban', () => {
     await postToBoard(DB, ME, movie('posted as a guest'), db.fetchFn);
     db.data[`movieBoard/${K2}`] = { ...(db.data[`movieBoard/${K1}`] as object), u: 'them' };
     db.data['movieOwners/me'] = true;
-    expect(await shelveOwnPosts(DB, ME, [], db.fetchFn)).toBe(1);
+    expect(await shelveOwnPosts(DB, ME, [], [], db.fetchFn)).toBe(1);
     expect(db.data[`movieShelf/owner/${K1}`]).toBe(true);
     expect(`movieShelf/owner/${K2}` in db.data).toBe(false);
     const shelf = (await readShelf(DB, ME, 'owner', db.fetchFn, null))!;
     expect(shelf.map((e) => e.key)).toEqual([K1]);
-    expect(await shelveOwnPosts(DB, ME, shelf, db.fetchFn)).toBe(0);
+    expect(await shelveOwnPosts(DB, ME, shelf, [], db.fetchFn)).toBe(0);
+  });
+
+  it('shelves what the owner posted from this device as a guest, but not a stranger\'s movie with a copied id', async () => {
+    const db = fakeDb(true);
+    const posted = setVisibility(movie('posted as a guest'), 'posted');
+    await postToBoard(DB, { token: 'token', uid: 'guest' }, posted, db.fetchFn);
+    const saved = new Map<string, string>();
+    const storage = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) };
+    saveLibrary(postMovie(emptyLibrary(), posted), storage);
+    db.data[`movieBoard/${K2}`] = { c: await encodeMovie({ ...posted, title: 'not the owner' }), t: 1, u: 'them' };
+    expect(await shelveOwnPosts(DB, ME, [], loadLibrary(storage).postedMovies, db.fetchFn)).toBe(1);
+    expect(db.data[`movieShelf/owner/${K1}`]).toBe(true);
+    expect(`movieShelf/owner/${K2}` in db.data).toBe(false);
   });
 
   it('skips shelf entries whose post is gone, and bans a post and its maker', async () => {

@@ -824,8 +824,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
           isBoardOwner(this.boardDb, user),
         ])
       : [null, false];
-    // What the owner posted before being made the owner is not on the shelf yet.
-    const late = user && owner && found && view === 'owner' && (await shelveOwnPosts(this.boardDb, user, found)) > 0;
+    // What the owner posted before being made the owner, or as a guest, is not on the shelf yet.
+    const late =
+      user && owner && found && view === 'owner' && (await shelveOwnPosts(this.boardDb, user, found, loadLibrary().postedMovies)) > 0;
     const entries = late ? await readShelf(this.boardDb, user, 'owner') : found;
     if (run !== this.run || this.phase !== 'others' || view !== this.boardView) return;
     this.boardOwner = owner;
