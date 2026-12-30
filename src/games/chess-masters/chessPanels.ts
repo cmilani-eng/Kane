@@ -356,22 +356,25 @@ export function chatHistoryPanel(history: readonly ChatLine[], botName: string, 
 export interface OverState {
   title: string;
   reason: string;
-  /** Against the computer: what this game earned. */
-  points?: { earned: number; total: number };
+  /** Against the computer: what this game earned, and what a checkmate still lets the player claim. */
+  points?: { earned: number; total: number; claim: number };
   workshop: boolean;
 }
 
 export function overPanel(
   state: OverState,
-  actions: { onAgain: () => void; onBoard: () => void; onWorkshop: () => void; onModes: () => void },
+  actions: { onClaim: () => void; onAgain: () => void; onBoard: () => void; onWorkshop: () => void; onModes: () => void },
 ): GamePanelSpec {
+  const claim = state.points?.claim ?? 0;
   return {
     pill: t('chess.over.pill'),
     title: state.title,
     copy: state.reason,
     result: state.points ? t('chess.over.points', state.points) : undefined,
     buttons: [
-      { label: t('chess.again'), primary: true, onClick: actions.onAgain },
+      // Enter claims first, so that a quick "play again" does not lose the points.
+      ...(claim ? [{ label: t('chess.over.claim', { n: claim }), primary: true, onClick: actions.onClaim }] : []),
+      { label: t('chess.again'), primary: !claim, onClick: actions.onAgain },
       { label: t('chess.viewBoard'), onClick: actions.onBoard },
       ...(state.workshop ? [{ label: t('chess.workshop'), onClick: actions.onWorkshop }] : []),
       { label: t('chess.changeMode'), onClick: actions.onModes },

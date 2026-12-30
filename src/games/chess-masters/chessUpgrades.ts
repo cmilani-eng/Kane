@@ -83,6 +83,8 @@ export const DRAFT_BUDGET = 10;
 export const CAPTURE_POINTS: Readonly<Record<PieceType, number>> = { 1: 1, 2: 2, 3: 2, 4: 3, 5: 5, 6: 0 };
 export const WIN_BONUS: Readonly<Record<Level, number>> = { easy: 4, medium: 8, hard: 12 };
 export const DRAW_BONUS: Readonly<Record<Level, number>> = { easy: 1, medium: 3, hard: 5 };
+/** On top of the rest: what the player may claim after checkmating the computer. */
+export const CHECKMATE_POINTS: Readonly<Record<Level, number>> = { easy: 1, medium: 5, hard: 10 };
 
 /** What one finished game against the computer is worth to the player. */
 export function pointsEarned(captured: readonly PieceType[], result: 'win' | 'draw' | 'loss', level: Level): number {

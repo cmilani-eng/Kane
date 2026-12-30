@@ -1142,6 +1142,7 @@ export const ptBR = {
   'chess.end.resign': 'O outro lado desistiu.',
   'chess.end.youResigned': 'Você desistiu.',
   'chess.over.points': 'Pontos ganhos: {earned} · para gastar: {total}',
+  'chess.over.claim': 'RESGATAR PONTOS: +{n}',
   'chess.again': 'JOGAR DE NOVO',
   'chess.viewBoard': 'VER O TABULEIRO',
   'chess.shop.pill': '{n} pontos para gastar',

@@ -1145,6 +1145,7 @@ export const enGB = {
   'chess.end.resign': 'The other side resigned.',
   'chess.end.youResigned': 'You resigned.',
   'chess.over.points': 'Points earned: {earned} · to spend: {total}',
+  'chess.over.claim': 'CLAIM POINTS: +{n}',
   'chess.again': 'PLAY AGAIN',
   'chess.viewBoard': 'SEE THE BOARD',
   'chess.shop.pill': '{n} points to spend',
