@@ -92,11 +92,11 @@ export function showProfilePanel({ onClose }: HubSheetOptions): HubSheet {
     name.autocomplete = 'off';
     name.value = player?.name ?? ''; // never the account's own name: it can be a child's real one
 
-    const hairs = el('div', 'flex flex-wrap gap-2');
+    const people = el('div', 'flex flex-wrap gap-2');
     const colors = el('div', 'flex flex-wrap gap-2');
-    const pick = (parts: Partial<{ hair: StickColor; color: StickColor }>): void => {
+    const pick = (parts: Partial<{ person: StickColor; color: StickColor }>): void => {
       const now = { ...avatarParts(avatar), ...parts };
-      avatar = `${now.hair}-${now.color}`;
+      avatar = `${now.person}-${now.color}`;
       paint();
     };
     const choice = (text: string, pressed: boolean, face: HTMLElement, onClick: () => void): HTMLButtonElement => {
@@ -116,15 +116,15 @@ export function showProfilePanel({ onClose }: HubSheetOptions): HubSheet {
       const crowned = avatar === OWNER_AVATAR;
       const now = avatarParts(avatar);
       preview.replaceChildren(avatarCanvas(avatar, 150));
-      hairs.replaceChildren(
+      people.replaceChildren(
         ...(isOwner()
           ? [choice(t('social.ownerAvatar'), crowned, avatarCanvas(OWNER_AVATAR, 44), () => {
               avatar = OWNER_AVATAR;
               paint();
             })]
           : []),
-        ...STICK_COLORS.map((hair, i) =>
-          choice(`${t('social.hair')} ${i + 1}`, !crowned && now.hair === hair, avatarCanvas(`${hair}-${now.color}`, 44), () => pick({ hair })),
+        ...STICK_COLORS.map((person, i) =>
+          choice(`${t('social.person')} ${i + 1}`, !crowned && now.person === person, avatarCanvas(`${person}-${now.color}`, 44), () => pick({ person })),
         ),
       );
       colors.replaceChildren(
@@ -165,8 +165,8 @@ export function showProfilePanel({ onClose }: HubSheetOptions): HubSheet {
       label,
       name,
       el('p', SHEET_NOTE, t('social.nameHint')),
-      el('h3', SHEET_HEADING, t('social.hair')),
-      hairs,
+      el('h3', SHEET_HEADING, t('social.person')),
+      people,
       el('h3', SHEET_HEADING, t('social.color')),
       colors,
       save,

@@ -10,7 +10,8 @@ describe('walking in the lobby room', () => {
     expect(at.y).toBeCloseTo(0.08);
     for (let i = 0; i < 5; i += 1) at = stepTowards(at, to, 0.1);
     expect(at).toEqual(to);
-    expect(stepTowards(to, to, 0)).toEqual(to); // standing still, no division by zero
+    // Standing still, no division by zero. A first frame can be stamped before the room opened: a step below nought.
+    for (const reach of [0, -0.001]) expect(stepTowards(to, to, reach)).toEqual(to);
   });
 
   it('turns a tap into the spot drawn there, and a tap in the sky into the nearest ground', () => {
