@@ -1876,6 +1876,8 @@ export const enGB = {
   'zombie.weapon.popper': 'Rapid Popper',
   'zombie.weapon.revolver': 'Revolver',
   'zombie.weapon.cannon': 'Boom Cannon',
+  'zombie.weapon.crossbow': 'Crossbow',
+  'zombie.weapon.soaker': 'Super Soaker',
   'zombie.hud.reloading': 'RELOADING…',
   'zombie.hud.practice': 'PRACTICE RANGE',
   'zombie.hud.wave': 'WAVE {n}',

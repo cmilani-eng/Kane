@@ -190,6 +190,25 @@ describe('the rifle', () => {
     expect(run.reload).toBe(WEAPONS.cannon.reload);
     expect(WEAPONS.cannon.spread).toBeGreaterThan(WEAPONS.scatter.spread);
   });
+
+  it('has a one-bolt crossbow with the hardest head shot, and a soaker whose small rounds splash', () => {
+    const run = emptyRun();
+    const front = place(run, 'orange', 0, 0.3);
+    switchWeapon(run, 'crossbow');
+    expect(fire(run, () => headOf(front))).toContain('head');
+    expect(front.hp).toBe(front.maxHp - WEAPONS.crossbow.head);
+    expect(run.reload).toBe(WEAPONS.crossbow.reload);
+    for (const weapon of Object.values(WEAPONS)) expect(WEAPONS.crossbow.head).toBeGreaterThanOrEqual(weapon.head);
+    expect(WEAPONS.crossbow.reload).toBeLessThan(RELOAD_TIME);
+
+    front.hp = front.maxHp;
+    switchWeapon(run, 'soaker');
+    fire(run, () => bodyOf(front));
+    // The round itself, and its splash.
+    expect(front.hp).toBe(front.maxHp - WEAPONS.soaker.body * 2);
+    expect(WEAPONS.soaker.spread).toBeLessThan(WEAPONS.scatter.spread);
+    expect(WEAPONS.soaker.mag).toBeGreaterThan(MAG_SIZE);
+  });
 });
 
 describe('shooting zombies', () => {

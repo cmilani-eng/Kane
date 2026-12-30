@@ -1873,6 +1873,8 @@ export const ptBR = {
   'zombie.weapon.popper': 'Pipoqueira',
   'zombie.weapon.revolver': 'Revólver',
   'zombie.weapon.cannon': 'Canhão Bum',
+  'zombie.weapon.crossbow': 'Besta',
+  'zombie.weapon.soaker': 'Super Esguicho',
   'zombie.hud.reloading': 'RECARREGANDO…',
   'zombie.hud.practice': 'CAMPO DE TREINO',
   'zombie.hud.wave': 'ONDA {n}',
