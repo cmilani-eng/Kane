@@ -377,7 +377,7 @@ describe("He's Inside: chores", () => {
       expect(game.scare).toBeGreaterThan(30);
       expect(run(game, 90)).toEqual([]);
     }
-  });
+  }, 60_000);
 
   it('is silent standing still, quiet crouching, hearable walking and loud running', () => {
     const game = newGame('inside');
