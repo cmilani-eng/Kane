@@ -12,6 +12,7 @@ import { paintBalloon, paintCostume, paintSignal } from './horrorArt';
 import { eyeball, hand, hide, limb, lit, mesh, moving, neck, screenHead, skullHead, snow, texture } from './horrorHeads';
 import { downwards, pieces, real, type Kit } from './horrorKit';
 import { television } from './horrorProps';
+import type { Grip } from './horrorCaught';
 import type { Brain, StoryId } from './horrorRules';
 import insideBodyUrl from './inside/body.glb?url';
 import insideFaceUrl from './inside/face.webp';
@@ -45,6 +46,13 @@ export interface Mood {
   readonly bare?: boolean;
   /** How far below the floor he stands: only his front half is out of it. */
   readonly sunk?: number;
+  /** 0..1, the man in the house: how far he bends down to look in at the doors of your closet. */
+  readonly peers?: number;
+  /** What he does with his claws, or with his picture, when he has you. */
+  readonly strike?: Grip['strike'];
+  /** 0..1: how far apart he can hold them and still be seen: less on a tall screen. */
+  readonly apart?: number;
+  readonly picture?: Grip['picture'];
 }
 
 export interface Monster {
@@ -89,7 +97,7 @@ function moveStaticMan({ group, spine, head, arms, legs, live }: Rig): Monster {
         hold = rage;
       }
       if (rage >= 1) hold = 1;
-      live(time, hold, mood);
+      live(time, mood.picture ?? hold, mood);
       const step = walking ? Math.sin(jerky(time) * 9) : 0.12;
       legs.forEach((leg, i) => {
         leg.top.rotation.x = (i ? 1 : -1) * step * 0.55;
@@ -112,7 +120,21 @@ function moveStaticMan({ group, spine, head, arms, legs, live }: Rig): Monster {
   };
 }
 
+/** Which way the upper half of his left arm, the lower half and the fingers go, as seen from his chest: as he holds up his claws, as he draws them back, and as they go in, the first hand low and the second high. */
+const CLAWS = {
+  up: [at(0.98, -0.19, 0.17), at(-0.83, 0.19, 0.54), at(-0.35, 0.7, 0.6)],
+  back: [at(0.5, 0.36, -0.78), at(-0.02, 0.3, 0.95), at(0.05, 0.75, 0.62)],
+  into: [
+    [at(0.47, 0.49, 0.23), at(-0.84, -0.65, 0.6), at(-0.1, -0.1, 1)],
+    [at(0.56, 0.45, 0.16), at(-0.92, -0.07, 0.68), at(-0.05, 0.05, 1)],
+  ],
+};
+/** They look bigger from so near. */
+const CLAWS_GROW = 0.35;
+const DOWN = at(0, -1, 0);
+
 function moveManInside({ group, spine, head, arms, legs, live }: Rig): Monster {
+  const [way, turn, before] = [at(0, 0, 0), new THREE.Quaternion(), new THREE.Quaternion()];
   return {
     group,
     face: () => head,
@@ -122,7 +144,9 @@ function moveManInside({ group, spine, head, arms, legs, live }: Rig): Monster {
       const step = walking ? Math.sin(pace) : 0;
       // Upright and slow until he sees you. Then he drops forward and comes with his hands first.
       const caught = rage >= 1 && !walking;
-      const lean = caught ? 0.3 : lerp(0.2, 0.78, rage);
+      const { strike, apart = 1, peers = 0 } = mood;
+      const struck = strike ? Math.max(...strike.hits) : 0;
+      const lean = lerp(caught ? lerp(0.3, lerp(-0.12, 0.1, struck), strike?.back ?? 0) : lerp(0.2, 0.78, rage), 0.72, peers);
       spine.rotation.x = lean;
       spine.rotation.z = step * lerp(0.03, 0.09, rage);
       spine.position.y = 0.98 - rage * 0.1 + Math.abs(step) * 0.05;
@@ -134,6 +158,16 @@ function moveManInside({ group, spine, head, arms, legs, live }: Rig): Monster {
         arm.top.rotation.z = side * lerp(0.14, caught ? 0.5 : 0.3, rage);
         arm.mid.rotation.x = lerp(-0.35, -0.4 - swing * 0.25, rage);
         arm.end.rotation.x = lerp(0, -0.3, rage);
+        if (!strike) return;
+        before.identity();
+        arm.end.scale.setScalar(1 + CLAWS_GROW * strike.up);
+        [arm.top, arm.mid, arm.end].forEach((bone, n) => {
+          way.lerpVectors(CLAWS.up[n]!, CLAWS.back[n]!, strike.back).lerp(CLAWS.into[i]![n]!, strike.hits[i]!);
+          turn.setFromUnitVectors(DOWN, way.setX(way.x * side * lerp(apart, 1, strike.hits[i]!)).normalize());
+          // Each bone turns on from the one it hangs on.
+          bone.quaternion.slerp(before.invert().multiply(turn), strike.up);
+          before.copy(turn);
+        });
       });
       legs.forEach((leg, i) => {
         const swing = (i ? 1 : -1) * step * lerp(0.35, 0.8, rage);
@@ -426,7 +460,9 @@ export async function realMonster(id: Who, kit: Kit): Promise<Monster> {
       if (id === 'watching') {
         // Far wider than a mouth goes.
         jaw.scale.y = open === undefined ? 1 : 1 + 1.4 * open * open;
-        within.forEach((eye) => eye.position.setY(-0.155).setZ(lerp(0.075, 0.1, THREE.MathUtils.smoothstep(open ?? 0, 0.82, 1))));
+        // Whoever it is comes out as it opens further than it should.
+        const out = Math.max(0, (open ?? 0) - 1);
+        within.forEach((eye) => eye.position.setY(-0.155 + out * 0.12).setZ(lerp(0.075, 0.1, THREE.MathUtils.smoothstep(open ?? 0, 0.82, 1)) + out * 0.17));
         bared += ((bare ? 1 : 0) - bared) * 0.08;
         face!.color.lerpColors(skin, gone.skin, bared);
         suit.color.lerpColors(cloth, gone.cloth, bared);
