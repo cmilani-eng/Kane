@@ -1952,7 +1952,6 @@ export const ptBR = {
   'horror.level.watching': 'Inquietante',
   'horror.level.unknown': 'Fábrica de Pesadelos',
   'horror.fans': 'Só para fãs de terror de verdade. A maioria das pessoas não vai gostar desta!',
-  'horror.startFan': 'TENHO {age} OU 9 E SOU FÃ DE TERROR DE VERDADE',
   'horror.static.who': 'A partir de 10 anos. Se você tem 8, precisa ser fã de terror de verdade!',
   'horror.inside.who': 'Você não precisa ser fã de terror, mas precisa ter 10 anos. Ninguém mais novo pode entrar!',
   'horror.watching.who': 'Só a partir de 10 anos mesmo. Você precisa aguentar sustos repentinos!',

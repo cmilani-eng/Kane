@@ -1952,7 +1952,6 @@ export const es = {
   'horror.level.watching': 'Inquietante',
   'horror.level.unknown': 'Fábrica de Pesadillas',
   'horror.fans': 'Solo para verdaderos fans del terror. ¡A la mayoría no le gustará esta!',
-  'horror.startFan': 'TENGO {age} O 9 Y SOY UN VERDADERO FAN DEL TERROR',
   'horror.static.who': 'A partir de 10 años. Si tienes 8, ¡tienes que ser un verdadero fan del terror!',
   'horror.inside.who': 'No hace falta ser fan del terror, pero sí tener 10 años. ¡Nadie más pequeño puede entrar!',
   'horror.watching.who': 'Solo a partir de 10 años, de verdad. ¡Tienes que aguantar los sustos repentinos!',
