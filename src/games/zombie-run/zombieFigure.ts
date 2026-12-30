@@ -153,8 +153,8 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.lineTo(0, -30);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if ((type === 'grey' || type === 'knight' || type === 'titan') && (look.helmet ?? 2) > 0) {
-    // The Buckethead's bucket; on the Knight, a steel helm with a gold rim and a plume.
+  } else if ((type === 'grey' || type === 'knight' || type === 'titan' || type === 'viking') && (look.helmet ?? 2) > 0) {
+    // The Buckethead's bucket; on the Knight, a steel helm with a gold rim and a plume; on the Viking, a horn at each side.
     const knight = type === 'knight';
     ctx.fillStyle = knight ? '#5f7896' : '#8d99a6';
     ctx.beginPath();
@@ -169,6 +169,17 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     if (knight) {
       ctx.fillStyle = '#e2574c';
       box(ctx, -3.5, headY - 47, 7, 18, 3.5);
+    }
+    if (type === 'viking') {
+      ctx.fillStyle = '#f3ead2';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 17, headY - 24);
+        ctx.quadraticCurveTo(side * 34, headY - 24, side * 31, headY - 46);
+        ctx.quadraticCurveTo(side * 25, headY - 30, side * 19, headY - 14);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     if (look.helmet === 1) {
       ctx.strokeStyle = INK;
@@ -290,6 +301,52 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
       ctx.ellipse(Math.sin(look.time * 5 + i) * 3, headY - up, half, 3.4, 0, 0, TAU);
       ctx.fill();
     });
+  } else if (type === 'wizard') {
+    // A pointed hat with a star on it, and a long white beard.
+    ctx.fillStyle = dark;
+    box(ctx, -27, headY - 21, 54, 6, 3);
+    ctx.beginPath();
+    ctx.moveTo(-17, headY - 18);
+    ctx.lineTo(5, headY - 62);
+    ctx.lineTo(17, headY - 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffd23f';
+    disc(ctx, 3, headY - 34, 4.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-13, headY + 15);
+    ctx.lineTo(0, headY + 44);
+    ctx.lineTo(13, headY + 15);
+    ctx.closePath();
+    ctx.fill();
+  } else if (type === 'fairy') {
+    // A wing at each shoulder, beating, and a flower in its hair.
+    const beat = 0.75 + 0.25 * Math.sin(look.time * 14);
+    ctx.fillStyle = 'rgba(190,240,255,0.7)';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * (20 + 15 * beat), -72, 15 * beat, 21, side * 0.5, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 5; i++) disc(ctx, -12 + Math.cos((i * TAU) / 5) * 5, headY - 19 + Math.sin((i * TAU) / 5) * 5, 3.4);
+    ctx.fillStyle = '#ffd23f';
+    disc(ctx, -12, headY - 19, 3);
+  } else if (type === 'cowboy') {
+    // A wide brown hat, and a red neckerchief.
+    ctx.fillStyle = '#8a5a2b';
+    box(ctx, -32, headY - 20, 64, 6, 3);
+    box(ctx, -15, headY - 38, 30, 20, 6);
+    ctx.fillStyle = '#5b3a1a';
+    ctx.fillRect(-15, headY - 25, 30, 4);
+    ctx.fillStyle = '#d6392e';
+    ctx.beginPath();
+    ctx.moveTo(-13, -76);
+    ctx.lineTo(13, -76);
+    ctx.lineTo(0, -60);
+    ctx.closePath();
+    ctx.fill();
   } else if (type === 'pirate') {
     // A red bandana knotted at the side, and a patch over one eye.
     ctx.fillStyle = '#c0392b';

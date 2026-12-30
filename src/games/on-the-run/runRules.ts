@@ -1,8 +1,9 @@
 /**
  * On the Run — the rules of the three-lane runner, as plain data with no Phaser.
  * The runner stays at z = 0 and everything else slides towards them. Obstacles come in rows
- * that always leave at least one lane open, and switching lanes is instant, so every row can
- * be passed. The three getaways differ only in the numbers in `MODES`.
+ * that always leave at least one lane open, or are a row of lasers that can be jumped, and
+ * switching lanes is instant, so every row can be passed. The three getaways differ only in
+ * the numbers in `MODES`.
  *
  * Called by: ./OnTheRunScene.ts, ../horror-hub/horrorChase.ts
  * Tested by: ./runRules.test.ts
@@ -14,8 +15,14 @@ export type ModeId = (typeof MODE_IDS)[number];
 export const POWER_IDS = ['shield', 'magnet', 'double'] as const;
 export type PowerId = (typeof POWER_IDS)[number];
 
-/** `crate` must be dodged; `barrier` is low and can also be jumped. */
-export type ItemKind = 'crate' | 'barrier' | 'loot' | PowerId;
+/**
+ * `crate` must be dodged; `barrier` is low and can also be jumped. `cart` is a trolley that rolls
+ * in from the lane beside it and must be dodged; `laser` crosses every lane and must be jumped.
+ */
+export type ItemKind = 'crate' | 'barrier' | 'cart' | 'laser' | 'loot' | PowerId;
+const OBSTACLES: readonly ItemKind[] = ['crate', 'barrier', 'cart', 'laser'];
+const LOW: readonly ItemKind[] = ['barrier', 'laser'];
+export const isObstacle = (item: { kind: ItemKind }): boolean => OBSTACLES.includes(item.kind);
 
 export interface ModeSpec {
   readonly lives: number;
@@ -25,6 +32,9 @@ export interface ModeSpec {
   readonly twoBlocked: number;
   /** Chance that a row carries a power-up. */
   readonly power: number;
+  /** Chance that a row is lasers across every lane, and that a row has a rolling trolley in it. */
+  readonly laser: number;
+  readonly cart: number;
   /** Metres a second at the start, and the most it climbs to. */
   readonly speed: number;
   readonly maxSpeed: number;
@@ -33,10 +43,10 @@ export interface ModeSpec {
 export const MODES: Record<ModeId, ModeSpec> = {
   // The owner's order of speeds: Crown Jewels fastest, Electronics second, Shop slowest. The gap
   // grows with the speed so that rows never come too quickly to react to (see the pace test):
-  // at the start they are 0.75 s apart in Shop, 0.5 s in Electronics and 0.4 s in Crown Jewels.
-  shop: { lives: 3, gap: 30, twoBlocked: 0.28, power: 0.25, speed: 40, maxSpeed: 58 },
-  electronics: { lives: 2, gap: 27, twoBlocked: 0.58, power: 0.13, speed: 54, maxSpeed: 78 },
-  jewels: { lives: 1, gap: 27.5, twoBlocked: 0.97, power: 0.03, speed: 68, maxSpeed: 90 },
+  // at the start they are 0.68 s apart in Shop, 0.47 s in Electronics and 0.4 s in Crown Jewels.
+  shop: { lives: 3, gap: 30, twoBlocked: 0.3, power: 0.25, laser: 0.06, cart: 0.16, speed: 44, maxSpeed: 62 },
+  electronics: { lives: 2, gap: 27, twoBlocked: 0.62, power: 0.13, laser: 0.1, cart: 0.26, speed: 58, maxSpeed: 82 },
+  jewels: { lives: 1, gap: 27.5, twoBlocked: 0.97, power: 0.03, laser: 0.14, cart: 0.35, speed: 68, maxSpeed: 90 },
 };
 
 export const LANES = 3;
@@ -51,12 +61,18 @@ const BARRIER_SHARE = 0.35;
 const LOOT_CHANCE = 0.6;
 /** Seconds nothing can hurt the runner after a knock. */
 const SAFE_TIME = 1.5;
+/** A trolley rolls from the lane it starts in to its own between these distances ahead, in metres. */
+const ROLL_FROM_Z = 65;
+const ROLL_TO_Z = 35;
 /** Things already passed are kept this far behind, so they slide off the screen instead of vanishing. */
 const GONE_Z = -8;
 
 export interface Item {
   kind: ItemKind;
+  /** For a trolley, the lane it ends in: where it is when it reaches the runner. */
   lane: number;
+  /** The lane a trolley starts in. */
+  from?: number;
   /** Metres ahead of the runner. */
   z: number;
   /** True once it has reached the runner and been dealt with. */
@@ -119,16 +135,27 @@ export function jump(run: Run): boolean {
   return true;
 }
 
-/** One row at `z`: one or two blocked lanes, and loot or a power-up in the open ones. */
-export function makeRow(mode: ModeId, z: number, rng: () => number): Item[] {
+/** Where to draw it, in lanes: a trolley is on its way from the lane it started in. */
+export function shownLane({ lane, from, z }: Item): number {
+  if (from === undefined) return lane;
+  return from + (lane - from) * Math.max(0, Math.min(1, (ROLL_FROM_Z - z) / (ROLL_FROM_Z - ROLL_TO_Z)));
+}
+
+/**
+ * One row at `z`: lasers across every lane, or one or two blocked lanes with loot or a power-up
+ * in the open ones. `lasers` false leaves the lasers out.
+ */
+export function makeRow(mode: ModeId, z: number, rng: () => number, lasers = true): Item[] {
   const spec = MODES[mode];
+  if (rng() < spec.laser && lasers) return Array.from({ length: LANES }, (_, lane): Item => ({ kind: 'laser', lane, z, passed: false }));
   const pick = Math.floor(rng() * LANES);
   // With two blocked, `pick` is the open lane; with one, it is the blocked lane.
   const two = rng() < spec.twoBlocked;
+  const blocked = (lane: number): boolean => (lane === pick) !== two;
   const items: Item[] = [];
   let power = rng() < spec.power;
   for (let lane = 0; lane < LANES; lane++) {
-    if ((lane === pick) !== two) {
+    if (blocked(lane)) {
       items.push({ kind: rng() < BARRIER_SHARE ? 'barrier' : 'crate', lane, z, passed: false });
     } else if (power) {
       power = false;
@@ -137,6 +164,15 @@ export function makeRow(mode: ModeId, z: number, rng: () => number): Item[] {
       // A short trail, pointing at the way through.
       for (let i = 0; i < 3; i++) items.push({ kind: 'loot', lane, z: z + i * 3, passed: false });
     }
+  }
+  if (rng() < spec.cart) {
+    // One obstacle becomes a trolley that starts in an open lane beside it, so it never rolls through another.
+    const rolls = items.flatMap((item) =>
+      isObstacle(item) ? [item.lane - 1, item.lane + 1].filter((from) => from >= 0 && from < LANES && !blocked(from)).map((from) => ({ item, from })) : [],
+    );
+    const { item, from } = rolls[Math.floor(rng() * rolls.length)];
+    item.kind = 'cart';
+    item.from = from;
   }
   return items;
 }
@@ -148,8 +184,8 @@ function reach(run: Run, item: Item, events: RunEvent[]): void {
     run.loot++;
     run.bonus += run.double > 0 ? LOOT_POINTS * 2 : LOOT_POINTS;
     events.push('loot');
-  } else if (item.kind === 'crate' || item.kind === 'barrier') {
-    if (!here || run.safe > 0 || (item.kind === 'barrier' && run.jump > 0)) return;
+  } else if (isObstacle(item)) {
+    if (!here || run.safe > 0 || (LOW.includes(item.kind) && run.jump > 0)) return;
     run.safe = SAFE_TIME;
     if (run.shield) {
       run.shield = false;
@@ -162,7 +198,7 @@ function reach(run: Run, item: Item, events: RunEvent[]): void {
     }
   } else if (here) {
     if (item.kind === 'shield') run.shield = true;
-    else run[item.kind] = POWER_TIME;
+    else if (item.kind === 'magnet' || item.kind === 'double') run[item.kind] = POWER_TIME;
     events.push('power');
   } else {
     return;
@@ -183,7 +219,9 @@ export function stepRun(run: Run, dt: number, rng: () => number): RunEvent[] {
 
   run.nextRow -= moved;
   if (run.nextRow <= 0) {
-    run.items.push(...makeRow(run.mode, SPAWN_Z, rng));
+    // Never two rows of lasers running: one jump could not be timed for both at every speed.
+    const afterLasers = run.items.some((item) => item.kind === 'laser' && item.z > SPAWN_Z - spec.gap * 1.5);
+    run.items.push(...makeRow(run.mode, SPAWN_Z, rng, !afterLasers));
     run.nextRow += spec.gap;
   }
 
