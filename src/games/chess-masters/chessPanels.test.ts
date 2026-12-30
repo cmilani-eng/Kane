@@ -102,13 +102,23 @@ describe('menus', () => {
   });
 
   it('shows points only when there are some to show, and plays again on Enter', () => {
-    const actions = { onAgain: nothing, onBoard: nothing, onWorkshop: nothing, onModes: nothing };
+    const actions = { onClaim: nothing, onAgain: nothing, onBoard: nothing, onWorkshop: nothing, onModes: nothing };
     const plain = overPanel({ title: 'DRAW', reason: 'x', workshop: false }, actions);
     expect(plain.result).toBeUndefined();
     expect(enterKey(plain)).toBe('PLAY AGAIN');
-    const paid = overPanel({ title: 'W', reason: 'x', workshop: true, points: { earned: 7, total: 13 } }, actions);
+    const paid = overPanel({ title: 'W', reason: 'x', workshop: true, points: { earned: 7, total: 13, claim: 0 } }, actions);
     expect(paid.result).toContain('7');
     expect(labels(paid)).toContain('WORKSHOP');
+    expect(enterKey(paid)).toBe('PLAY AGAIN');
+  });
+
+  it('offers the points of a checkmate on Enter', () => {
+    const onClaim = vi.fn();
+    const actions = { onClaim, onAgain: nothing, onBoard: nothing, onWorkshop: nothing, onModes: nothing };
+    const spec = overPanel({ title: 'W', reason: 'x', workshop: true, points: { earned: 7, total: 13, claim: 5 } }, actions);
+    expect(enterKey(spec)).toBe('CLAIM POINTS: +5');
+    spec.buttons.find((b) => b.primary)?.onClick();
+    expect(onClaim).toHaveBeenCalledOnce();
   });
 });
 
