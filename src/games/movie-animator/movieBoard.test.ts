@@ -9,6 +9,7 @@ import {
   isBoardOwner,
   readShelf,
   setOnShelf,
+  shelveOwnPosts,
   postToBoard,
   readBoard,
   reportOnBoard,
@@ -152,6 +153,19 @@ describe('the owner\'s shelves and ban', () => {
     const guest = fakeDb(false);
     await postToBoard(DB, ME, movie('from a guest'), guest.fetchFn);
     expect(Object.keys(guest.data).some((key) => key.startsWith('movieShelf'))).toBe(false);
+  });
+
+  it('shelves what the owner posted before being made the owner, once, and nobody else\'s posts', async () => {
+    const db = fakeDb(false);
+    await postToBoard(DB, ME, movie('posted as a guest'), db.fetchFn);
+    db.data[`movieBoard/${K2}`] = { ...(db.data[`movieBoard/${K1}`] as object), u: 'them' };
+    db.data['movieOwners/me'] = true;
+    expect(await shelveOwnPosts(DB, ME, [], db.fetchFn)).toBe(1);
+    expect(db.data[`movieShelf/owner/${K1}`]).toBe(true);
+    expect(`movieShelf/owner/${K2}` in db.data).toBe(false);
+    const shelf = (await readShelf(DB, ME, 'owner', db.fetchFn, null))!;
+    expect(shelf.map((e) => e.key)).toEqual([K1]);
+    expect(await shelveOwnPosts(DB, ME, shelf, db.fetchFn)).toBe(0);
   });
 
   it('skips shelf entries whose post is gone, and bans a post and its maker', async () => {

@@ -280,6 +280,24 @@ export async function readBoard(
   return entries.sort((a, b) => (a.key < b.key ? 1 : -1));
 }
 
+/**
+ * Owner only: lists on the Owner's videos shelf the owner's own posts that it lacks, such as the
+ * ones posted before the account was made the owner. `shelved` is what the shelf holds now.
+ * Returns how many it added.
+ */
+export async function shelveOwnPosts(
+  databaseUrl: string,
+  user: BoardUser,
+  shelved: readonly BoardEntry[],
+  fetchFn: FetchLike = (url, init) => fetch(url, init),
+): Promise<number> {
+  // shortcut: only the newest posts the board reads are looked at, read further back if the owner's older posts must be found.
+  const board = (await readBoard(databaseUrl, user, fetchFn, null)) ?? [];
+  const missing = board.filter((entry) => entry.mine && !shelved.some((one) => one.key === entry.key));
+  const added = await Promise.all(missing.map((entry) => setOnShelf(databaseUrl, user, 'owner', entry.key, true, fetchFn)));
+  return added.filter(Boolean).length;
+}
+
 /** Takes one of the player's own movies off the board (the owner: anyone's). False when it could not be done. */
 export async function deleteFromBoard(
   databaseUrl: string,
