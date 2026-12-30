@@ -5,14 +5,16 @@
  * Markers: a gold wash for the last move and the chosen piece, a dot for a move, a ring for a
  * capture, a dashed ring for a power-up target, a red glow under a king in check, a gold
  * hexagon (with turns left) on a shielded piece, ice on a frozen one and a star on an upgraded
- * one. Two upgrades show in the piece's shape instead: a Spearhead pawn has a gold spear blade
- * for a head, and an Amazon queen is a war horse with a gold mane and crown.
+ * one. Some upgrades show in the piece's shape instead: a Spearhead pawn has a gold spear blade
+ * for a head, an Amazon queen is a war horse with a gold mane and crown, a Cannon Queen carries a
+ * gold cannon and a Pregnant Queen has a round belly with a gold heart.
  *
  * Called by: src/games/chess-masters/ChessMastersScene.ts, chessHud.ts
  * Tested by: src/games/chess-masters/chessArt.test.ts
  */
 import {
   BLACK,
+  KNIGHT,
   PAWN,
   QUEEN,
   ROOK,
@@ -28,7 +30,7 @@ import {
   type Position,
   type PowerKind,
 } from './chessCore';
-import { shapeFor, starredUpgrades } from './chessPieceShapes';
+import { PIECE_SHAPES, shapeFor, starredUpgrades } from './chessPieceShapes';
 import { squareOrigin } from './chessLayout';
 import type { TargetKind } from './chessSelection';
 import type { Level } from './chessUpgrades';
@@ -45,6 +47,10 @@ export const POWER_COLORS: Readonly<Record<PowerKind, string>> = {
   freeze: '#23b5e8',
   double: '#ef4fa8',
   teleport: '#8a63f2',
+  sniper: '#e5484d',
+  recruit: '#2fae66',
+  turncoat: '#e8702a',
+  knighthood: '#4a6cf0',
 };
 
 const PIECE_PAINT = [
@@ -254,6 +260,44 @@ export function drawPowerSign(ctx: Ctx, kind: PowerKind, cx: number, cy: number,
       ctx.lineTo(dx - 1.5, 6.5);
       ctx.stroke();
     }
+  } else if (kind === 'sniper') {
+    // Cross-hairs.
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let arm = 0; arm < 4; arm++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -9.5);
+      ctx.lineTo(0, -3);
+      ctx.stroke();
+    }
+  } else if (kind === 'recruit') {
+    ctx.lineWidth = 4.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -7.5);
+    ctx.lineTo(0, 7.5);
+    ctx.moveTo(-7.5, 0);
+    ctx.lineTo(7.5, 0);
+    ctx.stroke();
+  } else if (kind === 'turncoat') {
+    // One arrow each way.
+    for (const turn of [0, Math.PI]) {
+      ctx.save();
+      ctx.rotate(turn);
+      ctx.beginPath();
+      ctx.moveTo(-7.5, -4);
+      ctx.lineTo(7.5, -4);
+      ctx.moveTo(3.5, -8);
+      ctx.lineTo(7.5, -4);
+      ctx.lineTo(3.5, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (kind === 'knighthood') {
+    ctx.scale(0.22, 0.22);
+    ctx.translate(-50, -46);
+    ctx.fill(new Path2D(PIECE_SHAPES[KNIGHT].parts[0]));
   } else {
     // Two arrows chasing each other round a circle.
     for (const turn of [0, Math.PI]) {

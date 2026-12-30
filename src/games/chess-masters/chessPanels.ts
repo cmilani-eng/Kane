@@ -9,12 +9,26 @@
 import { t } from '../../i18n';
 import type { GamePanelButton, GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { HISTORY_INTERACTIONS, formatChatHistory, lastInteractions, type ChatLine } from './chessChat';
-import { BISHOP, KNIGHT, PAWN, POWER_KINDS, PROMOTION_TYPES, QUEEN, ROOK, type Color, type PieceType } from './chessCore';
+import {
+  BISHOP,
+  KNIGHT,
+  ORB_POWERS,
+  PAWN,
+  PROMOTION_TYPES,
+  QUEEN,
+  ROOK,
+  SHOP_POWERS,
+  type Color,
+  type PieceType,
+  type ShopPower,
+  type Stock,
+} from './chessCore';
 import type { TimeControlId } from './chessClock';
 import { MODES, type Mode } from './chessMatch';
 import type { Progress } from './chessStore';
 import {
   colorName,
+  describePower,
   modeHelp,
   modeName,
   pieceName,
@@ -23,12 +37,15 @@ import {
   upgradeHelp,
   upgradeName,
   upgradeNames,
+  type SideUpgrades,
 } from './chessText';
-import { DRAFT_BUDGET, LEVELS, abilitiesOfPiece, maskOf, upgradesFor, type Level, type UpgradeId } from './chessUpgrades';
+import { DRAFT_BUDGET, LEVELS, POWER_PRICES, abilitiesOfPiece, maskOf, upgradesFor, type Level, type UpgradeId } from './chessUpgrades';
 
 const GAME_TITLE = 'Chess Masters';
 /** The pieces the Workshop sells moves for. */
 export const SHOP_PIECES: readonly PieceType[] = [PAWN, KNIGHT, BISHOP, ROOK, QUEEN];
+/** What the Workshop shows at one time: a piece's upgrades, or the power-ups. */
+export type ShopTab = PieceType | 'powers';
 
 export function modesPanel(progress: Progress, onPick: (mode: Mode) => void): GamePanelSpec {
   const played = progress.wins + progress.losses + progress.draws;
@@ -70,7 +87,7 @@ export function setupPanel(mode: Mode, progress: Progress, actions: SetupActions
 
   const upgrades =
     mode === 'upgrades'
-      ? `${t('chess.upgrades.yours', { list: upgradeNames(progress.owned) })}\n${t('chess.upgrades.points', { n: progress.points })}`
+      ? `${t('chess.upgrades.yours', { list: upgradeNames(progress.owned, progress.powers) })}\n${t('chess.upgrades.points', { n: progress.points })}`
       : undefined;
   return {
     pill: modeName(mode),
@@ -86,22 +103,25 @@ export interface ShopState {
   title: string;
   /** What has been bought (the saved set, or one player's picks in a two-player game). */
   picks: readonly UpgradeId[];
+  /** Power-ups bought so far. */
+  powers: Stock;
   points: number;
-  piece: PieceType;
+  tab: ShopTab;
   message: string;
   note?: string;
 }
 
 export interface ShopActions {
-  onPiece: (piece: PieceType) => void;
+  onTab: (tab: ShopTab) => void;
   onBuy: (id: UpgradeId) => void;
+  onBuyPower: (kind: ShopPower) => void;
   /** Refund the saved set, or clear a player's picks. */
   clear: { label: string; onClick: () => void };
   done: { label: string; onClick: () => void };
 }
 
 /** A key for each piece. The one showing is marked, and a number counts its upgrades in `picks`. */
-function pieceTabs(showing: PieceType, picks: readonly UpgradeId[], onPiece: (piece: PieceType) => void): GamePanelButton[] {
+function pieceTabs(showing: ShopTab, picks: readonly UpgradeId[], onPiece: (piece: PieceType) => void): GamePanelButton[] {
   return SHOP_PIECES.map((piece) => {
     const count = abilitiesOfPiece(maskOf(picks), piece).length;
     const label = `${piece === showing ? '▸ ' : ''}${pieceName(piece)}${count ? ` (${count})` : ''}`;
@@ -112,29 +132,58 @@ function pieceTabs(showing: PieceType, picks: readonly UpgradeId[], onPiece: (pi
 const pieceCopy = (piece: PieceType, lines: readonly string[]): string =>
   `${pieceName(piece).toLocaleUpperCase()}\n${lines.join('\n')}`;
 
-/** One piece at a time: tabs for the five pieces, then that piece's upgrades. */
-export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec {
-  const offers = upgradesFor(state.piece);
+/** The power-ups: each press buys one more. */
+function powerOffers(powers: Stock, onBuyPower: ShopActions['onBuyPower']): Pick<GamePanelSpec, 'copy' | 'buttons'> {
+  const lines = SHOP_POWERS.map((kind) =>
+    t('chess.shop.powerLine', { name: powerName(kind), cost: POWER_PRICES[kind], n: powers[kind], help: powerHelp(kind) }),
+  );
+  return {
+    copy: lines.join('\n'),
+    buttons: SHOP_POWERS.map((kind, i) => ({
+      label: t('chess.shop.buy', { name: powerName(kind) }),
+      newRow: i === 0,
+      onClick: () => onBuyPower(kind),
+    })),
+  };
+}
+
+/** One piece's upgrades. */
+function upgradeOffers(piece: PieceType, picks: readonly UpgradeId[], onBuy: ShopActions['onBuy']): Pick<GamePanelSpec, 'copy' | 'buttons'> {
+  const offers = upgradesFor(piece);
   const lines = offers.map((u) =>
-    state.picks.includes(u.id)
+    picks.includes(u.id)
       ? t('chess.shop.lineOwned', { name: upgradeName(u.id), help: upgradeHelp(u.id) })
       : t('chess.shop.line', { name: upgradeName(u.id), cost: u.cost, help: upgradeHelp(u.id) }),
   );
   return {
+    copy: pieceCopy(piece, lines),
+    buttons: offers.map((u, i) => ({
+      label: t(picks.includes(u.id) ? 'chess.shop.has' : 'chess.shop.buy', { name: upgradeName(u.id) }),
+      newRow: i === 0,
+      onClick: () => onBuy(u.id),
+    })),
+  };
+}
+
+/** Tabs for the five pieces and the power-ups, then what the open one sells. */
+export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec {
+  const { tab, picks, powers } = state;
+  const { copy, buttons } =
+    tab === 'powers' ? powerOffers(powers, actions.onBuyPower) : upgradeOffers(tab, picks, actions.onBuy);
+  const stocked = SHOP_POWERS.reduce((sum, kind) => sum + powers[kind], 0);
+  return {
     pill: t('chess.shop.pill', { n: state.points }),
     title: state.title,
-    copy: pieceCopy(state.piece, lines),
+    copy,
     result: state.message,
     note: state.note,
     buttons: [
-      ...pieceTabs(state.piece, state.picks, actions.onPiece),
-      ...offers.map((u, i) => ({
-        label: state.picks.includes(u.id)
-          ? t('chess.shop.has', { name: upgradeName(u.id) })
-          : t('chess.shop.buy', { name: upgradeName(u.id) }),
-        newRow: i === 0,
-        onClick: () => actions.onBuy(u.id),
-      })),
+      ...pieceTabs(tab, picks, actions.onTab),
+      {
+        label: `${tab === 'powers' ? '▸ ' : ''}${t('chess.shop.powers')}${stocked ? ` (${stocked})` : ''}`,
+        onClick: () => actions.onTab('powers'),
+      },
+      ...buttons,
       { label: actions.clear.label, newRow: true, onClick: actions.clear.onClick },
       // Enter closes the shop; it never buys.
       { label: actions.done.label, primary: true, onClick: actions.done.onClick },
@@ -263,15 +312,15 @@ export function promotePanel(onPick: (type: PieceType) => void, onCancel: () => 
  * The help, a page at a time so it stays readable on a phone: the mode and the controls, then
  * the power-ups or the upgrades in this game.
  */
-export function helpPages(mode: Mode, upgradesInPlay: readonly { who: string; ids: readonly UpgradeId[] }[]): string[] {
+export function helpPages(mode: Mode, upgradesInPlay: readonly SideUpgrades[]): string[] {
   const pages = [`${modeHelp(mode)}\n\n${t('chess.help.controls')}`, t('chess.help.marks')];
-  if (mode === 'powerup') {
-    const entries = POWER_KINDS.map((kind) => `${powerName(kind)}: ${powerHelp(kind)}`);
+  if (mode === 'powerup' || mode === 'upgrades') {
+    const entries = (mode === 'powerup' ? ORB_POWERS : SHOP_POWERS).map(describePower);
     pages.push(entries.slice(0, 2).join('\n\n'), entries.slice(2).join('\n\n'));
   }
   if (mode === 'upgrades') {
     const seen = new Set<UpgradeId>(upgradesInPlay.flatMap((side) => side.ids));
-    const who = upgradesInPlay.map((side) => t('chess.ready.side', { who: side.who, list: upgradeNames(side.ids) }));
+    const who = upgradesInPlay.map((side) => t('chess.ready.side', { who: side.who, list: upgradeNames(side.ids, side.powers) }));
     pages.push(who.join('\n'));
     const entries = SHOP_PIECES.flatMap((piece) => upgradesFor(piece))
       .filter((u) => seen.has(u.id))

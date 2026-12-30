@@ -10,6 +10,7 @@ import {
   BISHOP,
   KING,
   KNIGHT,
+  ORB_POWERS,
   PAWN,
   QUEEN,
   ROOK,
@@ -20,16 +21,16 @@ import {
   rankOf,
   typeOf,
   type Color,
+  type OrbPower,
   type Position,
-  type PowerKind,
 } from './chessCore';
 import { ABILITY, UPGRADES } from './chessUpgrades';
 
 /** Indexed by piece type. The king is never taken, so it has no material value. */
 export const PIECE_VALUE: readonly number[] = [0, 100, 320, 330, 500, 900, 0];
 
-/** What a power-up in hand is worth, so it is only spent for something better. */
-const HELD_VALUE: Readonly<Record<PowerKind, number>> = { shield: 45, freeze: 60, double: 160, teleport: 90 };
+/** What a power-up in hand is worth, so it is only spent for something better. The computer never gets Workshop ones. */
+const HELD_VALUE: Readonly<Record<OrbPower, number>> = { shield: 45, freeze: 60, double: 160, teleport: 90 };
 
 const PASSED_BONUS: readonly number[] = [0, 5, 10, 20, 40, 70, 110, 0];
 const ADVANCE_BONUS: readonly number[] = [0, 0, 4, 10, 18, 32, 55, 0];
@@ -133,7 +134,7 @@ export function evaluate(pos: Position, values: readonly number[][]): number {
       });
       if (passed) score[color]! += PASSED_BONUS[color === WHITE ? rankOf(square) : 7 - rankOf(square)]!;
     }
-    for (const kind of ['shield', 'freeze', 'double', 'teleport'] as const) {
+    for (const kind of ORB_POWERS) {
       score[color]! += pos.held[color][kind] * HELD_VALUE[kind];
     }
   }

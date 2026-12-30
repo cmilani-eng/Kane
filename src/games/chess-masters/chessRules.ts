@@ -8,21 +8,27 @@
  * - No action may leave your own king in check. That includes each half of a Double Move.
  * - A shielded piece cannot be captured or frozen. A frozen piece cannot move, be teleported,
  *   capture or give check.
- * - Shield, Freeze and Teleport each use the whole turn. A Teleport may not leave the enemy
+ * - Every power-up but the Double Move uses the whole turn. A Teleport may not leave the enemy
  *   king in check, and a pawn can only teleport to ranks 2-7.
  * - A Double Move ends after its first half if that half gives check.
  * - Checkmate and stalemate mean "no legal action at all": no move and no usable power-up.
+ * - Whatever captures a Cannon Queen is removed with her, so a king may not capture her.
+ * - What a Pregnant Queen captures joins her side on the square behind her, or in front of her if
+ *   that one is taken, off the board or (for a pawn) on the first or last rank. With neither free
+ *   it is an ordinary capture. One that captures a Cannon Queen dies and brings nothing.
  *
  * Called by: chessMatch.ts, chessAi.ts, ChessMastersScene.ts
- * Tested by: chessRules.test.ts, chessPerft.test.ts, chessPowerups.test.ts
+ * Tested by: chessRules.test.ts, chessPerft.test.ts, chessPowerups.test.ts, chessWorkshop.test.ts
  */
 import {
+  AIMED_POWERS,
   BISHOP,
   BLACK,
   CASTLE_BK,
   CASTLE_BQ,
   CASTLE_WK,
   CASTLE_WQ,
+  EMPTY,
   KING,
   KNIGHT,
   PAWN,
@@ -43,6 +49,7 @@ import {
   squareAt,
   typeOf,
   type Action,
+  type AimedPower,
   type Color,
   type MoveAction,
   type PieceType,
@@ -193,6 +200,28 @@ function canTake(target: number, side: Color): boolean {
   return target !== 0 && colorOf(target) !== side && typeOf(target) !== KING && shieldTurns(target) === 0;
 }
 
+/** A Cannon Queen takes whatever captures her down with her. */
+const isCannonQueen = (pos: Position, piece: number): boolean =>
+  typeOf(piece) === QUEEN && (pos.upgrades[colorOf(piece)] & ABILITY.cannonQueen) !== 0;
+
+const pawnMayStand = (square: number): boolean => rankOf(square) >= 1 && rankOf(square) <= 6;
+
+/** Where the piece a Pregnant Queen captures with this move joins her side, or -1. */
+export function birthSquare(pos: Position, move: MoveAction): number {
+  const queen = pos.board[move.from]!;
+  const victim = pos.board[move.to]!;
+  if (!victim || typeOf(queen) !== QUEEN || !(pos.upgrades[colorOf(queen)] & ABILITY.pregnant)) return -1;
+  if (isCannonQueen(pos, victim)) return -1;
+  const forward = colorOf(queen) === WHITE ? 8 : -8;
+  const free = (square: number): boolean =>
+    square >= 0 &&
+    square < 64 &&
+    // The queen has just left the square she came from.
+    (!pos.board[square] || square === move.from) &&
+    (typeOf(victim) !== PAWN || pawnMayStand(square));
+  return [move.to - forward, move.to + forward].find(free) ?? -1;
+}
+
 /** Moves that follow how the pieces travel, before asking whether they leave the king in check. */
 export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
   const { board, turn: side } = pos;
@@ -238,7 +267,8 @@ export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
   const startRank = side === WHITE ? 1 : 6;
   const lastRank = side === WHITE ? 7 : 0;
   const pawnMove = (from: number, to: number): void => {
-    if (rankOf(to) === lastRank) {
+    // A pawn that captures a Cannon Queen does not live to be promoted.
+    if (rankOf(to) === lastRank && !isCannonQueen(pos, board[to]!)) {
       for (const promo of PROMOTION_TYPES) moves.push({ type: 'move', from, to, promo });
     } else {
       moves.push({ type: 'move', from, to });
@@ -300,7 +330,7 @@ export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
         if (mask & ABILITY.royalVault) vaults(from, LEAP_ANY_TO[from]!);
         break;
       case KING:
-        steps(from, KING_TO[from]!);
+        for (const to of KING_TO[from]!) if (!isCannonQueen(pos, board[to]!)) step(from, to);
         if (!tacticalOnly) addCastling(pos, from, moves);
         break;
     }
@@ -369,7 +399,9 @@ function shiftPiece(pos: Position, move: MoveAction): Position {
   const captured = board[captureAt]!;
   board[captureAt] = 0;
   board[move.from] = 0;
-  board[move.to] = move.promo ? (piece & ~7) | move.promo : piece;
+  board[move.to] = isCannonQueen(pos, captured) ? EMPTY : move.promo ? (piece & ~7) | move.promo : piece;
+  const born = birthSquare(pos, move);
+  if (born >= 0) board[born] = makePiece(side, typeOf(captured));
   if (typeOf(piece) === KING) next.kings[side] = move.to;
 
   let rookTo = -1;
@@ -435,7 +467,7 @@ export function applyAction(pos: Position, action: Action): Position {
   } else if (action.type === 'freeze') {
     next.board[action.target] = setFrozen(next.board[action.target]!, true);
     changeHeld(next, side, 'freeze', -1);
-  } else {
+  } else if (action.type === 'teleport') {
     const piece = next.board[action.from]!;
     next.board[action.to] = piece;
     next.board[action.from] = 0;
@@ -443,6 +475,11 @@ export function applyAction(pos: Position, action: Action): Position {
     if (typeOf(piece) === PAWN) next.halfmove = 0;
     changeHeld(next, side, 'teleport', -1);
     collect(next, action.to, side);
+  } else {
+    const kind = action.type;
+    next.board[action.target] = kind === 'sniper' ? EMPTY : makePiece(side, kind === 'knighthood' ? KNIGHT : PAWN);
+    next.halfmove = 0;
+    changeHeld(next, side, kind, -1);
   }
   return endTurn(next);
 }
@@ -461,11 +498,17 @@ export function hasLegalMove(pos: Position): boolean {
   return pseudoMoves(pos).some((move) => keepsKingSafe(pos, move));
 }
 
-/** Whether a piece may be the target of Shield or Freeze, or the traveller of a Teleport. */
-export function isPowerTarget(pos: Position, kind: 'shield' | 'freeze' | 'teleport', square: number): boolean {
+/** Whether a power-up can be aimed at a square; for a Teleport, whether the piece there can travel. */
+export function isPowerTarget(pos: Position, kind: AimedPower | 'teleport', square: number): boolean {
   const piece = pos.board[square]!;
+  if (kind === 'recruit') {
+    const row = pos.turn === WHITE ? rankOf(square) : 7 - rankOf(square);
+    return !piece && row >= 1 && row <= 3;
+  }
   if (!piece || typeOf(piece) === KING) return false;
   const own = colorOf(piece) === pos.turn;
+  if (kind === 'knighthood') return own && typeOf(piece) === PAWN;
+  if (kind === 'sniper' || kind === 'turncoat') return !own && typeOf(piece) === PAWN && shieldTurns(piece) === 0;
   if (kind === 'shield') return own && shieldTurns(piece) === 0;
   if (kind === 'freeze') return !own && shieldTurns(piece) === 0 && !isFrozen(piece);
   return own && !isFrozen(piece);
@@ -473,8 +516,7 @@ export function isPowerTarget(pos: Position, kind: 'shield' | 'freeze' | 'telepo
 
 export function canTeleportTo(pos: Position, from: number, to: number): boolean {
   if (pos.board[to] !== 0) return false;
-  if (typeOf(pos.board[from]!) !== PAWN) return true;
-  return rankOf(to) >= 1 && rankOf(to) <= 6;
+  return typeOf(pos.board[from]!) !== PAWN || pawnMayStand(to);
 }
 
 /** Power-up uses that aim at something allowed, before asking whether they are safe. */
@@ -482,8 +524,9 @@ function* powerCandidates(pos: Position): Generator<Action> {
   if (pos.second) return;
   const held = pos.held[pos.turn];
   for (let square = 0; square < 64; square++) {
-    if (held.shield > 0 && isPowerTarget(pos, 'shield', square)) yield { type: 'shield', target: square };
-    if (held.freeze > 0 && isPowerTarget(pos, 'freeze', square)) yield { type: 'freeze', target: square };
+    for (const kind of AIMED_POWERS) {
+      if (held[kind] > 0 && isPowerTarget(pos, kind, square)) yield { type: kind, target: square };
+    }
     if (held.teleport > 0 && isPowerTarget(pos, 'teleport', square)) {
       for (let to = 0; to < 64; to++) {
         if (canTeleportTo(pos, square, to)) yield { type: 'teleport', from: square, to };
@@ -492,14 +535,14 @@ function* powerCandidates(pos: Position): Generator<Action> {
   }
 }
 
-/** Does a Shield, Freeze or Teleport obey the check rules? */
+/** Does a power-up (other than a Double Move) obey the check rules? */
 function isSafePower(pos: Position, action: Action): boolean {
   const next = applyAction(pos, action);
   if (isInCheck(next, pos.turn)) return false;
   return action.type !== 'teleport' || !isInCheck(next, next.turn);
 }
 
-/** Every legal Shield, Freeze and Teleport, and the first halves of a Double Move. */
+/** Every legal use of a power-up; for a Double Move, its first halves. */
 export function powerActions(pos: Position): Action[] {
   const actions: Action[] = [];
   for (const action of powerCandidates(pos)) if (isSafePower(pos, action)) actions.push(action);
@@ -556,7 +599,7 @@ export function positionStatus(pos: Position): PositionStatus {
 export function positionKey(pos: Position): string {
   // An en passant square only makes positions differ when the capture is actually playable.
   const epPlayable = pos.ep >= 0 && pseudoMoves(pos).some((m) => m.flag === 'ep' && keepsKingSafe(pos, m));
-  const held = pos.held.map((inv) => POWER_KINDS.map((kind) => inv[kind]).join('')).join('/');
+  const held = pos.held.map((inv) => POWER_KINDS.map((kind) => inv[kind]).join()).join('/');
   const pickups = Object.entries(pos.pickups)
     .map(([square, kind]) => `${square}${kind[1]}`)
     .join(',');
@@ -575,6 +618,8 @@ export const ATTACK_UPGRADES: Partial<Record<PieceType, number>> = {
  * a knight or bishop attacks can make mate possible, so those never count as a dead draw.
  */
 export function isDeadMaterial(pos: Position, powerUps = false): boolean {
+  // A Recruit is a new pawn, which could still become a queen.
+  if (pos.held[0].recruit > 0 || pos.held[1].recruit > 0) return false;
   const minors: { type: PieceType; shade: number }[] = [];
   for (let square = 0; square < 64; square++) {
     const piece = pos.board[square]!;

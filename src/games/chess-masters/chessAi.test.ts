@@ -1,6 +1,6 @@
 /** The computer: only legal actions in every mode, sensible choices, and it answers in time. */
 import { describe, expect, it } from 'vitest';
-import { QUEEN, parseFen, typeOf } from './chessCore';
+import { QUEEN, emptyInventory, emptyStock, parseFen, typeOf } from './chessCore';
 import { chooseAction, powerCandidatesFor, type AiInput, type AiSettings } from './chessAi';
 import { evaluate, pieceValues } from './chessEval';
 import { MODES, createMatch, playAction, type Match } from './chessMatch';
@@ -24,9 +24,11 @@ describe('only ever legal', () => {
       let powerUses = 0;
       for (const level of LEVELS) {
         const everything = maskOf(UPGRADE_IDS);
-        let match = createMatch({ mode, upgrades: [everything, everything], seed: 8 });
+        // The random side brings Workshop power-ups, as a player would against the computer.
+        const brought = { sniper: 3, recruit: 3, turncoat: 3, knighthood: 3 };
+        let match = createMatch({ mode, upgrades: [everything, everything], powers: [emptyStock(), brought], seed: 8 });
         if (mode === 'powerup') {
-          const stocked = { shield: 1, freeze: 1, double: 1, teleport: 0 };
+          const stocked = { ...emptyInventory(), shield: 1, freeze: 1, double: 1 };
           match = { ...match, pos: { ...match.pos, held: [{ ...stocked, teleport: 1 }, stocked] } };
         }
         for (let ply = 0; ply < 40 && !match.outcome; ply++) {
@@ -126,7 +128,10 @@ describe('limits', () => {
   it('answers within its time budget, however deep it is allowed to look', () => {
     const everything = maskOf(UPGRADE_IDS);
     const pos = { ...parseFen(MIDDLEGAME, [everything, everything]) };
-    pos.held = [{ shield: 1, freeze: 1, double: 1, teleport: 0 }, { shield: 1, freeze: 1, double: 0, teleport: 1 }];
+    pos.held = [
+      { ...emptyInventory(), shield: 1, freeze: 1, double: 1 },
+      { ...emptyInventory(), shield: 1, freeze: 1, teleport: 1 },
+    ];
     const started = performance.now();
     const reply = chooseAction({ pos, seen: {}, powerUps: true }, { level: 'hard', seed: 1, timeMs: 400 })!;
     expect(performance.now() - started).toBeLessThan(2500);

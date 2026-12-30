@@ -4,7 +4,8 @@
  * captured what, power-ups appearing on the board, and how the game ended. Pure: spawns come
  * from a seed kept inside the match, and every function returns a new match.
  *
- * Power-ups appear in Power-Up mode only, on empty squares of ranks 3-6: first after 2 turns,
+ * In Upgrades mode each side starts with the power-ups it bought. Power-ups appear on the board in
+ * Power-Up mode only, on empty squares of ranks 3-6: first after 2 turns,
  * then every 5 turns (an odd number, so each side takes it in turn to move next), at most 2
  * on the board at once.
  *
@@ -15,21 +16,24 @@ import {
   BISHOP,
   KING,
   KNIGHT,
+  ORB_POWERS,
   PAWN,
-  POWER_KINDS,
   colorOf,
+  emptyInventory,
   otherColor,
   squareAt,
   startPosition,
   typeOf,
   type Action,
   type Color,
+  type OrbPower,
   type PieceType,
   type Position,
   type PowerKind,
+  type Stock,
 } from './chessCore';
 import { nextRandom } from './chessRandom';
-import { ATTACK_UPGRADES, applyAction, findLegalAction, isDeadMaterial, isInCheck, positionKey, positionStatus } from './chessRules';
+import { ATTACK_UPGRADES, applyAction, birthSquare, findLegalAction, isDeadMaterial, isInCheck, positionKey, positionStatus } from './chessRules';
 
 export const MODES = ['classic', 'powerup', 'upgrades', 'blitz'] as const;
 export type Mode = (typeof MODES)[number];
@@ -75,6 +79,10 @@ export interface Match {
 
 export interface TurnReport {
   captured: PieceType | null;
+  /** The piece that moved, when it captured a Cannon Queen and was destroyed with her. */
+  blasted: PieceType | null;
+  /** The piece a Pregnant Queen captured, now on her side. */
+  born: { square: number; piece: PieceType } | null;
   collected: PowerKind | null;
   spawned: { square: number; kind: PowerKind } | null;
   turnEnded: boolean;
@@ -86,19 +94,25 @@ export interface TurnReport {
 export const SPAWN_FIRST_TURN = 2;
 export const SPAWN_EVERY = 5;
 export const MAX_PICKUPS = 2;
-const SPAWN_WEIGHTS: Readonly<Record<PowerKind, number>> = { shield: 3, freeze: 3, double: 2, teleport: 2 };
+const SPAWN_WEIGHTS: Readonly<Record<OrbPower, number>> = { shield: 3, freeze: 3, double: 2, teleport: 2 };
 
 export interface MatchOptions {
   mode: Mode;
   /** Upgrade masks for [white, black]; only Upgrades mode uses them. */
   upgrades?: [number, number];
+  /** Workshop power-ups brought by [white, black]; only Upgrades mode uses them. */
+  powers?: [Stock, Stock];
   seed?: number;
   /** A starting position other than the usual one (tests). */
   position?: Position;
 }
 
-export function createMatch({ mode, upgrades = [0, 0], seed = 1, position }: MatchOptions): Match {
-  const pos = position ?? startPosition(mode === 'upgrades' ? upgrades : [0, 0]);
+export function createMatch({ mode, upgrades = [0, 0], powers, seed = 1, position }: MatchOptions): Match {
+  const start = position ?? startPosition(mode === 'upgrades' ? upgrades : [0, 0]);
+  const pos: Position =
+    mode === 'upgrades' && powers
+      ? { ...start, held: [{ ...emptyInventory(), ...powers[0] }, { ...emptyInventory(), ...powers[1] }] }
+      : start;
   const match: Match = {
     mode,
     pos,
@@ -137,8 +151,8 @@ function spawnPickup(pos: Position, rng: number): { pos: Position; rng: number; 
   const where = nextRandom(rng);
   const what = nextRandom(where.state);
   const square = free[Math.floor(where.value * free.length)]!;
-  let left = what.value * POWER_KINDS.reduce((sum, k) => sum + SPAWN_WEIGHTS[k], 0);
-  const kind = POWER_KINDS.find((k) => (left -= SPAWN_WEIGHTS[k]) < 0) ?? 'shield';
+  let left = what.value * ORB_POWERS.reduce((sum, k) => sum + SPAWN_WEIGHTS[k], 0);
+  const kind = ORB_POWERS.find((k) => (left -= SPAWN_WEIGHTS[k]) < 0) ?? 'shield';
   return { pos: { ...pos, pickups: { ...pos.pickups, [square]: kind } }, rng: what.state, spawned: { square, kind } };
 }
 
@@ -146,6 +160,7 @@ const spawnDue = (turns: number): boolean => turns >= SPAWN_FIRST_TURN && (turns
 
 /** What an action captures, if anything. */
 function victimOf(pos: Position, action: Action): PieceType | null {
+  if (action.type === 'sniper') return PAWN;
   if (action.type !== 'move') return null;
   if (action.flag === 'ep') return PAWN;
   const target = pos.board[action.to]!;
@@ -160,16 +175,19 @@ export function playAction(match: Match, wanted: Action): { match: Match; report
 
   const before = match.pos;
   const side = before.turn;
-  const subject =
-    action.type === 'shield' || action.type === 'freeze' ? before.board[action.target]! : before.board[action.from]!;
   const victim = victimOf(before, action);
-  const landed = action.type === 'move' || action.type === 'teleport' ? action.to : -1;
+  const landed = 'to' in action ? action.to : -1;
   let pos = applyAction(before, action);
+  // A Recruit is aimed at an empty square, so the piece it is about is the one that arrives.
+  const subject = 'target' in action ? before.board[action.target]! || pos.board[action.target]! : before.board[action.from]!;
+  const blasted = landed >= 0 && !pos.board[landed] ? typeOf(subject) : null;
+  const birth = action.type === 'move' ? birthSquare(before, action) : -1;
 
   const turnEnded = pos.turn !== side;
   const check = isInCheck(pos, otherColor(side));
   const captured: Match['captured'] = [[...match.captured[0]], [...match.captured[1]]];
   if (victim) captured[side].push(victim);
+  if (blasted) captured[otherColor(side)].push(blasted);
 
   let { rng, turns, seen } = match;
   let spawned: TurnReport['spawned'] = null;
@@ -191,6 +209,8 @@ export function playAction(match: Match, wanted: Action): { match: Match; report
     match: { ...match, pos, seen, captured, turns, rng, outcome, log: [...match.log, entry] },
     report: {
       captured: victim,
+      blasted,
+      born: birth >= 0 && victim ? { square: birth, piece: victim } : null,
       collected,
       spawned,
       turnEnded,

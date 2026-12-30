@@ -8,6 +8,7 @@
 import { t, type MessageKey } from '../../i18n';
 import {
   BLACK,
+  SHOP_POWERS,
   WHITE,
   colorOf,
   isFrozen,
@@ -19,6 +20,7 @@ import {
   type PieceType,
   type Position,
   type PowerKind,
+  type Stock,
 } from './chessCore';
 import type { Match, Mode, Outcome, TurnReport } from './chessMatch';
 import type { GameSetup } from './chessMenus';
@@ -44,8 +46,11 @@ export const upgradeHelp = (id: UpgradeId): string => t(`chess.up.${id}.help`);
 export const modeName = (mode: Mode): string => t(`chess.mode.${mode}`);
 export const modeHelp = (mode: Mode): string => t(`chess.help.${mode}`);
 
-export const upgradeNames = (ids: readonly UpgradeId[]): string =>
-  ids.length ? ids.map(upgradeName).join(', ') : t('chess.upgrades.none');
+/** What a side brings: its upgrades, then its power-ups with how many, such as "Trot, Sniper ×9". */
+export function upgradeNames(ids: readonly UpgradeId[], powers?: Stock): string {
+  const stocked = SHOP_POWERS.filter((kind) => powers?.[kind]).map((kind) => `${powerName(kind)} ×${powers![kind]}`);
+  return [...ids.map(upgradeName), ...stocked].join(', ') || t('chess.upgrades.none');
+}
 
 /** Why the game ended, from the point of view of `human` (null with two players). */
 export function endReason(outcome: Outcome, human: Color | null): string {
@@ -67,8 +72,14 @@ export function playerName(setup: GameSetup, color: Color): string {
   return t('chess.computer', { level: t(`chess.levelName.${setup.level}`) });
 }
 
-export const upgradeSides = (setup: GameSetup): { who: string; ids: UpgradeId[] }[] =>
-  [WHITE, BLACK].map((color) => ({ who: playerName(setup, color), ids: setup.upgrades[color] }));
+export interface SideUpgrades {
+  who: string;
+  ids: readonly UpgradeId[];
+  powers?: Stock;
+}
+
+export const upgradeSides = (setup: GameSetup): SideUpgrades[] =>
+  [WHITE, BLACK].map((color) => ({ who: playerName(setup, color), ids: setup.upgrades[color], powers: setup.powers?.[color] }));
 
 /** What is on a square: a power-up to collect, a piece, its upgrades and its state. */
 export function describeSquare(pos: Position, square: number): string {
@@ -110,6 +121,8 @@ export function eventText(action: Action, report: TurnReport, setup: GameSetup, 
   } else if (report.doubleCutShort) {
     lines.push(t('chess.doubleCut'));
   }
+  if (report.blasted) lines.push(t('chess.blasted'));
+  if (report.born) lines.push(t('chess.born', { piece: pieceName(report.born.piece), square: squareName(report.born.square) }));
   if (report.collected) {
     const power = powerName(report.collected);
     lines.push(mine ? t('chess.collected.you', { power }) : t('chess.collected', { who, power }));
@@ -145,7 +158,7 @@ export function statusLines(match: Match, setup: GameSetup, choice: Choice, huma
     const { kind, from } = choice.power;
     const prompt = t(kind === 'teleport' && from >= 0 ? 'chess.pick.teleportTo' : `chess.pick.${kind}`);
     detail = choice.problem ? `${t(choice.problem)} ${prompt}` : prompt;
-  } else if (humanTurn && match.mode === 'powerup' && !hasLegalMove(pos)) {
+  } else if (humanTurn && !hasLegalMove(pos)) {
     detail = t(check ? 'chess.status.onlyPowerCheck' : 'chess.status.onlyPowerStale');
   }
   return { headline, detail, alert: check };

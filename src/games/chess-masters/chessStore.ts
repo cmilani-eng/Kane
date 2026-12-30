@@ -1,5 +1,5 @@
 /**
- * Chess Masters — saved progress (upgrade points, bought upgrades, which upgrades each side
+ * Chess Masters — saved progress (upgrade points, bought upgrades and power-ups, which upgrades each side
  * uses against the computer, results against it and the last choices) in localStorage, as one
  * JSON value under `kane.chessMasters.v1` like the other games. Everything read back is
  * checked, so a hand-edited or older value can never break the game. Two-player games never
@@ -9,7 +9,7 @@
  * Tested by: src/games/chess-masters/chessStore.test.ts
  */
 import { loadJson, saveJson, type StorageLike } from '../../storage/deviceJsonStore';
-import type { PieceType } from './chessCore';
+import { SHOP_POWERS, emptyStock, type PieceType, type ShopPower, type Stock } from './chessCore';
 import { TIME_CONTROLS, type TimeControlId } from './chessClock';
 import type { Mode } from './chessMatch';
 import {
@@ -17,8 +17,10 @@ import {
   START_POINTS,
   UPGRADE_IDS,
   costOf,
+  pickPower,
   pickUpgrade,
   pointsEarned,
+  stockCost,
   type Level,
   type UpgradeId,
 } from './chessUpgrades';
@@ -32,6 +34,8 @@ export interface Progress {
   /** Points not yet spent in the Workshop. */
   points: number;
   owned: UpgradeId[];
+  /** Workshop power-ups bought and not yet used. */
+  powers: Stock;
   /** Results against the computer, all modes. */
   wins: number;
   losses: number;
@@ -52,6 +56,7 @@ export function emptyProgress(): Progress {
   return {
     points: START_POINTS,
     owned: [],
+    powers: emptyStock(),
     wins: 0,
     losses: 0,
     draws: 0,
@@ -83,9 +88,11 @@ function clean(raw: unknown): Progress {
   if (!raw || typeof raw !== 'object') return empty;
   const r = raw as Record<string, unknown>;
   const owned = knownUpgrades(r.owned);
+  const powers = (r.powers ?? {}) as Record<string, unknown>;
   return {
     points: wholeNumber(r.points, empty.points),
     owned,
+    powers: Object.fromEntries(SHOP_POWERS.map((kind) => [kind, wholeNumber(powers[kind], 0)])) as Stock,
     wins: wholeNumber(r.wins, 0),
     losses: wholeNumber(r.losses, 0),
     draws: wholeNumber(r.draws, 0),
@@ -110,9 +117,21 @@ export function buyUpgrade(progress: Progress, id: UpgradeId): { progress: Progr
   return { progress: { ...progress, owned: picks, points }, result };
 }
 
-/** Give every upgrade back for its full price, to try a different set. */
+export function buyPower(progress: Progress, kind: ShopPower): { progress: Progress; result: 'bought' | 'short' } {
+  const { stock, points, result } = pickPower(progress.powers, progress.points, kind);
+  return { progress: { ...progress, powers: stock, points }, result };
+}
+
+/** A power-up played against the computer is gone for good. */
+export const usePower = (progress: Progress, kind: ShopPower): Progress => ({
+  ...progress,
+  powers: { ...progress.powers, [kind]: Math.max(0, progress.powers[kind] - 1) },
+});
+
+/** Give every upgrade and unused power-up back for its full price, to try a different set. */
 export function refundUpgrades(progress: Progress): Progress {
-  return { ...progress, owned: [], benched: [], points: Math.min(MAX_POINTS, progress.points + costOf(progress.owned)) };
+  const back = costOf(progress.owned) + stockCost(progress.powers);
+  return { ...progress, owned: [], benched: [], powers: emptyStock(), points: Math.min(MAX_POINTS, progress.points + back) };
 }
 
 /**
