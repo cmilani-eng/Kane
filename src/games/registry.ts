@@ -166,6 +166,18 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     sceneKey: 'HorrorHub',
     dynamicImport: () => import('./horror-hub/index.ts'),
   },
+  {
+    id: 'fighter-heroes',
+    title: 'hub.fighter.title',
+    tagline: 'hub.fighter.tagline',
+    blurb: 'hub.fighter.blurb',
+    accent: '#ffb84d',
+    edge: '#b3431a',
+    status: 'experimental',
+    cover: 'covers/fighter-heroes.webp',
+    sceneKey: 'FighterHeroes',
+    dynamicImport: () => import('./fighter-heroes/index.ts'),
+  },
 ] as const;
 
 /** Helper to find a game by id. */

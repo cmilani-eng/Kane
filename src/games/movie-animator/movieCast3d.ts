@@ -4,7 +4,7 @@
  * the elbow, its legs from the hip and the knee. Each of the four builds has a look of its own.
  * A pose is a small table of joint angles, applied fresh every frame.
  *
- * Called by: movieWorld3d.ts
+ * Called by: movieWorld3d.ts, ../fighter-heroes/fightCast.ts (the figure and its joints)
  */
 import * as THREE from 'three';
 import { objectShapes } from './movieFigure';
@@ -22,8 +22,10 @@ const THIGH = 0.38;
 const SHIN = 0.36;
 /** How much bigger than life the head is. */
 const HEAD_SIZE = 1.3;
+/** The head's radius before `HEAD_SIZE`: hair is built to fit it. */
+export const HEAD_R = 0.33;
 
-interface Outfit {
+export interface Outfit {
   readonly skin: number;
   readonly shirt: number;
   readonly trim: number;
@@ -62,11 +64,11 @@ function toonBands(): THREE.DataTexture {
   return bands;
 }
 
-function toon(color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}): THREE.MeshToonMaterial {
+export function toon(color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonBands(), ...extra });
 }
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const made = new THREE.Mesh(geometry, material);
   made.position.set(x, y, z);
   made.castShadow = true;
@@ -89,7 +91,7 @@ function ink(): THREE.MeshBasicMaterial {
 }
 
 /** Gives a body part its outline. Only the big parts get one, to keep the phone's work down. */
-function lined<T extends THREE.Mesh>(part: T): T {
+export function lined<T extends THREE.Mesh>(part: T): T {
   part.add(new THREE.Mesh(part.geometry, ink()));
   return part;
 }
@@ -232,6 +234,7 @@ function faceParts(look: Outfit, r: number): THREE.Object3D[] {
     const glint = mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), side * 0.13 + 0.02, 0.055, r * 0.86 + 0.078);
     const brow = mesh(new THREE.BoxGeometry(0.13, 0.03, 0.03), toon(look.hair), side * 0.135, 0.21, r * 0.88);
     brow.rotation.z = side * -0.2;
+    brow.name = 'brow';
     const cheek = mesh(new THREE.SphereGeometry(0.06, 8, 8), toon(0xff8fa3), side * 0.21, -0.07, r * 0.84);
     cheek.scale.set(1, 0.7, 0.4);
     out.push(eye, pupil, glint, brow, cheek);
@@ -248,6 +251,13 @@ function faceParts(look: Outfit, r: number): THREE.Object3D[] {
 
 export function makeCharacter(type: BodyType): THREE.Group {
   const look = OUTFITS[type] ?? OUTFITS.normal;
+  const group = makeFigure(look, hairFor(type, look, HEAD_R));
+  group.userData.bodyType = type;
+  return group;
+}
+
+/** A cartoon person in this outfit, with `hair` on the head. `setJoints` moves it. */
+export function makeFigure(look: Outfit, hair: THREE.Object3D[]): THREE.Group {
   const group = new THREE.Group();
   const skin = toon(look.skin);
   const shirt = toon(look.shirt);
@@ -287,11 +297,11 @@ export function makeCharacter(type: BodyType): THREE.Group {
   // A big cartoon head: everything on it is built at one size and grown together.
   const head = pivot('head', 0, shoulderY + 0.56, 0);
   head.scale.setScalar(HEAD_SIZE);
-  const r = 0.33;
+  const r = HEAD_R;
   const skull = lined(mesh(new THREE.SphereGeometry(r, 32, 24), skin));
   skull.scale.set(1.04, 0.96, 1);
   head.add(skull);
-  head.add(...faceParts(look, r), ...hairFor(type, look, r));
+  head.add(...faceParts(look, r), ...hair);
   upper.add(head);
 
   const armR = 0.085 * look.limb;
@@ -328,7 +338,6 @@ export function makeCharacter(type: BodyType): THREE.Group {
     inner.add(leg);
   }
 
-  group.userData.bodyType = type;
   return group;
 }
 
@@ -344,7 +353,7 @@ interface Leg {
   /** The bend at the knee; the shin folds back. */
   bend?: number;
 }
-interface Pose3d {
+export interface Pose3d {
   armL?: Arm;
   armR?: Arm;
   legL?: Leg;
@@ -572,6 +581,14 @@ function pose3d(pose: PoseId, phase: number): Pose3d {
 export function applyPose(group: THREE.Group, sample: ActorSample): void {
   const p = pose3d(sample.pose, sample.phase);
   const facing = sample.facing ?? 1;
+  // A moonwalker faces away from the way they slide; a flier's head leads.
+  const turn = sample.pose === 'moonwalk' ? -facing : facing;
+  const yaw = (p.yaw ?? 0) + (p.directional || sample.turned ? turn * 0.7 : 0);
+  setJoints(group, { ...p, yaw, spinZ: (p.spinZ ?? 0) * facing });
+}
+
+/** Bends a figure into a pose. `directional` is the caller's to turn into a `yaw`. */
+export function setJoints(group: THREE.Group, p: Pose3d): void {
   const part = (name: string): THREE.Object3D | undefined => group.getObjectByName(name);
 
   for (const side of ['L', 'R'] as const) {
@@ -588,10 +605,7 @@ export function applyPose(group: THREE.Group, sample: ActorSample): void {
 
   const rig = part('rig');
   if (!rig) return;
-  // A moonwalker faces away from the way they slide; a flier's head leads.
-  const turn = sample.pose === 'moonwalk' ? -facing : facing;
-  const yaw = (p.yaw ?? 0) + (p.directional || sample.turned ? turn * 0.7 : 0);
-  rig.rotation.set(p.spinX ?? 0, yaw, (p.spinZ ?? 0) * facing);
+  rig.rotation.set(p.spinX ?? 0, p.yaw ?? 0, p.spinZ ?? 0);
   rig.position.y = CORE + (p.lift ?? 0);
 }
 
