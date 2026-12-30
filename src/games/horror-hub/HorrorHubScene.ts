@@ -1,7 +1,8 @@
 /**
  * Horror Hub — the Phaser scene: the four-story menu with its pictures, the age check, the words
  * and scare meter over the 3D view, the controls, and pausing. The rules are in horrorRules.ts
- * (plain data, tested), the 3D view in horrorWorld.ts and the sound in horrorAudio.ts.
+ * (plain data, tested), the 3D view in horrorWorld.ts and the sound in horrorAudio.ts. The last
+ * story is not over when it says so: then comes the chase in horrorChase.ts.
  *
  * The age check asks and trusts the answer. Nothing about the player is stored or sent.
  *
@@ -16,13 +17,14 @@ import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
 import { createBackPill, GamePanel, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
 import { reportPlay } from '../../scoreboard/scoreboard';
+import { jump, moveLane } from '../on-the-run/runRules';
 import { paint, paintSign, SYMBOLS } from './horrorArt';
 import { HorrorAudio } from './horrorAudio';
+import { along, createChase, CUT, DOOR_IN, hasMirror, inScene, mirrorAt, skipScene, stepChase, type Chase } from './horrorChase';
 import {
   atComputer,
   atWork,
   bearing,
-  brainOf,
   canCrouch,
   canRun,
   CLOWN,
@@ -76,6 +78,8 @@ const PAD_R = 36;
 /** How long he stands in front of you before the panel opens. */
 const CAUGHT_TIME = 1.9;
 const MESSAGE_MS = 4200;
+/** The chase: a drag this long, in px, is a swipe, as in On the Run. */
+const SWIPE_PX = 26;
 /** Narrower than this, the words over the view go one under another. */
 const NARROW = 700;
 const SCARE_COLORS = [0x5ee08a, 0xffd23f, 0xff8a3c, 0xff4646];
@@ -88,7 +92,9 @@ export class HorrorHubScene extends Phaser.Scene {
   private panel: GamePanel | null = null;
   /** The game under way, or behind the menu an empty building to look round. */
   private run: Game = createGame(STORIES[0]!);
-  private phase: 'menu' | 'playing' | 'paused' | 'caught' | 'over' = 'menu';
+  private phase: 'menu' | 'playing' | 'chase' | 'paused' | 'caught' | 'over' = 'menu';
+  /** What comes after the last story, while it is going on and behind its last panel. */
+  private chase: Chase | null = null;
   /** Seconds of play, for everything that moves. It stops while paused. */
   private clock = 0;
   private caughtFor = 0;
@@ -130,6 +136,8 @@ export class HorrorHubScene extends Phaser.Scene {
   private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
   /** The pointer that is turning the view by dragging, and where it was. */
   private drag: { id: number; x: number; y: number } | null = null;
+  /** The chase: where the finger under way went down. */
+  private swipe: { id: number; x: number; y: number } | null = null;
 
   constructor() {
     super('HorrorHub');
@@ -219,6 +227,7 @@ export class HorrorHubScene extends Phaser.Scene {
 
   private showMenu(): void {
     this.phase = 'menu';
+    this.chase = null;
     this.audio?.stop();
     this.hud?.setVisible(false);
     this.run = createGame(STORIES[0]!);
@@ -275,11 +284,13 @@ export class HorrorHubScene extends Phaser.Scene {
     this.run = createGame(story);
     this.world?.show(this.run);
     this.phase = 'playing';
+    this.chase = null;
     this.caughtFor = 0;
     this.crouching = false;
     this.digits = [];
     this.using = false;
-    this.hud?.setVisible(true);
+    this.showHud();
+    this.layout();
     this.letGo();
     stopAmbientBgm();
     this.audio?.start(story.id);
@@ -288,8 +299,37 @@ export class HorrorHubScene extends Phaser.Scene {
     this.lockMouse();
   }
 
+  /** Everything over the view, or only these. */
+  private showHud(only?: Phaser.GameObjects.GameObject[]): void {
+    this.hud?.setVisible(true);
+    for (const one of (this.hud?.list ?? []) as Phaser.GameObjects.Text[]) one.setVisible(!only || only.includes(one));
+  }
+
+  /** The last story is not over when it says it is. `again` goes straight to the running. */
+  private startChase(again = false): void {
+    this.panel?.destroy();
+    this.panel = null;
+    this.phase = 'chase';
+    this.caughtFor = 0;
+    this.letGo();
+    this.input.mouse?.releasePointerLock();
+    this.showHud([this.vignette, this.marks, this.goal, this.meterLabel, this.message, this.work]);
+    this.audio?.chase();
+    const chase = (this.chase = createChase(again));
+    if (again) return this.say(t('horror.chase.run'));
+    playEndFanfare(true);
+    this.say(`${t('horror.escaped')} ${t('horror.unknown.won')}`);
+    this.world!.openCorridor().catch((error: unknown) => {
+      // Without a corridor it really is over.
+      console.warn('Horror Hub: the chase did not load', error);
+      if (this.chase !== chase) return;
+      this.chase = null;
+      this.finish();
+    });
+  }
+
   private readonly pause = (): void => {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' && (this.phase !== 'chase' || this.chase?.outcome !== 'running')) return;
     this.phase = 'paused';
     this.letGo();
     this.audio?.stop();
@@ -297,8 +337,8 @@ export class HorrorHubScene extends Phaser.Scene {
     this.openPanel({
       pill: t(`horror.${this.run.story.id}.title`),
       title: t('horror.paused'),
-      copy: this.run.stage === 'locked' ? t('horror.watching.locked') : this.run.story.goal === 'rush' && this.run.stage === 'danger' ? t('horror.unknown.rush') : t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
-      note: this.controls(this.run.story),
+      copy: this.chase ? t('horror.chase.run') : this.run.stage === 'locked' ? t('horror.watching.locked') : this.run.story.goal === 'rush' && this.run.stage === 'danger' ? t('horror.unknown.rush') : t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
+      note: this.chase ? '' : this.controls(this.run.story),
       buttons: [
         { label: t('horror.continue'), onClick: () => this.unpause() },
         { label: t('horror.menu'), onClick: () => this.showMenu() },
@@ -309,6 +349,11 @@ export class HorrorHubScene extends Phaser.Scene {
   private unpause(): void {
     this.panel?.destroy();
     this.panel = null;
+    if (this.chase) {
+      this.phase = 'chase';
+      this.audio?.chase();
+      return;
+    }
     this.phase = 'playing';
     this.audio?.start(this.run.story.id);
     this.lockMouse();
@@ -316,7 +361,8 @@ export class HorrorHubScene extends Phaser.Scene {
 
   private finish(): void {
     const { story, outcome } = this.run;
-    const won = outcome === 'won';
+    const { chase } = this;
+    const won = chase ? chase.outcome === 'out' : outcome === 'won';
     this.phase = 'over';
     this.audio?.stop();
     this.hud?.setVisible(false);
@@ -325,9 +371,9 @@ export class HorrorHubScene extends Phaser.Scene {
     this.openPanel({
       pill: t(`horror.${story.id}.title`),
       title: t(!won ? 'horror.caught' : this.run.story.night ? 'horror.survived' : 'horror.escaped'),
-      copy: t(`horror.${story.id}.${won ? 'won' : 'lost'}`),
+      copy: t(`horror.${chase ? 'chase' : story.id}.${won ? 'won' : 'lost'}`),
       buttons: [
-        { label: t('horror.again'), onClick: () => this.play(story) },
+        chase && !won ? { label: t('horror.chase.again'), onClick: () => this.startChase(true) } : { label: t('horror.again'), onClick: () => this.play(story) },
         { label: t('horror.menu'), onClick: () => this.showMenu() },
       ],
     });
@@ -444,12 +490,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.vignette.setAlpha(0.25 + scare * 0.75);
 
     marks.clear();
-    const barW = Math.min(200, width * 0.36);
-    const barX = width - 16 - barW;
-    marks.fillStyle(0x05070c, 0.7).fillRoundedRect(barX - 3, 13, barW + 6, 20, 10);
-    const color = SCARE_COLORS[Math.min(SCARE_COLORS.length - 1, Math.floor(scare * SCARE_COLORS.length))]!;
-    if (scare > 0.01) marks.fillStyle(color, 1).fillRoundedRect(barX, 16, Math.max(14, barW * scare), 14, 7);
-    marks.lineStyle(2, 0xffffff, 0.55).strokeRoundedRect(barX - 3, 13, barW + 6, 20, 10);
+    const { barX, barW } = this.drawMeter(scare);
 
     const heard = !caught && canCrouch(run.story);
     this.noise.setVisible(heard);
@@ -501,6 +542,44 @@ export class HorrorHubScene extends Phaser.Scene {
     } else if (this.usesTouch()) {
       marks.lineStyle(3, 0xffffff, 0.18).strokeCircle(88, height - 96, STICK_R);
     }
+  }
+
+  /** The chase: how far the door is, the mirror's frame, and a meter that says how near they are. */
+  private drawChase(chase: Chase): void {
+    const { marks } = this;
+    const { width, height } = this.scale;
+    const talking = inScene(chase);
+    const { x, y, w, h } = mirrorAt(width, height);
+    this.goal.setText(talking ? '' : t('horror.chase.left', { n: Math.ceil(DOOR_IN - along(chase)) }));
+    // On a tall screen the way ahead is just under the mirror, and the floor behind you is free.
+    this.message.setPosition(width / 2, !talking && height > width ? height - 110 : y + h + 14).setAlpha(Phaser.Math.Clamp((this.messageUntil - this.clock) * 2, 0, 1));
+    this.work.setText(talking && this.canSkip(chase) ? t('run.cut.skip') : '').setPosition(width / 2, height - 24);
+    this.meterLabel.setVisible(!talking);
+    marks.clear();
+    const scare = 1 - chase.run.lives / 4;
+    this.vignette.setAlpha(talking ? 0 : scare * 0.6);
+    if (!talking) this.drawMeter(scare);
+    if (!hasMirror(chase)) return;
+    marks.lineStyle(7, 0x14100c, 1).strokeRoundedRect(x - 2, y - 2, w + 4, h + 4, 8);
+    marks.lineStyle(2, 0x8a7030, 1).strokeRoundedRect(x - 6, y - 6, w + 12, h + 12, 11);
+  }
+
+  /** The scene can be left once there is something of it to see. */
+  private canSkip(chase: Chase): boolean {
+    return inScene(chase) && chase.time > CUT.light + 0.25;
+  }
+
+  /** The scare meter, this full, 0..1. Returns where its bar starts and how wide it is. */
+  private drawMeter(scare: number): { barX: number; barW: number } {
+    const { marks } = this;
+    const { width } = this.scale;
+    const barW = Math.min(200, width * 0.36);
+    const barX = width - 16 - barW;
+    marks.fillStyle(0x05070c, 0.7).fillRoundedRect(barX - 3, 13, barW + 6, 20, 10);
+    const color = SCARE_COLORS[Math.min(SCARE_COLORS.length - 1, Math.floor(scare * SCARE_COLORS.length))]!;
+    if (scare > 0.01) marks.fillStyle(color, 1).fillRoundedRect(barX, 16, Math.max(14, barW * scare), 14, 7);
+    marks.lineStyle(2, 0xffffff, 0.55).strokeRoundedRect(barX - 3, 13, barW + 6, 20, 10);
+    return { barX, barW };
   }
 
   /** The notes found so far, and at the computer its keys. */
@@ -557,6 +636,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.keys = (this.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT') ?? {}) as typeof this.keys;
     this.input.keyboard?.on('keydown-ESC', this.pause);
     this.input.keyboard?.on('keydown', this.onNumber);
+    this.input.keyboard?.on('keydown', this.onChaseKey);
     this.input.keyboard?.on('keydown-C', this.crouch);
     this.input.keyboard?.on('keydown-E', this.use);
     this.input.on('pointerdown', this.onDown, this);
@@ -577,17 +657,41 @@ export class HorrorHubScene extends Phaser.Scene {
 
   /** Esc gives the mouse back to the browser, which does not pass the key on. */
   private onLockChange(_event: Event, locked: boolean): void {
-    if (!locked) this.pause();
-    else if (this.phase !== 'playing') this.input.mouse?.releasePointerLock();
+    if (!locked) {
+      // The chase lets go of the mouse on purpose.
+      if (this.phase === 'playing') this.pause();
+    } else if (this.phase !== 'playing') this.input.mouse?.releasePointerLock();
   }
 
   private letGo(): void {
     this.stick = null;
     this.drag = null;
+    this.swipe = null;
     this.running = false;
   }
 
-  private onDown(pointer: Phaser.Input.Pointer): void {
+  /** The chase: to a side, or up. */
+  private dodge(where: 'left' | 'right' | 'up'): void {
+    const { chase } = this;
+    if (this.phase !== 'chase' || !chase || inScene(chase)) return;
+    if (where !== 'up') moveLane(chase.run, where === 'left' ? -1 : 1);
+    else if (jump(chase.run)) playSfx('ui');
+  }
+
+  private readonly onChaseKey = (event: KeyboardEvent): void => {
+    if (this.phase !== 'chase' || !this.chase || event.repeat || event.code === 'Escape') return;
+    if (this.canSkip(this.chase)) return skipScene(this.chase);
+    const where = ({ ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', Space: 'up' } as const)[event.code];
+    if (!where) return;
+    event.preventDefault();
+    this.dodge(where);
+  };
+
+  private onDown(pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void {
+    if (this.phase === 'chase' && this.chase && !over.length) {
+      if (this.canSkip(this.chase)) skipScene(this.chase);
+      else this.swipe ??= { id: pointer.id, x: pointer.x, y: pointer.y };
+    }
     if (this.phase !== 'playing') return;
     const key = !this.input.mouse?.locked && atComputer(this.run) ? this.padKeys.findIndex(({ x, y }) => Math.abs(pointer.x - x) < KEY_GAP / 2 && Math.abs(pointer.y - y) < KEY_GAP / 2) : -1;
     if (key >= 0) {
@@ -608,6 +712,13 @@ export class HorrorHubScene extends Phaser.Scene {
   }
 
   private onMove(pointer: Phaser.Input.Pointer): void {
+    if (this.swipe?.id === pointer.id) {
+      const [dx, dy] = [pointer.x - this.swipe.x, pointer.y - this.swipe.y];
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
+      this.swipe = null;
+      if (Math.abs(dx) > Math.abs(dy)) this.dodge(dx < 0 ? 'left' : 'right');
+      else if (dy < 0) this.dodge('up');
+    }
     if (this.phase !== 'playing') return;
     if (this.input.mouse?.locked) {
       look(this.run, -pointer.movementX * MOUSE_TURN, -pointer.movementY * MOUSE_TURN);
@@ -622,6 +733,11 @@ export class HorrorHubScene extends Phaser.Scene {
   }
 
   private onUp(pointer: Phaser.Input.Pointer): void {
+    if (this.swipe?.id === pointer.id) {
+      // Only a tap: to the side of the screen it was on.
+      this.swipe = null;
+      this.dodge(pointer.x < this.scale.width / 2 ? 'left' : 'right');
+    }
     if (this.stick?.id === pointer.id) this.stick = null;
     if (this.drag?.id === pointer.id) this.drag = null;
   }
@@ -634,9 +750,70 @@ export class HorrorHubScene extends Phaser.Scene {
     if (this.phase !== 'paused') this.clock += dt;
     if (this.phase === 'menu') look(this.run, dt * 0.12, 0);
     if (this.phase === 'playing') this.step(dt);
+    if (this.phase === 'chase') this.stepChase(dt);
+    if (this.chase) {
+      this.world.renderChase(this.chase, this.clock, this.caughtFor, isReduceMotion());
+      return;
+    }
     if (this.phase === 'caught' && (this.caughtFor += dt) > (this.run.story.goal === 'party' ? CLOWN.end : this.run.story.goal === 'chores' ? STAB.end : CAUGHT_TIME)) this.finish();
     const caught = this.run.outcome === 'lost' ? this.caughtFor : null;
     this.world.render(this.run, this.clock, caught, isReduceMotion());
+  }
+
+  private stepChase(dt: number): void {
+    const { audio, chase } = this;
+    if (!chase) return;
+    if (chase.outcome === 'caught' && (this.caughtFor += dt) > CAUGHT_TIME) return this.finish();
+    // It stays dark for as long as the corridor takes to load.
+    const waits = !this.world!.hasCorridor && chase.time + dt >= CUT.light;
+    if (waits) this.messageUntil = this.clock + 1.2;
+    for (const event of waits ? [] : stepChase(chase, dt)) {
+      switch (event) {
+        case 'whisper':
+          audio?.slam();
+          audio?.whisper();
+          this.say(t('horror.unknown.whisper'));
+          break;
+        case 'turn':
+          audio?.shock(1);
+          break;
+        case 'charge':
+          audio?.rumble(2);
+          audio?.croak(0.6, 0.7, 1);
+          audio?.giggle(-0.4, 0.5, 0.8, 0.5);
+          break;
+        case 'run':
+          audio?.slam();
+          this.say(t('horror.chase.run'));
+          break;
+        case 'hit':
+          audio?.slam();
+          if (chase.run.lives > 1) audio?.giggle(0.5, 0.5, 0.9);
+          else audio?.croak(-0.5, 0.7, 1);
+          this.say(t('horror.chase.hit'));
+          break;
+        case 'caught':
+          this.messageUntil = 0;
+          audio?.attack(0.3, 0.9);
+          break;
+        case 'out':
+          this.finish();
+          return;
+      }
+    }
+    this.drawChase(chase);
+    const well = chase.time < CUT.whisper;
+    const running = !inScene(chase) && chase.outcome === 'running';
+    audio?.update(dt, {
+      scare: well ? 0 : 1 - chase.run.lives / 4,
+      near: well ? 0 : Math.max(0, 1 - chase.behind / 12),
+      side: Math.sin(this.clock * 0.8),
+      walking: running,
+      calm: well,
+      noise: running ? 'loud' : 'silent',
+      haunted: running,
+      damp: false,
+    });
   }
 
   private step(dt: number): void {
@@ -748,6 +925,7 @@ export class HorrorHubScene extends Phaser.Scene {
           }
           if (run.story.goal === 'party') this.say(t('horror.watching.panic'));
           if (run.story.goal === 'rush') {
+            this.world?.castChase();
             audio?.rumble(1);
             this.say(t('horror.unknown.rush'));
           }
@@ -764,14 +942,15 @@ export class HorrorHubScene extends Phaser.Scene {
           audio?.giggle(side, 0.4, 0.66, 0.4);
           this.say(t('horror.rule.chaser'));
           break;
-        case 'change':
-          audio?.shock(0.5);
-          this.say(t(`horror.rule.${brainOf(run)}`));
+        case 'whisper':
+          audio?.whisper();
+          this.say(t('horror.unknown.whisper'));
           break;
         case 'spotted':
           audio?.shock(0.9);
           audio?.croak(side, 0.7, 1);
-          this.say(t('horror.spotted'));
+          // He sees you in the same moment he whispers: the whisper stays.
+          if (!events.includes('whisper')) this.say(t('horror.spotted'));
           break;
         case 'heard':
           audio?.shock(0.4);
@@ -784,7 +963,8 @@ export class HorrorHubScene extends Phaser.Scene {
           audio?.gust(side, 0.3, 0.9);
           break;
         case 'won':
-          this.finish();
+          if (run.story.goal === 'rush') this.startChase();
+          else this.finish();
           break;
         case 'lost':
           this.phase = 'caught';

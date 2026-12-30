@@ -4,7 +4,7 @@
  * that always leave at least one lane open, and switching lanes is instant, so every row can
  * be passed. The three getaways differ only in the numbers in `MODES`.
  *
- * Called by: ./OnTheRunScene.ts
+ * Called by: ./OnTheRunScene.ts, ../horror-hub/horrorChase.ts
  * Tested by: ./runRules.test.ts
  */
 

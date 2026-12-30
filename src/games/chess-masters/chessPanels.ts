@@ -238,7 +238,7 @@ export function lineupPanel(state: LineupState, actions: LineupActions): GamePan
 
 export interface ReadyState {
   sides: readonly { who: string; list: string }[];
-  /** The computer's upgrades were hand-picked, so the box says the game earns nothing. */
+  /** The computer's upgrades were hand-picked, so the box says the game pays as Easy does. */
   handPicked?: boolean;
 }
 
@@ -356,10 +356,8 @@ export function chatHistoryPanel(history: readonly ChatLine[], botName: string, 
 export interface OverState {
   title: string;
   reason: string;
-  /** Upgrades games against the computer: what this game earned. */
+  /** Against the computer: what this game earned. */
   points?: { earned: number; total: number };
-  /** The computer's upgrades were hand-picked, so the game earned nothing. */
-  handPicked?: boolean;
   workshop: boolean;
 }
 
@@ -371,7 +369,7 @@ export function overPanel(
     pill: t('chess.over.pill'),
     title: state.title,
     copy: state.reason,
-    result: state.handPicked ? t('chess.over.handPicked') : state.points ? t('chess.over.points', state.points) : undefined,
+    result: state.points ? t('chess.over.points', state.points) : undefined,
     buttons: [
       { label: t('chess.again'), primary: true, onClick: actions.onAgain },
       { label: t('chess.viewBoard'), onClick: actions.onBoard },

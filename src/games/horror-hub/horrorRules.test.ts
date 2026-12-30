@@ -660,7 +660,7 @@ describe('???: the rush', () => {
     expect([game.him.here, itemsLeft(game)]).toEqual([false, 3]);
     // Something is in the room for a moment, the first time.
     const first = finish(game);
-    expect(first.filter((event) => event !== 'boo' && event !== 'lunge')).toEqual(['item', 'item', 'home']);
+    expect(first.filter((event) => event !== 'boo' && event !== 'lunge' && event !== 'whisper')).toEqual(['item', 'item', 'home']);
     expect(nextTarget(game)).toBe(game.door);
     expect(seemsFine(game)).toBe(true);
     game.fright = null;
@@ -695,11 +695,10 @@ describe('???: the rush', () => {
 });
 
 describe('???: the surprises', () => {
-  /** In a long room, with one about to start and no brain to change. */
+  /** In a long room, with one about to start. */
   const about = (kind: Fright): Game => {
     const game = newGame('unknown');
     Object.assign(game, { deck: [kind], untilFright: 0.01 });
-    game.him.change = Infinity;
     place(game.player, 11, 13);
     look(game, -Math.PI / 2 - game.player.yaw, 0);
     return game;
@@ -709,7 +708,6 @@ describe('???: the surprises', () => {
     const decks = [1, 2, 3, 4].map((seed) => createGame(story('unknown'), seeded(seed * 7919)).deck.join());
     expect(new Set(decks).size).toBeGreaterThan(1);
     const game = newGame('unknown');
-    game.him.change = Infinity;
     let shown = 0;
     for (let i = 0; i < 60 * 60; i++) {
       Object.assign(game, { scare: 0, outcome: 'playing' });
@@ -901,7 +899,6 @@ describe('a statue', () => {
 describe('a hunter', () => {
   it('runs at a player he sees, but slower than they can', () => {
     const game = newGame('unknown');
-    game.him.change = 99;
     place(game.player, 9, 10);
     place(game.him, 14, 10);
     const before = distance(game.player, game.him);
@@ -913,7 +910,6 @@ describe('a hunter', () => {
 
   it('gives up a while after losing sight of the player', () => {
     const game = newGame('unknown');
-    game.him.change = 99;
     game.him.memory = 3;
     run(game, 3.2);
     expect(game.him.memory).toBeLessThanOrEqual(0);
@@ -932,58 +928,47 @@ describe('a hunter', () => {
   });
 });
 
-describe('a watcher', () => {
-  const watched = (turn: number): Game => {
-    const game = newGame('unknown');
-    Object.assign(game.him, { brain: 2, change: 99, stay: 99 });
+describe('the creature of ???', () => {
+  it('only hunts: looking at him neither stops him nor makes him vanish', () => {
+    const game = Object.assign(newGame('unknown'), { untilFright: Infinity });
+    expect(brainOf(game)).toBe('hunter');
     place(game.player, 9, 10);
     place(game.him, 14, 10);
-    faceHim(game);
-    look(game, turn, 0);
-    return game;
-  };
-
-  it('scares far faster when looked at than when only watching', () => {
-    const meter = (turn: number): number => {
-      const game = watched(turn);
-      run(game, 1);
-      return game.scare;
-    };
-    expect(meter(Math.PI)).toBeGreaterThan(0);
-    expect(meter(0)).toBeGreaterThan(meter(Math.PI) * 3);
-  });
-
-  it('vanishes when stared at, to somewhere else he can see from', () => {
-    const game = watched(0);
-    const from = { x: game.him.x, z: game.him.z };
-    expect(run(game, 2.7)).toContain('appear');
-    expect(distance(from, game.him)).toBeGreaterThan(0);
-    expect(distance(game.player, game.him)).toBeGreaterThanOrEqual(5);
-    expect(canSee(game.story, game.him, game.player)).toBe(true);
-  });
-
-  it('calms down out of his sight', () => {
-    const game = watched(0);
-    game.scare = 50;
-    place(game.him, 1, 1);
-    expect(canSee(game.story, game.him, game.player)).toBe(false);
-    run(game, 1);
-    expect(game.scare).toBeLessThan(46);
-  });
-});
-
-describe('??? (all of them)', () => {
-  it('changes its brain, and waits a moment each time so the change is fair', () => {
-    const game = newGame('unknown');
-    game.him.change = 0.01;
-    const brains = [brainOf(game)];
-    for (let i = 0; i < 3; i++) {
-      expect(run(game, 0.1)).toContain('change');
-      expect(game.him.wait).toBeGreaterThan(1);
-      brains.push(brainOf(game));
-      Object.assign(game.him, { wait: 0, change: 0.01 });
+    const before = distance(game.player, game.him);
+    const events: GameEvent[] = [];
+    for (let t = 0; t < 1.5; t += DT) {
+      faceHim(game);
+      events.push(...stepGame(game, STILL, DT));
     }
-    expect(brains).toEqual(['hunter', 'statue', 'watcher', 'hunter']);
+    expect(events).toEqual(['spotted']);
+    expect(distance(game.player, game.him)).toBeLessThan(before - 3);
+  });
+
+  it('whispers whenever a finished job makes him jump out, and at no other time', () => {
+    const jumps = (kind: Fright, job: boolean): GameEvent[] => {
+      const game = newGame('unknown');
+      Object.assign(game, { deck: [kind], untilFright: Infinity });
+      place(game.player, 11, 13);
+      look(game, -Math.PI / 2 - game.player.yaw, 0);
+      if (job) {
+        // A machine that bites, right where the player stands.
+        const [machine] = jobs(game);
+        Object.assign(machine!, { x: game.player.x, z: game.player.z, work: 99 });
+        Object.assign(game, { random: () => 0 });
+      } else game.untilFright = 0.01;
+      return run(game, 0.6 + FRIGHTS[kind][0] + FRIGHTS[kind][1] + 0.1).filter((event) => event === 'boo' || event === 'whisper');
+    };
+    for (const kind of ['burst', 'drop', 'dark', 'fine'] as const) {
+      expect(jumps(kind, true), kind).toEqual(['boo', 'whisper']);
+      expect(jumps(kind, false), kind).toEqual(['boo']);
+    }
+    // One that is only a noise under the floor has nobody in it to whisper.
+    expect(jumps('rumble', true)).toEqual([]);
+    // The little jobs at the start, where he is only there for a moment.
+    const calm = createGame(story('unknown'), seeded());
+    const [job] = jobs(calm);
+    Object.assign(calm.player, { x: job!.x, z: job!.z });
+    expect(run(calm, 6)).toEqual(['item', 'boo', 'lunge', 'whisper']);
   });
 });
 
