@@ -6,7 +6,18 @@
  * Called by: accountWatch.ts, ../presentation/ui/{profilePanel,ideasPanel,adminPanel,lobbyRoom}.ts
  * Tested by: social.test.ts, rules-tests/players.rules.test.ts
  */
-import { get, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update } from 'firebase/database';
+import {
+  get,
+  onDisconnect,
+  onValue,
+  push,
+  ref,
+  remove,
+  serverTimestamp,
+  set,
+  update,
+  type DatabaseReference,
+} from 'firebase/database';
 import { getFirebaseAuth, isFirebaseSdkReady } from '../firebase/app';
 import { signInAsGuest } from '../firebase/auth';
 import { cleanLine } from '../games/movie-animator/movieWords';
@@ -132,6 +143,32 @@ export function refuseFriend(me: string, them: string): Promise<void> {
 
 export function removeFriend(me: string, them: string): Promise<void> {
   return update(at('friends'), { [`${me}/${them}`]: null, [`${them}/${me}`]: null });
+}
+
+// ---------------------------------------------------------------- who is online
+
+/**
+ * Shows this player as online to their friends until the page closes. Every page, and every
+ * reconnection, has an entry of its own: closing one of two tabs leaves the player online, and a
+ * dropped connection the database notices late cannot clear the entry of the new one.
+ */
+export function goOnline(uid: string): () => void {
+  let mine: DatabaseReference | null = null;
+  const stop = onValue(at('.info/connected'), (snap) => {
+    if (snap.val() !== true) return;
+    mine = push(at(`online/${uid}`));
+    onDisconnect(mine).remove().catch(() => undefined);
+    set(mine, true).catch((error: unknown) => console.warn('[KANE] could not show as online', error));
+  });
+  return () => {
+    stop();
+    if (mine) remove(mine).catch(() => undefined);
+  };
+}
+
+/** Only the player and their friends may read this. */
+export function watchOnline(uid: string, onChange: (online: boolean) => void): () => void {
+  return onValue(at(`online/${uid}`), (snap) => onChange(snap.exists()), () => onChange(false));
 }
 
 // ---------------------------------------------------------------- suggestions

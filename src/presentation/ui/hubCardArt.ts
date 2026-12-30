@@ -4,6 +4,8 @@
  * Canvas gives real gradients, blur and shadow, so the Phaser cards match the old DOM cards.
  * Each painter returns a canvas the scene turns into a texture.
  */
+import type { Face } from '../../social/faces';
+import { FACE_H, FACE_W } from '../scenes/pickerLayout';
 
 export const HUB_FONT =
   'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -15,6 +17,7 @@ export const HUB_SUBTLE = '#8fa7c2';
 export const HUB_PILL = '#b9d8ff';
 export const HUB_GOLD = '#ffe28a';
 export const HUB_ACCENT = '#7be0ff';
+const HUB_GREEN = '#6dff8f';
 
 /** Pill fills as hex + alpha, for Phaser Graphics. */
 export const PILL_FILL = { color: 0x78b4ff, alpha: 0.13 } as const;
@@ -200,4 +203,49 @@ export function paintTitle(
   ctx.fillStyle = g;
   ctx.fillText(text, pad, height / 2);
   return { canvas, width, height };
+}
+
+/**
+ * The profile pictures in a row: a tile with the character, the name under it and, for whoever is
+ * online, the word for that in green. When they do not all fit, the last place says how many more.
+ */
+export function paintFaces(
+  faces: readonly Face[],
+  places: number,
+  dpr: number,
+  words: { online: string; noName: string },
+): { canvas: HTMLCanvasElement; width: number; height: number } {
+  const shown = faces.length > places ? faces.slice(0, places - 1) : faces;
+  const width = FACE_W * Math.min(faces.length, places);
+  const [canvas, ctx] = makeCanvas(width, FACE_H, dpr);
+  ctx.scale(dpr, dpr);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const fitted = (text: string): string => {
+    if (ctx.measureText(text).width <= FACE_W - 4) return text;
+    const letters = [...text];
+    while (letters.length > 1 && ctx.measureText(`${letters.join('')}…`).width > FACE_W - 4) letters.pop();
+    return `${letters.join('').trimEnd()}…`;
+  };
+  shown.forEach((face, i) => {
+    const x = i * FACE_W + FACE_W / 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.beginPath();
+    ctx.roundRect(x - 23, 0, 46, 46, 12);
+    ctx.fill();
+    ctx.drawImage(face.picture, x - 22, 1, 44, 44);
+    ctx.font = `700 11px ${HUB_FONT}`;
+    ctx.fillStyle = HUB_INK;
+    ctx.fillText(fitted(face.name || words.noName), x, 55);
+    if (!face.online) return;
+    ctx.font = `800 11px ${HUB_FONT}`;
+    ctx.fillStyle = HUB_GREEN;
+    ctx.fillText(fitted(words.online), x, 69);
+  });
+  if (shown.length < faces.length) {
+    ctx.font = `800 15px ${HUB_FONT}`;
+    ctx.fillStyle = HUB_MUTED;
+    ctx.fillText(`+${faces.length - shown.length}`, shown.length * FACE_W + FACE_W / 2, 23);
+  }
+  return { canvas, width, height: FACE_H };
 }
