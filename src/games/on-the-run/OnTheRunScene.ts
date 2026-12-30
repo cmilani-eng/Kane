@@ -23,6 +23,7 @@ import {
   jump,
   moveLane,
   scoreOf,
+  shownLane,
   stepRun,
   type Item,
   type ModeId,
@@ -121,6 +122,33 @@ function drawItem(g: G, item: Item, x: number, y: number, u: number, theme: Them
     g.fillStyle(0xe5484d).fillRect(x - u * 0.45, y - u * 0.34, u * 0.9, u * 0.16);
     g.fillStyle(0xffffff);
     for (const at of [-0.3, 0, 0.3]) g.fillRect(x + (at - 0.07) * u, y - u * 0.34, u * 0.14, u * 0.16);
+    return;
+  }
+  if (item.kind === 'laser') {
+    // A beam from edge to edge of the lane, so that a row of them joins into one line across the road.
+    g.fillStyle(0x2a2f3a);
+    for (const side of [-0.5, 0.5]) g.fillRect(x + side * u - u * 0.03, y - u * 0.3, u * 0.06, u * 0.3);
+    g.fillStyle(0xff2d55, 0.25 + 0.1 * Math.sin(time * 4)).fillRect(x - u * 0.5, y - u * 0.36, u, u * 0.24);
+    g.fillStyle(0xff2d55).fillRect(x - u * 0.5, y - u * 0.285, u, u * 0.09);
+    g.fillStyle(0xffffff, 0.9).fillRect(x - u * 0.5, y - u * 0.255, u, u * 0.03);
+    return;
+  }
+  if (item.kind === 'cart') {
+    // A shop trolley, loaded. While it is still rolling, an arrow above it shows which way.
+    g.fillStyle(0x000000, 0.25).fillEllipse(x, y, u * 0.8, u * 0.14);
+    g.fillStyle(0x1b1f27);
+    for (const side of [-0.24, 0.24]) g.fillCircle(x + side * u, y - u * 0.07, u * 0.07);
+    g.fillStyle(theme.crate).fillRect(x - u * 0.26, y - u * 0.74, u * 0.52, u * 0.3);
+    g.fillStyle(0xc9d1dc).fillRect(x - u * 0.34, y - u * 0.56, u * 0.68, u * 0.42);
+    g.fillStyle(0x6b7686);
+    for (const at of [-0.2, 0, 0.2]) g.fillRect(x + at * u - u * 0.015, y - u * 0.56, u * 0.03, u * 0.42);
+    g.fillRect(x - u * 0.34, y - u * 0.38, u * 0.68, u * 0.03).fillRect(x - u * 0.4, y - u * 0.62, u * 0.8, u * 0.05);
+    const dir = Math.sign(item.lane - shownLane(item));
+    if (dir !== 0) {
+      const ax = x + dir * u * (0.1 + 0.06 * Math.sin(time * 6));
+      g.fillStyle(0xffe14d).fillTriangle(ax + dir * u * 0.2, y - u * 0.98, ax - dir * u * 0.08, y - u * 1.12, ax - dir * u * 0.08, y - u * 0.84);
+      g.fillRect(Math.min(ax - dir * u * 0.3, ax - dir * u * 0.08), y - u * 1.02, u * 0.22, u * 0.08);
+    }
     return;
   }
   // Loot and power-ups float and bob.
@@ -381,7 +409,7 @@ export class OnTheRunScene extends Phaser.Scene {
         runnerDrawn = true;
       }
       const p = P(item.z);
-      drawItem(g, item, cx + (item.lane - 1) * laneW * p, Y(p), laneW * p, theme, this.bob);
+      drawItem(g, item, cx + (shownLane(item) - 1) * laneW * p, Y(p), laneW * p, theme, this.bob);
     }
     if (!runnerDrawn) drawRunner(g, run, runnerX, ground, laneW);
     for (const spark of this.sparks) {
