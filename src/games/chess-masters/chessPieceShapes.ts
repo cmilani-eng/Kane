@@ -29,6 +29,8 @@ const PAWN_BODY = 'M31 79 C37 69 43 62 43 51 L57 51 C57 62 63 69 69 79 Z';
 const PAWN_COLLAR = 'M35 52 Q35 46 42 46 L58 46 Q65 46 65 52 Q58 56 50 56 Q42 56 35 52 Z';
 const QUEEN_SKIRT = 'M30 79 C35 71 36 65 36 59 L64 59 C64 65 65 71 70 79 Z';
 const QUEEN_BAND = 'M36 66 L64 66';
+const QUEEN_CROWN = 'M35 60 L23 27 L39 45 L40 19 L50 42 L60 19 L61 45 L77 27 L65 60 Z';
+const QUEEN_TIPS = [circle(23, 25, 5), circle(40, 17, 5), circle(60, 17, 5), circle(77, 25, 5)];
 
 export const PIECE_SHAPES: Readonly<Record<PieceType, PieceShape>> = {
   [PAWN]: {
@@ -67,11 +69,8 @@ export const PIECE_SHAPES: Readonly<Record<PieceType, PieceShape>> = {
   [QUEEN]: {
     parts: [
       QUEEN_SKIRT,
-      'M35 60 L23 27 L39 45 L40 19 L50 42 L60 19 L61 45 L77 27 L65 60 Z',
-      circle(23, 25, 5),
-      circle(40, 17, 5),
-      circle(60, 17, 5),
-      circle(77, 25, 5),
+      QUEEN_CROWN,
+      ...QUEEN_TIPS,
       PLINTH,
     ],
     lines: [QUEEN_BAND],
@@ -120,15 +119,39 @@ export const AMAZON_QUEEN: PieceShape = {
   },
 };
 
-/** Upgrades you can see in the drawing itself. A piece type has at most one of these. */
-const OWN_DRAWINGS: Partial<Record<UpgradeId, PieceShape>> = { spearhead: SPEAR_PAWN, amazon: AMAZON_QUEEN };
+/** A queen with Cannon Queen: a gold cannon on a wheel stands across her skirt, ready to fire back. */
+export const CANNON_QUEEN: PieceShape = {
+  parts: [QUEEN_SKIRT, QUEEN_CROWN, ...QUEEN_TIPS, PLINTH],
+  gold: {
+    front: ['M20 66 Q16 76 26 79 L80 63 L83 68 L92 65 L85 43 L76 46 L77 51 Z', circle(42, 80, 12)],
+    lines: ['M42 69 L42 91', 'M31 80 L53 80'],
+  },
+};
+
+/** A queen with Pregnant Queen: a big round belly with a gold heart on it. */
+export const PREGNANT_QUEEN: PieceShape = {
+  parts: [QUEEN_SKIRT, QUEEN_CROWN, ...QUEEN_TIPS, PLINTH, circle(50, 67, 20)],
+  gold: { front: ['M50 81 C33 69 38 55 50 62 C62 55 67 69 50 81 Z'] },
+};
+
+/** Upgrades you can see in the drawing itself. A piece with several of these shows the first. */
+const OWN_DRAWINGS: Partial<Record<UpgradeId, PieceShape>> = {
+  spearhead: SPEAR_PAWN,
+  amazon: AMAZON_QUEEN,
+  cannonQueen: CANNON_QUEEN,
+  pregnant: PREGNANT_QUEEN,
+};
+
+/** The upgrade that gives a piece its drawing, if any. */
+const drawnUpgrade = (type: PieceType, upgrades: number): UpgradeId | undefined =>
+  abilitiesOfPiece(upgrades, type).find((id) => OWN_DRAWINGS[id]);
 
 /** The drawing for a piece, given its side's upgrades. */
-export const shapeFor = (type: PieceType, upgrades: number): PieceShape =>
-  abilitiesOfPiece(upgrades, type)
-    .map((id) => OWN_DRAWINGS[id])
-    .find((shape) => shape !== undefined) ?? PIECE_SHAPES[type];
+export function shapeFor(type: PieceType, upgrades: number): PieceShape {
+  const id = drawnUpgrade(type, upgrades);
+  return (id && OWN_DRAWINGS[id]) ?? PIECE_SHAPES[type];
+}
 
 /** The piece's upgrades that its drawing does not show: what the star stands for. */
 export const starredUpgrades = (type: PieceType, upgrades: number): UpgradeId[] =>
-  abilitiesOfPiece(upgrades, type).filter((id) => !OWN_DRAWINGS[id]);
+  abilitiesOfPiece(upgrades, type).filter((id) => id !== drawnUpgrade(type, upgrades));
