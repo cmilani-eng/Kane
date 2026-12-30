@@ -1896,7 +1896,7 @@ export const enGB = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Creep. Find. Escape.',
-  'hub.horror.warning': 'Warning: scary! Ages 6+',
+  'hub.horror.warning': 'Warning: scary! Ages 10+',
   'hub.horror.blurb':
     'Four horror stories in first-person 3D, with monsters that jump out at you. Escape a maze, hide in a closet, get out of a party gone wrong, and keep your scare meter down.',
   'board.why.horror': 'No score: you escape or you are caught',
@@ -1910,6 +1910,18 @@ export const enGB = {
   'horror.level.watching': 'Uneasy',
   'horror.level.unknown': 'Nightmare Factory',
   'horror.fans': 'Only for real horror fans. Most people will not enjoy this one!',
+  'horror.startFan': 'I AM {age} OR 9 AND A REAL HORROR FAN',
+  'horror.static.who': 'For ages 10 and up. If you are 8, you need to be a real horror fan!',
+  'horror.inside.who': 'You do not have to be a horror fan, but you do have to be 10. Nobody younger may come in!',
+  'horror.watching.who': 'Definitely 10 and up. You need to be able to handle jump scares!',
+  'horror.watching.locked': 'The door has locked behind you! Search the room for notes, put the code together and type it into the computer. You have 1:50!',
+  'horror.watching.code': 'Notes for the code',
+  'horror.watching.note': 'You found a note! Each shape has its own number.',
+  'horror.watching.empty': 'No number in here. Only a smile.',
+  'horror.watching.denied': 'WRONG CODE! That cost you 10 seconds.',
+  'horror.watching.gone': 'Where did he go?',
+  'horror.keypad': 'Match the shapes to your notes and type the code',
+  'horror.chore.search': 'Searching',
   'horror.start': 'I AM {age} OR OLDER: START',
   'horror.back': 'BACK',
   'horror.controls':
@@ -1945,7 +1957,7 @@ export const enGB = {
   'horror.watching.story':
     'It is the best party of the year. There is cake, there is music, and there is a clown nobody remembers inviting. He has not blinked yet.',
   'horror.watching.goal':
-    'Get out! Pull the {n} levers in the right order to open the door. The posters on the walls show the order.',
+    'Pull the {n} levers in the right order to open the door. The posters on the walls show the order. Then find the code in the locked room behind it!',
   'horror.watching.found': 'Levers: {n} / {total}',
   'horror.watching.won':
     'You are out in the street. Behind you the party has started again, and every guest is a balloon.',
@@ -3889,7 +3901,7 @@ export const ptBR = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Espreite. Ache. Escape.',
-  'hub.horror.warning': 'Cuidado: dá medo! 6+ anos',
+  'hub.horror.warning': 'Cuidado: dá medo! 10+ anos',
   'hub.horror.blurb':
     'Quatro histórias de terror em primeira pessoa e em 3D, com monstros que pulam em cima de você. Fuja de um labirinto, esconda-se no armário, saia de uma festa que deu errado e controle o medidor de susto.',
   'board.why.horror': 'Sem pontos: você escapa ou é pego',
@@ -3903,6 +3915,18 @@ export const ptBR = {
   'horror.level.watching': 'Inquietante',
   'horror.level.unknown': 'Fábrica de Pesadelos',
   'horror.fans': 'Só para fãs de terror de verdade. A maioria das pessoas não vai gostar desta!',
+  'horror.startFan': 'TENHO {age} OU 9 E SOU FÃ DE TERROR DE VERDADE',
+  'horror.static.who': 'A partir de 10 anos. Se você tem 8, precisa ser fã de terror de verdade!',
+  'horror.inside.who': 'Você não precisa ser fã de terror, mas precisa ter 10 anos. Ninguém mais novo pode entrar!',
+  'horror.watching.who': 'Só a partir de 10 anos mesmo. Você precisa aguentar sustos repentinos!',
+  'horror.watching.locked': 'A porta trancou atrás de você! Procure bilhetes na sala, monte o código e digite no computador. Você tem 1:50!',
+  'horror.watching.code': 'Bilhetes do código',
+  'horror.watching.note': 'Você achou um bilhete! Cada forma tem o seu número.',
+  'horror.watching.empty': 'Nenhum número aqui. Só um sorriso.',
+  'horror.watching.denied': 'CÓDIGO ERRADO! Isso custou 10 segundos.',
+  'horror.watching.gone': 'Para onde ele foi?',
+  'horror.keypad': 'Compare as formas com os bilhetes e digite o código',
+  'horror.chore.search': 'Procurando',
   'horror.start': 'TENHO {age} ANOS OU MAIS: COMEÇAR',
   'horror.back': 'VOLTAR',
   'horror.controls':
@@ -3938,7 +3962,7 @@ export const ptBR = {
   'horror.watching.story':
     'É a melhor festa do ano. Tem bolo, tem música e tem um palhaço que ninguém se lembra de ter convidado. Ele ainda não piscou.',
   'horror.watching.goal':
-    'Saia daí! Puxe as {n} alavancas na ordem certa para abrir a porta. Os cartazes nas paredes mostram a ordem.',
+    'Puxe as {n} alavancas na ordem certa para abrir a porta. Os cartazes nas paredes mostram a ordem. Depois, ache o código na sala trancada atrás dela!',
   'horror.watching.found': 'Alavancas: {n} / {total}',
   'horror.watching.won': 'Você está na rua. Atrás de você a festa recomeçou, e todos os convidados são balões.',
   'horror.watching.lost': 'Agora há mais um balão na festa. Ele é a sua cara.',
@@ -5877,7 +5901,7 @@ export const es = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Acecha. Busca. Escapa.',
-  'hub.horror.warning': 'Aviso: ¡da miedo! 6+ años',
+  'hub.horror.warning': 'Aviso: ¡da miedo! 10+ años',
   'hub.horror.blurb':
     'Cuatro historias de terror en primera persona y en 3D, con monstruos que saltan sobre ti. Escapa de un laberinto, escóndete en un armario, sal de una fiesta que acabó mal y controla el medidor de miedo.',
   'board.why.horror': 'Sin puntos: escapas o te atrapan',
@@ -5891,6 +5915,18 @@ export const es = {
   'horror.level.watching': 'Inquietante',
   'horror.level.unknown': 'Fábrica de Pesadillas',
   'horror.fans': 'Solo para verdaderos fans del terror. ¡A la mayoría no le gustará esta!',
+  'horror.startFan': 'TENGO {age} O 9 Y SOY UN VERDADERO FAN DEL TERROR',
+  'horror.static.who': 'A partir de 10 años. Si tienes 8, ¡tienes que ser un verdadero fan del terror!',
+  'horror.inside.who': 'No hace falta ser fan del terror, pero sí tener 10 años. ¡Nadie más pequeño puede entrar!',
+  'horror.watching.who': 'Solo a partir de 10 años, de verdad. ¡Tienes que aguantar los sustos repentinos!',
+  'horror.watching.locked': '¡La puerta se ha cerrado detrás de ti! Busca notas en la sala, forma el código y escríbelo en el ordenador. ¡Tienes 1:50!',
+  'horror.watching.code': 'Notas del código',
+  'horror.watching.note': '¡Has encontrado una nota! Cada forma tiene su número.',
+  'horror.watching.empty': 'Aquí no hay ningún número. Solo una sonrisa.',
+  'horror.watching.denied': '¡CÓDIGO INCORRECTO! Te ha costado 10 segundos.',
+  'horror.watching.gone': '¿Dónde se ha metido?',
+  'horror.keypad': 'Compara las formas con tus notas y escribe el código',
+  'horror.chore.search': 'Buscando',
   'horror.start': 'TENGO {age} AÑOS O MÁS: EMPEZAR',
   'horror.back': 'VOLVER',
   'horror.controls':
@@ -5927,7 +5963,7 @@ export const es = {
   'horror.watching.story':
     'Es la mejor fiesta del año. Hay tarta, hay música y hay un payaso que nadie recuerda haber invitado. Todavía no ha parpadeado.',
   'horror.watching.goal':
-    '¡Sal de ahí! Tira de las {n} palancas en el orden correcto para abrir la puerta. Los carteles de las paredes muestran el orden.',
+    'Tira de las {n} palancas en el orden correcto para abrir la puerta. Los carteles de las paredes muestran el orden. ¡Después encuentra el código en la sala cerrada que hay detrás!',
   'horror.watching.found': 'Palancas: {n} / {total}',
   'horror.watching.won':
     'Estás en la calle. Detrás de ti la fiesta ha vuelto a empezar, y todos los invitados son globos.',

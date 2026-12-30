@@ -524,7 +524,7 @@ export interface Job {
 }
 
 /** A job that swaps one lot of shapes for another when it is done. Everything outside the two stays. */
-function chore(build: (p: Pieces, was: Pieces, is: Pieces) => void): (kit: Kit) => Job {
+export function chore(build: (p: Pieces, was: Pieces, is: Pieces) => void): (kit: Kit) => Job {
   return (kit) => {
     const all = [pieces(kit, 81), pieces(kit, 82), pieces(kit, 83)] as const;
     build(...all);

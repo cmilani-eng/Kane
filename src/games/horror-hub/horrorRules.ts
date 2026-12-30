@@ -6,7 +6,9 @@
  *  - escape: find the way out of a maze;
  *  - chores: do the housework, and hide in a closet each time the lights go out and he comes in. The
  *            closets are in different places each time, and in the dark he goes by what he hears;
- *  - party:  he goes for the guests, then for you, while you pull the levers in the right order;
+ *  - party:  he goes for the guests, then for you, while you pull the levers in the right order. They
+ *            open a door, and behind it is a little locked room: find the notes in it, put the code
+ *            together and type it into the computer before the time runs out;
  *  - rush:   a few easy jobs, and then a lot of them against the clock. Nothing in it can be
  *            trusted: he jumps out in the middle of it (see FRIGHTS), the building says it is all
  *            over when it is not, and the first way out is him.
@@ -15,7 +17,8 @@
  *             steps out of a screen somewhere ahead when you have left him behind;
  *  - hunter:  walks the rooms, and runs after you when he sees you, until he loses you. In the
  *             house he also goes to look wherever he heard a noise;
- *  - chaser:  catches the guests one by one, then comes for you and never stops;
+ *  - chaser:  comes nearer whenever you do not look, while it is still a party. Then he catches the
+ *             guests one by one, and then he comes for you. They are balloons now, and follow you too;
  *  - watcher: never walks. He appears somewhere he can see you, and looking back fills the meter.
  * The creature in the last story swaps between three of them.
  *
@@ -74,7 +77,7 @@ const FORGOTTEN = 1.2;
 const CHANGE_EVERY = 16;
 const CHANGE_WAIT = 2;
 /**
- * The last story's surprises: the seconds before he shows himself, and how long he then stays. He
+ * The surprises of the party and of the last story: the seconds before he shows himself, and how long he then stays. He
  * cannot hurt you until it is over.
  *  - blink:  while all is still well the lights go out, and he is at the other end of the room;
  *  - rumble: something goes by under the floor, and nothing happens;
@@ -82,7 +85,9 @@ const CHANGE_WAIT = 2;
  *  - drop:   he hangs down from the ceiling, with no warning at all;
  *  - dark:   it goes black, and when the light comes back he is there;
  *  - fine:   the sun comes out and it is all over. Then it is not, and he runs after you;
- *  - door:   the way out opens, and he is what is behind it. The real one is where you came in.
+ *  - door:   the way out opens, and he is what is behind it. The real one is where you came in;
+ *  - stare:  the music stops, and everybody at the party turns to look at you. Then it goes on;
+ *  - gone:   he is not after you any more. He is not anywhere. Then he is round the next corner.
  */
 export const FRIGHTS = {
   blink: [0, 1.9],
@@ -92,21 +97,26 @@ export const FRIGHTS = {
   dark: [2.6, 1.9],
   fine: [4.5, 1.6],
   door: [0, 1.7],
+  stare: [0, 2.6],
+  gone: [5, 0],
 } as const;
 export type Fright = keyof typeof FRIGHTS;
 /** He shows himself, and this many seconds later he goes for your face. */
-const LUNGES_AT: Record<Fright, number> = { blink: 1.2, rumble: 0, burst: 0.32, drop: 0.2, dark: 0.65, fine: 0.25, door: 0.45 };
+const LUNGES_AT: Record<Fright, number> = { blink: 1.2, rumble: 0, burst: 0.32, drop: 0.2, dark: 0.65, fine: 0.25, door: 0.45, stare: 0, gone: 0 };
 /** The same when he has really caught you, and for how long he then has you. */
 const CAUGHT_LUNGE = { at: 0.45, hold: 1.1 };
 /** His mouth takes this long to close round you, at the end. */
 export const SWALLOW = 0.22;
 /** After a fright that ends with him running at you, he waits this long, so that you can see where to go. */
 const LETS_YOU_SEE = 0.45;
-/** The ones that can come at any time, shuffled for each game. */
-const DECK: readonly Fright[] = ['rumble', 'burst', 'burst', 'drop', 'drop', 'dark', 'dark', 'fine'];
-/** Seconds between them: at least, and how much longer it may be. */
-const QUIET = 7;
-const QUIET_EXTRA = 8;
+/** The ones that can come at any time, shuffled for each game, and the seconds between them: at least, and how much longer it may be. */
+const DECKS: Partial<Record<Goal, { deck: readonly Fright[]; quiet: number; extra: number }>> = {
+  rush: { deck: ['rumble', 'burst', 'burst', 'drop', 'drop', 'dark', 'dark', 'fine'], quiet: 7, extra: 8 },
+  party: { deck: ['gone', 'drop', 'dark', 'drop', 'dark'], quiet: 9, extra: 8 },
+};
+/** The party: how long until everybody stares, each time, and not in the last seconds of it. */
+const STARES_EVERY = 5;
+const STARES_BEFORE = 4;
 /** How often shutting down a machine sets one off. */
 const MACHINE_BITES = 0.5;
 /** He comes up this far in front of you. With no room there he waits for you to turn, but not for ever. */
@@ -144,11 +154,40 @@ const CLOSETS_APART = 3;
 const WINDOW_NEAR = [5, 10] as const;
 /** How often he goes to the closet you are in when he has heard nothing. */
 const LUCKY_GUESS = 0.5;
+/** While it is still a party, he comes this near behind your back, and this fast. */
+const CREEPS_UP = 2.4;
+const CREEPS = 1.3;
+/** So do the guests he has caught, for as long as you do not look. */
+const FOLLOWS = 1.7;
+const FOLLOW_SPEED = 0.8;
+/** With this many notes found, the lights go out in the locked room. */
+const DARK_AT = 3;
 /** The party: how long it lasts, how fast the guests run, and how much faster he gets each second he is after you. */
-const PARTY_TIME = 14;
+const PARTY_TIME = 22;
 const GUEST_SPEED = 1.7;
 const AFTER_GUESTS = 2.9;
 const SPEEDS_UP = 0.008;
+/** The locked room: seconds to look through a thing, from how near, and from how near you can type. */
+const SEARCH = 2.6;
+const SEARCH_AT = 1.25;
+const TYPE_AT = 1.8;
+/** How far off the middle of the view the computer may be while you type, as an angle. */
+const TYPE_FACING = 0.8;
+/** What a wrong code takes off the clock, in s. */
+const WRONG_CODE = 10;
+/** Which of the things in the locked room is the computer. The others are where a note can be. */
+export const COMPUTER = 5;
+/** He comes to the little window in its door: how long before the first time, how long he stays, and how long he is gone, at first and at the end. */
+const FIRST_KNOCK = 7;
+export const KNOCK_STAYS = 3.4;
+const KNOCKS_EVERY = [15, 4] as const;
+/** How worked up he looks there, 0..1. */
+const LOOKS_IN = 0.3;
+/**
+ * When the clown has caught you, in s from that moment: until when it is black, until when he only
+ * looks at you, until when he has you, and the end.
+ */
+export const CLOWN = { dark: 1, looks: 3.3, has: 4.3, end: 5.1 };
 /** How many easy jobs there are before the rush. */
 const EASY_JOBS = 3;
 /** What the easy jobs are, as numbers of house chores. */
@@ -157,14 +196,16 @@ const EASY_KINDS = [2, 3, 4];
 export type StoryId = 'static' | 'inside' | 'watching' | 'unknown';
 export type Goal = 'escape' | 'chores' | 'party' | 'rush';
 export type Brain = 'statue' | 'hunter' | 'chaser' | 'watcher';
-/** `calm` is lights on and nobody after you. */
-export type Stage = 'calm' | 'danger';
+/** `calm` is lights on and nobody after you. `locked` is the little room at the end of the party. */
+export type Stage = 'calm' | 'danger' | 'locked';
 
 export interface Story {
   readonly id: StoryId;
   readonly goal: Goal;
   /** The youngest age it is meant for. */
   readonly age: number;
+  /** The youngest age for a real horror fan, where that is younger. */
+  readonly fans?: number;
   /** How scary it is, out of 4: the scare meter on its picture. */
   readonly level: 1 | 2 | 3 | 4;
   readonly brains: readonly Brain[];
@@ -181,7 +222,7 @@ export interface Story {
   readonly fall: number;
   /** He scares you from this far away. */
   readonly reach: number;
-  /** `#` wall, `.` floor, `o` furniture (blocks feet, not eyes), `S` you, `M` him, `I` a job, `D` door, `W` a wall with a window, `E` a wall that is the real way out, `G` guest. */
+  /** `#` wall, `.` floor, `o` furniture (blocks feet, not eyes), `S` you, `M` him, `I` a job, `D` door, `W` a wall with a window, `E` a wall that is the real way out, `G` guest, `,` the locked room, `L` its door from the inside. */
   readonly map: readonly string[];
 }
 
@@ -189,7 +230,8 @@ export const STORIES: readonly Story[] = [
   {
     id: 'static',
     goal: 'escape',
-    age: 6,
+    age: 10,
+    fans: 8,
     level: 1,
     brains: ['statue'],
     items: 0,
@@ -221,7 +263,7 @@ export const STORIES: readonly Story[] = [
   {
     id: 'inside',
     goal: 'chores',
-    age: 8,
+    age: 10,
     level: 2,
     brains: ['hunter'],
     items: 5,
@@ -256,26 +298,26 @@ export const STORIES: readonly Story[] = [
     brains: ['chaser'],
     items: 4,
     work: 0,
-    time: 0,
+    time: 110,
     run: 4.25,
     walk: 4.25,
     rise: 24,
     fall: 8,
     reach: 8,
     map: [
-      '#################',
-      '#S....G...#I....#',
-      '#...o...G.#.###.#',
-      '#.........#...#.#',
-      '#.G..M..o.......#',
-      '#...o...G.#.###.#',
-      '#.........#..I#.#',
-      '####.###.##.#.#.#',
-      '#I...#.....#....#',
-      '#..#...o.#....#.#',
-      '##.###.#.#.##.#.#',
-      '#......#I..#....D',
-      '#################',
+      '#####################',
+      '#S....G...#I....#####',
+      '#...o...G.#.###.#####',
+      '#.........#...#.#####',
+      '#.G..M..o.......#####',
+      '#...o...G.#.###.#####',
+      '#.........#..I#.#####',
+      '####.###.##.#.#.#####',
+      '#I...#.....#....#####',
+      '#..#...o.#....#.#####',
+      '##.###.#.#.##.#.##,,E',
+      '#......#I..#....DL,,#',
+      '#####################',
     ],
   },
   {
@@ -332,6 +374,8 @@ export interface Item extends Point {
   got: boolean;
   /** You are standing at it: a lever moves once each time you walk up. */
   near: boolean;
+  /** The sign on the note hidden in it, if there is one. */
+  readonly note?: number | undefined;
 }
 
 export interface Guest extends Point {
@@ -362,6 +406,11 @@ export type GameEvent =
   /** He goes for your face. */
   | 'lunge'
   | 'trap'
+  /** The door has shut behind you, there was no note in there, that was not the code, and he is at the window. */
+  | 'locked'
+  | 'empty'
+  | 'denied'
+  | 'knock'
   | 'won'
   | 'lost';
 
@@ -397,6 +446,10 @@ export interface Game {
   /** The kinds of the levers, in the order they open the door. */
   readonly order: readonly number[];
   door: Point;
+  /** The locked room: the number that goes with each sign, the signs in the order the computer wants them, and what has been typed. */
+  readonly code: readonly number[];
+  readonly asked: readonly number[];
+  readonly typed: number[];
   /** The surprise going on now: how long it has been, and whether he has shown himself. */
   fright: { readonly kind: Fright; for: number; shown: boolean } | null;
   readonly deck: Fright[];
@@ -420,6 +473,8 @@ export interface MoveInput {
   readonly crouch: boolean;
   /** Half the width of the player's view, so "looking at him" means he is on the screen. */
   readonly halfView: number;
+  /** A number typed at the computer, or -1 to take the last one back. */
+  readonly digit?: number | undefined;
 }
 
 const STEPS = [
@@ -439,7 +494,7 @@ export function tileAt(story: Story, { col, row }: Cell): string {
 
 export function isWall(story: Story, cell: Cell): boolean {
   const tile = tileAt(story, cell);
-  return '#DWE'.includes(tile);
+  return '#DWEL'.includes(tile);
 }
 
 export function isFloor(story: Story, cell: Cell): boolean {
@@ -556,6 +611,21 @@ function moveClosets(story: Story, player: Point, old: readonly Cell[], random: 
   return chosen;
 }
 
+/** What stands in the locked room: the computer straight ahead as you come in, and something to look through at every other wall, in a different place each time. */
+function lockedItems(story: Story, random: () => number): Item[] {
+  const door = middleOf(cellsWith(story, 'L')[0]!);
+  const spots = cellsWith(story, ',').flatMap((cell) => {
+    const { x, z } = middleOf(cell);
+    return STEPS.filter(([c, r]) => tileAt(story, { col: cell.col + c, row: cell.row + r }) === '#').map(([c, r]) => ({ x: x + c * JOB_ASIDE, z: z + r * JOB_ASIDE }));
+  });
+  const kinds = shuffled(Array.from({ length: COMPUTER }, (_, kind) => kind), random);
+  const notes = shuffled(Array.from({ length: COMPUTER }, (_, sign) => (sign < story.items ? sign : undefined)), random);
+  return spots.map((spot) => {
+    const own = spot.z === door.z ? { kind: COMPUTER } : { kind: kinds.pop()!, note: notes.pop() };
+    return { ...spot, ...own, when: 'locked', work: 0, got: false, near: false };
+  });
+}
+
 export function createGame(story: Story, random: () => number = Math.random): Game {
   const spots = cellsWith(story, 'I').map((cell, kind) => {
     const { x, z } = middleOf(cell);
@@ -569,6 +639,9 @@ export function createGame(story: Story, random: () => number = Math.random): Ga
   const items = some(story.items, story.goal === 'chores' ? 'calm' : 'danger');
   if (story.goal === 'rush') items.push(...some(EASY_JOBS, 'calm').map((item, i) => ({ ...item, kind: EASY_KINDS[i]! })));
   const start = middleOf(cellsWith(story, 'S')[0]!);
+  const order = shuffled(items.map((item) => item.kind), random);
+  const party = story.goal === 'party';
+  if (party) items.push(...lockedItems(story, random));
   return {
     story,
     // Facing into the building: the start is always in the top left corner.
@@ -591,11 +664,14 @@ export function createGame(story: Story, random: () => number = Math.random): Ga
     },
     items,
     guests: cellsWith(story, 'G').map((cell) => ({ ...middleOf(cell), yaw: random() * 6, caught: false, goal: null })),
-    order: shuffled(items.map((item) => item.kind), random),
+    order,
     door: middleOf(cellsWith(story, 'D')[0]!),
+    code: party ? order.map(() => Math.floor(random() * 10)) : [],
+    asked: party ? shuffled(order, random) : [],
+    typed: [],
     fright: null,
-    deck: shuffled(DECK, random),
-    untilFright: QUIET,
+    deck: shuffled(DECKS[story.goal]?.deck ?? [], random),
+    untilFright: story.goal === 'party' ? STARES_EVERY : (DECKS[story.goal]?.quiet ?? 0),
     closets: story.goal === 'chores' ? moveClosets(story, start, [], random) : [],
     noise: 'silent',
     stage: story.goal === 'escape' ? 'danger' : 'calm',
@@ -609,10 +685,14 @@ export function createGame(story: Story, random: () => number = Math.random): Ga
 /** The jobs on the list now. The housework stays on it while he is inside. */
 export const jobs = ({ story, items, stage }: Game): Item[] => items.filter((item) => item.when === (story.goal === 'chores' ? 'calm' : stage));
 export const itemsLeft = (game: Game): number => jobs(game).filter((item) => !item.got).length;
+/** The computer in the locked room, while you are in there. */
+const computer = (game: Game): Item | undefined => (game.stage === 'locked' ? jobs(game).find((item) => item.kind === COMPUTER) : undefined);
 export const doorOpen = (game: Game): boolean =>
-  (game.stage === 'danger' || game.story.goal === 'rush') && game.story.goal !== 'chores' && itemsLeft(game) === 0;
+  computer(game)?.got ?? ((game.stage === 'danger' || game.story.goal === 'rush') && game.story.goal !== 'chores' && itemsLeft(game) === 0);
 /** Whether the way out is one. */
-const doorReal = ({ story, stage, door }: Game): boolean => stage === 'danger' && (story.goal !== 'rush' || tileAt(story, cellOf(door)) === 'E');
+const doorReal = ({ story, stage, door }: Game): boolean => stage !== 'calm' && (!cellsWith(story, 'E').length || tileAt(story, cellOf(door)) === 'E');
+/** Whether the time you have left decides it. */
+export const onTheClock = ({ story, stage }: Game): boolean => story.time > 0 && stage === (story.goal === 'party' ? 'locked' : 'danger');
 /** Whether the building looks as if nothing were wrong. */
 export const seemsFine = ({ stage, fright }: Game): boolean => stage === 'calm' || (fright?.kind === 'fine' && !fright.shown);
 /** Whether there is no light at all. */
@@ -626,14 +706,28 @@ export const hidden = (game: Game): boolean => isCloset(game, cellOf(game.player
 
 /** The job you are doing at this moment. */
 export function atWork(game: Game): Item | null {
+  if (game.stage === 'locked') {
+    // They stand close together: the nearest of them.
+    const spot = nearest(game.player, jobs(game).filter((item) => !item.got && item.kind !== COMPUTER));
+    return spot && distance(spot, game.player) < SEARCH_AT ? spot : null;
+  }
   if (!game.story.work || (game.story.goal === 'chores' && game.stage === 'danger')) return null;
   return jobs(game).find((item) => !item.got && distance(item, game.player) < JOB_AT) ?? null;
+}
+/** How many seconds the job you are doing takes. */
+export const workTime = ({ story, stage }: Game): number => (stage === 'locked' ? SEARCH : story.work);
+
+/** Whether you are standing at the computer with its door still shut, and looking at it. */
+export function atComputer(game: Game): boolean {
+  const desk = computer(game);
+  return !!desk && !desk.got && distance(desk, game.player) < TYPE_AT && Math.abs(bearing(game.player, desk)) < TYPE_FACING;
 }
 
 /** How worked up he is, 0..1: how close a statue is, whether a hunter is after you, how long you have stared at a watcher. */
 export function rage(game: Game): number {
   const { him, player } = game;
-  if (game.outcome === 'lost' || (game.fright?.shown && game.stage === 'danger')) return 1;
+  if (game.outcome === 'lost' || (game.fright?.shown && game.stage !== 'calm')) return 1;
+  if (game.stage === 'locked') return LOOKS_IN;
   if (him.wait > 0 || game.stage === 'calm') return 0;
   switch (brainOf(game)) {
     case 'statue':
@@ -672,7 +766,7 @@ function wayToCloset({ story, player, closets }: Game): Point {
 /** Where the arrow points, or null for the parts you have to work out for yourself. */
 export function nextTarget(game: Game): Point | null {
   const { story, player, stage } = game;
-  if (doorOpen(game)) return stage === 'calm' || doorReal(game) ? game.door : null;
+  if (doorOpen(game)) return stage === 'calm' || story.goal === 'party' || doorReal(game) ? game.door : null;
   if (story.goal === 'chores' && stage === 'danger') return hidden(game) ? null : wayToCloset(game);
   if (stage === 'danger' || story.goal === 'party') return null;
   return nearest(player, jobs(game).filter((item) => !item.got));
@@ -725,10 +819,15 @@ function walk(story: Story, who: Point & { yaw: number }, to: Point, speed: numb
   return true;
 }
 
-/** The guests run for wherever is furthest from him. */
-function stepGuests({ story, guests, him, random }: Game, dt: number): void {
+/** The guests run for wherever is furthest from him, and once he has them they come after you when you do not look. */
+function stepGuests({ story, guests, him, player, random }: Game, halfView: number, dt: number): void {
   for (const guest of guests) {
-    if (guest.caught) continue;
+    if (guest.caught) {
+      const seen = Math.abs(bearing(player, guest)) < halfView && canSee(story, guest, player);
+      if (!seen && distance(guest, player) > FOLLOWS) walk(story, guest, player, FOLLOW_SPEED, dt);
+      guest.yaw = Math.atan2(player.x - guest.x, player.z - guest.z);
+      continue;
+    }
     if (!guest.goal || sameCell(guest.goal, cellOf(guest))) {
       const ways = Array.from({ length: 5 }, () => pick(cellsWith(story, ROOM), random));
       guest.goal = ways.reduce((a, b) => (distance(middleOf(b), him) > distance(middleOf(a), him) ? b : a));
@@ -788,8 +887,8 @@ function showsAt({ story, player, fright }: Game, halfView: number, anywhere: bo
 }
 
 function startFright(game: Game, kind: Fright): GameEvent[] {
-  game.fright = { kind, for: 0, shown: false };
-  if (game.stage === 'danger') game.him.here = false;
+  game.fright = { kind, for: 0, shown: kind === 'stare' };
+  if (game.stage !== 'calm') game.him.here = false;
   return kind === 'blink' ? [] : ['omen'];
 }
 
@@ -797,21 +896,24 @@ function startFright(game: Game, kind: Fright): GameEvent[] {
  * His jump at your face, now or when he has caught you (`caught` seconds ago): how long ago he
  * began it, below 0 while he is still about to, and how long he has you before his mouth closes.
  */
-export function lunge({ fright }: Game, caught: number | null): { since: number; hold: number } | null {
-  if (caught !== null) return { since: caught - CAUGHT_LUNGE.at, hold: CAUGHT_LUNGE.hold };
-  if (!fright?.shown) return null;
+export function lunge({ story, fright }: Game, caught: number | null): { since: number; hold: number } | null {
+  if (caught !== null) return story.goal === 'party' ? { since: caught - CLOWN.looks, hold: CLOWN.has - CLOWN.looks - SWALLOW } : { since: caught - CAUGHT_LUNGE.at, hold: CAUGHT_LUNGE.hold };
+  if (!fright?.shown || fright.kind === 'stare') return null;
   const [before, stays] = FRIGHTS[fright.kind];
   const at = LUNGES_AT[fright.kind];
   return { since: fright.for - before - at, hold: stays - at - SWALLOW };
 }
 
-/** Starts the last story's surprises, and sees them through. */
+/** Starts the surprises, and sees them through. */
 function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   const { story, him, player, fright } = game;
-  if (story.goal !== 'rush') return [];
+  const surprises = DECKS[story.goal];
+  if (!surprises) return [];
+  const party = story.goal === 'party';
   if (!fright) {
-    // Nothing comes between you and the last run for the door.
-    if (game.stage === 'calm' || him.wait > 0 || (doorOpen(game) && doorReal(game)) || (game.untilFright -= dt) > 0) return [];
+    if (party && game.stage === 'calm') return game.timer > STARES_BEFORE && (game.untilFright -= dt) <= 0 ? startFright(game, 'stare') : [];
+    // Nothing comes between you and the last run for the door, and at the party not while he is after the others.
+    if (game.stage !== 'danger' || him.wait > 0 || (party && !him.after) || (doorOpen(game) && nextTarget(game)) || (game.untilFright -= dt) > 0) return [];
     const kind = game.deck.shift()!;
     game.deck.push(kind);
     return startFright(game, kind);
@@ -820,7 +922,8 @@ function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   fright.for += dt;
   if (!fright.shown && stays) {
     if (fright.for < before) return [];
-    const waited = fright.for > before + WAITS_FOR_ROOM;
+    // In the locked room there is no time for that.
+    const waited = game.stage === 'locked' || fright.for > before + WAITS_FOR_ROOM;
     const spot = showsAt(game, halfView, waited);
     // With no room for him anywhere, the lights must still come back on.
     if (!spot && waited) game.fright = null;
@@ -831,15 +934,20 @@ function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
     return ['boo'];
   }
   // Whoever stares at a wall is made to look round.
-  if (fright.shown && fright.for < before + TURNS_YOU && Math.abs(bearing(player, him)) > halfView * 0.3) look(game, -bearing(player, him) * Math.min(1, dt * 14), -player.pitch * Math.min(1, dt * 14));
+  if (fright.shown && fright.kind !== 'stare' && fright.for < before + TURNS_YOU && Math.abs(bearing(player, him)) > halfView * 0.3) look(game, -bearing(player, him) * Math.min(1, dt * 14), -player.pitch * Math.min(1, dt * 14));
   if (fright.for < before + stays) {
     const at = before + LUNGES_AT[fright.kind];
-    return fright.shown && fright.for >= at && fright.for - dt < at ? ['lunge'] : [];
+    return lunge(game, null) && fright.for >= at && fright.for - dt < at ? ['lunge'] : [];
   }
   game.fright = null;
-  game.untilFright = QUIET + game.random() * QUIET_EXTRA;
-  him.here = game.stage === 'danger';
-  if (!him.here) return [];
+  game.untilFright = fright.kind === 'stare' ? STARES_EVERY : surprises.quiet + game.random() * surprises.extra;
+  if (game.stage === 'locked') {
+    // The door never opened. He is outside it, where he was.
+    atTheWindow(game);
+    return [];
+  }
+  him.here = game.stage === 'danger' || party;
+  if (game.stage === 'calm') return [];
   if (fright.kind === 'fine' || fright.kind === 'door') {
     Object.assign(him, { brain: story.brains.indexOf('hunter'), memory: MEMORY + LETS_YOU_SEE, change: CHANGE_EVERY, wait: LETS_YOU_SEE, goal: null });
     return fright.kind === 'fine' ? ['spotted'] : ['trap'];
@@ -859,7 +967,8 @@ function stepHim(game: Game, looking: boolean, sees: boolean, input: MoveInput, 
     return events;
   }
   if (game.stage === 'calm') {
-    // At the party he only stands there, and turns to keep looking at you.
+    // At the party he only stands there and looks at you. But never quite where he stood before.
+    if (!looking && distance(him, player) > CREEPS_UP) walk(story, him, player, CREEPS, dt);
     him.yaw = Math.atan2(player.x - him.x, player.z - him.z);
     return events;
   }
@@ -950,7 +1059,8 @@ function stepHim(game: Game, looking: boolean, sees: boolean, input: MoveInput, 
 function scareRate(game: Game, looking: boolean, sees: boolean): number {
   const { story, him, player } = game;
   const near = 1 - distance(him, player) / story.reach;
-  if (!him.here || him.wait > 0 || game.stage === 'calm' || game.fright) return -story.fall;
+  if (!him.here || (him.wait > 0 && game.stage !== 'locked') || game.stage === 'calm' || game.fright) return -story.fall;
+  if (game.stage === 'locked') return game.scare < FRIGHT_MOST ? story.rise * 0.3 : 0;
   if (hidden(game) && near > 0) {
     // Every sound you make in there brings him closer to opening the door.
     if (game.noise !== 'silent') return story.rise * near * 2;
@@ -974,10 +1084,13 @@ function wayIn({ story, player, random }: Game): Point {
   return middleOf(pick(windows.length ? windows : good(cellsWith(story, ROOM), Infinity), random));
 }
 
+/** Outside the door of the locked room, about to look in. */
+const atTheWindow = ({ story, him }: Game): void => void Object.assign(him, middleOf(cellsWith(story, 'L')[0]!), { yaw: Math.PI / 2, here: false, wait: FIRST_KNOCK });
+
 /** Moves the story on when its clock, or its list of jobs, says so. */
 function stepStage(game: Game, dt: number): GameEvent[] {
   const { story, him, player } = game;
-  if (game.stage === 'calm' || !seemsFine(game)) game.timer -= dt;
+  if (game.stage === 'calm' || (!seemsFine(game) && !(game.stage === 'locked' && doorOpen(game)))) game.timer -= dt;
   const arrive = (): GameEvent[] => {
     game.stage = 'danger';
     const from = story.goal === 'party' ? him : story.goal === 'chores' ? wayIn(game) : middleOf(cellsWith(story, 'M')[0]!);
@@ -991,11 +1104,23 @@ function stepStage(game: Game, dt: number): GameEvent[] {
     game.timer = story.goal === 'chores' ? VISIT : story.time;
     // The lights have hardly gone when the floor does.
     if (story.goal === 'rush') game.fright = { kind: 'burst', for: 0.4, shown: false };
+    if (story.goal === 'party') game.untilFright = DECKS.party!.quiet;
     return ['danger'];
   };
   if (game.stage === 'calm') {
     const over = game.timer <= 0 || (story.goal === 'rush' && distance(game.door, player) < NEARLY_HOME);
     return over && (story.goal !== 'rush' || itemsLeft(game) === 0) ? arrive() : [];
+  }
+  if (story.goal === 'party' && game.stage === 'danger' && doorOpen(game) && distance(game.door, player) < DOOR_AT) {
+    // It shuts behind you, and he is on the other side of it.
+    const { x, z } = middleOf(cellsWith(story, 'L')[0]!);
+    game.stage = 'locked';
+    game.door = middleOf(cellsWith(story, 'E')[0]!);
+    game.timer = story.time;
+    Object.assign(player, { x: x + CELL / 2 + PLAYER_RADIUS + 0.05, z, yaw: -Math.PI / 2, pitch: 0 });
+    game.fright = null;
+    atTheWindow(game);
+    return ['locked'];
   }
   if (story.goal === 'rush' && !game.fright && doorOpen(game) && !doorReal(game)) {
     const front = middleOf(closetFront(story, cellOf(game.door)));
@@ -1019,15 +1144,15 @@ function stepStage(game: Game, dt: number): GameEvent[] {
 function stepJobs(game: Game, dt: number): GameEvent[] {
   const { story, player } = game;
   let done = false;
-  if (story.goal === 'party') {
+  if (story.goal === 'party' && game.stage !== 'locked') {
     if (game.stage === 'calm') return [];
-    for (const lever of game.items) {
+    for (const lever of jobs(game)) {
       const near = distance(lever, player) < JOB_AT;
       const arrived = near && !lever.near;
       lever.near = near;
       if (!arrived || lever.got) continue;
-      if (lever.kind !== game.order[game.items.filter((item) => item.got).length]) {
-        for (const item of game.items) item.got = false;
+      if (lever.kind !== game.order[jobs(game).filter((item) => item.got).length]) {
+        for (const item of jobs(game)) item.got = false;
         return ['wrong'];
       }
       done = lever.got = true;
@@ -1037,7 +1162,12 @@ function stepJobs(game: Game, dt: number): GameEvent[] {
     const job = atWork(game);
     if (!job) return [];
     job.work += dt;
-    done = job.got = job.work >= story.work;
+    done = job.got = job.work >= workTime(game);
+    if (done && game.stage === 'locked' && job.note === undefined) {
+      comeToWindow(game);
+      return ['empty'];
+    }
+    if (done && game.stage === 'locked' && jobs(game).filter((item) => item.got && item.note !== undefined).length === DARK_AT) return ['item', ...startFright(game, 'dark')];
   }
   if (!done) return [];
   if (story.goal === 'rush') {
@@ -1049,6 +1179,39 @@ function stepJobs(game: Game, dt: number): GameEvent[] {
     if (game.stage === 'calm' && !game.fright) startFright(game, 'blink');
   }
   return [doorOpen(game) ? 'door' : 'item'];
+}
+
+/** He is about to look in, whether he was only just there or not. */
+const comeToWindow = ({ him }: Game): void => void Object.assign(him, { here: false, wait: 0 });
+
+/** The locked room: what is typed at the computer, and him at the little window in its door. */
+function stepLocked(game: Game, digit: number | undefined, dt: number): GameEvent[] {
+  const { story, him, typed, asked, code } = game;
+  const events: GameEvent[] = [];
+  if (digit !== undefined && atComputer(game)) {
+    if (digit < 0) typed.pop();
+    else typed.push(digit);
+    if (typed.length === asked.length) {
+      if (asked.every((sign, i) => typed[i] === code[sign])) {
+        computer(game)!.got = true;
+        events.push('door');
+      } else {
+        typed.length = 0;
+        game.timer -= WRONG_CODE;
+        comeToWindow(game);
+        events.push('denied');
+      }
+    }
+  }
+  if (game.fright || (him.wait -= dt) > 0) return events;
+  him.here = !him.here;
+  const [first, last] = KNOCKS_EVERY;
+  him.wait = him.here ? KNOCK_STAYS : (last + ((first - last) * Math.max(0, game.timer)) / story.time) * (0.7 + game.random() * 0.6);
+  if (him.here) {
+    game.scare = Math.max(game.scare, Math.min(FRIGHT_MOST, game.scare + FRIGHT_SCARE));
+    events.push('knock');
+  }
+  return events;
 }
 
 export function stepGame(game: Game, input: MoveInput, dt: number): GameEvent[] {
@@ -1063,20 +1226,21 @@ export function stepGame(game: Game, input: MoveInput, dt: number): GameEvent[] 
     return [...events, 'won'];
   }
   events.push(...stepStage(game, dt), ...stepFright(game, input.halfView, dt));
+  if (game.stage === 'locked') events.push(...stepLocked(game, input.digit, dt));
 
   const sight = story.goal !== 'chores' ? SIGHT : player.crouched ? SIGHT_CROUCHED : SIGHT_DARK;
   const sees = him.here && !hidden(game) && distance(him, player) < sight && canSee(story, him, player);
   const looking = sees && Math.abs(bearing(player, him)) < input.halfView;
   if (looking && him.unseen > FORGOTTEN && him.wait <= 0 && !game.fright && game.stage === 'danger') events.push('seen');
   him.unseen = looking ? 0 : him.unseen + dt;
-  if (him.here && !game.fright) events.push(...stepHim(game, looking, sees, input, dt));
-  if (game.stage === 'danger') stepGuests(game, dt);
+  if (him.here && !game.fright && game.stage !== 'locked') events.push(...stepHim(game, looking, sees, input, dt));
+  if (game.stage === 'danger') stepGuests(game, input.halfView, dt);
 
   game.scare = Math.max(0, Math.min(MAX_SCARE, game.scare + scareRate(game, looking, sees) * dt));
   const brain = brainOf(game);
   // A statue cannot so much as lift a hand until he thaws, so you can squeeze past.
   const canTouch = him.here && him.wait <= 0 && !game.fright && game.stage === 'danger' && !hidden(game) && brain !== 'watcher' && !(brain === 'statue' && him.stare > 0);
-  const late = story.time > 0 && game.stage === 'danger' && game.timer <= 0;
+  const late = onTheClock(game) && game.timer <= 0;
   if ((canTouch && distance(him, player) < TOUCH_AT) || late || game.scare >= MAX_SCARE) {
     game.scare = MAX_SCARE;
     game.outcome = 'lost';

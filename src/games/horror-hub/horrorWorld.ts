@@ -11,7 +11,8 @@ import { makeFactory, type Factory } from './horrorFactory';
 import { lit, mesh, moving, texture } from './horrorHeads';
 import { makeKit, pieces, type Kit } from './horrorKit';
 import { crates, makeCloset, makeDoor, makeJob, makeWindows, paintDoor, television, type Closet, type Job, type Windows } from './horrorProps';
-import { hasPicture, makeRooms, PICTURE, SIDES, WALL_H, type Rooms } from './horrorRooms';
+import { makeLocked, makeLockedJob } from './horrorLocked';
+import { hasPicture, HATCH, makeRooms, PICTURE, SIDES, WALL_H, type Rooms } from './horrorRooms';
 import {
   ahead,
   bearing,
@@ -21,6 +22,7 @@ import {
   CELL,
   cellsWith,
   closetFront,
+  CLOWN,
   distance,
   doorOpen,
   dread,
@@ -110,6 +112,8 @@ interface Leap {
 /** From this far his mouth fills the screen, in m, and from this far for someone who has asked for less movement. */
 const FACE_TO_FACE = 0.3;
 const FACE_TO_FACE_CALM = 0.95;
+/** The clown's whole face is meant to be seen. */
+const CLOWN_TO_FACE = 0.42;
 
 function freeAll(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -194,6 +198,8 @@ export class HorrorWorld {
   private eye = EYE_H;
   /** When the windows broke. */
   private brokeAt = 0;
+  /** Whether the player was in the locked room a frame ago. */
+  private locked = false;
   /** How worked up he looks: it follows the rules' number, but never jumps. */
   private mood = 0;
   private readonly spot = new THREE.Object3D();
@@ -335,11 +341,12 @@ export class HorrorWorld {
     const doorParts = new THREE.Group();
     doorParts.add(panel, mesh(new THREE.BoxGeometry(0.5, 0.16, 0.12), doorLamp, 0, rooms ? 2.68 : 2.62, 0.03), doorLight);
     root.add(doorParts);
+    if (story.goal === 'party') root.add(makeLocked(kit, story));
 
     // The jobs, each with a glow that shows across a dark room.
     const glowMap = texture(paintGlow());
     const todo = game.items.map((item) => {
-      const job = makeJob(kit, story.id, item);
+      const job = item.when === 'locked' ? makeLockedJob(kit, game, item) : makeJob(kit, story.id, item);
       job.group.position.set(item.x, 0, item.z);
       // Its back to the wall it stands against.
       const { x, z } = middleOf({ col: Math.floor(item.x / CELL), row: Math.floor(item.z / CELL) });
@@ -658,11 +665,16 @@ export class HorrorWorld {
     this.camera.updateProjectionMatrix();
     this.lean += ((hidden(game) && caught === null ? 1 : 0) - this.lean) * Math.min(1, dt * 4);
     this.camera.translateX(-0.3 * this.lean);
-    const leap = b.factory ? this.leap(game, caught, calm) : null;
+    const party = story.goal === 'party';
+    const clown = party && caught !== null;
+    const leap = !clown && (b.factory || party) ? this.leap(game, caught, calm) : null;
     // Before he jumps, and when it is all over, there is nothing to see of him but his eyes.
-    const black = lightsOut(game) || (!!leap && caught !== null && leap.near === 0);
+    const black = clown || lightsOut(game) || (!!leap && caught !== null && leap.near === 0);
     this.light(b, game, time, caught !== null, calm, black);
-    this.shut = Math.max(leap?.shut ?? 0, this.shut - dt * 3.5);
+    // The door of the locked room shuts behind you: a moment of nothing at all.
+    const locked = party && game.stage === 'locked';
+    this.shut = locked && !this.locked ? 1 : Math.max(leap?.shut ?? 0, this.shut - dt * 3.5);
+    this.locked = locked;
     (this.film.material as THREE.ShaderMaterial).uniforms.shut!.value = this.shut;
 
     if (caught === null) this.stage(b, game, time, calm);
@@ -674,12 +686,19 @@ export class HorrorWorld {
     b.him.group.position.set(him.x, 0, him.z);
     b.him.group.rotation.set(0, him.yaw, 0);
     const sunk = caught === null ? this.showHim(b, game, calm) : 0;
-    if (caught !== null && leap) this.comeClose(b, game, time, 0, true);
+    if (caught !== null && (leap || clown)) this.comeClose(b, game, time, 0, true);
     if (leap) this.jumpAt(b, player.yaw, leap, time, calm);
-    const mouth = leap ? leap.near * (1 - leap.shut) : undefined;
-    b.him.animate(time, { walking: him.walking && caught === null, brain, rage: this.mood, dark: black, to: this.camera.getWorldPosition(this.eyes), sunk, open: mouth });
+    const has = clown ? this.clownHas(caught, time, calm) : null;
+    const mouth = has?.open ?? (leap ? leap.near * (1 - leap.shut) : undefined);
+    // At the party he is a clown until he is after you.
+    const bare = clown || locked || (party && him.after > 0);
+    const walking = caught === null && him.walking && !fright;
+    b.him.animate(time, { walking, brain, rage: has ? 0.1 : this.mood, dark: has ? has.light === 0 : black, to: this.camera.getWorldPosition(this.eyes), sunk, open: mouth, bare });
     if (leap) this.bring(b, leap, calm);
-    if (caught !== null && !leap) this.comeClose(b, game, time, caught, calm);
+    if (caught !== null && !leap && !clown) this.comeClose(b, game, time, caught, calm);
+    if (has) this.holdFace(b, has.away, has.aside, has.roll);
+    const looksIn = locked && caught === null && !fright;
+    if (looksIn) this.lookIn(b, game);
     // From low down in front of him, so the shadows on his face run the wrong way.
     const front = b.him.group.rotation.y;
     b.himLight.position.set(b.him.group.position.x + Math.sin(front) * 0.85, 0.75, b.him.group.position.z + Math.cos(front) * 0.85);
@@ -690,6 +709,12 @@ export class HorrorWorld {
       b.himLight.intensity = LUNGE_LIGHT * leap.near * (1 - leap.shut);
       this.torch.intensity *= 1 - 0.88 * leap.near;
     }
+    if (has) {
+      b.him.group.visible = has.away > 0;
+      b.himLight.position.copy(this.eyes).addScaledVector(this.camera.getWorldDirection(this.spot.position), 0.12).y -= 0.34;
+      b.himLight.intensity = has.light;
+    }
+    if (looksIn) b.himLight.position.set(him.x + CELL / 2 + 0.25, HATCH.y - 0.35, him.z);
     // A pale light in his mouth: in his own red it would look like blood.
     if (story.id === 'unknown') b.himLight.color.set(leap?.near ? 0xd8dcc8 : BRAIN_LIGHT[brain]);
 
@@ -708,17 +733,18 @@ export class HorrorWorld {
     b.jobs.forEach(({ job, glow }, i) => {
       const item = game.items[i]!;
       job.group.visible = now.includes(item);
-      glow.visible = job.group.visible && !item.got && !black && (game.stage === 'danger' ? story.goal !== 'chores' : story.goal !== 'party');
+      glow.visible = job.group.visible && !item.got && !black && (game.stage === 'calm' ? story.goal !== 'party' : story.goal !== 'chores');
       job.set(item.got);
       job.animate(time);
     });
+    const stares = fright?.kind === 'stare';
     b.guests.forEach((guest, i) => {
       const { x, z, yaw, caught: gone } = game.guests[i]!;
       guest.group.position.set(x, 0, z);
-      guest.group.rotation.y = gone ? 0 : yaw;
+      guest.group.rotation.y = stares ? Math.atan2(player.x - x, player.z - z) : yaw;
       // One who runs right through you would fill the view with the inside of his head.
       guest.group.visible = distance(guest.group.position, player) > 0.6;
-      guest.animate(time, game.stage === 'danger', gone);
+      guest.animate(time, game.stage === 'danger', gone, stares);
     });
     for (const { closet, doors } of b.closets) closet.animate(distance(doors, player), game.stage === 'danger');
     const open = doorOpen(game);
@@ -829,6 +855,58 @@ export class HorrorWorld {
     };
   }
 
+  /**
+   * The clown has you. First it is only dark. Then his face comes out of it, the wrong way up, and
+   * comes round to yours without a sound; his mouth opens, and goes on opening, until you can see
+   * who is in there. Then he screams. `away` is how far his face is, `aside` where on the screen,
+   * and `light` how much there is to see him by.
+   */
+  private clownHas(caught: number, time: number, calm: boolean): { away: number; aside: number; roll: number; open: number; light: number } {
+    const { smoothstep, lerp } = THREE.MathUtils;
+    const { dark, looks, has } = CLOWN;
+    if (caught < dark) return { away: 0, aside: 0, roll: 0, open: 0, light: 0 };
+    // Nothing is left but eyes, going back into the dark.
+    if (caught >= has) return { away: 0.55 + (caught - has) * 1.6, aside: 0, roll: 0, open: 0.1, light: 0 };
+    const u = (caught - dark) / (looks - dark);
+    if (u < 1) {
+      // His head comes round in three clicks.
+      const clicks = [0.36, 0.46, 0.56].reduce((sum, at) => sum + smoothstep(u, at, at + 0.035), 0) / 3;
+      return { away: lerp(0.72, 0.55, smoothstep(u, 0.1, 0.9)), aside: lerp(0.07, 0, clicks), roll: 2.3 * (1 - clicks) + 0.03 * Math.sin(time * 1.9), open: smoothstep(u, 0.6, 0.94), light: 0.8 * smoothstep(u, 0, 0.3) };
+    }
+    const since = caught - looks;
+    const near = Math.min(1, since / (calm ? 0.6 : 0.09)) ** 2;
+    const hit = calm ? 0 : 0.4 + Math.exp(-since * 4);
+    this.camera.position.x += Math.sin(time * 37) * 0.018 * hit;
+    this.camera.position.y += Math.sin(time * 43 + 1) * 0.022 * hit;
+    this.camera.fov = this.fov + (calm ? 0 : 14 * near);
+    this.camera.updateProjectionMatrix();
+    return { away: lerp(0.55, calm ? 0.5 : 0.36 - since * 0.05, near), aside: 0, roll: Math.sin(time * 31) * 0.16 * hit, open: 1, light: lerp(0.8, 1.6, near) };
+  }
+
+  /** Puts his face straight in front of your eyes, `away` m from them, and as crooked as `roll` says. */
+  private holdFace(b: Building, away: number, aside: number, roll: number): void {
+    const { group } = b.him;
+    this.camera.updateMatrixWorld(true);
+    const { x, z } = this.camera.getWorldDirection(this.spot.position);
+    group.rotation.set(0, Math.atan2(-x, -z), 0);
+    group.rotateZ(roll);
+    group.updateMatrixWorld(true);
+    const head = b.him.face('hunter').getWorldPosition(new THREE.Vector3());
+    // The middle of his face, with his mouth as well as his eyes in the picture.
+    const to = this.camera.localToWorld(new THREE.Vector3(aside, 0.045 * Math.cos(roll), -away));
+    group.position.add(to.sub(head));
+    group.updateMatrixWorld(true);
+  }
+
+  /** His face at the little window in the door of the locked room, until it sinks out of sight. */
+  private lookIn(b: Building, { him }: Game): void {
+    const { group } = b.him;
+    group.updateMatrixWorld(true);
+    const head = b.him.face('hunter').getWorldPosition(new THREE.Vector3());
+    const sinks = THREE.MathUtils.smoothstep(0.8 - him.wait, 0, 0.8) * 0.6;
+    group.position.add(new THREE.Vector3(him.x + CELL / 2 - 0.13, HATCH.y - sinks, him.z).sub(head));
+  }
+
   /** Turns him to you and throws the camera about as he hits you. */
   private jumpAt(b: Building, yaw: number, { near, shut, since }: Leap, time: number, calm: boolean): void {
     if (near > 0) b.him.group.rotation.y = yaw;
@@ -845,17 +923,19 @@ export class HorrorWorld {
   /** Moves him so that his mouth, and not his feet, is in front of your eyes. */
   private bring(b: Building, { near, shut, since }: Leap, calm: boolean): void {
     if (near <= 0) return;
+    const clown = !b.factory;
     b.him.group.updateMatrixWorld(true);
     const mouth = b.him.face('hunter').getWorldPosition(this.spot.position);
-    const far = calm ? FACE_TO_FACE_CALM : FACE_TO_FACE - Math.min(0.1, since * 0.09) - shut * 0.42;
+    const far = calm ? FACE_TO_FACE_CALM : clown ? CLOWN_TO_FACE - Math.min(0.08, since * 0.07) : FACE_TO_FACE - Math.min(0.1, since * 0.09) - shut * 0.42;
     const to = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(far).add(this.camera.position);
+    if (clown) to.y += 0.045 * Math.cos(b.him.group.rotation.z);
     b.him.group.position.addScaledVector(to.sub(mouth), near);
   }
 
   /** Where a fright puts him: up through the floor, down from the ceiling, or straight at you. Returns how deep he stands. */
   private showHim(b: Building, game: Game, calm: boolean): number {
     const { fright, him, player } = game;
-    if (!fright?.shown || !b.factory || fright.kind === 'blink') return 0;
+    if (!fright?.shown || fright.kind === 'blink' || fright.kind === 'stare') return 0;
     const since = fright.for - FRIGHTS[fright.kind][0];
     const quick = Math.min(1, since / (calm ? 0.5 : 0.2));
     const out = 1 - (1 - quick) ** 3;
@@ -868,7 +948,8 @@ export class HorrorWorld {
       return 0.2;
     }
     if (fright.kind === 'drop') {
-      group.position.y = WALL_H + 2.2 - out * 1.9;
+      // Out of the roof as far as his face, and the clown is taller.
+      group.position.y = WALL_H + (b.factory ? 2.2 : 2.75) - out * 1.9;
       group.rotation.z = Math.PI;
       return 0.3;
     }

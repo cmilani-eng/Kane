@@ -27,6 +27,8 @@ import partyWallBumpsUrl from './watching/wall-bumps.webp';
 export const WALL_H = 3;
 /** A picture on a wall: how wide and how high it is, and how high it hangs. */
 export const PICTURE = { w: 0.86, h: 1.08, y: 1.68 };
+/** The little window in the door of the locked room: half as wide and high as this, round this height. */
+export const HATCH = { wide: 0.23, tall: 0.23, y: 1.62 };
 export const SIDES = [
   [0, -1],
   [1, 0],
@@ -316,8 +318,9 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
       /** A piece of this wall: its middle along it and up it, and half its size. */
       const part = (a: number, y: number, wide: number, tall: number): void =>
         flat.put([x + right[0]! * a, y, z + right[2]! * a], right, [0, 1, 0], [shift + (a - wide) / CELL + 0.5, (y - tall) / WALL_H, shift + (a + wide) / CELL + 0.5, (y + tall) / WALL_H], 0, wide, tall);
-      if (window) {
-        const [w, low, high] = [WINDOW.wide, WINDOW.y - WINDOW.tall, WINDOW.y + WINDOW.tall];
+      const hole = window ? WINDOW : tileAt(story, cell) === ',' && tileAt(story, face.wall) === 'L' ? HATCH : null;
+      if (hole) {
+        const [w, low, high] = [hole.wide, hole.y - hole.tall, hole.y + hole.tall];
         const beside = (CELL / 2 - w) / 2;
         for (const s of [-1, 1]) part(s * (w + beside), WALL_H / 2, beside, WALL_H / 2);
         part(0, low / 2, w, low / 2);
@@ -352,7 +355,7 @@ export function makeRooms(story: Story, order: readonly number[], kit: Kit): Roo
           p.put(stuff, colour, chunk(0.07, h + 0.14, 0.045, 0.012), s * (w / 2 + 0.03), y, 0.022);
         }
         canvases[n]!.put([x + dx * 0.022, y, z + dz * 0.022], right, [0, 1, 0], all, 0, w / 2, h / 2);
-      } else if (tileAt(story, face.wall) === '#' && tileAt(story, cell) !== 'I') BY_WALL[id](p, (k) => chance(cell, side * 31 + k));
+      } else if (tileAt(story, face.wall) === '#' && !'I,'.includes(tileAt(story, cell))) BY_WALL[id](p, (k) => chance(cell, side * 31 + k));
     }
     for (const old of [walls, along, shades, ...hanging]) {
       if (!old) continue;

@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { chunk } from './horrorKit';
 import {
+  atComputer,
   atWork,
   bearing,
   brainOf,
@@ -11,6 +12,7 @@ import {
   cellsWith,
   closetFront,
   closetPlaces,
+  COMPUTER,
   createGame,
   distance,
   doorOpen,
@@ -27,6 +29,7 @@ import {
   MAX_SCARE,
   middleOf,
   nextTarget,
+  onTheClock,
   PLAYER_SPEED,
   rage,
   RUN_SPEED,
@@ -76,11 +79,13 @@ const faceHim = (game: Game): void => look(game, -bearing(game.player, game.him)
 describe('the stories', () => {
   it('have the ages and scare levels that were asked for', () => {
     expect(STORIES.map((s) => [s.id, s.age, s.level])).toEqual([
-      ['static', 6, 1],
-      ['inside', 8, 2],
+      ['static', 10, 1],
+      ['inside', 10, 2],
       ['watching', 10, 3],
       ['unknown', 10, 4],
     ]);
+    // Only the first lets anyone younger in, if they are a real horror fan.
+    expect(STORIES.map((s) => s.fans)).toEqual([8, undefined, undefined, undefined]);
   });
 
   it('each have a goal of their own', () => {
@@ -92,7 +97,7 @@ describe('the stories', () => {
     s.map.forEach((line, row) => {
       expect(line).toHaveLength(width);
       for (const col of [0, width - 1]) expect(isWall(s, { col, row })).toBe(true);
-      expect(line).toMatch(/^[#.oSMIDWEG]+$/);
+      expect(line).toMatch(/^[#.oSMIDWEGL,]+$/);
     });
     for (const line of [s.map[0]!, s.map.at(-1)!]) expect(line).toMatch(/^[#W]+$/);
     for (const tile of 'SMD') expect(cellsWith(s, tile)).toHaveLength(1);
@@ -343,10 +348,10 @@ describe("He's Watching: the party", () => {
     const game = createGame(story('watching'), seeded());
     const from = { x: game.him.x, z: game.him.z };
     place(game.player, 5, 3);
-    expect(run(game, 12)).toEqual([]);
+    expect(run(game, 4.9)).toEqual([]);
     expect(distance(from, game.him)).toBe(0);
     expect(game.scare).toBe(0);
-    expect(run(game, 3)).toEqual(['danger']);
+    expect(run(game, 17.2)).toEqual(['omen', 'omen', 'danger']);
   });
 
   it('has him catch every guest first, and only then come for the player', () => {
@@ -382,13 +387,181 @@ describe("He's Watching: the party", () => {
     expect(nextTarget(game)).toBeNull();
     expect(pull(d)).toEqual(['door']);
     expect(nextTarget(game)).toBe(game.door);
+    // It is not the way out yet: there is a room behind it.
     Object.assign(game.player, { x: game.door.x - 2, z: game.door.z });
-    expect(run(game, 0.1)).toEqual(['won']);
+    expect(run(game, 0.1)).toEqual(['locked']);
   });
 
   it('has a different order from one go to the next', () => {
     const orders = [1, 2, 3, 4, 5].map((seed) => newGame('watching', seed * 7919).order.join());
     expect(new Set(orders).size).toBeGreaterThan(1);
+  });
+});
+
+describe("He's Watching: what is wrong with him", () => {
+  it('has everybody stop and stare now and then, while it is still a party', () => {
+    const game = createGame(story('watching'), seeded());
+    const events = run(game, 21.5);
+    expect(events).toEqual(['omen', 'omen']);
+    expect([game.stage, game.outcome, game.him.here]).toEqual(['calm', 'playing', true]);
+  });
+
+  it('brings him nearer behind your back, but not while you look, and never within reach', () => {
+    const game = createGame(story('watching'), seeded());
+    place(game.player, 5, 1);
+    game.him.wait = 0;
+    game.untilFright = 1000;
+    const from = distance(game.him, game.player);
+    faceHim(game);
+    run(game, 3);
+    expect(distance(game.him, game.player)).toBe(from);
+    look(game, Math.PI, 0);
+    run(game, 12);
+    expect(distance(game.him, game.player)).toBeLessThan(2.45);
+    expect(distance(game.him, game.player)).toBeGreaterThan(2.3);
+  });
+
+  it('jumps out only once he is after you, and lets you go again', () => {
+    const game = newGame('watching');
+    // Nobody left but you, somewhere he would need a while to reach.
+    for (const guest of game.guests) guest.caught = true;
+    const seen = new Set<string>();
+    for (let t = 0; t < 120; t += DT) {
+      // Kept out of his hands: it is the surprises that are on trial.
+      if (!game.fright && distance(game.him, game.player) < 3) place(game.him, 15, 9);
+      const events = stepGame(game, STILL, DT);
+      expect(game.outcome).toBe('playing');
+      if (events.includes('omen')) seen.add(game.fright!.kind);
+      if (events.includes('boo')) expect(distance(game.him, game.player)).toBeLessThan(2.6);
+      game.scare = 0;
+    }
+    expect([...seen].sort()).toEqual(['dark', 'drop', 'gone']);
+  });
+
+  it('has the balloons come after you, until you look round', () => {
+    const game = newGame('watching');
+    game.him.wait = Infinity;
+    place(game.player, 2, 5);
+    const [guest] = game.guests;
+    guest!.caught = true;
+    place(guest!, 7, 5);
+    look(game, -bearing(game.player, guest!), 0);
+    run(game, 2);
+    expect(distance(guest!, game.player)).toBe(15);
+    look(game, Math.PI, 0);
+    run(game, 20);
+    expect(distance(guest!, game.player)).toBeLessThan(2.5);
+    expect(game.outcome).toBe('playing');
+  });
+});
+
+describe("He's Watching: the locked room", () => {
+  const locked = (seed = 5): Game => {
+    const game = newGame('watching', seed);
+    game.him.wait = Infinity;
+    for (const item of jobs(game)) item.got = true;
+    Object.assign(game.player, { x: game.door.x - 2, z: game.door.z });
+    expect(run(game, 0.01)).toEqual(['locked']);
+    return game;
+  };
+  const spot = (game: Game, find: (item: Game['items'][number]) => boolean) => jobs(game).find(find)!;
+  /** Stands in front of something, a step into the room from it, and looks at it. */
+  const goTo = (game: Game, { x, z }: { x: number; z: number }): void => {
+    const middle = { x: 57, z: 33 };
+    const far = Math.hypot(middle.x - x, middle.z - z);
+    Object.assign(game.player, { x: x + ((middle.x - x) / far) * 0.9, z: z + ((middle.z - z) / far) * 0.9 });
+    look(game, -bearing(game.player, { x, z }), 0);
+  };
+  const type = (game: Game, digits: readonly number[]): GameEvent[] => digits.flatMap((digit) => stepGame(game, { ...STILL, digit }, DT)).filter((event) => event !== 'knock');
+  const answer = (game: Game): number[] => game.asked.map((sign) => game.code[sign]!);
+
+  it('gives you 1:50, with nothing to do until you walk up to something', () => {
+    const game = locked();
+    expect(game.timer).toBeCloseTo(110, 0);
+    expect([onTheClock(game), doorOpen(game), nextTarget(game), atWork(game), atComputer(game)]).toEqual([true, false, null, null, false]);
+    expect(isFloor(game.story, cellOf(game.player))).toBe(true);
+    expect(jobs(game)).toHaveLength(6);
+  });
+
+  it('can be walked all round, to everything in it and out of the door', () => {
+    const game = locked();
+    for (const to of [...jobs(game), { ...game.door, kind: -1 }]) {
+      game.him.wait = Infinity;
+      for (let t = 0; t < 6 && distance(game.player, to) > (to.kind < 0 ? 2.4 : 1.2); t += DT) {
+        look(game, -bearing(game.player, to), 0);
+        // Round whatever is in the way.
+        stepGame(game, { ...STILL, ahead: 1, side: Math.sin(t * 2) * 0.6 }, DT);
+      }
+      expect(distance(game.player, to)).toBeLessThan(to.kind < 0 ? 2.41 : 1.21);
+    }
+  });
+
+  it('has a note for every sign, and one place with nothing in it but trouble', () => {
+    const game = locked();
+    game.him.wait = 1000;
+    const found: GameEvent[] = [];
+    for (const item of jobs(game).filter(({ kind }) => kind !== COMPUTER)) {
+      goTo(game, item);
+      expect(atWork(game)).toBe(item);
+      const events = run(game, 2.7);
+      const third = item.note !== undefined && found.filter((event) => event === 'item').length === 2;
+      expect(events).toEqual(item.note === undefined ? ['empty', 'knock'] : third ? ['item', 'omen'] : ['item']);
+      found.push(...events);
+      if (third) {
+        // He was in there with you. Then he never was.
+        expect(lightsOut(game)).toBe(true);
+        expect(run(game, 5)).toEqual(['boo', 'lunge']);
+        expect([game.outcome, game.him.here, isWall(game.story, cellOf(game.him))]).toEqual(['playing', false, true]);
+      }
+      game.him.wait = 1000;
+    }
+    expect(found.filter((event) => event === 'item')).toHaveLength(4);
+    expect(jobs(game).flatMap(({ note }) => note ?? []).sort()).toEqual([0, 1, 2, 3]);
+    expect(doorOpen(game)).toBe(false);
+  });
+
+  it('opens for the code only, typed at the computer in the order it wants', () => {
+    const game = locked();
+    const right = answer(game);
+    expect(type(game, right)).toEqual([]);
+    expect(game.typed).toEqual([]);
+    goTo(game, spot(game, ({ kind }) => kind === COMPUTER));
+    expect(atComputer(game)).toBe(true);
+    type(game, [right[0]!, 5, -1]);
+    expect(game.typed).toEqual([right[0]]);
+    expect(type(game, right.slice(1))).toEqual(['door']);
+    expect(nextTarget(game)).toBe(game.door);
+    // The clock has stopped, and it is won by walking out.
+    const left = game.timer;
+    expect(run(game, 3)).not.toContain('won');
+    expect(game.timer).toBe(left);
+    Object.assign(game.player, { x: game.door.x - 2, z: game.door.z });
+    expect(run(game, 0.01)).toEqual(['won']);
+  });
+
+  it('takes ten seconds for a wrong code, and he comes to look', () => {
+    const game = locked();
+    goTo(game, spot(game, ({ kind }) => kind === COMPUTER));
+    const left = game.timer;
+    const wrong = answer(game).map((digit) => (digit + 1) % 10);
+    expect(type(game, wrong)).toEqual(['denied']);
+    expect(left - game.timer).toBeCloseTo(10, 0);
+    expect([game.typed, game.him.here]).toEqual([[], true]);
+  });
+
+  it('ends when the time does, and not before, however often he looks in', () => {
+    const game = locked();
+    game.him.wait = 7;
+    const events = run(game, 109);
+    expect(events).not.toContain('lost');
+    expect(events.filter((event) => event === 'knock').length).toBeGreaterThan(5);
+    expect(run(game, 2)).toContain('lost');
+  });
+
+  it('has another code from one go to the next, in other places', () => {
+    const games = [1, 2, 3, 4, 5].map((seed) => locked(seed * 7919));
+    expect(new Set(games.map((game) => answer(game).join())).size).toBe(5);
+    expect(new Set(games.map((game) => jobs(game).map(({ kind }) => kind).join())).size).toBeGreaterThan(2);
   });
 });
 
