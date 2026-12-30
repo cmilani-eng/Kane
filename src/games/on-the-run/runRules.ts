@@ -33,10 +33,10 @@ export interface ModeSpec {
 export const MODES: Record<ModeId, ModeSpec> = {
   // The owner's order of speeds: Crown Jewels fastest, Electronics second, Shop slowest. The gap
   // grows with the speed so that rows never come too quickly to react to (see the pace test):
-  // at the start they are 0.81 s apart in Shop, 0.54 s in Electronics and 0.44 s in Crown Jewels.
+  // at the start they are 0.81 s apart in Shop, 0.54 s in Electronics and 0.43 s in Crown Jewels.
   shop: { lives: 3, gap: 29, twoBlocked: 0.22, power: 0.25, speed: 36, maxSpeed: 54 },
   electronics: { lives: 2, gap: 27, twoBlocked: 0.5, power: 0.13, speed: 50, maxSpeed: 74 },
-  jewels: { lives: 1, gap: 29, twoBlocked: 0.85, power: 0.03, speed: 66, maxSpeed: 88 },
+  jewels: { lives: 1, gap: 29, twoBlocked: 0.9, power: 0.03, speed: 68, maxSpeed: 90 },
 };
 
 export const LANES = 3;
