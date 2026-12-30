@@ -40,7 +40,7 @@ import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
 import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
-import { emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
+import { claimPoints, emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
 import {
   describeSquare,
   endReason,
@@ -90,7 +90,7 @@ export class ChessMastersScene extends Phaser.Scene {
   private slide: { from: number; to: number; started: number } | null = null;
   /** Goes up with every new game, so a late answer for an old one is ignored. */
   private gameNumber = 0;
-  private earned: { earned: number; total: number } | undefined;
+  private earned: { earned: number; total: number; claim: number } | undefined;
   private recorded = false;
 
   /** Chat with the computer (vs AI only). */
@@ -374,10 +374,11 @@ export class ChessMastersScene extends Phaser.Scene {
         result,
         captured: match.captured[human],
         handPicked: this.setup.handPicked,
+        checkmate: match.outcome.reason === 'checkmate',
       });
       this.remember(done.progress);
       this.banter(endMoment(match.outcome, human), match.turns, true);
-      this.earned = { earned: done.earned, total: done.progress.points };
+      this.earned = { earned: done.earned, total: done.progress.points, claim: done.claim };
     }
     this.recorded = true;
     playSfx(winner !== null && (human === null || winner === human) ? 'victory' : 'defeat');
@@ -398,6 +399,7 @@ export class ChessMastersScene extends Phaser.Scene {
           workshop: human !== null,
         },
         {
+          onClaim: () => this.claim(),
           onAgain: () => this.playAgain(),
           onBoard: () => {
             this.screen = 'review';
@@ -412,6 +414,16 @@ export class ChessMastersScene extends Phaser.Scene {
         },
       ),
     );
+  }
+
+  /** Take the points a checkmate offers, once. */
+  private claim(): void {
+    if (!this.earned?.claim) return;
+    const { earned, claim } = this.earned;
+    this.remember(claimPoints(this.progress, claim));
+    this.earned = { earned: earned + claim, total: this.progress.points, claim: 0 };
+    playSfx('gather');
+    this.showOver();
   }
 
   // ---------------------------------------------------------------- pause, help, promotion
@@ -570,6 +582,8 @@ export class ChessMastersScene extends Phaser.Scene {
 
   private pause(): void {
     if (!this.interrupt('pause')) return;
+    // Points not claimed before looking at the board are still on offer.
+    if (this.earned?.claim) return this.showOver();
     const over = !!this.match?.outcome;
     this.openPanel(
       pausePanel(over, {
