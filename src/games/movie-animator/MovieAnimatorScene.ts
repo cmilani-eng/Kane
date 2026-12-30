@@ -76,6 +76,7 @@ import {
   type BoardUser,
   deleteFromBoard,
   isBoardOwner,
+  shelveOwnPosts,
   isOnBoard,
   markOnBoard,
   postToBoard,
@@ -822,12 +823,15 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (!this.boardDb) return show([], t('movie.others.failed'));
     show([], t('movie.others.loading'));
     const user = await boardSignIn();
-    const [entries, owner] = user
+    const [found, owner] = user
       ? await Promise.all([
           view === 'all' ? readBoard(this.boardDb, user) : readShelf(this.boardDb, user, view),
           isBoardOwner(this.boardDb, user),
         ])
       : [null, false];
+    // What the owner posted before being made the owner is not on the shelf yet.
+    const late = user && owner && found && view === 'owner' && (await shelveOwnPosts(this.boardDb, user, found)) > 0;
+    const entries = late ? await readShelf(this.boardDb, user, 'owner') : found;
     if (run !== this.run || this.phase !== 'others' || view !== this.boardView) return;
     this.boardOwner = owner;
     if (!entries) show([], t('movie.others.failed'));
