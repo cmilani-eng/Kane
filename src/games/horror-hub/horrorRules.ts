@@ -211,8 +211,6 @@ export interface Story {
   readonly goal: Goal;
   /** The youngest age it is meant for. */
   readonly age: number;
-  /** The youngest age for a real horror fan, where that is younger. */
-  readonly fans?: number;
   /** How scary it is, out of 4: the scare meter on its picture. */
   readonly level: 1 | 2 | 3 | 4;
   readonly brain: Brain;
@@ -242,7 +240,6 @@ export const STORIES: readonly Story[] = [
     id: 'static',
     goal: 'escape',
     age: 10,
-    fans: 8,
     level: 1,
     brain: 'statue',
     items: 0,

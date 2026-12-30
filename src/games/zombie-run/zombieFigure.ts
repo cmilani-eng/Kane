@@ -153,7 +153,7 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.lineTo(0, -30);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if ((type === 'grey' || type === 'knight') && (look.helmet ?? 2) > 0) {
+  } else if ((type === 'grey' || type === 'knight' || type === 'titan') && (look.helmet ?? 2) > 0) {
     // The Buckethead's bucket; on the Knight, a steel helm with a gold rim and a plume.
     const knight = type === 'knight';
     ctx.fillStyle = knight ? '#5f7896' : '#8d99a6';
@@ -282,6 +282,14 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.fill();
     ctx.fillStyle = '#ffe14d';
     disc(ctx, 0, headY - 47, 4.5);
+  } else if (type === 'twister') {
+    // A little whirlwind for a hat, turning.
+    ctx.fillStyle = '#e8f1ff';
+    [[22, 17], [30, 12], [37, 8], [43, 4.5]].forEach(([up, half], i) => {
+      ctx.beginPath();
+      ctx.ellipse(Math.sin(look.time * 5 + i) * 3, headY - up, half, 3.4, 0, 0, TAU);
+      ctx.fill();
+    });
   } else if (type === 'pirate') {
     // A red bandana knotted at the side, and a patch over one eye.
     ctx.fillStyle = '#c0392b';
