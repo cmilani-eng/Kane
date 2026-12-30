@@ -55,6 +55,8 @@ export type Shelf = 'forYou' | 'owner';
 export interface BoardUser {
   readonly token: string;
   readonly uid: string;
+  /** A guest account, made on this device, rather than one signed in to with an email. */
+  readonly guest?: boolean;
 }
 
 /** Movies this device reported, which it no longer shows. */
@@ -109,7 +111,7 @@ export async function boardSignIn(): Promise<BoardUser | null> {
     await auth.authStateReady();
     if (!auth.currentUser) await signInAsGuest();
     const user = auth.currentUser;
-    return user ? { token: await user.getIdToken(), uid: user.uid } : null;
+    return user ? { token: await user.getIdToken(), uid: user.uid, guest: user.isAnonymous } : null;
   } catch {
     return null;
   }
