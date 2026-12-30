@@ -39,7 +39,7 @@ export const BOSS_IDS = ['rainbow', 'frost', 'shadow', 'magma', 'ghost', 'surgeo
  * The special zombies. They are in no wave's line-up: every wave has an even chance of sending
  * one of them, picked at random (see zombieWaves.ts).
  */
-export const SPECIAL_IDS = ['ninja', 'vampire', 'knight', 'robot', 'clown', 'pinata'] as const;
+export const SPECIAL_IDS = ['ninja', 'vampire', 'knight', 'robot', 'clown', 'pinata', 'pirate', 'yeti', 'astronaut', 'chef'] as const;
 
 /** Every kind, in index order: the normal ones, then the bosses, then the special ones. */
 export const KIND_IDS = [...NORMAL_IDS, ...BOSS_IDS, ...SPECIAL_IDS] as const;
@@ -137,6 +137,10 @@ const SPECS: Record<KindId, KindSpec> = {
   robot: { class: 'tough', special: true, hp: 500, speed: 0.03, size: 1.3, bite: 12, points: 100, trick: 'none', weight: 0, cap: 1, debut: 1, skin: '#8fa3ad', dark: '#4d5a63', shirt: '#56616b' },
   clown: { class: 'weird', special: true, hp: 150, speed: 0.05, size: 1.1, bite: 6, points: 80, trick: 'split', weight: 0, cap: 1, debut: 1, skin: '#fff5e6', dark: '#e0662a', shirt: '#3fa7ff' },
   pinata: { class: 'weird', special: true, hp: 250, speed: 0.045, size: 1.05, bite: 4, points: 120, trick: 'loot', weight: 0, cap: 1, debut: 1, skin: '#c6f24e', dark: '#7a9a1f', shirt: '#ff4f8b' },
+  pirate: { class: 'tricky', special: true, hp: 200, speed: 0.065, size: 1.05, bite: 7, points: 80, trick: 'weave', weight: 0, cap: 1, debut: 1, skin: '#9fd18b', dark: '#4f7f3f', shirt: '#b3312c' },
+  yeti: { class: 'tough', special: true, hp: 300, speed: 0.035, size: 1.35, bite: 12, points: 100, trick: 'rage', weight: 0, cap: 1, debut: 1, skin: '#eef6ff', dark: '#8fb0d0', shirt: '#cfe3f5' },
+  astronaut: { class: 'weird', special: true, hp: 200, speed: 0.06, size: 1, bite: 6, points: 90, trick: 'hop', weight: 0, cap: 1, debut: 1, skin: '#8fdc7a', dark: '#3f8f2b', shirt: '#f1f3f7' },
+  chef: { class: 'weird', special: true, hp: 200, speed: 0.05, size: 1.1, bite: 6, points: 80, trick: 'burst', weight: 0, cap: 1, debut: 1, skin: '#b9e08a', dark: '#5f8a36', shirt: '#ffffff' },
 };
 
 /** The wave each kind first appears in: every `BOSS_EVERY`th wave brings the next boss, every other wave the next normal kind. */

@@ -83,7 +83,7 @@ function drawFace(ctx: Ctx, type: ZombieType, raging: boolean): void {
   ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(-5, headY + 6.4, 3.6, 3.6);
-  if (type === 'red' || type === 'magma') {
+  if (type === 'red' || type === 'magma' || type === 'yeti') {
     // Cross brows, crosser once hit.
     ctx.strokeStyle = INK;
     ctx.lineWidth = raging ? 3.4 : 2.6;
@@ -282,7 +282,54 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.fill();
     ctx.fillStyle = '#ffe14d';
     disc(ctx, 0, headY - 47, 4.5);
-  } else if (type === 'magma') {
+  } else if (type === 'pirate') {
+    // A red bandana knotted at the side, and a patch over one eye.
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath();
+    ctx.arc(0, headY, 21.5, Math.PI + 0.25, TAU - 0.25);
+    ctx.closePath();
+    ctx.fill();
+    disc(ctx, 22, headY - 8, 4.5);
+    box(ctx, 21, headY - 6, 5, 14, 2);
+    ctx.fillStyle = '#14151c';
+    disc(ctx, -8, headY - 3, 7.5);
+  } else if (type === 'astronaut') {
+    // A glass bubble over the head, and a control panel on the chest.
+    ctx.fillStyle = 'rgba(170,215,255,0.25)';
+    disc(ctx, 0, headY, 28);
+    ctx.strokeStyle = '#eef6ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, headY, 28, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, headY, 22, Math.PI + 0.5, Math.PI + 1.2);
+    ctx.stroke();
+    ctx.fillStyle = '#3d6fb8';
+    box(ctx, -9, -72, 18, 12, 3);
+    ctx.fillStyle = '#ff5d5d';
+    disc(ctx, -4, -66, 2.2);
+    ctx.fillStyle = '#ffd23f';
+    disc(ctx, 4, -66, 2.2);
+  } else if (type === 'chef') {
+    // A tall white hat, and a curly moustache.
+    ctx.fillStyle = '#ffffff';
+    box(ctx, -13, headY - 36, 26, 20, 3);
+    disc(ctx, -11, headY - 38, 9);
+    disc(ctx, 0, headY - 42, 10);
+    disc(ctx, 11, headY - 38, 9);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, headY + 3);
+    ctx.quadraticCurveTo(-8, headY + 8, -15, headY + 1);
+    ctx.moveTo(0, headY + 3);
+    ctx.quadraticCurveTo(8, headY + 8, 15, headY + 1);
+    ctx.stroke();
+  } else if (type === 'magma' || type === 'yeti') {
     // Two horns, and steam once it has been hit.
     ctx.fillStyle = dark;
     for (const side of [-1, 1]) {
