@@ -1749,6 +1749,8 @@ export const es = {
   'zombie.kind.magma': 'Mega Furioso de Magma',
   'zombie.kind.ghost': 'Rey Fantasma',
   'zombie.kind.surgeon': 'Mega Médico',
+  'zombie.kind.titan': 'Titán del Cubo',
+  'zombie.kind.twister': 'Gigante Tornado',
   'zombie.about.magma':
     'Un jefe que se vuelve más rápido con cada disparo que recibe. Cuando empieces a disparar, no pares.',
   'zombie.about.ghost':
@@ -1803,6 +1805,8 @@ export const es = {
   'zombie.about.rainbow':
     'El primer jefe: lento, enorme, y destroza la valla. Cada 5 oleadas viene un jefe distinto.',
   'zombie.about.frost': 'Un jefe que se queda quieto y luego salta muy lejos. Dale fuerte mientras espera.',
+  'zombie.about.titan': 'Un gigante con un cubo en la cabeza: el cubo aguanta los dos primeros tiros a la cabeza.',
+  'zombie.about.twister': 'Un jefe que se balancea de un lado a otro por el camino. Espera el giro y dispara.',
   'zombie.about.shadow':
     'Una jefa que no para de llamar a Tambaleantes Verdes mientras camina. Derríbala rápido.',
   'zombie.power.rapid': 'Fuego Rápido',

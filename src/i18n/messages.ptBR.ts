@@ -1750,6 +1750,8 @@ export const ptBR = {
   'zombie.kind.magma': 'Mega Furioso de Magma',
   'zombie.kind.ghost': 'Rei Fantasma',
   'zombie.kind.surgeon': 'Mega Médico',
+  'zombie.kind.titan': 'Titã do Balde',
+  'zombie.kind.twister': 'Gigante Furacão',
   'zombie.about.magma':
     'Um chefão que fica mais rápido a cada tiro que leva. Quando começar a atirar, não pare.',
   'zombie.about.ghost':
@@ -1803,6 +1805,8 @@ export const ptBR = {
   'zombie.about.rainbow':
     'O primeiro chefão: lento, enorme, e destrói a cerca. Um chefão diferente vem a cada 5 ondas.',
   'zombie.about.frost': 'Um chefão que fica parado e depois salta bem longe. Acerte-o enquanto ele espera.',
+  'zombie.about.titan': 'Um gigante com um balde na cabeça: o balde aguenta os dois primeiros tiros na cabeça.',
+  'zombie.about.twister': 'Um chefão que balança de um lado para o outro pela pista. Espere a virada e atire.',
   'zombie.about.shadow':
     'Uma chefona que fica chamando Trôpegos Verdes enquanto anda. Derrube-a depressa.',
   'zombie.power.rapid': 'Tiro Rápido',
