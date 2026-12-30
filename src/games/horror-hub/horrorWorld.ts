@@ -7,10 +7,11 @@
 import * as THREE from 'three';
 import { paint, paintFloor, paintGlow, paintPicture, paintSignal, paintStatic, paintWall, PICTURES_EACH, POSTER_EYES, PRINT, type Room } from './horrorArt';
 import { paintedGuests, paintedMonster, realGuests, realMonster, type Guest, type Monster } from './horrorCast';
+import { GRIPS, type Grip } from './horrorCaught';
 import { hasMirror, mirrorAt, type Chase } from './horrorChase';
 import { castChase, makeCorridor, type Cast, type Corridor } from './horrorCorridor';
 import { makeFactory, type Factory } from './horrorFactory';
-import { hand, lit, mesh, moving, texture } from './horrorHeads';
+import { lit, mesh, moving, texture } from './horrorHeads';
 import { makeKit, pieces, type Kit } from './horrorKit';
 import { crates, makeCloset, makeDoor, makeJob, makeWindows, paintDoor, television, type Closet, type Job, type Windows } from './horrorProps';
 import { makeLocked, makeLockedJob } from './horrorLocked';
@@ -24,7 +25,6 @@ import {
   CELL,
   cellsWith,
   closetFront,
-  CLOWN,
   distance,
   doorOpen,
   dread,
@@ -37,7 +37,6 @@ import {
   middleOf,
   rage,
   seemsFine,
-  STAB,
   SWALLOW,
   tileAt,
   type Cell,
@@ -112,11 +111,17 @@ interface Leap {
   /** Seconds he has had you. */
   readonly since: number;
 }
-/** From this far his mouth fills the screen, in m, and from this far for someone who has asked for less movement. */
-const FACE_TO_FACE = 0.3;
+/** From this far his face fills the screen, in m, and from this far for someone who has asked for less movement. */
+const FACE_TO_FACE: Record<StoryId, number> = { static: 0.6, inside: 0.42, watching: 0.42, unknown: 0.3 };
 const FACE_TO_FACE_CALM = 0.95;
-/** The clown's whole face is meant to be seen. */
-const CLOWN_TO_FACE = 0.42;
+/** How much more the torch shows of him when his claws are up. */
+const CLAW_LIGHT = 12;
+/** How far from the wall he has to stand for his nose to stay outside the doors of a closet, in m: upright, and bent down to look in. */
+const NOSE_OUT = [1.04, 1.46] as const;
+/** The light on his face as he looks in there. */
+const PEER_LIGHT = 0.9;
+/** The light on him at the other end of the room when all the others go out, in the house: his eyes alone are too small. */
+const FAR_LIGHT = 8;
 
 function freeAll(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -180,24 +185,6 @@ interface Building {
   readonly pupils: THREE.InstancedMesh | null;
 }
 
-/** One of his hands as he has you: the long fingers of a monster's hand, hanging down from its wrist, each with a nail like a knife, and his arm behind it. */
-function claw(): THREE.Group {
-  const skin = new THREE.MeshStandardMaterial({ color: 0x5c5747, roughness: 0.8 });
-  const nail = new THREE.MeshStandardMaterial({ color: 0xe3d6b0, roughness: 0.3 });
-  // His sleeve is as dark as the rest of him.
-  const made = new THREE.Group().add(hand(skin, 1), mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.9, 10).translate(0, 0.42, 0), lit(0x0b0b0d)));
-  // Where horrorHeads' hand() ends its four fingers and its thumb.
-  const tips = [0, 1, 2, 3].map((i) => [(i - 1.5) * 0.06, -0.09 - 0.38 * (1 - Math.abs(i - 1.3) * 0.13)] as const);
-  for (const [x, y] of [...tips, [0.1, -0.24] as const]) {
-    const one = mesh(new THREE.ConeGeometry(0.015, 0.24, 8).translate(0, 0.1, 0), nail, x, y, -0.05);
-    one.rotation.x = Math.PI - 0.3;
-    made.add(one);
-  }
-  made.traverse((part) => (part.castShadow = true));
-  made.scale.setScalar(0.5);
-  return made;
-}
-
 export class HorrorWorld {
   private readonly canvas = document.createElement('canvas');
   private readonly renderer: THREE.WebGLRenderer;
@@ -226,8 +213,8 @@ export class HorrorWorld {
   private locked = false;
   /** How worked up he looks: it follows the rules' number, but never jumps. */
   private mood = 0;
-  /** His two hands, in front of your eyes, when the man in the house has you. */
-  private readonly claws = [claw(), claw()];
+  /** 0..1: how near he is to looking in at the doors of your closet. */
+  private peers = 0;
   private readonly spot = new THREE.Object3D();
   private readonly eyes = new THREE.Vector3();
   private readonly lamp = new THREE.PointLight(0xffb870, 0, LAMP_AT, 1.7);
@@ -277,7 +264,7 @@ export class HorrorWorld {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.film.frustumCulled = false;
     this.film.renderOrder = 99;
-    this.camera.add(this.torch, this.torch.target, ...this.claws);
+    this.camera.add(this.torch, this.torch.target);
     this.over.shadow.autoUpdate = false;
     this.scene.add(this.camera, this.ambient, this.lamp, this.over, this.over.target, this.film);
   }
@@ -303,7 +290,7 @@ export class HorrorWorld {
     this.scene.background = new THREE.Color();
     this.scene.fog = new THREE.FogExp2(0, 0);
     this.torch.color.set(TORCH[story.id]);
-    this.mood = this.lean = this.shut = 0;
+    this.mood = this.lean = this.shut = this.peers = 0;
     this.eye = EYE_H;
     /** A material with the last building's picture on it, and a second for before. */
     const painted = (draw: (room: Room) => HTMLCanvasElement, set?: (map: THREE.Texture) => void): THREE.MeshLambertMaterial => {
@@ -709,16 +696,16 @@ export class HorrorWorld {
     this.lean += ((hidden(game) && caught === null ? 1 : 0) - this.lean) * Math.min(1, dt * 4);
     this.camera.translateX(-0.3 * this.lean);
     const party = story.goal === 'party';
-    const clown = party && caught !== null;
-    const leap = !clown && (b.factory || party) ? this.leap(game, caught, calm) : null;
-    // Before he jumps, and when it is all over, there is nothing to see of him but his eyes.
-    const black = clown || lightsOut(game) || (!!leap && caught !== null && leap.near === 0);
+    const grip = caught === null ? null : GRIPS[story.goal](caught, time, calm);
+    // Out of the dark, with a light of its own.
+    const held = grip?.light !== undefined && story.goal !== 'escape';
+    const leap = grip ? null : this.leap(game, calm);
+    const apart = Math.min(1, this.camera.aspect * 0.8);
+    const black = grip?.light !== undefined || lightsOut(game);
     this.light(b, game, time, caught !== null, calm, black);
     // The door of the locked room shuts behind you: a moment of nothing at all.
     const locked = party && game.stage === 'locked';
-    // And his nails going in: nothing at all, at once and for good.
-    const stabbed = this.stab(story.goal === 'chores' ? caught : null, time, calm);
-    this.shut = stabbed || (locked && !this.locked) ? 1 : Math.max(leap?.shut ?? 0, this.shut - dt * 3.5);
+    this.shut = locked && !this.locked ? 1 : Math.max(grip?.shut ?? leap?.shut ?? 0, this.shut - dt * 3.5);
     this.locked = locked;
     (this.film.material as THREE.ShaderMaterial).uniforms.shut!.value = this.shut;
 
@@ -731,37 +718,47 @@ export class HorrorWorld {
     b.him.group.position.set(him.x, heightAt(story, him), him.z);
     b.him.group.rotation.set(0, him.yaw, 0);
     const sunk = caught === null ? this.showHim(b, game, calm) : 0;
-    if (caught !== null && (leap || clown)) this.comeClose(b, game, time, 0, true);
-    if (leap) this.jumpAt(b, player.yaw, leap, time, calm);
-    const has = clown ? this.clownHas(caught, time, calm) : null;
-    const mouth = has?.open ?? (leap ? leap.near * (1 - leap.shut) : undefined);
+    if (grip) {
+      // On a tall screen he has to stand further off for his claws to be in the picture.
+      this.comeClose(b, game, held ? 1.9 : grip.away + 0.8 * (1 - apart) * (grip.strike?.up ?? 0), held ? 0 : caught!);
+      if (grip.strike) this.torch.intensity += CLAW_LIGHT * grip.strike.up;
+      this.shake(grip, time);
+    }
+    if (leap) this.jumpAt(b, player.yaw, leap, time, calm, story.id);
+    const mouth = held ? grip.open : leap ? leap.near * (1 - leap.shut) : undefined;
+    this.peer(b, game, dt);
     // At the party he is a clown until he is after you.
-    const bare = clown || locked || (party && him.after > 0);
+    const bare = held || locked || (party && him.after > 0);
     const walking = caught === null && him.walking && !fright;
-    b.him.animate(time, { walking, brain, rage: has ? 0.1 : this.mood, dark: has ? has.light === 0 : black, to: this.camera.getWorldPosition(this.eyes), sunk, open: mouth, bare });
-    if (leap) this.bring(b, leap, calm);
-    if (caught !== null && !leap && !clown) this.comeClose(b, game, time, caught, calm);
-    if (has) this.holdFace(b, has.away, has.aside, has.roll);
+    b.him.animate(time, { walking, brain, rage: held ? 0.1 : this.mood, dark: held ? grip.light === 0 : black || this.peers > 0.5, to: this.camera.getWorldPosition(this.eyes), sunk, open: mouth, bare, peers: this.peers, strike: grip?.strike, apart, picture: grip ? grip.picture : leap ? 1 + leap.near * 0.3 : undefined });
+    if (leap) this.bring(b, leap, calm, story.id);
+    if (held) this.holdFace(b, grip.away, grip.aside ?? 0, grip.roll ?? 0);
     const looksIn = locked && caught === null && !fright;
     if (looksIn) this.lookIn(b, game);
     // From low down in front of him, so the shadows on his face run the wrong way.
     const front = b.him.group.rotation.y;
     b.himLight.position.set(b.him.group.position.x + Math.sin(front) * 0.85, heightAt(story, b.him.group.position) + 0.75, b.him.group.position.z + Math.cos(front) * 0.85);
-    b.himLight.intensity = !b.him.group.visible || (seemsFine(game) && !leap) || black ? 0 : b.factory ? 0.45 : ON_HIM_STRENGTH[story.id][caught !== null ? 1 : 0];
+    const far = story.id === 'inside' && fright?.kind === 'blink' && fright.shown ? FAR_LIGHT : 0;
+    b.himLight.intensity = !b.him.group.visible || (seemsFine(game) && !leap) || black ? far : b.factory ? 0.45 : ON_HIM_STRENGTH[story.id][caught !== null ? 1 : 0];
+    if (this.peers > 0.1) {
+      // On his side of the doors, under his chin.
+      b.himLight.position.set(b.him.group.position.x + Math.sin(front) * 1.02, heightAt(story, him) + 1.2, b.him.group.position.z + Math.cos(front) * 1.02);
+      b.himLight.intensity = PEER_LIGHT;
+    }
     if (leap && leap.near > 0) {
       // In his mouth: a light from where you are, or it would be lost in his own shadow.
       b.himLight.position.copy(this.eyes).y -= 0.12;
       b.himLight.intensity = LUNGE_LIGHT * leap.near * (1 - leap.shut);
       this.torch.intensity *= 1 - 0.88 * leap.near;
     }
-    if (has) {
-      b.him.group.visible = has.away > 0;
+    if (held) {
+      b.him.group.visible = grip.away > 0;
       b.himLight.position.copy(this.eyes).addScaledVector(this.camera.getWorldDirection(this.spot.position), 0.12).y -= 0.34;
-      b.himLight.intensity = has.light;
+      b.himLight.intensity = grip.light!;
     }
     if (looksIn) b.himLight.position.set(him.x + CELL / 2 + 0.25, HATCH.y - 0.35, him.z);
     // A pale light in his mouth: in his own red it would look like blood.
-    if (story.id === 'unknown') b.himLight.color.set(leap?.near ? 0xd8dcc8 : ON_HIM.unknown);
+    if (story.id === 'unknown') b.himLight.color.set(leap?.near || held ? 0xd8dcc8 : ON_HIM.unknown);
 
     if (b.arranged !== game.closets) {
       b.arrange(game.closets);
@@ -895,68 +892,43 @@ export class HorrorWorld {
     this.camera.rotation.z += Math.sin(time * 27) * (0.006 * rumble + 0.03 * hit);
   }
 
-  /**
-   * The man in the house has you: his hands come up at each side of his face with their nails out,
-   * draw back, and go into you. Returns whether they are in, and all is black.
-   */
-  private stab(caught: number | null, time: number, calm: boolean): boolean {
-    const { smoothstep, lerp } = THREE.MathUtils;
-    const on = caught !== null && caught >= STAB.claws && caught < STAB.black;
-    this.claws.forEach((one, i) => {
-      one.visible = on;
-      if (!on) return;
-      const side = i ? 1 : -1;
-      const up = smoothstep(caught, STAB.claws, STAB.claws + 0.3);
-      const back = smoothstep(caught, STAB.back - 0.3, STAB.back);
-      const into = Math.max(0, (caught - STAB.back) / (STAB.black - STAB.back)) ** 2;
-      const shake = calm ? 0 : Math.sin(time * 31 + i * 2) * 0.012 * (1 - into);
-      one.position.set(side * lerp(0.2 + back * 0.03, 0.04, into) + shake, lerp(lerp(-0.6, -0.14, up) + back * 0.04, -0.02, into), lerp(-0.45 - back * 0.08, -0.06, into));
-      // Fingers up beside his face, then tipped over until the nails point at your eyes.
-      one.rotation.set(lerp(-Math.PI + 0.35, -Math.PI / 2 - 0.2, Math.max(back * 0.8, into)), 0, side * (0.3 - 0.2 * into) + shake * 3);
-    });
-    return caught !== null && caught >= STAB.black;
+  /** What it does to your view when he has you. */
+  private shake({ hit = 0, wide = 0, sag = 0 }: Grip, time: number): void {
+    this.camera.position.x += Math.sin(time * 37) * 0.03 * hit;
+    this.camera.position.y += Math.sin(time * 43 + 1) * 0.036 * hit - sag;
+    this.camera.rotation.z += Math.sin(time * 29) * 0.05 * hit + sag * 0.5;
+    // Still looking up at him.
+    this.camera.rotation.x += sag;
+    this.camera.fov = this.fov + wide;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** While you hide and he stands in front of your closet, he comes right up to the doors and bends down to look in. */
+  private peer(b: Building, game: Game, dt: number): void {
+    const { story, him, player } = game;
+    const closet = hidden(game) && game.outcome === 'playing' ? cellOf(player) : null;
+    const front = closet && middleOf(closetFront(story, closet));
+    const there = !!front && him.here && !him.walking && !him.opens && distance(him, front) < 0.3;
+    this.peers += (Number(there) - this.peers) * Math.min(1, dt * 2.2);
+    if (!front) return;
+    const { position } = b.him.group;
+    const back = middleOf(closet);
+    const [dx, dz] = [(front.x - back.x) / CELL, (front.z - back.z) / CELL];
+    const [x, z] = [position.x - back.x, position.z - back.z];
+    if (Math.abs(x * dz - z * dx) > 0.8) return;
+    const inside = CELL / 2 + THREE.MathUtils.lerp(NOSE_OUT[0], NOSE_OUT[1], this.peers) - (x * dx + z * dz);
+    if (inside > 0) position.add(new THREE.Vector3(dx * inside, 0, dz * inside));
+    // And straight in front of your eyes, wherever you have moved to.
+    position.x += dz * dz * (this.camera.position.x - position.x) * this.peers;
+    position.z += dx * dx * (this.camera.position.z - position.z) * this.peers;
   }
 
   /** Where he is in his jump at your face, if he is about to or in the middle of one. */
-  private leap(game: Game, caught: number | null, calm: boolean): Leap | null {
-    const now = lunge(game, caught);
+  private leap(game: Game, calm: boolean): Leap | null {
+    const now = lunge(game);
     if (!now) return null;
     const { since, hold } = now;
-    // He has let go of you: only his eyes are left.
-    if (caught !== null && since > hold + SWALLOW + 0.1) return { near: 0, shut: 0, since };
-    return {
-      near: Math.max(0, Math.min(1, since / (calm ? 0.6 : 0.13))) ** 2,
-      shut: THREE.MathUtils.smoothstep(since, hold, hold + SWALLOW),
-      since,
-    };
-  }
-
-  /**
-   * The clown has you. First it is only dark. Then his face comes out of it, the wrong way up, and
-   * comes round to yours without a sound; his mouth opens, and goes on opening, until you can see
-   * who is in there. Then he screams. `away` is how far his face is, `aside` where on the screen,
-   * and `light` how much there is to see him by.
-   */
-  private clownHas(caught: number, time: number, calm: boolean): { away: number; aside: number; roll: number; open: number; light: number } {
-    const { smoothstep, lerp } = THREE.MathUtils;
-    const { dark, looks, has } = CLOWN;
-    if (caught < dark) return { away: 0, aside: 0, roll: 0, open: 0, light: 0 };
-    // Nothing is left but eyes, going back into the dark.
-    if (caught >= has) return { away: 0.55 + (caught - has) * 1.6, aside: 0, roll: 0, open: 0.1, light: 0 };
-    const u = (caught - dark) / (looks - dark);
-    if (u < 1) {
-      // His head comes round in three clicks.
-      const clicks = [0.36, 0.46, 0.56].reduce((sum, at) => sum + smoothstep(u, at, at + 0.035), 0) / 3;
-      return { away: lerp(0.72, 0.55, smoothstep(u, 0.1, 0.9)), aside: lerp(0.07, 0, clicks), roll: 2.3 * (1 - clicks) + 0.03 * Math.sin(time * 1.9), open: smoothstep(u, 0.6, 0.94), light: 0.8 * smoothstep(u, 0, 0.3) };
-    }
-    const since = caught - looks;
-    const near = Math.min(1, since / (calm ? 0.6 : 0.06)) ** 2;
-    const hit = calm ? 0 : 0.5 + Math.exp(-since * 4);
-    this.camera.position.x += Math.sin(time * 37) * 0.03 * hit;
-    this.camera.position.y += Math.sin(time * 43 + 1) * 0.036 * hit;
-    this.camera.fov = this.fov + (calm ? 0 : 24 * near);
-    this.camera.updateProjectionMatrix();
-    return { away: lerp(0.55, calm ? 0.5 : 0.29 - since * 0.04, near), aside: 0, roll: Math.sin(time * 31) * 0.2 * hit, open: 1, light: lerp(0.8, 2, near) };
+    return { near: Math.max(0, Math.min(1, since / (calm ? 0.6 : 0.13))) ** 2, shut: THREE.MathUtils.smoothstep(since, hold, hold + SWALLOW), since };
   }
 
   /** Sends for everybody in the chase, long before they are needed. */
@@ -1035,7 +1007,7 @@ export class HorrorWorld {
   }
 
   /** Turns him to you and throws the camera about as he hits you. */
-  private jumpAt(b: Building, yaw: number, { near, shut, since }: Leap, time: number, calm: boolean): void {
+  private jumpAt(b: Building, yaw: number, { near, shut, since }: Leap, time: number, calm: boolean, id: StoryId): void {
     if (near > 0) b.him.group.rotation.y = yaw;
     const hit = calm ? 0 : near * (1 - shut) * (0.45 + Math.exp(-since * 5));
     this.camera.position.x += Math.sin(time * 37) * 0.028 * hit;
@@ -1044,18 +1016,17 @@ export class HorrorWorld {
     this.camera.fov = this.fov + (calm ? 0 : 15 * near);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
-    this.bring(b, { near, shut, since }, calm);
+    this.bring(b, { near, shut, since }, calm, id);
   }
 
   /** Moves him so that his mouth, and not his feet, is in front of your eyes. */
-  private bring(b: Building, { near, shut, since }: Leap, calm: boolean): void {
+  private bring(b: Building, { near, shut, since }: Leap, calm: boolean, id: StoryId): void {
     if (near <= 0) return;
-    const clown = !b.factory;
     b.him.group.updateMatrixWorld(true);
     const mouth = b.him.face('hunter').getWorldPosition(this.spot.position);
-    const far = calm ? FACE_TO_FACE_CALM : clown ? CLOWN_TO_FACE - Math.min(0.08, since * 0.07) : FACE_TO_FACE - Math.min(0.1, since * 0.09) - shut * 0.42;
+    const far = calm ? FACE_TO_FACE_CALM : FACE_TO_FACE[id] - Math.min(0.09, since * 0.08) - (b.factory ? shut * 0.42 : 0);
     const to = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(far).add(this.camera.position);
-    if (clown) to.y += 0.045 * Math.cos(b.him.group.rotation.z);
+    if (!b.factory) to.y += 0.045 * Math.cos(b.him.group.rotation.z);
     b.him.group.position.addScaledVector(to.sub(mouth), near);
   }
 
@@ -1067,26 +1038,26 @@ export class HorrorWorld {
     const quick = Math.min(1, since / (calm ? 0.5 : 0.2));
     const out = 1 - (1 - quick) ** 3;
     const { group } = b.him;
+    const floor = heightAt(game.story, him);
     const nearer = Math.min(0.75, distance(him, player) - 1.5) * out;
     group.position.x += Math.sin(him.yaw) * nearer;
     group.position.z += Math.cos(him.yaw) * nearer;
     if (fright.kind === 'burst') {
-      group.position.y = -2.4 + out * 2.2;
+      group.position.y = floor - 2.4 + out * 2.2;
       return 0.2;
     }
     if (fright.kind === 'drop') {
       // Out of the roof as far as his face, and the clown is taller.
-      group.position.y = WALL_H + (b.factory ? 2.2 : 2.75) - out * 1.9;
+      group.position.y = floor + WALL_H + (b.factory ? 2.2 : 2.75) - out * 1.9;
       group.rotation.z = Math.PI;
       return 0.3;
     }
     return 0;
   }
 
-  /** Caught: he comes out of the dark in front of the player, wherever there is room, until his face is all there is. */
-  private comeClose(b: Building, game: Game, time: number, caught: number, calm: boolean): void {
+  /** Caught: puts him in front of the player, wherever there is room, with his face `away` m from theirs. */
+  private comeClose(b: Building, game: Game, away: number, caught: number): void {
     const { player, him, story } = game;
-    const lunge = Math.min(1, caught * 2.6) ** 2;
     const face = b.him.face(brainOf(game));
     const head = new THREE.Vector3();
     const turned = b.him.group.rotation.y;
@@ -1096,7 +1067,7 @@ export class HorrorWorld {
     face.getWorldPosition(head);
     b.him.group.rotation.y = turned;
     // How far he stands from the player, so that his head and not his feet ends up this near.
-    const far = head.z + 1.9 - lunge * (story.id === 'static' ? 1.05 : 1.2);
+    const far = head.z + away;
     // The free way nearest to where he really was.
     // In a closet there is only the way in: the rest is walls and coats.
     const towards = player.yaw - bearing(player, hidden(game) ? middleOf(closetFront(story, cellOf(player))) : him);
@@ -1111,7 +1082,6 @@ export class HorrorWorld {
     this.camera.position.y += (up + head.y - 0.06 - this.camera.position.y) * Math.min(1, caught * 4);
     const to = ahead(player, yaw, far - head.z);
     this.camera.lookAt(to.x, up + head.y - 0.06, to.z);
-    if (!calm) this.camera.rotation.z = Math.sin(time * 38) * 0.045 * Math.max(0, 1 - caught * 0.8);
   }
 
   private clear(): void {

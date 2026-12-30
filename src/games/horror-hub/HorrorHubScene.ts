@@ -27,8 +27,7 @@ import {
   bearing,
   canCrouch,
   canRun,
-  CLOWN,
-  STAB,
+  CAUGHT,
   closetInReach,
   createGame,
   distance,
@@ -75,7 +74,7 @@ const KEY_TURN = 2.1;
 const STICK_R = 56;
 /** The buttons for the right thumb. */
 const PAD_R = 36;
-/** How long he stands in front of you before the panel opens. */
+/** The chase: how long they have you before the panel opens. */
 const CAUGHT_TIME = 1.9;
 const MESSAGE_MS = 4200;
 /** The chase: a drag this long, in px, is a swipe, as in On the Run. */
@@ -487,10 +486,12 @@ export class HorrorHubScene extends Phaser.Scene {
     if (caught) this.banner.setText('');
     this.banner.setAlpha(isReduceMotion() ? 1 : 0.8 + 0.2 * Math.sin(this.clock * 4));
     this.message.setAlpha(Phaser.Math.Clamp((this.messageUntil - this.clock) * 2, 0, 1));
-    this.vignette.setAlpha(0.25 + scare * 0.75);
+    // Nothing red on the glass and nothing to read: only him, and the dark.
+    this.vignette.setAlpha(caught ? 0 : 0.25 + scare * 0.75);
+    this.meterLabel.setVisible(!caught);
 
     marks.clear();
-    const { barX, barW } = this.drawMeter(scare);
+    const { barX, barW } = caught ? { barX: 0, barW: 0 } : this.drawMeter(scare);
 
     const heard = !caught && canCrouch(run.story);
     this.noise.setVisible(heard);
@@ -755,7 +756,7 @@ export class HorrorHubScene extends Phaser.Scene {
       this.world.renderChase(this.chase, this.clock, this.caughtFor, isReduceMotion());
       return;
     }
-    if (this.phase === 'caught' && (this.caughtFor += dt) > (this.run.story.goal === 'party' ? CLOWN.end : this.run.story.goal === 'chores' ? STAB.end : CAUGHT_TIME)) this.finish();
+    if (this.phase === 'caught' && (this.caughtFor += dt) > CAUGHT[this.run.story.goal].end) this.finish();
     const caught = this.run.outcome === 'lost' ? this.caughtFor : null;
     this.world.render(this.run, this.clock, caught, isReduceMotion());
   }
@@ -888,6 +889,7 @@ export class HorrorHubScene extends Phaser.Scene {
           } else if (run.fright?.kind === 'dark') {
             audio?.slam();
             if (party) for (const [i, from] of [-1, 1].entries()) audio?.giggle(from, 0.22, 0.85 - i * 0.2, 0.5 + i * 0.9);
+            else audio?.behindYou();
           } else if (run.fright?.kind === 'stare') {
             this.messageUntil = 0;
             audio?.windDown();
@@ -904,7 +906,7 @@ export class HorrorHubScene extends Phaser.Scene {
           if (run.fright?.kind === 'blink' || run.fright?.kind === 'burst') audio?.slam();
           break;
         case 'lunge':
-          audio?.attack(0, lunge(run, null)!.hold);
+          audio?.attack(0, lunge(run)!.hold);
           break;
         case 'trap':
           this.say(t('horror.unknown.trap'));
@@ -970,11 +972,7 @@ export class HorrorHubScene extends Phaser.Scene {
           this.phase = 'caught';
           this.letGo();
           this.messageUntil = 0;
-          if (run.story.goal === 'rush') {
-            const { since, hold } = lunge(run, 0)!;
-            audio?.attack(-since, hold);
-          } else if (party) audio?.clownCaught();
-          else audio?.caught(run.story.goal === 'chores' ? STAB.black : undefined);
+          audio?.caught(run.story.id);
       }
     }
     if (this.hud?.visible) this.drawHud();
