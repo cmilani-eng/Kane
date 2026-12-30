@@ -1917,7 +1917,7 @@ export const enGB = {
   'board.why.run': 'No score here yet: your best runs stay on your device',
   'run.pill': 'Getaway runner',
   'run.copy':
-    'You have the loot. Now run! Switch lanes to dodge the crates, jump the low barriers and grab power-ups. Pick your getaway: Shop is the easiest and slowest, Electronics is medium, and Crown Jewels is the hardest and fastest. The hearts are your lives.',
+    'You have the loot. Now run! Dodge crates and rolling trolleys, jump low barriers and lasers, grab power-ups. Shop is easy and slow, Electronics is medium, Crown Jewels is hard and fast. Hearts are your lives.',
   'run.controls':
     'Keys: ← → switch lanes · ↑ or Space jumps · Esc pauses. Touch: swipe left, right or up, or tap a side of the screen.',
   'run.mode.shop': 'Shop',
