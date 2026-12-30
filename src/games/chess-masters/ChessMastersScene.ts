@@ -20,7 +20,18 @@ import { RECENT_LINES, askChessBot, currentTesterNote, llmBotAvailable, type Bot
 import { appendChat, botReply, detectTone, privacyReply, type ChatLine } from './chessChat';
 import { drawBoard } from './chessArt';
 import { createClock, flaggedColor, formatClock, pressClock, stopClock, tickClock, type Clock } from './chessClock';
-import { BLACK, PAWN, POWER_KINDS, WHITE, otherColor, type Action, type Color, type PowerKind } from './chessCore';
+import {
+  BLACK,
+  ORB_POWERS,
+  PAWN,
+  POWER_KINDS,
+  SHOP_POWERS,
+  WHITE,
+  otherColor,
+  type Action,
+  type Color,
+  type PowerKind,
+} from './chessCore';
 import { ChessHud, ensureIconTextures, type CardView, type ClockView, type HudView, type TrayView } from './chessHud';
 import { boardFacts, type BoardNote } from './chessInsight';
 import { chessLayout, squareFromPoint, type ChessLayout } from './chessLayout';
@@ -29,7 +40,7 @@ import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
 import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
-import { emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
+import { emptyProgress, finishGame, loadProgress, saveProgress, usePower, type Progress } from './chessStore';
 import {
   describeSquare,
   endReason,
@@ -42,7 +53,7 @@ import {
   statusLines,
   upgradeSides,
 } from './chessText';
-import { maskOf } from './chessUpgrades';
+import { maskOf, stockCost } from './chessUpgrades';
 import { reportPlay } from '../../scoreboard/scoreboard';
 
 const BOARD_KEY = 'chess-masters-board';
@@ -220,7 +231,12 @@ export class ChessMastersScene extends Phaser.Scene {
     this.resetBoardState();
     this.setup = setup;
     const [white, black] = setup.upgrades;
-    this.match = createMatch({ mode: setup.mode, upgrades: [maskOf(white), maskOf(black)], seed: randomSeed() });
+    this.match = createMatch({
+      mode: setup.mode,
+      upgrades: [maskOf(white), maskOf(black)],
+      powers: setup.powers,
+      seed: randomSeed(),
+    });
     this.clock = setup.mode === 'blitz' ? createClock(this.progress.blitz) : null;
     this.lastTick = performance.now();
     this.flipped = setup.vsComputer && setup.human === BLACK;
@@ -308,6 +324,9 @@ export class ChessMastersScene extends Phaser.Scene {
     const result = playAction(before, action);
     if (!result) return false;
     this.match = result.match;
+    // Saved at once, so leaving the game does not bring a used power-up back.
+    const spent = SHOP_POWERS.find((kind) => kind === action.type);
+    if (spent && this.setup.vsComputer && mover === this.setup.human) this.remember(usePower(this.progress, spent));
     if (this.clock && result.report.turnEnded) this.clock = pressClock(this.clock, mover);
 
     this.choice = noChoice();
@@ -335,8 +354,8 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private playSounds(action: Action, report: TurnReport): void {
-    if (action.type !== 'move') playSfx('ability');
-    else if (report.captured) playSfx('attack');
+    if (report.captured) playSfx('attack');
+    else if (action.type !== 'move') playSfx('ability');
     else playSfx('select');
     if (report.collected) playSfx('gather');
     if (report.check) playSfx('alert');
@@ -724,17 +743,26 @@ export class ChessMastersScene extends Phaser.Scene {
       name: playerName(this.setup, color),
       color,
       captured: match.captured[color],
-      held: POWER_KINDS.flatMap((kind) => Array<PowerKind>(match.pos.held[color][kind]).fill(kind)),
+      // Any number of Workshop power-ups can be held, so those show once each; the buttons count them.
+      held: POWER_KINDS.flatMap((kind) => {
+        const count = match.pos.held[color][kind];
+        return Array<PowerKind>(match.mode === 'upgrades' ? Math.min(1, count) : count).fill(kind);
+      }),
       clock: this.clockView(color),
       active: !match.outcome && match.pos.turn === color,
       bot,
     };
   }
 
-  private trayView(match: Match): TrayView[] | null {
-    if (match.mode !== 'powerup') return null;
+  /** The power-up buttons for this game. Workshop ones stay for the whole game if either side brought any. */
+  private trayKinds(): readonly PowerKind[] | null {
+    if (this.setup.mode === 'powerup') return ORB_POWERS;
+    return this.setup.powers?.some((stock) => stockCost(stock) > 0) ? SHOP_POWERS : null;
+  }
+
+  private trayView(match: Match): TrayView[] {
     const side = this.setup.vsComputer ? this.setup.human : match.pos.turn;
-    return POWER_KINDS.map((kind) => ({
+    return (this.trayKinds() ?? []).map((kind) => ({
       kind,
       label: powerName(kind),
       count: match.pos.held[side][kind],
@@ -824,7 +852,7 @@ export class ChessMastersScene extends Phaser.Scene {
       this.hud?.clear();
       return;
     }
-    this.board = chessLayout(width, height, this.match.mode === 'powerup', this.setup.vsComputer);
+    this.board = chessLayout(width, height, this.trayKinds() !== null, this.setup.vsComputer);
     const { x, y, w } = this.board.board;
     const pixels = Math.round(w * dprOf());
     if (this.canvas.width !== pixels) {

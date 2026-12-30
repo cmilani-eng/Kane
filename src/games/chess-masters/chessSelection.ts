@@ -45,7 +45,7 @@ export const noChoice = (): Choice => ({ selected: -1, power: null, targets: new
 /** A Double Move stays switched on while the player changes which piece to move. */
 const doubleOnly = (choice: Choice): Choice['power'] => (choice.power?.kind === 'double' ? choice.power : null);
 
-/** Shield, Freeze and Teleport are aimed at squares; a Double Move is played like any move. */
+/** Every other power-up is aimed at squares; a Double Move is played like any move. */
 const isAiming = (choice: Choice): boolean => choice.power !== null && choice.power.kind !== 'double';
 
 const isMovers = (pos: Position, square: number): boolean => {
@@ -93,11 +93,11 @@ function moveSelected(pos: Position, choice: Choice, to: number): TapResult {
   return moves[0] ? { choice: noChoice(), action: { ...moves[0], double } } : { choice };
 }
 
-/** A tap while aiming Shield, Freeze or Teleport. */
+/** A tap while aiming a power-up. */
 function aim(pos: Position, choice: Choice, square: number): TapResult {
   const power = choice.power!;
   const refused: TapResult = { choice: { ...choice, problem: 'chess.badTarget', about: { square } } };
-  if (power.kind === 'shield' || power.kind === 'freeze') {
+  if (power.kind !== 'teleport' && power.kind !== 'double') {
     return choice.targets.has(square) ? { choice: noChoice(), action: { type: power.kind, target: square } } : refused;
   }
   if (power.from >= 0 && choice.targets.has(square)) {
@@ -128,7 +128,7 @@ export function tapPower(pos: Position, choice: Choice, kind: PowerKind, canAct:
   const usable = powerActions(pos);
   const targets = new Map<number, TargetKind>();
   for (const action of usable) {
-    if ((action.type === 'shield' || action.type === 'freeze') && action.type === kind) targets.set(action.target, 'power');
+    if ('target' in action && action.type === kind) targets.set(action.target, 'power');
     if (action.type === 'teleport' && kind === 'teleport') targets.set(action.from, 'power');
   }
   const available = kind === 'double' ? usable.some((a) => a.type === 'move' && a.double) : targets.size > 0;

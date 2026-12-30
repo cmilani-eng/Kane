@@ -15,6 +15,8 @@ import type { TurnReport } from './chessMatch';
 
 const report = (over: Partial<TurnReport> = {}): TurnReport => ({
   captured: null,
+  blasted: null,
+  born: null,
   collected: null,
   spawned: null,
   turnEnded: true,

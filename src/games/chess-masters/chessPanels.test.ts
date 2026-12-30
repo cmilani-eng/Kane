@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES, resetLocaleForTests, setLocale } from '../../i18n';
 import type { GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { SHOP_POWERS, emptyStock } from './chessCore';
 import { MODES } from './chessMatch';
 import {
   SHOP_PIECES,
@@ -58,24 +59,25 @@ describe('menus', () => {
 
   it('never buys with Enter in the Workshop', () => {
     const buy = vi.fn();
-    for (const piece of SHOP_PIECES) {
+    for (const tab of [...SHOP_PIECES, 'powers' as const]) {
       const spec = shopPanel(
-        { title: 'WORKSHOP', picks: [], points: 20, piece, message: '' },
-        { onPiece: nothing, onBuy: buy, clear: { label: 'REFUND ALL', onClick: nothing }, done: { label: 'DONE', onClick: nothing } },
+        { title: 'WORKSHOP', picks: [], powers: emptyStock(), points: 20, tab, message: '' },
+        { onTab: nothing, onBuy: buy, onBuyPower: buy, clear: { label: 'REFUND ALL', onClick: nothing }, done: { label: 'DONE', onClick: nothing } },
       );
       expect(enterKey(spec)).toBe('DONE');
     }
     expect(buy).not.toHaveBeenCalled();
   });
 
-  it('sells every upgrade, one piece at a time, and marks what is owned', () => {
+  it('sells every upgrade and power-up, a tab at a time, and marks what is owned', () => {
     const offered: string[] = [];
-    for (const piece of SHOP_PIECES) {
+    for (const tab of [...SHOP_PIECES, 'powers' as const]) {
       const spec = shopPanel(
-        { title: 'T', picks: ['amazon'], points: 0, piece, message: '' },
+        { title: 'T', picks: ['amazon'], powers: emptyStock(), points: 0, tab, message: '' },
         {
-          onPiece: nothing,
+          onTab: nothing,
           onBuy: (id) => offered.push(id),
+          onBuyPower: (kind) => offered.push(kind),
           clear: { label: 'C', onClick: nothing },
           done: { label: 'D', onClick: nothing },
         },
@@ -83,7 +85,7 @@ describe('menus', () => {
       spec.buttons.filter((b) => b.label.startsWith('Buy ') || b.label.endsWith('· bought')).forEach((b) => b.onClick());
       expect(labels(spec)).toContain('▸ ' + labels(spec).find((l) => l.startsWith('▸ '))!.slice(2));
     }
-    expect(offered.sort()).toEqual([...UPGRADE_IDS].sort());
+    expect(offered.sort()).toEqual([...UPGRADE_IDS, ...SHOP_POWERS].sort());
   });
 
   it('only offers Resign while a game is on', () => {
@@ -146,6 +148,12 @@ describe('help', () => {
   it('explains each power-up in Power-Up mode', () => {
     const text = helpPages('powerup', []).join('\n');
     for (const name of ['Shield', 'Freeze', 'Double Move', 'Teleport']) expect(text).toContain(`${name}:`);
+  });
+
+  it('explains each Workshop power-up in Upgrades mode', () => {
+    const text = helpPages('upgrades', []).join('\n');
+    for (const name of ['Sniper', 'Recruit', 'Turncoat', 'Knighthood']) expect(text).toContain(`${name}:`);
+    expect(text).not.toContain('Teleport:');
   });
 
   it('explains the upgrades in play, and only those', () => {
