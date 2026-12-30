@@ -75,6 +75,8 @@ export function showProfilePanel({ onClose }: HubSheetOptions): HubSheet {
 
   function render(uid: string | null, player: Player | null): void {
     content.replaceChildren(...characterForm(player));
+    const email = getCurrentAuthUser()?.email;
+    if (email) content.prepend(el('p', SHEET_NOTE, t('social.loggedIn', { email })));
     if (uid && player) content.append(...friendsPart(uid, player));
     else content.append(el('h3', SHEET_HEADING, t('social.friends')), el('p', SHEET_NOTE, t('social.saveFirst')));
     content.append(accountPart(uid));

@@ -59,6 +59,10 @@ function destroy(): void {
   document.getElementById(ROOT_ID)?.remove();
 }
 
+function typed(id: string): string {
+  return (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
+}
+
 export function showAuthPanel(opts: AuthPanelOpts): void {
   destroy();
   playSfx('ui');
@@ -132,6 +136,7 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
       quietEl.textContent = '';
     }
 
+    const kept = ['kane-auth-name', 'kane-auth-email', 'kane-auth-pass'].map((id) => [id, typed(id)] as const);
     fieldsEl.innerHTML = '';
     if (mode === 'signup') {
       fieldsEl.innerHTML += `
@@ -150,12 +155,18 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
       `;
     }
 
+    for (const [id, value] of kept) {
+      const input = document.getElementById(id) as HTMLInputElement | null;
+      if (input) input.value = value;
+    }
+
     actionsEl.innerHTML = '';
     const primary = document.createElement('button');
     primary.type = 'button';
     primary.className = PRIMARY;
-    primary.textContent =
-      mode === 'login' ? t('auth.login') : mode === 'signup' ? t('auth.signup') : t('auth.sendReset');
+    primary.textContent = busy
+      ? t('account.loading')
+      : mode === 'login' ? t('auth.login') : mode === 'signup' ? t('auth.signup') : t('auth.sendReset');
     primary.disabled = !sdk || busy;
     primary.onclick = () => void submit();
     actionsEl.appendChild(primary);
@@ -250,9 +261,9 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
 
   const submit = async (): Promise<void> => {
     if (busy) return;
-    const email = (document.getElementById('kane-auth-email') as HTMLInputElement | null)?.value ?? '';
-    const pass = (document.getElementById('kane-auth-pass') as HTMLInputElement | null)?.value ?? '';
-    const name = (document.getElementById('kane-auth-name') as HTMLInputElement | null)?.value ?? '';
+    const email = typed('kane-auth-email');
+    const pass = typed('kane-auth-pass');
+    const name = typed('kane-auth-name');
     busy = true;
     render();
     try {
@@ -284,7 +295,7 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
       destroy();
       opts.onClose();
     }
-    if (e.key === 'Enter') void submit();
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) void submit(); // on a button, Enter presses that button
   });
 
   render();
