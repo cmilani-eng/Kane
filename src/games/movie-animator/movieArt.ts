@@ -7,7 +7,7 @@
  * Tested by: movieArt.test.ts
  */
 import type Phaser from 'phaser';
-import { figureShapes, objectShapes } from './movieFigure';
+import { figureShapes, figureTall, objectShapes } from './movieFigure';
 import { effectShapes } from './movieEffects';
 import { spokenLine, type ActorSample, type Cue, type ObjectKind, type SceneId } from './movieRules';
 import { drawShapes } from './movieShapes';
@@ -92,7 +92,8 @@ export function drawActors2d(
     const px = stage.x + sample.x * stage.w;
     const py = stage.y + sample.y * stage.h;
     if (sample.kind === 'character') {
-      if (sample.id === selectedId) drawSelection(g, px, py - scale * 0.1, scale * 0.52);
+      const tall = figureTall(sample.variant);
+      if (sample.id === selectedId) drawSelection(g, px, py - scale * (0.4 * tall - 0.3), scale * 0.52 * tall);
       drawShapes(
         g,
         figureShapes(px, py, scale, {
@@ -108,7 +109,7 @@ export function drawActors2d(
       const line = spokenLine(sample, speechText);
       if (line) {
         const bubbleScale = Math.max(0.85, scale / 70);
-        const ay = speechAnchor(py, scale);
+        const ay = speechAnchor(py, scale * tall);
         const box = drawSpeechBubble(g, px, ay, line, bubbleScale, stage);
         if (box) marks.push(markFor(sample.id, box));
       }
@@ -153,11 +154,14 @@ export function hitTestActors(
   sx: number,
   sy: number,
 ): string | null {
-  const radius = Math.max(26, actorScale(stage) * 0.5);
+  const scale = actorScale(stage);
   for (let i = samples.length - 1; i >= 0; i--) {
     const sample = samples[i]!;
     const px = stage.x + sample.x * stage.w;
-    const py = stage.y + sample.y * stage.h;
+    const tall = figureTall(sample.variant);
+    const radius = Math.max(26, scale * 0.5 * tall);
+    // A tall figure's middle is higher up, since its feet stay where everybody's are.
+    const py = stage.y + sample.y * stage.h - scale * 0.4 * (tall - 1);
     const dx = sx - px;
     const dy = sy - py;
     if (dx * dx + dy * dy <= radius * radius) return sample.id;
