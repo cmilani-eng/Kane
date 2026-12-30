@@ -1141,6 +1141,7 @@ export const es = {
   'chess.end.resign': 'El otro bando se rindió.',
   'chess.end.youResigned': 'Te rendiste.',
   'chess.over.points': 'Puntos ganados: {earned} · para gastar: {total}',
+  'chess.over.claim': 'RECLAMAR PUNTOS: +{n}',
   'chess.again': 'OTRA PARTIDA',
   'chess.viewBoard': 'VER EL TABLERO',
   'chess.shop.pill': '{n} puntos para gastar',
