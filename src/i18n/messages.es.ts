@@ -1994,9 +1994,9 @@ export const es = {
   'horror.static.lost': 'Todas las pantallas de la tienda se encienden. Ahora sois dos ahí dentro.',
   'horror.inside.title': 'Está Dentro',
   'horror.inside.story':
-    'Es medianoche y estás a solas en casa con unas cuantas tareas que hacer. Nada más. Entonces, ¿quién es ese de la ventana?',
+    'Es medianoche y estás a solas en casa. Nada más. Entonces, ¿quién es ese de la ventana?',
   'horror.inside.goal':
-    '¡Sobrevive a la noche, hasta las 6 de la mañana! Hay {n} tareas, arriba y abajo, y cada una hace que la noche pase más rápido. Cuando se apaguen las luces, está dentro: escóndete en un armario hasta que vuelvan. Si te ve entrar, ¡lo abrirá!',
+    '¡Sobrevive a la noche, hasta las 6 de la mañana: son 20 minutos! Cuando se apaguen las luces, está dentro: escóndete en un armario hasta que vuelvan. Si te ve entrar, ¡lo abrirá!',
   'horror.inside.found': 'Tareas: {n} / {total}',
   'horror.inside.won': 'Son las 6 de la mañana y está saliendo el sol. Uno de los armarios sigue cerrado.',
   'horror.inside.lost': 'Te encontró antes que la mañana.',
@@ -2026,7 +2026,7 @@ export const es = {
   'horror.chore.5': 'Sacando la basura',
   'horror.chore.machine': 'Apagando la máquina',
   'horror.static.first': 'Encuentra la salida. ¡No puede moverse mientras lo miras!',
-  'horror.inside.first': 'Ponte al lado de cada tarea para hacerla. Si se apagan las luces, ¡métete en un armario!',
+  'horror.inside.first': 'Aguanta hasta las 6 de la mañana. Si se apagan las luces, ¡métete en un armario!',
   'horror.inside.banner': 'ESTÁ DENTRO',
   'horror.inside.gone': 'Ha vuelto la luz. Se ha ido. Por ahora.',
   'horror.inside.hidden': 'Aquí no te ve nadie. Mira por las rendijas y espera a que vuelva la luz.',

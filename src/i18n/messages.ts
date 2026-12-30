@@ -1996,9 +1996,9 @@ export const enGB = {
   'horror.static.lost': 'Every screen in the shop switches on. Now there are two of you in there.',
   'horror.inside.title': 'He’s Inside',
   'horror.inside.story':
-    'It is midnight, and you are home alone with a few chores to do. That is all. So who is that at the window?',
+    'It is midnight, and you are home alone. That is all. So who is that at the window?',
   'horror.inside.goal':
-    'Survive the night, until 6 AM! There are {n} chores, upstairs and down, and each one makes the night go faster. When the lights go out, he is inside: hide in a closet until they come back on. If he sees you get in, he will open it!',
+    'Survive the night, until 6 AM: that is 20 minutes! When the lights go out, he is inside: hide in a closet until they come back on. If he sees you get in, he will open it!',
   'horror.inside.found': 'Chores: {n} / {total}',
   'horror.inside.won': 'It is 6 AM, and the sun is coming up. One of the closets is still shut.',
   'horror.inside.lost': 'He found you before the morning did.',
@@ -2028,7 +2028,7 @@ export const enGB = {
   'horror.chore.5': 'Taking out the rubbish',
   'horror.chore.machine': 'Shutting it down',
   'horror.static.first': 'Find the way out. He cannot move while you look at him!',
-  'horror.inside.first': 'Stand beside each chore to do it. If the lights go out, get in a closet!',
+  'horror.inside.first': 'Last until 6 AM. If the lights go out, get in a closet!',
   'horror.inside.banner': 'HE’S INSIDE',
   'horror.inside.gone': 'The lights are back on. He has gone. For now.',
   'horror.inside.hidden': 'You are hidden. Watch through the slats, and wait until the lights come back on.',
