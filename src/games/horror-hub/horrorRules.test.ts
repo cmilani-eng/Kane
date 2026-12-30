@@ -87,8 +87,6 @@ describe('the stories', () => {
       ['watching', 10, 3],
       ['unknown', 10, 4],
     ]);
-    // Only the first lets anyone younger in, if they are a real horror fan.
-    expect(STORIES.map((s) => s.fans)).toEqual([8, undefined, undefined, undefined]);
   });
 
   it('each have a goal of their own', () => {

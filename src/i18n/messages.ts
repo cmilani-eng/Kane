@@ -1959,7 +1959,6 @@ export const enGB = {
   'horror.level.watching': 'Uneasy',
   'horror.level.unknown': 'Nightmare Factory',
   'horror.fans': 'Only for real horror fans. Most people will not enjoy this one!',
-  'horror.startFan': 'I AM {age} OR 9 AND A REAL HORROR FAN',
   'horror.static.who': 'For ages 10 and up. If you are 8, you need to be a real horror fan!',
   'horror.inside.who': 'You do not have to be a horror fan, but you do have to be 10. Nobody younger may come in!',
   'horror.watching.who': 'Definitely 10 and up. You need to be able to handle jump scares!',
