@@ -227,7 +227,7 @@ export const enGB = {
     'Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off. The optional site scoreboard may send anonymous totals (visitors, plays, Skate Rush tops) to Google Realtime Database on the live host only — no names, accounts or free text; see docs/scoreboard.md.',
   'legal.privacySale': 'No sale of personal data in this stub.',
   'legal.privacyAuth':
-    'Email / anonymous Auth and a cloud profile are available when Firebase is configured; guest play stays on this device.',
+    'Email, Google and guest sign-in and a cloud profile are available when Firebase is configured; guest play stays on this device. If you continue with Google, Google gives us the name, email address and picture link of that account; other players never see them.',
   'legal.privacySats':
     'SATs Quest progress may stay on this device or sync when signed in — question answers are not stored for advertising. SATs Quest UI stays British English by design.',
   'legal.privacyOwl':
@@ -237,7 +237,7 @@ export const enGB = {
   'legal.privacyMovies':
     'Movie Animator (Others’ movies): a movie that a player posts can be watched by everyone who visits the site. We store the movie, with its title and typed lines, the time it was posted and an account ID in Google Realtime Database. No player name goes with it, and recorded voices are never sent. A player who is not signed in gets a guest account (an ID, no name or email) the first time they post or open Others’ movies. A word filter blocks many rude words, email addresses, links and phone numbers, but it cannot catch everything, so please do not put real names, schools or addresses in a movie. A movie stays up until it is deleted. The account that posted it can delete it, but a guest who clears their browser data no longer can. Anyone can report a movie: it is hidden on their device, and the report is stored with their account ID for the site owner to check.',
   'legal.privacyPlayers':
-    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a ready-made character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. To have any of this deleted, contact the site owner.',
+    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a cartoon character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. To have any of this deleted, contact the site owner.',
   'legal.privacyContact': 'Contact: project owner (Cassio) via the repo.',
   'legal.termsTitle': 'Terms of use (stub)',
   'legal.termsMeta':
@@ -395,7 +395,10 @@ export const enGB = {
   'auth.displayPlaceholder': 'Commander',
   'auth.email': 'Email',
   'auth.password': 'Password',
+  'auth.show': 'Show',
+  'auth.hide': 'Hide',
   'auth.sendReset': 'Send reset link',
+  'auth.google': 'Continue with Google',
   'auth.guest': 'Play as guest',
   'auth.guestLocal': 'Play as guest (local only)',
   'auth.forgot': 'Forgot password?',
@@ -412,6 +415,7 @@ export const enGB = {
   'auth.errMissingEmail': 'Enter your email first.',
   'auth.errNotAllowed': 'That sign-in method is disabled in Firebase Console.',
   'auth.errCredentialInUse': 'That email is already linked to another account — try Log in.',
+  'auth.errPopup': 'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
   'auth.errGeneric': 'Something went wrong. Try again.',
   'help.title': 'Controls',
   'help.sub': 'Touch + keyboard cheat sheet',
@@ -1656,8 +1660,8 @@ export const enGB = {
   'social.nameHint': 'Other players can see it, so do not use your real name.',
   'social.nameBad': 'Pick another name: no rude words, links or phone numbers.',
   'social.noName': 'Player',
-  'social.person': 'Character',
-  'social.color': 'Shirt colour',
+  'social.hair': 'Hair and hats',
+  'social.color': 'Colour',
   'social.ownerAvatar': 'Owner’s crown: only you can wear it',
   'social.save': 'Save',
   'social.saved': 'Saved!',

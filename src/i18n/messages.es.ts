@@ -225,7 +225,7 @@ export const es = {
     'Kane es un RTS de fantasía gratis en el navegador. En el modo local guardamos los contadores de la partida y los borradores opcionales de edad y admin en este aparato (localStorage). No se carga ningún SDK de anuncios mientras los anuncios estén apagados. El marcador opcional del sitio puede enviar totales anónimos (visitas, partidas, tops de Skate Rush) a Realtime Database de Google solo en el host en vivo — sin nombres, cuentas ni texto libre; ver docs/scoreboard.md.',
   'legal.privacySale': 'No hay venta de datos personales en este borrador.',
   'legal.privacyAuth':
-    'Auth por correo o anónimo y un perfil en la nube están disponibles cuando Firebase está configurado; jugar como invitado se queda en este aparato.',
+    'Entrar con correo, con Google o como invitado y un perfil en la nube están disponibles cuando Firebase está configurado; jugar como invitado se queda en este aparato. Si continúas con Google, nos da el nombre, el correo y el enlace de la foto de esa cuenta; los demás jugadores nunca los ven.',
   'legal.privacySats':
     'El progreso de SATs Quest puede quedarse en este aparato o sincronizarse al iniciar sesión — las respuestas no se guardan para publicidad. La UI de SATs Quest sigue en inglés británico a propósito.',
   'legal.privacyOwl':
@@ -235,7 +235,7 @@ export const es = {
   'legal.privacyMovies':
     'Movie Animator (Películas de otros): una película publicada por un jugador puede verla cualquiera que visite el sitio. Guardamos la película, con su título y las frases escritas, la hora de publicación y un ID de cuenta en Realtime Database de Google. No va ningún nombre de jugador, y las voces grabadas nunca se envían. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin nombre ni correo) la primera vez que publica o abre Películas de otros. Un filtro bloquea muchas palabrotas, correos, enlaces y teléfonos, pero no lo detecta todo, así que no pongas nombres reales, colegios ni direcciones en una película. La película sigue publicada hasta que se borra. La cuenta que la publicó puede borrarla, pero un invitado que borre los datos del navegador ya no podrá. Cualquiera puede denunciar una película: se oculta en su aparato, y la denuncia se guarda con el ID de su cuenta para que el dueño del sitio la revise.',
   'legal.privacyPlayers':
-    'Perfiles, amigos y sugerencias: quien guarda un perfil elige un nombre de jugador y un personaje ya hecho (sin fotos). Otros jugadores conectados pueden verlos. Los guardamos en Google Realtime Database con un ID de cuenta, un código de amigo, la lista de amigos y la hora del último guardado. El buzón de sugerencias envía el texto, la hora y el ID de cuenta al dueño del sitio. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin correo) la primera vez que guarda un perfil o envía una sugerencia. Un filtro bloquea muchas groserías, enlaces y teléfonos, pero no puede detectarlo todo, así que no uses nombres reales. Si el dueño expulsa una cuenta, guardamos eso y la hora. Para borrar cualquiera de estos datos, contacta con el dueño del sitio.',
+    'Perfiles, amigos y sugerencias: quien guarda un perfil elige un nombre de jugador y un personaje de dibujos (sin fotos). Otros jugadores conectados pueden verlos. Los guardamos en Google Realtime Database con un ID de cuenta, un código de amigo, la lista de amigos y la hora del último guardado. El buzón de sugerencias envía el texto, la hora y el ID de cuenta al dueño del sitio. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin correo) la primera vez que guarda un perfil o envía una sugerencia. Un filtro bloquea muchas groserías, enlaces y teléfonos, pero no puede detectarlo todo, así que no uses nombres reales. Si el dueño expulsa una cuenta, guardamos eso y la hora. Para borrar cualquiera de estos datos, contacta con el dueño del sitio.',
   'legal.privacyContact': 'Contacto: dueño del proyecto (Cassio), por el repositorio.',
   'legal.termsTitle': 'Términos de uso (borrador)',
   'legal.termsMeta':
@@ -391,7 +391,10 @@ export const es = {
   'auth.displayPlaceholder': 'Comandante',
   'auth.email': 'Correo',
   'auth.password': 'Contraseña',
+  'auth.show': 'Mostrar',
+  'auth.hide': 'Ocultar',
   'auth.sendReset': 'Enviar enlace',
+  'auth.google': 'Continuar con Google',
   'auth.guest': 'Jugar como invitado',
   'auth.guestLocal': 'Jugar como invitado (solo local)',
   'auth.forgot': '¿Olvidaste la contraseña?',
@@ -408,6 +411,7 @@ export const es = {
   'auth.errMissingEmail': 'Escribe el correo primero.',
   'auth.errNotAllowed': 'Ese método de acceso está desactivado en Firebase Console.',
   'auth.errCredentialInUse': 'Ese correo ya está vinculado a otra cuenta — prueba Entrar.',
+  'auth.errPopup': 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes en este sitio e inténtalo de nuevo.',
   'auth.errGeneric': 'Algo salió mal. Prueba de nuevo.',
   'help.title': 'Controles',
   'help.sub': 'Toque y teclado',
@@ -1652,8 +1656,8 @@ export const es = {
   'social.nameHint': 'Otros jugadores pueden verlo, así que no uses tu nombre real.',
   'social.nameBad': 'Elige otro nombre: sin groserías, enlaces ni teléfonos.',
   'social.noName': 'Jugador',
-  'social.person': 'Personaje',
-  'social.color': 'Color de la camiseta',
+  'social.hair': 'Pelo y sombreros',
+  'social.color': 'Color',
   'social.ownerAvatar': 'Corona del dueño: solo tú puedes llevarla',
   'social.save': 'Guardar',
   'social.saved': '¡Guardado!',
