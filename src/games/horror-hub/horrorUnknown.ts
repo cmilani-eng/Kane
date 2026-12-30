@@ -1,8 +1,7 @@
 /**
  * Horror Hub — the last story's creature: four legs, the neck of a worm, twelve eyes and a round
  * mouth full of teeth. The body was sculpted by scripts/sculptUnknown.py; this file brings it to
- * life. Its feet stay where they are put until the leg has to step, the eyes follow the player,
- * and their glow says which rule it is using.
+ * life. Its feet stay where they are put until the leg has to step, and the eyes follow the player.
  *
  * Called by: ./horrorWorld.ts
  */
@@ -11,13 +10,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Monster } from './horrorCast';
 import { eyeball, mesh } from './horrorHeads';
 import { downwards, real } from './horrorKit';
-import type { Brain } from './horrorRules';
 import bodyUrl from './unknown/body.glb?url';
 import skinUrl from './unknown/skin.webp';
 import skinBumpsUrl from './unknown/skin-bumps.webp';
 
-/** Which rule it is using: the glow in its eyes. */
-const EYES: Record<Brain, number> = { statue: 0x7fc4ff, hunter: 0xff2a12, chaser: 0xff2a12, watcher: 0xffc21a };
+/** The glow in its eyes. */
+const EYES = 0xff2a12;
 const LIPS = 8;
 /** A foot this far from where it belongs has to step, and more so at a run. */
 const STRIDE = 0.2;
@@ -66,6 +64,7 @@ export async function theUnknown(): Promise<Monster> {
   group.add(scene);
 
   const iris = eyeball('#7d5a1e', 21, 0x9d9184);
+  iris.emissive.set(EYES);
   const lidSkin = new THREE.MeshPhysicalMaterial({ color: 0x4a3f3a, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 });
   const eyes = Array.from({ length: 12 }, (_, i) => {
     const socket = bone(`eye${i}`);
@@ -155,25 +154,19 @@ export async function theUnknown(): Promise<Monster> {
   };
 
   const last = { time: 0, x: NaN, z: NaN, y: 0 };
-  const now = { open: 0, low: 0, stretch: 0, tilt: 0, clock: 0, speed: 0, vx: 0, vz: 0, sway: 0 };
+  const now = { open: 0, low: 0, stretch: 0, clock: 0, speed: 0, vx: 0, vz: 0, sway: 0 };
 
   return {
     group,
     face: () => mouth,
-    animate(time, { walking, brain, rage, to, dark, open, sunk = 0 }) {
+    animate(time, { rage, to, dark, open, sunk = 0 }) {
       const dt = clamp(time - last.time, 0, 0.1);
       last.time = time;
-      // While it cannot move, not a hair of it does. Only the eyes.
-      const still = brain === 'statue' && !walking && rage < 0.95;
-      if (!still) now.clock += dt;
+      now.clock += dt;
       const t = now.clock;
-      const ease = (from: number, target: number, rate: number): number => (still ? from : damp(from, target, rate, dt));
-
-      const hunts = brain === 'hunter' || brain === 'chaser';
-      now.low = ease(now.low, hunts ? 0.3 : brain === 'watcher' ? -0.05 : 0.07, 3);
-      now.stretch = ease(now.stretch, hunts ? 0.34 : brain === 'watcher' ? -0.1 : 0.02, 3);
-      now.tilt = ease(now.tilt, brain === 'watcher' ? 0.42 : 0, 1.5);
-      const gape = Math.max(rage, hunts ? 0.45 + 0.2 * Math.sin(t * 2.3) : 0.2 + 0.12 * Math.sin(t * 1.1));
+      now.low = damp(now.low, 0.3, 3, dt);
+      now.stretch = damp(now.stretch, 0.34, 3, dt);
+      const gape = Math.max(rage, 0.45 + 0.2 * Math.sin(t * 2.3));
       now.open = damp(now.open, open ?? gape, open === undefined ? 14 : 34, dt);
 
       // The body hangs between the legs, breathes, and leans into the way it is going.
@@ -186,7 +179,7 @@ export async function theUnknown(): Promise<Monster> {
       Object.assign(last, { x: group.position.x, z: group.position.z, y: group.position.y });
       const breath = Math.sin(t * 2.1);
       const airborne = legs.reduce((sum, leg) => sum + (leg.step < 1 ? (leg.pair ? 1 : -1) * Math.sin(leg.step * Math.PI) : 0), 0);
-      now.sway = ease(now.sway, airborne * 0.035, 12);
+      now.sway = damp(now.sway, airborne * 0.035, 12, dt);
       body.position.set(bodyHome.x + now.sway, bodyHome.y - now.low + breath * 0.006 - Math.abs(now.sway) * 0.5, bodyHome.z);
       turn(body, 0.05 * Math.sin(t * 0.7) * 0.3, now.sway * 0.8, -now.sway * 1.4);
       chest.scale.setScalar(1 + breath * 0.012);
@@ -198,15 +191,15 @@ export async function theUnknown(): Promise<Monster> {
           neck,
           now.stretch * [0.9, 0.55, 0.1][i]! + Math.sin(t * 1.3 - i * 0.9) * 0.05,
           Math.sin(t * 0.9 - i * 0.8) * 0.09,
-          Math.sin(t * 0.63 - i) * 0.05 + now.tilt * 0.12,
+          Math.sin(t * 0.63 - i) * 0.05,
         ),
       );
       turn(head, 0, 0, 0);
       group.updateMatrixWorld(true);
       if (to) {
         const aim = head.worldToLocal(v1.copy(to));
-        const jitter = rage > 0.6 && !still ? 0.035 * Math.sin(time * 31) : 0;
-        turn(head, clamp(Math.atan2(-aim.y, Math.hypot(aim.x, aim.z)), -1, 1) + jitter, clamp(Math.atan2(aim.x, aim.z), -0.8, 0.8), now.tilt + jitter);
+        const jitter = rage > 0.6 ? 0.035 * Math.sin(time * 31) : 0;
+        turn(head, clamp(Math.atan2(-aim.y, Math.hypot(aim.x, aim.z)), -1, 1) + jitter, clamp(Math.atan2(aim.x, aim.z), -0.8, 0.8), jitter);
       }
 
       // The lips open like a shutter, not all at once, and the rings of teeth inside work against each other.
@@ -219,7 +212,6 @@ export async function theUnknown(): Promise<Monster> {
       throat.rotation.z = Math.sin(t * 1.7) * (0.12 + rage * 0.3);
 
       // The eyes: each looks at you, darts about on its own, and blinks when it likes. None blinks once it is angry.
-      iris.emissive.set(EYES[brain]);
       iris.emissiveIntensity = dark ? 9 : 0.5 + rage * 0.6;
       group.updateMatrixWorld(true);
       eyes.forEach((eye, i) => {

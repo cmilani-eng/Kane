@@ -7,6 +7,8 @@
 import * as THREE from 'three';
 import { paint, paintFloor, paintGlow, paintPicture, paintSignal, paintStatic, paintWall, PICTURES_EACH, POSTER_EYES, PRINT, type Room } from './horrorArt';
 import { paintedGuests, paintedMonster, realGuests, realMonster, type Guest, type Monster } from './horrorCast';
+import { hasMirror, mirrorAt, type Chase } from './horrorChase';
+import { castChase, makeCorridor, type Cast, type Corridor } from './horrorCorridor';
 import { makeFactory, type Factory } from './horrorFactory';
 import { lit, mesh, moving, texture } from './horrorHeads';
 import { makeKit, pieces, type Kit } from './horrorKit';
@@ -37,7 +39,6 @@ import {
   seemsFine,
   SWALLOW,
   tileAt,
-  type Brain,
   type Cell,
   type Game,
   type Point,
@@ -79,8 +80,6 @@ const CALM: Record<StoryId, Light> = {
 /** The torch's colour, and the light on him. */
 const TORCH: Record<StoryId, number> = { static: 0xe8f0ff, inside: 0xffe6b8, watching: 0xffeccb, unknown: 0xffe0c0 };
 const ON_HIM: Record<StoryId, number> = { static: 0x9fc8ff, inside: 0x8ea6d8, watching: 0xffb080, unknown: 0xff5030 };
-/** The last creature's light says which rule it is using. */
-const BRAIN_LIGHT: Record<Brain, number> = { statue: 0x9fc8ff, hunter: 0xff3a20, chaser: 0xff3a20, watcher: 0xffd23f };
 /** The layers of what is upstairs and downstairs. */
 const FLOORS = { up: 1, down: 2 };
 /** The light that shines down from the nearest lamp: its colour, and how strong it is on a good day and after. */
@@ -188,6 +187,9 @@ export class HorrorWorld {
   private readonly ambient = new THREE.HemisphereLight(0xffffff, 0x1a1410, 1);
   private readonly torch = new THREE.SpotLight(0xffffff, 0, 26, 0.62, 0.7, 1.1);
   private building: Building | null = null;
+  /** Who is in the chase after the last story, and the corridor it is in once that is there. */
+  private cast: Promise<Cast> | null = null;
+  private corridor: Corridor | null = null;
   private stride = 0;
   private readonly last = { x: 0, z: 0, time: 0 };
   private ceiling: THREE.MeshLambertMaterial | null = null;
@@ -736,7 +738,7 @@ export class HorrorWorld {
     }
     if (looksIn) b.himLight.position.set(him.x + CELL / 2 + 0.25, HATCH.y - 0.35, him.z);
     // A pale light in his mouth: in his own red it would look like blood.
-    if (story.id === 'unknown') b.himLight.color.set(leap?.near ? 0xd8dcc8 : BRAIN_LIGHT[brain]);
+    if (story.id === 'unknown') b.himLight.color.set(leap?.near ? 0xd8dcc8 : ON_HIM.unknown);
 
     if (b.arranged !== game.closets) {
       b.arrange(game.closets);
@@ -912,6 +914,57 @@ export class HorrorWorld {
     return { away: lerp(0.55, calm ? 0.5 : 0.36 - since * 0.05, near), aside: 0, roll: Math.sin(time * 31) * 0.16 * hit, open: 1, light: lerp(0.8, 1.6, near) };
   }
 
+  /** Sends for everybody in the chase, long before they are needed. */
+  castChase(): void {
+    this.cast ??= castChase();
+  }
+
+  /** Builds the corridor. Until it is there, renderChase() shows the dark. */
+  async openCorridor(): Promise<void> {
+    this.castChase();
+    const { cast } = this;
+    const corridor = await makeCorridor(await cast!, this.scene.environment, this.torch.map);
+    // Somebody left for another story in the meantime.
+    if (this.cast !== cast) return freeAll(corridor.scene);
+    this.renderer.compile(corridor.scene, this.camera);
+    corridor.scene.add(this.film);
+    this.corridor = corridor;
+  }
+
+  get hasCorridor(): boolean {
+    return !!this.corridor;
+  }
+
+  renderChase(chase: Chase, time: number, caught: number, calm: boolean): void {
+    const { corridor, renderer } = this;
+    const film = (this.film.material as THREE.ShaderMaterial).uniforms;
+    if (!corridor) {
+      film.shut!.value = 1;
+      renderer.render(this.scene, this.camera);
+      return;
+    }
+    const { scene, camera, mirror, you } = corridor;
+    const { width, height } = renderer.getSize(new THREE.Vector2());
+    Object.assign(camera, { fov: this.fov, aspect: this.camera.aspect });
+    camera.updateProjectionMatrix();
+    film.time!.value = calm ? 0 : Math.floor(time * 24) % 97;
+    film.dark!.value = 1;
+    film.shut!.value = corridor.pose(chase, time, caught, calm, width < height);
+    renderer.render(scene, camera);
+    if (!hasMirror(chase)) return;
+    const { x, y, w, h } = mirrorAt(width, height);
+    you.visible = false;
+    // The torch has thrown its shadows already.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setViewport(x, height - y - h, w, h);
+    renderer.setScissor(x, height - y - h, w, h);
+    renderer.setScissorTest(true);
+    renderer.render(scene, mirror);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, width, height);
+    renderer.shadowMap.autoUpdate = true;
+  }
+
   /** Puts his face straight in front of your eyes, `away` m from them, and as crooked as `roll` says. */
   private holdFace(b: Building, away: number, aside: number, roll: number): void {
     const { group } = b.him;
@@ -1017,6 +1070,12 @@ export class HorrorWorld {
   }
 
   private clear(): void {
+    this.cast = null;
+    if (this.corridor) {
+      this.scene.add(this.film);
+      freeAll(this.corridor.scene);
+      this.corridor = null;
+    }
     if (!this.building) return;
     this.scene.remove(this.building.root);
     freeAll(this.building.root);

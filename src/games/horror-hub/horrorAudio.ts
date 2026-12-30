@@ -7,6 +7,7 @@
  *
  * Called by: ./HorrorHubScene.ts
  */
+import { getLocale, type LocaleId } from '../../i18n';
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
 import { CLOWN, type Noise, type StoryId } from './horrorRules';
 
@@ -176,6 +177,78 @@ function laugh(ac: BaseAudioContext, seconds: number, pitch: number): AudioBuffe
   return made;
 }
 
+/**
+ * The sounds of a whisper. Each has the three hollows of the mouth, in Hz, how long it lasts, in s,
+ * how much breath comes through the throat, and the pitch and the loudness of the hiss at the teeth.
+ */
+const SOUNDS: Readonly<Record<string, readonly [number, number, number, number, number, number, number]>> = {
+  a: [800, 1350, 2550, 0.16, 1, 0, 0],
+  b: [300, 850, 2300, 0.07, 0.25, 0, 0],
+  e: [500, 2000, 2650, 0.14, 1, 0, 0],
+  f: [330, 1000, 2300, 0.2, 0, 7500, 0.3],
+  i: [330, 2250, 3000, 0.12, 0.8, 0, 0],
+  j: [300, 2250, 3000, 0.07, 0.5, 0, 0],
+  k: [330, 1500, 2300, 0.09, 0, 1700, 0.9],
+  l: [380, 1250, 2700, 0.08, 0.6, 0, 0],
+  n: [300, 1550, 2500, 0.09, 0.32, 0, 0],
+  o: [500, 950, 2500, 0.15, 1, 0, 0],
+  s: [320, 1700, 2600, 0.17, 0, 6200, 0.8],
+  t: [330, 1800, 2650, 0.08, 0, 4500, 0.9],
+  u: [360, 850, 2350, 0.12, 0.9, 0, 0],
+  v: [330, 1150, 2300, 0.08, 0.3, 5200, 0.12],
+  // As in "your", "never" and the end of "never".
+  O: [520, 900, 2550, 0.2, 1, 0, 0],
+  E: [640, 1850, 2550, 0.15, 1, 0, 0],
+  '@': [560, 1350, 2450, 0.13, 0.8, 0, 0],
+  ' ': [500, 1500, 2500, 0.09, 0, 0, 0],
+};
+/** "You're never safe", sound by sound. */
+const NEVER_SAFE: Record<LocaleId, string> = { 'en-GB': 'jO nEv@ seif', 'pt-BR': 'vose nunka esta a salvu', es: 'nunka estas a salbo' };
+
+/** Breath with no voice in it, through a mouth that moves from one sound to the next. */
+function whisper(ac: BaseAudioContext, words: string): AudioBuffer {
+  const rate = ac.sampleRate;
+  const said = [...words].map((letter) => ({ sound: SOUNDS[letter]!, stop: 'kt'.includes(letter) }));
+  const made = ac.createBuffer(1, Math.ceil((said.reduce((sum, { sound }) => sum + sound[3], 0) + 0.25) * rate), rate);
+  const out = made.getChannelData(0);
+  const hollow = (loud: number, wide: number): { loud: number; wide: number; one: number; two: number; gain: number; a: number; b: number } => ({ loud, wide, one: 0, two: 0, gain: 0, a: 0, b: 0 });
+  const throat = [hollow(0.55, 130), hollow(-1, 170), hollow(0.75, 240)];
+  const teeth = hollow(1, 0);
+  const tune = (one: typeof teeth, pitch: number): void => {
+    const keep = Math.exp((-Math.PI * one.wide) / rate);
+    const turn = (2 * Math.PI * pitch) / rate;
+    // As loud at any pitch.
+    Object.assign(one, { one: 2 * keep * Math.cos(turn), two: -keep * keep, gain: Math.sqrt((1 - keep) * (1 - 2 * keep * Math.cos(2 * turn) + keep * keep)) });
+  };
+  const ring = (one: typeof teeth, breath: number): number => {
+    const rings = (Math.random() * 2 - 1) * one.gain * breath + one.one * one.a + one.two * one.b;
+    [one.b, one.a] = [one.a, rings];
+    return rings * one.loud;
+  };
+  // Where the mouth is now, how much breath comes through it, and how much hisses at the teeth.
+  const now = [500, 1500, 2500, 0, 0];
+  const EVERY = 16;
+  let i = 0;
+  let top = 0;
+  for (const { sound, stop } of said) {
+    const long = Math.floor(sound[3] * rate);
+    for (let k = 0; k < long; k++, i++) {
+      if (k % EVERY === 0) {
+        // A "k" or a "t" is shut first, and then goes off.
+        const open = Number(!stop || k > long * 0.55);
+        const aim = [sound[0], sound[1], sound[2], sound[4] * open, sound[6] * open];
+        aim.forEach((value, n) => (now[n]! += (value - now[n]!) * (1 - Math.exp(-EVERY / (rate * (n < 3 ? 0.018 : stop ? 0.003 : 0.014))))));
+        throat.forEach((one, n) => tune(one, now[n]!));
+        if (sound[5]) tune(Object.assign(teeth, { wide: sound[5] > 5000 ? 2600 : 900 }), sound[5]);
+      }
+      out[i] = throat.reduce((sum, one) => sum + ring(one, now[3]!), 0) + ring(teeth, now[4]!);
+      top = Math.max(top, Math.abs(out[i]!));
+    }
+  }
+  for (let k = 0; k < i; k++) out[k]! /= top;
+  return made;
+}
+
 export class HorrorAudio {
   private readonly ac = getAudioContext();
   private voice: Voice = VOICE.static;
@@ -202,6 +275,8 @@ export class HorrorAudio {
   private laughter: AudioBuffer | null = null;
   /** And the noise the man in the house makes. */
   private croaking: AudioBuffer | null = null;
+  /** What the last creature whispers. */
+  private whispering: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -217,6 +292,7 @@ export class HorrorAudio {
     if (id === 'unknown' || id === 'watching') this.scream ??= shriek(ac, 1.6);
     if (id === 'watching') this.laughter ??= laugh(ac, 2.4, 390);
     if (id === 'inside') this.croaking ??= croak(ac, 2.6);
+    if (id === 'unknown') this.whispering ??= whisper(ac, NEVER_SAFE[getLocale()]);
     this.untilCroak = 2;
     const out = (this.out = ac.createGain());
     out.gain.value = effectiveMasterGain();
@@ -271,6 +347,14 @@ export class HorrorAudio {
     const throat = filter('lowpass', voice.growl * 7, gain(0.45, swell));
     tone('sawtooth', voice.growl, throat);
     tone('sawtooth', voice.growl * 1.06, throat);
+  }
+
+  /** Three of them at once, each with his own voice. */
+  chase(): void {
+    this.start('unknown');
+    if (!this.ac) return;
+    this.laughter ??= laugh(this.ac, 2.4, 390);
+    this.croaking ??= croak(this.ac, 2.6);
   }
 
   update(dt: number, { scare, near, side, walking, calm, noise, haunted, damp }: Heard): void {
@@ -390,6 +474,14 @@ export class HorrorAudio {
   croak(side: number, volume: number, near: number): void {
     this.untilCroak = Math.max(this.untilCroak, 3);
     this.throat(this.croaking, side, volume, 0.86 + Math.random() * 0.2, 0, 420 + near * 6000);
+  }
+
+  /** "You're never safe", in your ear, and again from the other side of you, lower down. */
+  whisper(): void {
+    const side = Math.random() < 0.5 ? -0.7 : 0.7;
+    this.hush(2.2);
+    this.throat(this.whispering, side, 0.85, 0.94, 0.15, 14000);
+    this.throat(this.whispering, -side, 0.16, 0.66, 0.75, 5000);
   }
 
   /** The door of a closet. An old hinge sticks and slips just as his throat does, only faster. */

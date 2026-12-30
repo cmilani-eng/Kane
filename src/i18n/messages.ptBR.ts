@@ -1968,9 +1968,6 @@ export const ptBR = {
   'horror.controls':
     'Teclas: WASD para andar, mouse para olhar, Esc para pausar. Ou ande e vire com as setas. Toque: polegar esquerdo anda, polegar direito olha.',
   'horror.click': 'Clique para olhar em volta com o mouse',
-  'horror.rule.statue': 'Ele não se mexe enquanto você olha para ele. Não vire as costas!',
-  'horror.rule.hunter': 'Ele está caçando. Se ele vir você, corra e suma da vista dele!',
-  'horror.rule.watcher': 'Ele está observando. Não olhe de volta!',
   'horror.spotted': 'Ele viu você. CORRA!',
   'horror.doorOpen': 'A porta está aberta. Procure a luz verde!',
   'horror.paused': 'Pausado',
@@ -2054,4 +2051,11 @@ export const ptBR = {
   'horror.chore.8': 'Esvaziando a banheira',
   'horror.chore.9': 'Balançando o berço',
   'horror.inside.dark': 'Siga a seta até um armário. Quanto mais barulho você fizer, mais rápido ele acha você!',
+  'horror.unknown.whisper': 'Você nunca está a salvo…',
+  'horror.chase.run': 'CORRA! Deslize ou use as setas: esquerda, direita e para cima para pular.',
+  'horror.chase.hit': 'Eles estão alcançando você!',
+  'horror.chase.left': 'Porta: {n} m',
+  'horror.chase.won': 'A porta bate atrás de você e, desta vez, nada sussurra. Agora você saiu de verdade.',
+  'horror.chase.lost': 'Eles iam pegar você de qualquer jeito. Os três.',
+  'horror.chase.again': 'TENTAR A FUGA DE NOVO',
 } satisfies Catalog;

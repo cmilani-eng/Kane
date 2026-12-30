@@ -1971,9 +1971,6 @@ export const enGB = {
   'horror.controls':
     'Keys: WASD to walk, mouse to look, Esc to pause. Or walk and turn with the arrow keys. Touch: left thumb walks, right thumb looks.',
   'horror.click': 'Click to look around with the mouse',
-  'horror.rule.statue': 'He cannot move while you look at him. Do not turn your back!',
-  'horror.rule.hunter': 'He is hunting. If he sees you, run and get out of his sight!',
-  'horror.rule.watcher': 'He is watching. Do not look back at him!',
   'horror.spotted': 'He has seen you. RUN!',
   'horror.doorOpen': 'The door is open. Look for the green light!',
   'horror.paused': 'Paused',
@@ -2058,6 +2055,13 @@ export const enGB = {
   'horror.chore.8': 'Letting the bath out',
   'horror.chore.9': 'Rocking the cradle',
   'horror.inside.dark': 'Follow the arrow to a closet. The louder you are, the sooner he finds you!',
+  'horror.unknown.whisper': 'You’re never safe…',
+  'horror.chase.run': 'RUN! Swipe or use the arrows: left, right, and up to jump.',
+  'horror.chase.hit': 'They are catching up!',
+  'horror.chase.left': 'Door: {n} m',
+  'horror.chase.won': 'The door slams shut behind you, and for once nothing whispers. This time you really are out.',
+  'horror.chase.lost': 'They were always going to catch you. All three of them.',
+  'horror.chase.again': 'TRY THE CHASE AGAIN',
 } as const;
 
 export type MessageKey = keyof typeof enGB;

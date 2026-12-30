@@ -1968,9 +1968,6 @@ export const es = {
   'horror.controls':
     'Teclas: WASD para caminar, ratón para mirar, Esc para pausar. O camina y gira con las flechas. Táctil: el pulgar izquierdo camina, el derecho mira.',
   'horror.click': 'Haz clic para mirar alrededor con el ratón',
-  'horror.rule.statue': 'No puede moverse mientras lo miras. ¡No le des la espalda!',
-  'horror.rule.hunter': 'Está cazando. Si te ve, ¡corre y sal de su vista!',
-  'horror.rule.watcher': 'Está mirando. ¡No le devuelvas la mirada!',
   'horror.spotted': 'Te ha visto. ¡CORRE!',
   'horror.doorOpen': 'La puerta está abierta. ¡Busca la luz verde!',
   'horror.paused': 'En pausa',
@@ -2057,4 +2054,11 @@ export const es = {
   'horror.chore.8': 'Vaciando la bañera',
   'horror.chore.9': 'Meciendo la cuna',
   'horror.inside.dark': 'Sigue la flecha hasta un armario. ¡Cuanto más ruido hagas, antes te encontrará!',
+  'horror.unknown.whisper': 'Nunca estás a salvo…',
+  'horror.chase.run': '¡CORRE! Desliza o usa las flechas: izquierda, derecha y arriba para saltar.',
+  'horror.chase.hit': '¡Te están alcanzando!',
+  'horror.chase.left': 'Puerta: {n} m',
+  'horror.chase.won': 'La puerta se cierra de golpe detrás de ti y, por una vez, nada susurra. Esta vez sí que has salido.',
+  'horror.chase.lost': 'Iban a atraparte de todas formas. Los tres.',
+  'horror.chase.again': 'REPETIR LA PERSECUCIÓN',
 } satisfies Catalog;

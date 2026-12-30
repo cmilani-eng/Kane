@@ -3,7 +3,7 @@
  * scripts/paintRooms.py, boxes with worn edges, rods, rings and turned shapes. Everything of one
  * stuff becomes one mesh, so a room full of furniture is only a few things to draw.
  *
- * Called by: ./horrorRooms.ts, ./horrorProps.ts, ./horrorCast.ts, ./horrorFactory.ts, ./horrorUnknown.ts, ./horrorWorld.ts
+ * Called by: ./horrorRooms.ts, ./horrorProps.ts, ./horrorCast.ts, ./horrorFactory.ts, ./horrorUnknown.ts, ./horrorCorridor.ts, ./horrorWorld.ts
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';

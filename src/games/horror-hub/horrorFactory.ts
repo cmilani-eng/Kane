@@ -3,7 +3,7 @@
  * tiles, wet concrete, rust, and what is made there. Its surfaces are painted by
  * scripts/paintFactory.py. Nothing here can be walked into that the story's map does not know of.
  *
- * Called by: ./horrorWorld.ts
+ * Called by: ./horrorWorld.ts, ./horrorCorridor.ts
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -68,7 +68,8 @@ export async function makeFactory(story: Story): Promise<Factory> {
     ground.put([x, 0, z], [1, 0, 0], [0, 0, -1], [0, 0, 1, 1], Math.floor(random() * 4));
     roof.put([x, HIGH, z], [1, 0, 0], [0, 0, 1], [0, 0, 1, 1], Math.floor(random() * 4));
     for (const [c, r] of SIDES) {
-      if (!isWall(story, { col: cell.col + c, row: cell.row + r })) continue;
+      // Past the end of the map is not a wall: a corridor can go on there.
+      if (!isWall(story, { col: cell.col + c, row: cell.row + r }) || !story.map[cell.row + r]) continue;
       const half = random() < 0.3 ? 0.501 : 0.001;
       const [u0, u1] = [half, half + 0.498];
       walls.put([x + (c * CELL) / 2, HIGH / 2, z + (r * CELL) / 2], [-r, 0, c], [0, 1, 0], [u0, 0, u1, 1]);
