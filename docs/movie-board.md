@@ -40,8 +40,8 @@ Others' movies has three tabs: **All movies** (the newest 24 posts), **For you**
 
 **Becoming the owner.** The owner is any account listed under `movieOwners/` in the Realtime Database. Nothing on the site can write there; it is set once by hand:
 
-1. Sign in on the site with an email account (a guest works too, but only in that one browser).
-2. In the Firebase console, open **Authentication → Users** and copy that account's **User UID**.
+1. In the game, open **Others' movies → Account**. It shows this device's account ID, with **Copy ID**, and **Sign in** to use an email account instead (a guest works too, but only in that one browser).
+2. Copy that ID (it is the account's **User UID**, also listed under **Authentication → Users** in the Firebase console).
 3. In **Realtime Database → Data**, add `movieOwners/<that UID>` with the value `true`.
 
 From then on that account sees extra keys when it taps a movie on any tab:

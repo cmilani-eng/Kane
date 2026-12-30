@@ -746,6 +746,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
         yours
           ? { label: t('movie.others'), onClick: () => void this.showOthers() }
           : { label: t('movie.gallery'), onClick: () => this.showGallery() },
+        ...(yours ? [] : [{ label: t('movie.account'), onClick: () => void this.showAccount() }]),
       ],
     });
   }
@@ -831,6 +832,59 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.boardOwner = owner;
     if (!entries) show([], t('movie.others.failed'));
     else show(entries, t(view === 'all' ? 'movie.others.empty' : `movie.${view}.empty`));
+  }
+
+  /**
+   * Who this device is on the shared board: its account id, whether it is the owner, and a way
+   * to sign in. The id is what the site owner lists under `movieOwners` in Firebase.
+   */
+  private async showAccount(note?: string): Promise<void> {
+    const run = this.run;
+    const back = { label: t('movie.post.back'), onClick: () => void this.showOthers(), newRow: true };
+    this.openPanel({ pill: t('movie.others.pill'), title: t('movie.account.title'), copy: t('movie.others.loading'), buttons: [back] });
+    const user = this.boardDb ? await boardSignIn() : null;
+    const owner = user !== null && (await isBoardOwner(this.boardDb, user));
+    if (run !== this.run || this.phase !== 'others') return;
+    if (!user) {
+      this.openPanel({ pill: t('movie.others.pill'), title: t('movie.account.title'), copy: t('movie.others.failed'), buttons: [back] });
+      return;
+    }
+    this.boardOwner = owner;
+    this.openPanel({
+      pill: t('movie.others.pill'),
+      title: t('movie.account.title'),
+      copy: `${t(user.guest ? 'movie.account.guest' : 'movie.account.signedIn')} ${t(owner ? 'movie.account.owner' : 'movie.account.notOwner')}`,
+      chain: `ID: ${user.uid}`,
+      note,
+      buttons: [
+        {
+          label: t('movie.account.copy'),
+          primary: true,
+          onClick: () =>
+            void navigator.clipboard
+              ?.writeText(user.uid)
+              .then(() => true, () => false)
+              .then((copied) => this.phase === 'others' && void this.showAccount(t(copied ? 'movie.account.copied' : 'movie.account.copyFailed'))),
+        },
+        ...(user.guest
+          ? [
+              {
+                label: t('movie.account.signIn'),
+                onClick: () =>
+                  // Loaded on demand, like the rest of sign-in: making a movie needs none of it.
+                  void import('../../presentation/ui/authPanel').then(({ showAuthPanel }) =>
+                    showAuthPanel({
+                      mode: 'login',
+                      onAuthed: () => this.phase === 'others' && void this.showAccount(),
+                      onClose: () => undefined,
+                    }),
+                  ),
+              },
+            ]
+          : []),
+        back,
+      ],
+    });
   }
 
   /** One movie on the Others' board: watch it, and report it or (your own) delete it. */
