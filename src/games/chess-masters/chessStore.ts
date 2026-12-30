@@ -13,6 +13,7 @@ import { SHOP_POWERS, emptyStock, type PieceType, type ShopPower, type Stock } f
 import { TIME_CONTROLS, type TimeControlId } from './chessClock';
 import {
   LEVELS,
+  CHECKMATE_POINTS,
   START_POINTS,
   UPGRADE_IDS,
   costOf,
@@ -130,20 +131,27 @@ export function refundUpgrades(progress: Progress): Progress {
 /**
  * Record a game against the computer. Every mode earns points. When the player hand-picked the
  * computer's upgrades it pays as Easy does, so that points cannot be farmed against a weak set.
+ * `claim` is what a win by checkmate lets the player add with `claimPoints`; 0 for any other end.
  */
 export function finishGame(
   progress: Progress,
-  game: { level: Level; result: GameResult; captured: readonly PieceType[]; handPicked?: boolean },
-): { progress: Progress; earned: number } {
-  const earned = pointsEarned(game.captured, game.result, game.handPicked ? 'easy' : game.level);
+  game: { level: Level; result: GameResult; captured: readonly PieceType[]; handPicked?: boolean; checkmate?: boolean },
+): { progress: Progress; earned: number; claim: number } {
+  const level = game.handPicked ? 'easy' : game.level;
+  const earned = pointsEarned(game.captured, game.result, level);
   return {
     progress: {
-      ...progress,
-      points: Math.min(MAX_POINTS, progress.points + earned),
+      ...claimPoints(progress, earned),
       wins: progress.wins + (game.result === 'win' ? 1 : 0),
       losses: progress.losses + (game.result === 'loss' ? 1 : 0),
       draws: progress.draws + (game.result === 'draw' ? 1 : 0),
     },
     earned,
+    claim: game.checkmate && game.result === 'win' ? CHECKMATE_POINTS[level] : 0,
   };
 }
+
+export const claimPoints = (progress: Progress, points: number): Progress => ({
+  ...progress,
+  points: Math.min(MAX_POINTS, progress.points + points),
+});
