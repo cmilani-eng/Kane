@@ -16,14 +16,17 @@ import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
 import { createBackPill, GamePanel, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
 import { reportPlay } from '../../scoreboard/scoreboard';
-import { paint } from './horrorArt';
+import { paint, paintSign, SYMBOLS } from './horrorArt';
 import { HorrorAudio } from './horrorAudio';
 import {
+  atComputer,
   atWork,
   bearing,
   brainOf,
   canCrouch,
   canRun,
+  CLOWN,
+  closetInReach,
   createGame,
   distance,
   doorOpen,
@@ -36,9 +39,11 @@ import {
   MAX_SCARE,
   nextTarget,
   NOISES,
+  onTheClock,
   seemsFine,
   STORIES,
   stepGame,
+  workTime,
   type Game,
   type Noise,
   type Story,
@@ -54,6 +59,12 @@ const PICTURES: Record<StoryId, string> = {
   unknown: 'horror-unknown',
 };
 const VIGNETTE_KEY = 'horror-vignette';
+const signKey = (sign: number): string => `horror-sign-${sign}`;
+/** The keys of the computer in the locked room, six to a row, and how far apart they are. */
+const KEYPAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '⌫'] as const;
+const KEY_GAP = 50;
+/** With this much of the clock left, in s, it ticks louder. */
+const TICKS_LOUD = 20;
 /** Radians for each pixel of mouse or thumb, and for each second on the arrow keys. */
 const MOUSE_TURN = 0.0024;
 const THUMB_TURN = 0.0062;
@@ -93,16 +104,24 @@ export class HorrorHubScene extends Phaser.Scene {
   private vignette!: Phaser.GameObjects.Image;
   private messageUntil = 0;
   private arrowY = 80;
+  /** The locked room: the notes found so far, by sign, and the computer's own places, each a sign with its number. */
+  private notes: { sign: Phaser.GameObjects.Image; digit: Phaser.GameObjects.Text }[] = [];
+  private slots: { sign: Phaser.GameObjects.Image; digit: Phaser.GameObjects.Text }[] = [];
+  private padKeys: Phaser.GameObjects.Text[] = [];
+  private padHint!: Phaser.GameObjects.Text;
+  /** What has been typed and not yet handed to the rules. */
+  private digits: number[] = [];
+  private lastTick = 0;
   private noise!: Phaser.GameObjects.Text;
   private noiseLabel!: Phaser.GameObjects.Text;
   private shownNoise: Noise | null = null;
   /** Run and crouch, for a touch screen: a tap turns one on, and another turns it off. */
-  private pads: { name: 'run' | 'crouch'; label: Phaser.GameObjects.Text }[] = [];
+  private pads: { name: 'run' | 'crouch' | 'hide'; label: Phaser.GameObjects.Text }[] = [];
   private running = false;
   /** Also what the C key turns on and off. */
   private crouching = false;
-  /** He has been told to keep quiet in this closet already. */
-  private hiding = false;
+  /** The button for closets has been pressed, and the rules have not been told yet. */
+  private using = false;
 
   private keys: Partial<Record<string, Phaser.Input.Keyboard.Key>> = {};
   private unbindBlur: (() => void) | null = null;
@@ -216,8 +235,13 @@ export class HorrorHubScene extends Phaser.Scene {
     });
   }
 
-  /** Keys 1 to 4 open a story, for players without a mouse or a touch screen. */
+  /** Keys 1 to 4 open a story, for players without a mouse or a touch screen. In the locked room they type the code. */
   private readonly onNumber = (event: KeyboardEvent): void => {
+    if (this.phase === 'playing') {
+      if (/^\d$/.test(event.key)) this.press(Number(event.key));
+      else if (event.key === 'Backspace') this.press(-1);
+      return;
+    }
     const story = STORIES[Number(event.key) - 1];
     if (this.phase === 'menu' && story) this.showStory(story);
   };
@@ -235,10 +259,11 @@ export class HorrorHubScene extends Phaser.Scene {
       title: t(`horror.${story.id}.title`),
       copy: t(`horror.${story.id}.story`),
       chain: t(`horror.${story.id}.goal`, { n: story.items }),
-      result: story.id === 'unknown' ? t('horror.fans') : undefined,
+      result: t(story.id === 'unknown' ? 'horror.fans' : `horror.${story.id}.who`),
       note: this.controls(story),
       buttons: [
         { label: t('horror.start', { age: story.age }), onClick: () => this.play(story) },
+        ...(story.fans ? [{ label: t('horror.startFan', { age: story.fans }), onClick: () => this.play(story) }] : []),
         { label: t('horror.back'), onClick: () => this.showMenu() },
       ],
     });
@@ -252,6 +277,8 @@ export class HorrorHubScene extends Phaser.Scene {
     this.phase = 'playing';
     this.caughtFor = 0;
     this.crouching = false;
+    this.digits = [];
+    this.using = false;
     this.hud?.setVisible(true);
     this.letGo();
     stopAmbientBgm();
@@ -270,7 +297,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.openPanel({
       pill: t(`horror.${this.run.story.id}.title`),
       title: t('horror.paused'),
-      copy: this.run.story.goal === 'rush' && this.run.stage === 'danger' ? t('horror.unknown.rush') : t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
+      copy: this.run.stage === 'locked' ? t('horror.watching.locked') : this.run.story.goal === 'rush' && this.run.stage === 'danger' ? t('horror.unknown.rush') : t(`horror.${this.run.story.id}.goal`, { n: this.run.story.items }),
       note: this.controls(this.run.story),
       buttons: [
         { label: t('horror.continue'), onClick: () => this.unpause() },
@@ -297,7 +324,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.input.mouse?.releasePointerLock();
     this.openPanel({
       pill: t(`horror.${story.id}.title`),
-      title: t(won ? 'horror.escaped' : 'horror.caught'),
+      title: t(!won ? 'horror.caught' : this.run.story.night ? 'horror.survived' : 'horror.escaped'),
       copy: t(`horror.${story.id}.${won ? 'won' : 'lost'}`),
       buttons: [
         { label: t('horror.again'), onClick: () => this.play(story) },
@@ -335,10 +362,17 @@ export class HorrorHubScene extends Phaser.Scene {
     this.noise = words(18, HUB_INK).setOrigin(1, 0);
     this.noiseLabel = words(12, HUB_INK).setOrigin(1, 0).setText(t('horror.noise'));
     this.shownNoise = null;
-    this.pads = (['run', 'crouch'] as const).map((name) => ({ name, label: words(12, HUB_INK).setOrigin(0.5).setText(t(`horror.pad.${name}`)) }));
+    this.pads = (['run', 'crouch', 'hide'] as const).map((name) => ({ name, label: words(12, HUB_INK).setOrigin(0.5).setText(t(`horror.pad.${name}`)) }));
     const pads = this.pads.map(({ label }) => label);
+    for (const sign of SYMBOLS.keys()) if (!this.textures.exists(signKey(sign))) this.textures.addCanvas(signKey(sign), paintSign(sign));
+    const signed = (size: number): typeof this.notes => SYMBOLS.map((_, i) => ({ sign: this.add.image(0, 0, signKey(i)).setDisplaySize(size, size), digit: words(size * 0.86, HUB_INK).setOrigin(0.5) }));
+    this.notes = signed(26);
+    this.slots = signed(30);
+    this.padKeys = KEYPAD.map((key) => words(22, HUB_INK).setOrigin(0.5).setText(key));
+    this.padHint = words(14, HUB_GOLD).setOrigin(0.5, 1).setAlign('center').setText(t('horror.keypad'));
+    const typing = [...[...this.notes, ...this.slots].flatMap(({ sign, digit }) => [sign, digit]), ...this.padKeys, this.padHint];
     this.hud = this.add
-      .container(0, 0, [this.vignette, this.marks, this.goal, this.meterLabel, this.message, this.banner, this.work, this.noise, this.noiseLabel, ...pads])
+      .container(0, 0, [this.vignette, this.marks, this.goal, this.meterLabel, this.message, this.banner, this.work, this.noise, this.noiseLabel, ...pads, ...typing])
       .setDepth(20);
   }
 
@@ -354,11 +388,29 @@ export class HorrorHubScene extends Phaser.Scene {
     this.arrowY = narrow ? 166 : 80;
     this.noiseLabel.setPosition(width - 16, 72);
     this.noise.setPosition(width - 16, 86);
-    this.pads.forEach(({ label }, i) => label.setPosition(width - 58, height - 70 - i * 88));
+    this.pads.forEach(({ label }, i) => label.setPosition(width - (i === 2 ? 150 : 58), height - 70 - (i % 2) * 88));
     // Under the arrow, clear of the thumbs.
     this.message.setPosition(width / 2, this.arrowY + 32).setWordWrapWidth(Math.min(680, width - 40));
     this.work.setPosition(width / 2, height * 0.7);
+    this.notes.forEach(({ sign, digit }, i) => {
+      sign.setPosition(30 + i * 62, 94);
+      digit.setPosition(56 + i * 62, 94);
+    });
+    // Above the thumbs, or on a phone on its side between them.
+    const top = narrow ? height * 0.5 : height - 178;
+    this.slots.forEach(({ sign, digit }, i) => {
+      sign.setPosition(width / 2 + (i - 1.5) * 74 - 17, top);
+      digit.setPosition(width / 2 + (i - 1.5) * 74 + 17, top);
+    });
+    this.padHint.setPosition(width / 2, top - 26).setWordWrapWidth(width - 40);
+    this.padKeys.forEach((key, i) => key.setPosition(width / 2 + ((i % 6) - 2.5) * KEY_GAP, top + 52 + Math.floor(i / 6) * KEY_GAP));
   };
+
+  private press(digit: number): void {
+    if (!atComputer(this.run)) return;
+    this.digits.push(digit);
+    playSfx('ui');
+  }
 
   private say(words: string): void {
     this.message.setText(words);
@@ -372,11 +424,19 @@ export class HorrorHubScene extends Phaser.Scene {
     const total = jobs(run).length;
     const rushing = run.story.goal === 'rush' && !seemsFine(run);
     this.goal.setText(t(run.story.goal === 'rush' && !rushing ? 'horror.unknown.easy' : `horror.${run.story.id}.found`, { n: run.fright && !rushing && run.stage === 'danger' ? total : total - itemsLeft(run), total }));
+    if (run.story.night) {
+      // Midnight to six, five minutes at a time.
+      const minutes = Math.min(355, Math.floor((run.night / run.story.night) * 72) * 5);
+      const hour = Math.floor(minutes / 60);
+      this.goal.setText(`${t('horror.inside.clock', { h12: hour || 12, h24: hour, m: String(minutes % 60).padStart(2, '0') })}\n${this.goal.text}`);
+    }
     const left = Math.max(0, Math.ceil(run.timer));
-    if (rushing) this.banner.setText(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
-    else this.banner.setText(run.story.goal === 'chores' && run.stage === 'danger' ? t('horror.inside.banner') : '');
+    const locked = run.stage === 'locked';
+    if (rushing || locked) this.banner.setText(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    else this.banner.setText(run.story.goal === 'chores' && run.stage === 'danger' ? t(run.him.memory > 0 || run.him.opens ? 'horror.inside.saw' : 'horror.inside.banner') : '');
     // Before the panic there is nothing to count, and once he has you nothing else matters.
     const caught = this.phase === 'caught';
+    if (locked) this.goal.setText(t('horror.watching.code'));
     if (caught || !total) this.goal.setText('');
     if (caught) this.banner.setText('');
     this.banner.setAlpha(isReduceMotion() ? 1 : 0.8 + 0.2 * Math.sin(this.clock * 4));
@@ -408,12 +468,15 @@ export class HorrorHubScene extends Phaser.Scene {
     }
 
     const job = caught ? null : atWork(run);
-    this.work.setText(job ? t(rushing ? 'horror.chore.machine' : `horror.chore.${job.kind as 0 | 1 | 2 | 3 | 4 | 5}`) : '');
+    this.work.setText(job ? t(rushing ? 'horror.chore.machine' : locked ? 'horror.chore.search' : `horror.chore.${job.kind as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`) : '');
     if (job) {
       const [x, y] = [width / 2 - 90, height * 0.7 + 8];
       marks.fillStyle(0x05070c, 0.7).fillRoundedRect(x - 3, y - 3, 186, 18, 9);
-      marks.fillStyle(0xffd23f, 1).fillRoundedRect(x, y, Math.max(12, (180 * job.work) / run.story.work), 12, 6);
+      marks.fillStyle(0xffd23f, 1).fillRoundedRect(x, y, Math.max(12, (180 * job.work) / workTime(run)), 12, 6);
     }
+    const out = !caught && hidden(run);
+    if (!job && !this.usesTouch() && (out || (!caught && closetInReach(run)))) this.work.setText(t(out ? 'horror.closet.out' : 'horror.closet.in'));
+    this.drawCode(locked && !caught, !caught && atComputer(run));
 
     const target = caught || (run.fright && lightsOut(run)) ? null : nextTarget(run);
     if (target) {
@@ -427,24 +490,62 @@ export class HorrorHubScene extends Phaser.Scene {
     for (const { name, label } of this.pads) {
       label.setVisible(!caught && this.hasPad(name));
       if (!label.visible) continue;
-      const on = name === 'run' ? this.running : this.crouching;
+      const on = name === 'run' ? this.running : name === 'crouch' ? this.crouching : true;
+      if (name === 'hide') label.setText(t(out ? 'horror.pad.out' : 'horror.pad.hide'));
       marks.fillStyle(on ? 0xffd23f : 0x05070c, on ? 0.75 : 0.45).fillCircle(label.x, label.y, PAD_R);
       marks.lineStyle(3, 0xffffff, on ? 0.9 : 0.35).strokeCircle(label.x, label.y, PAD_R);
     }
     if (this.stick) {
       marks.lineStyle(3, 0xffffff, 0.35).strokeCircle(this.stick.x, this.stick.y, STICK_R);
       marks.fillStyle(0xffffff, 0.4).fillCircle(this.stick.x + this.stick.dx * STICK_R, this.stick.y + this.stick.dy * STICK_R, 24);
-    } else if (this.sys.game.device.input.touch && !this.input.mouse?.locked) {
+    } else if (this.usesTouch()) {
       marks.lineStyle(3, 0xffffff, 0.18).strokeCircle(88, height - 96, STICK_R);
+    }
+  }
+
+  /** The notes found so far, and at the computer its keys. */
+  private drawCode(inside: boolean, typing: boolean): void {
+    const { run, marks } = this;
+    const found = new Set(run.items.flatMap((item) => (item.got && item.when === 'locked' && item.note !== undefined ? [item.note] : [])));
+    this.notes.forEach(({ sign, digit }, i) => {
+      sign.setVisible(inside).setAlpha(found.has(i) ? 1 : 0.45);
+      digit.setVisible(inside).setText(found.has(i) ? String(run.code[i]) : '?').setAlpha(found.has(i) ? 1 : 0.45);
+    });
+    for (const one of [...this.padKeys, this.padHint]) one.setVisible(typing);
+    // A message lands in the same place on a phone held sideways, and matters more.
+    this.padHint.setAlpha(1 - this.message.alpha);
+    for (const { sign, digit } of this.slots) {
+      sign.setVisible(typing);
+      digit.setVisible(typing);
+    }
+    if (!typing) return;
+    const { x, y } = this.slots[0]!.sign;
+    marks.fillStyle(0x05070c, 0.72).fillRoundedRect(this.scale.width / 2 - 3 * KEY_GAP - 8, y - 24, 6 * KEY_GAP + 16, 52 + 2 * KEY_GAP + 6, 14);
+    this.slots.forEach(({ sign, digit }, i) => {
+      sign.setTexture(signKey(run.asked[i]!));
+      digit.setText(run.typed[i] === undefined ? '' : String(run.typed[i]));
+      marks.lineStyle(2, i === run.typed.length ? 0xffd23f : 0xffffff, i === run.typed.length ? 1 : 0.35).strokeRoundedRect(x + i * 74 + 18, y - 18, 32, 36, 6);
+    });
+    for (const key of this.padKeys) {
+      marks.fillStyle(0xffffff, 0.13).fillRoundedRect(key.x - 22, key.y - 22, 44, 44, 9);
+      marks.lineStyle(2, 0xffffff, 0.35).strokeRoundedRect(key.x - 22, key.y - 22, 44, 44, 9);
     }
   }
 
   // ---------------------------------------------------------------- controls
 
-  private hasPad(name: 'run' | 'crouch'): boolean {
-    const { story } = this.run;
-    return this.sys.game.device.input.touch && !this.input.mouse?.locked && (name === 'run' ? canRun(story) : canCrouch(story));
+  private usesTouch(): boolean {
+    return this.sys.game.device.input.touch && !this.input.mouse?.locked;
   }
+
+  private hasPad(name: 'run' | 'crouch' | 'hide'): boolean {
+    const { run } = this;
+    if (!this.usesTouch()) return false;
+    if (name === 'hide') return hidden(run) || !!closetInReach(run);
+    return !hidden(run) && (name === 'run' ? canRun(run.story) : canCrouch(run.story));
+  }
+
+  private readonly use = (): void => void (this.using = this.phase === 'playing');
 
   private readonly crouch = (): void => {
     if (this.phase !== 'playing') return;
@@ -457,6 +558,7 @@ export class HorrorHubScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', this.pause);
     this.input.keyboard?.on('keydown', this.onNumber);
     this.input.keyboard?.on('keydown-C', this.crouch);
+    this.input.keyboard?.on('keydown-E', this.use);
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointermove', this.onMove, this);
     this.input.on('pointerup', this.onUp, this);
@@ -487,9 +589,15 @@ export class HorrorHubScene extends Phaser.Scene {
 
   private onDown(pointer: Phaser.Input.Pointer): void {
     if (this.phase !== 'playing') return;
+    const key = !this.input.mouse?.locked && atComputer(this.run) ? this.padKeys.findIndex(({ x, y }) => Math.abs(pointer.x - x) < KEY_GAP / 2 && Math.abs(pointer.y - y) < KEY_GAP / 2) : -1;
+    if (key >= 0) {
+      this.press(KEYPAD[key] === '⌫' ? -1 : Number(KEYPAD[key]));
+      return;
+    }
     const pad = pointer.wasTouch && this.pads.find(({ name, label }) => this.hasPad(name) && Math.hypot(pointer.x - label.x, pointer.y - label.y) < PAD_R + 6);
     if (pad) {
       if (pad.name === 'crouch') this.crouch();
+      else if (pad.name === 'hide') this.use();
       else [this.running, this.crouching] = [!this.running, false];
       return;
     }
@@ -526,7 +634,7 @@ export class HorrorHubScene extends Phaser.Scene {
     if (this.phase !== 'paused') this.clock += dt;
     if (this.phase === 'menu') look(this.run, dt * 0.12, 0);
     if (this.phase === 'playing') this.step(dt);
-    if (this.phase === 'caught' && (this.caughtFor += dt) > CAUGHT_TIME) this.finish();
+    if (this.phase === 'caught' && (this.caughtFor += dt) > (this.run.story.goal === 'party' ? CLOWN.end : CAUGHT_TIME)) this.finish();
     const caught = this.run.outcome === 'lost' ? this.caughtFor : null;
     this.world.render(this.run, this.clock, caught, isReduceMotion());
   }
@@ -543,17 +651,54 @@ export class HorrorHubScene extends Phaser.Scene {
         run: this.running || held('SHIFT') > 0,
         crouch: this.crouching,
         halfView: this.halfView,
+        digit: this.digits.shift(),
+        use: this.using,
       },
       dt,
     );
+    this.using = false;
     const { audio } = this;
     // In the dark you hear it breathe right beside you.
-    const near = lightsOut(run) && run.stage === 'danger' ? 0.9 : run.him.here ? Math.max(0, 1 - distance(run.player, run.him) / 12) : 0;
+    const near = lightsOut(run) && run.stage !== 'calm' ? 0.9 : run.him.here ? Math.max(0, 1 - distance(run.player, run.him) / 12) : 0;
     const side = Math.sin(bearing(run.player, run.him));
+    const party = run.story.goal === 'party';
+    const second = Math.ceil(run.timer);
+    if (party && onTheClock(run) && !doorOpen(run) && second !== this.lastTick) audio?.tick(second <= TICKS_LOUD, second % 2 === 0);
+    this.lastTick = second;
     for (const event of events) {
       switch (event) {
         case 'item':
           playSfx('deposit');
+          if (run.stage === 'locked') this.say(t('horror.watching.note'));
+          break;
+        case 'hid':
+          audio?.creak();
+          this.running = this.crouching = false;
+          this.say(t('horror.inside.hidden'));
+          break;
+        case 'out':
+          audio?.creak();
+          this.messageUntil = 0;
+          break;
+        case 'opens':
+          audio?.shock(1);
+          audio?.croak(side, 0.6, 1);
+          this.say(t('horror.inside.opens'));
+          break;
+        case 'locked':
+          audio?.slam();
+          this.say(t('horror.watching.locked'));
+          break;
+        case 'empty':
+          audio?.giggle(side, 0.4, 0.7);
+          this.say(t('horror.watching.empty'));
+          break;
+        case 'denied':
+          audio?.giggle(0, 0.45, 1.05);
+          this.say(t('horror.watching.denied'));
+          break;
+        case 'knock':
+          audio?.knock(side);
           break;
         case 'home':
           playSfx('ability');
@@ -563,8 +708,17 @@ export class HorrorHubScene extends Phaser.Scene {
           if (run.fright?.kind === 'fine') {
             playSfx('ability');
             this.say(t('horror.unknown.fine'));
-          } else if (run.fright?.kind === 'dark') audio?.slam();
-          else audio?.rumble(1.8);
+          } else if (run.fright?.kind === 'dark') {
+            audio?.slam();
+            if (party) for (const [i, from] of [-1, 1].entries()) audio?.giggle(from, 0.22, 0.85 - i * 0.2, 0.5 + i * 0.9);
+          } else if (run.fright?.kind === 'stare') {
+            this.messageUntil = 0;
+            audio?.windDown();
+          } else if (run.fright?.kind === 'gone') {
+            audio?.hush(1.4);
+            audio?.giggle(-side, 0.2, 0.62, 1.5);
+            this.say(t('horror.watching.gone'));
+          } else if (!party) audio?.rumble(1.8);
           break;
         case 'boo':
           // Nobody says a word until it is over.
@@ -607,6 +761,7 @@ export class HorrorHubScene extends Phaser.Scene {
           break;
         case 'yours':
           audio?.shock(1);
+          audio?.giggle(side, 0.4, 0.66, 0.4);
           this.say(t('horror.rule.chaser'));
           break;
         case 'change':
@@ -615,6 +770,7 @@ export class HorrorHubScene extends Phaser.Scene {
           break;
         case 'spotted':
           audio?.shock(0.9);
+          audio?.croak(side, 0.7, 1);
           this.say(t('horror.spotted'));
           break;
         case 'heard':
@@ -637,12 +793,10 @@ export class HorrorHubScene extends Phaser.Scene {
           if (run.story.goal === 'rush') {
             const { since, hold } = lunge(run, 0)!;
             audio?.attack(-since, hold);
-          } else audio?.caught();
+          } else if (party) audio?.clownCaught();
+          else audio?.caught();
       }
     }
-    const inCloset = run.stage === 'danger' && hidden(run);
-    if (inCloset && !this.hiding) this.say(t('horror.inside.hidden'));
-    this.hiding = inCloset;
     if (this.hud?.visible) this.drawHud();
     if (this.phase !== 'playing') return;
     audio?.update(dt, {

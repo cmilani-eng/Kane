@@ -1916,7 +1916,7 @@ export const es = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Acecha. Busca. Escapa.',
-  'hub.horror.warning': 'Aviso: ¡da miedo! 6+ años',
+  'hub.horror.warning': 'Aviso: ¡da miedo! 10+ años',
   'hub.horror.blurb':
     'Cuatro historias de terror en primera persona y en 3D, con monstruos que saltan sobre ti. Escapa de un laberinto, escóndete en un armario, sal de una fiesta que acabó mal y controla el medidor de miedo.',
   'board.why.horror': 'Sin puntos: escapas o te atrapan',
@@ -1930,6 +1930,18 @@ export const es = {
   'horror.level.watching': 'Inquietante',
   'horror.level.unknown': 'Fábrica de Pesadillas',
   'horror.fans': 'Solo para verdaderos fans del terror. ¡A la mayoría no le gustará esta!',
+  'horror.startFan': 'TENGO {age} O 9 Y SOY UN VERDADERO FAN DEL TERROR',
+  'horror.static.who': 'A partir de 10 años. Si tienes 8, ¡tienes que ser un verdadero fan del terror!',
+  'horror.inside.who': 'No hace falta ser fan del terror, pero sí tener 10 años. ¡Nadie más pequeño puede entrar!',
+  'horror.watching.who': 'Solo a partir de 10 años, de verdad. ¡Tienes que aguantar los sustos repentinos!',
+  'horror.watching.locked': '¡La puerta se ha cerrado detrás de ti! Busca notas en la sala, forma el código y escríbelo en el ordenador. ¡Tienes 1:50!',
+  'horror.watching.code': 'Notas del código',
+  'horror.watching.note': '¡Has encontrado una nota! Cada forma tiene su número.',
+  'horror.watching.empty': 'Aquí no hay ningún número. Solo una sonrisa.',
+  'horror.watching.denied': '¡CÓDIGO INCORRECTO! Te ha costado 10 segundos.',
+  'horror.watching.gone': '¿Dónde se ha metido?',
+  'horror.keypad': 'Compara las formas con tus notas y escribe el código',
+  'horror.chore.search': 'Buscando',
   'horror.start': 'TENGO {age} AÑOS O MÁS: EMPEZAR',
   'horror.back': 'VOLVER',
   'horror.controls':
@@ -1945,6 +1957,7 @@ export const es = {
   'horror.menu': 'OTRAS HISTORIAS',
   'horror.again': 'JUGAR OTRA VEZ',
   'horror.escaped': '¡Has escapado!',
+  'horror.survived': '¡Has sobrevivido a la noche!',
   'horror.caught': '¡Te atrapó!',
   'horror.static.title': 'Hombre Estática',
   'horror.static.story':
@@ -1956,17 +1969,17 @@ export const es = {
   'horror.static.lost': 'Todas las pantallas de la tienda se encienden. Ahora sois dos ahí dentro.',
   'horror.inside.title': 'Está Dentro',
   'horror.inside.story':
-    'Es tarde y estás a solas en casa con unas cuantas tareas que hacer. Nada más. Entonces, ¿quién es ese de la ventana?',
+    'Es medianoche y estás a solas en casa con unas cuantas tareas que hacer. Nada más. Entonces, ¿quién es ese de la ventana?',
   'horror.inside.goal':
-    'Haz {n} tareas. Cuando se apaguen las luces, está dentro: busca un armario y quédate ahí hasta que vuelvan. Los armarios cambian de sitio cada vez, y él escucha, ¡así que no hagas ruido!',
+    '¡Sobrevive a la noche, hasta las 6 de la mañana! Hay {n} tareas, arriba y abajo, y cada una hace que la noche pase más rápido. Cuando se apaguen las luces, está dentro: escóndete en un armario hasta que vuelvan. Si te ve entrar, ¡lo abrirá!',
   'horror.inside.found': 'Tareas: {n} / {total}',
-  'horror.inside.won': 'La última tarea está hecha y está saliendo el sol. Uno de los armarios sigue cerrado.',
-  'horror.inside.lost': 'Te encontró antes de que encontraras un armario.',
+  'horror.inside.won': 'Son las 6 de la mañana y está saliendo el sol. Uno de los armarios sigue cerrado.',
+  'horror.inside.lost': 'Te encontró antes que la mañana.',
   'horror.watching.title': 'Está Mirando',
   'horror.watching.story':
     'Es la mejor fiesta del año. Hay tarta, hay música y hay un payaso que nadie recuerda haber invitado. Todavía no ha parpadeado.',
   'horror.watching.goal':
-    '¡Sal de ahí! Tira de las {n} palancas en el orden correcto para abrir la puerta. Los carteles de las paredes muestran el orden.',
+    'Tira de las {n} palancas en el orden correcto para abrir la puerta. Los carteles de las paredes muestran el orden. ¡Después encuentra el código en la sala cerrada que hay detrás!',
   'horror.watching.found': 'Palancas: {n} / {total}',
   'horror.watching.won':
     'Estás en la calle. Detrás de ti la fiesta ha vuelto a empezar, y todos los invitados son globos.',
@@ -1991,7 +2004,7 @@ export const es = {
   'horror.inside.first': 'Ponte al lado de cada tarea para hacerla. Si se apagan las luces, ¡métete en un armario!',
   'horror.inside.banner': 'ESTÁ DENTRO',
   'horror.inside.gone': 'Ha vuelto la luz. Se ha ido. Por ahora.',
-  'horror.inside.hidden': 'Aquí no te ve. Date la vuelta, mira por las rendijas y no hagas ruido.',
+  'horror.inside.hidden': 'Aquí no te ve nadie. Mira por las rendijas y espera a que vuelva la luz.',
   'horror.watching.first': '¡Disfruta de la fiesta! Y fíjate en los números de los carteles.',
   'horror.watching.panic': '¡El payaso persigue a los invitados! ¡Encuentra las palancas y sal de ahí!',
   'horror.unknown.first': '¡Qué día tan bonito! Haz tus tres tareas pequeñas. No hay prisa.',
@@ -2002,7 +2015,7 @@ export const es = {
   'horror.unknown.rush':
     '¡DATE PRISA! ¡Apaga todas las máquinas y encuentra la puerta antes de que se acabe el tiempo!',
   'horror.controls.run': 'Mantén Shift para correr, o toca CORRER.',
-  'horror.controls.crouch': 'Mantén Shift para correr y pulsa C para agacharte, o toca CORRER y AGACHAR.',
+  'horror.controls.crouch': 'Mantén Shift para correr, pulsa C para agacharte y E para entrar o salir de un armario, o toca CORRER, AGACHAR y ESCONDER.',
   'horror.pad.run': 'CORRER',
   'horror.pad.crouch': 'AGACHAR',
   'horror.noise': 'MEDIDOR DE RUIDO',
@@ -2011,5 +2024,16 @@ export const es = {
   'horror.noise.hearable': 'Se oye',
   'horror.noise.loud': '¡FUERTE!',
   'horror.heard': '¡Te ha oído!',
+  'horror.inside.saw': '¡TE HA VISTO!',
+  'horror.inside.opens': '¡Sabe que estás en este armario! ¡SAL DE AHÍ!',
+  'horror.inside.clock': '{h24}:{m}',
+  'horror.closet.in': 'Pulsa E para esconderte',
+  'horror.closet.out': 'Pulsa E para salir',
+  'horror.pad.hide': 'ESCONDER',
+  'horror.pad.out': 'SALIR',
+  'horror.chore.6': 'Guardando las muñecas',
+  'horror.chore.7': 'Dando cuerda al reloj',
+  'horror.chore.8': 'Vaciando la bañera',
+  'horror.chore.9': 'Meciendo la cuna',
   'horror.inside.dark': 'Sigue la flecha hasta un armario. ¡Cuanto más ruido hagas, antes te encontrará!',
 } satisfies Catalog;
