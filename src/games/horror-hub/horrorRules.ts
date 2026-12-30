@@ -6,7 +6,7 @@
  *  - escape: find the way out of a maze;
  *  - chores: last until morning in a house with an upstairs. Each time the lights go out he comes in,
  *            and you hide in a closet. They are in different places each time, in the dark he goes by
- *            what he hears, and one he saw you get into he opens. Housework makes the night go faster;
+ *            what he hears, and one he saw you get into he opens. There is nothing else to do;
  *  - party:  he goes for the guests, then for you, while you pull the levers in the right order. They
  *            open a door, and behind it is a little locked room: find the notes in it, put the code
  *            together and type it into the computer before the time runs out;
@@ -154,8 +154,6 @@ const CLOSET_FACING = 1.1;
 /** Where you are in one, and where you come out: this far into the room from the wall it stands at. */
 const IN_CLOSET = -0.3;
 const OUT_OF_CLOSET = 0.95;
-/** How much of the night a chore takes, in s of the game. */
-const CHORE_TAKES = 8;
 /** How high the upstairs is, in m, and how many cells the stairs are long. */
 export const UPSTAIRS = 3;
 export const STAIRS = 2;
@@ -194,7 +192,13 @@ const LOOKS_IN = 0.3;
  * When the clown has caught you, in s from that moment: until when it is black, until when he only
  * looks at you, until when he has you, and the end.
  */
-export const CLOWN = { dark: 1, looks: 3.3, has: 4.3, end: 5.1 };
+export const CLOWN = { dark: 0.3, looks: 1.2, has: 2.4, end: 3 };
+/**
+ * When the man in the house has caught you, in s from that moment: until when his hands come up
+ * beside his face, until when he draws them back, until when the nails are in you and it is
+ * black, and the end.
+ */
+export const STAB = { claws: 0.4, back: 1, black: 1.14, end: 2.1 };
 /** How many easy jobs there are before the rush. */
 const EASY_JOBS = 3;
 /** What the easy jobs are, as numbers of house chores. */
@@ -274,10 +278,10 @@ export const STORIES: readonly Story[] = [
     age: 10,
     level: 2,
     brain: 'hunter',
-    items: 7,
-    work: 3,
+    items: 0,
+    work: 0,
     time: 0,
-    night: 240,
+    night: 1200,
     upstairs: 16,
     run: 3.6,
     walk: 2,
@@ -1219,7 +1223,6 @@ function stepJobs(game: Game, dt: number): GameEvent[] {
     if (done && game.stage === 'locked' && jobs(game).filter((item) => item.got && item.note !== undefined).length === DARK_AT) return ['item', ...startFright(game, 'dark')];
   }
   if (!done) return [];
-  if (story.goal === 'chores') game.night += CHORE_TAKES;
   if (story.goal === 'rush') {
     // After the last one there is only the run for the door, and nothing jumps then.
     if (game.stage === 'danger' && game.random() < MACHINE_BITES) Object.assign(game, { untilFright: 0.5, jobDone: itemsLeft(game) > 0 });

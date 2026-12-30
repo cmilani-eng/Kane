@@ -618,8 +618,13 @@ export class HorrorAudio {
     }
   }
 
-  caught(): void {
+  /** His cry as he has you. With `stab`, his nails go in that many seconds from now. */
+  caught(stab?: number): void {
     const { cry, cryVolume } = this.voice;
+    if (stab !== undefined) {
+      this.tone('sawtooth', 2600, 240, cryVolume * 1.2, 0.14, 0, stab - 0.05);
+      this.thud(52, cryVolume * 4, 0, stab);
+    }
     for (const freq of cry) this.tone('sawtooth', freq, freq * 1.25, cryVolume, 1.2, 0, 0.05);
     this.tone('square', 74, 31, cryVolume * 1.5, 1.3, 0, 0);
     this.gust(0, cryVolume * 6, 1.1);

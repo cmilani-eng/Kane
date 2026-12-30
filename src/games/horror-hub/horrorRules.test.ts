@@ -46,6 +46,8 @@ import {
   type MoveInput,
   type Noise,
   type StoryId,
+  CLOWN,
+  STAB,
 } from './horrorRules';
 
 const DT = 1 / 60;
@@ -210,20 +212,18 @@ describe("He's Inside: chores", () => {
     expect(run(game, 1)).toEqual(['won']);
   });
 
-  it('takes a few seconds beside each chore, and each makes the night go faster, but they do not win it', () => {
+  it('ends a catch with his nails: up, back, in, and it is black before the end; the clown is quick about it too', () => {
+    expect([STAB.claws, STAB.back, STAB.black, STAB.end]).toEqual([STAB.claws, STAB.back, STAB.black, STAB.end].sort((a, b) => a - b));
+    expect(STAB.end - STAB.black).toBeGreaterThan(0.5);
+    expect(CLOWN.looks).toBeLessThan(1.5);
+    expect(CLOWN.end).toBeLessThanOrEqual(3);
+  });
+
+  it('has no chores: there is only the night to last, and it is 20 minutes long', () => {
     const game = atHome();
-    game.timer = 1000;
-    expect(run(game, 5)).toEqual([]);
-    for (const chore of game.items) {
-      stand(game, chore);
-      expect(run(game, 2.5)).toEqual([]);
-      expect(atWork(game)).toBe(chore);
-      const { night } = game;
-      expect(run(game, 1)).toEqual(['item']);
-      expect(game.night - night).toBeGreaterThan(5);
-    }
-    expect(itemsLeft(game)).toBe(0);
-    expect(run(game, 5)).toEqual([]);
+    expect(game.items).toEqual([]);
+    expect(atWork(game)).toBeNull();
+    expect(game.story.night).toBe(20 * 60);
   });
 
   it('has an upstairs, up stairs with no step in them', () => {
@@ -348,12 +348,10 @@ describe("He's Inside: chores", () => {
     }
   });
 
-  it('stops the chores while he is inside, and points at a closet instead', () => {
+  it('points at a closet while he is inside', () => {
     const game = newGame('inside');
     game.him.wait = 99;
-    stand(game, game.items[0]!);
     expect(run(game, 5)).toEqual([]);
-    expect(itemsLeft(game)).toBe(7);
     // The arrow leads all the way there, one cell at a time.
     for (let i = 0; i < 60 && !hidden(game); i++) stand(game, nextTarget(game)!);
     expect(hidden(game)).toBe(true);
@@ -377,7 +375,8 @@ describe("He's Inside: chores", () => {
       expect(game.scare).toBeGreaterThan(30);
       expect(run(game, 90)).toEqual([]);
     }
-  });
+    // Eleven minutes of the game: more than the usual 5 s on a busy machine.
+  }, 20000);
 
   it('is silent standing still, quiet crouching, hearable walking and loud running', () => {
     const game = newGame('inside');
