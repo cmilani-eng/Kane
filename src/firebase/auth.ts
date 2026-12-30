@@ -7,6 +7,7 @@ import {
   createUserWithEmailAndPassword,
   linkWithCredential,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInAnonymously,
   signInWithEmailAndPassword,
@@ -184,6 +185,8 @@ export async function signUpWithEmail(
   if (name) {
     await updateProfile(user, { displayName: name.slice(0, 32) });
   }
+  // The account works without it, so a mail that does not go out must not stop the sign-up.
+  void sendEmailVerification(user).catch((err) => console.warn('[KANE] confirmation email not sent', err));
   const mapped = mapUser(user)!;
   emit(mapped);
   return mapped;
