@@ -33,7 +33,7 @@ export interface Progress {
   /** Points not yet spent in the Workshop. */
   points: number;
   owned: UpgradeId[];
-  /** Workshop power-ups bought and not yet used. */
+  /** Workshop power-ups bought: this many of each in every Upgrades game. */
   powers: Stock;
   /** Results against the computer, all modes. */
   wins: number;
@@ -121,13 +121,7 @@ export function buyPower(progress: Progress, kind: ShopPower): { progress: Progr
   return { progress: { ...progress, powers: stock, points }, result };
 }
 
-/** A power-up played against the computer is gone for good. */
-export const usePower = (progress: Progress, kind: ShopPower): Progress => ({
-  ...progress,
-  powers: { ...progress.powers, [kind]: Math.max(0, progress.powers[kind] - 1) },
-});
-
-/** Give every upgrade and unused power-up back for its full price, to try a different set. */
+/** Give every upgrade and power-up back for its full price, to try a different set. */
 export function refundUpgrades(progress: Progress): Progress {
   const back = costOf(progress.owned) + stockCost(progress.powers);
   return { ...progress, owned: [], benched: [], powers: emptyStock(), points: Math.min(MAX_POINTS, progress.points + back) };

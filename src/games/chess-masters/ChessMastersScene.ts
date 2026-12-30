@@ -40,7 +40,7 @@ import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
 import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
-import { emptyProgress, finishGame, loadProgress, saveProgress, usePower, type Progress } from './chessStore';
+import { emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
 import {
   describeSquare,
   endReason,
@@ -324,9 +324,6 @@ export class ChessMastersScene extends Phaser.Scene {
     const result = playAction(before, action);
     if (!result) return false;
     this.match = result.match;
-    // Saved at once, so leaving the game does not bring a used power-up back.
-    const spent = SHOP_POWERS.find((kind) => kind === action.type);
-    if (spent && this.setup.vsComputer && mover === this.setup.human) this.remember(usePower(this.progress, spent));
     if (this.clock && result.report.turnEnded) this.clock = pressClock(this.clock, mover);
 
     this.choice = noChoice();
