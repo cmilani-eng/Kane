@@ -92,8 +92,9 @@ Jokes are about the board in front of it: the pieces, the squares and the materi
 
 | Limit | Setting |
 |---|---|
-| Per signed-in child | 100 lines a day |
-| Global | 5,000 lines a day (the cost ceiling) |
+| Account | `LLM_CALLS_PER_DAY` in `functions/.env`, shared with Ask Owl: 50 by default (a free OpenRouter account); set it to 1000 once $10 of credit has been bought |
+| All children | Half of the account's calls (25, or 500), so Ask Owl always has the rest |
+| Per signed-in child | A twentieth of the account's calls (3, or 50), never more than 100 lines a day |
 | Server call timeout | 6 s; the client waits at most 7 s |
 | Reply | 90 characters, 500 output tokens including reasoning |
 | Temperature | 0.8 (the tutor uses 0.2) |

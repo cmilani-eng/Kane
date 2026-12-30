@@ -460,10 +460,15 @@ describe('parseBotReply', () => {
 
 describe('usage caps for the bot', () => {
   it('uses the bot limits, not the tutor ones', () => {
-    expect(BOT_LIMITS.perUserPerDay).toBe(100);
-    expect(usageDecision(0, 0, BOT_LIMITS)).toBe('ok');
-    expect(usageDecision(BOT_LIMITS.perUserPerDay, 0, BOT_LIMITS)).toBe('user-limit');
-    expect(usageDecision(0, BOT_LIMITS.globalPerDay, BOT_LIMITS)).toBe('global-limit');
+    const chat = (user: number, game: number, account: number, callsPerDay = 50) =>
+      usageDecision({ user, game, account }, callsPerDay, BOT_LIMITS);
+    expect(chat(2, 24, 49)).toBe('ok');
+    expect(chat(3, 3, 3)).toBe('user-limit');
+    // Half of the day's calls stay free for Ask Owl, and Owl's calls count too.
+    expect(chat(0, 25, 25)).toBe('global-limit');
+    expect(chat(0, 0, 50)).toBe('global-limit');
+    expect(chat(49, 499, 499, 1000)).toBe('ok');
+    expect(chat(50, 50, 50, 1000)).toBe('user-limit');
   });
 });
 
