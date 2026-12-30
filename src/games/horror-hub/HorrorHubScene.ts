@@ -263,7 +263,6 @@ export class HorrorHubScene extends Phaser.Scene {
       note: this.controls(story),
       buttons: [
         { label: t('horror.start', { age: story.age }), onClick: () => this.play(story) },
-        ...(story.fans ? [{ label: t('horror.startFan', { age: story.fans }), onClick: () => this.play(story) }] : []),
         { label: t('horror.back'), onClick: () => this.showMenu() },
       ],
     });
