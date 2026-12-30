@@ -4,11 +4,13 @@
  * Layout comes from the real canvas size and is rebuilt on resize and on locale change
  * (the canvas can be 0x0 when the scene is created). Tab / arrows move focus, Enter opens.
  * The header's buttons open sheets over the cards; only the site's owner gets the Admin one.
+ * Under them are the pictures of the player and their friends, with who is online.
  *
  * Called by: src/main.ts (first scene). Reads: GAME_REGISTRY. Sizes: ./pickerLayout.
  */
 import Phaser from 'phaser';
 import { isReduceMotion } from '../../database/motionPrefs';
+import { getFaces } from '../../social/faces';
 import { isOwner } from '../../social/ownerState';
 import { GAME_REGISTRY, type GameManifest } from '../../games/registry';
 import {
@@ -41,6 +43,7 @@ import {
   paintCardGlow,
   paintCardPanel,
   paintCover,
+  paintFaces,
   paintTitle,
 } from '../ui/hubCardArt';
 import type { HubSheet, HubSheetOptions } from '../ui/hubSheet';
@@ -52,6 +55,8 @@ import {
   cardTiltDeg,
   clampScroll,
   coverHeight,
+  FACE_H,
+  facesFit,
   headerFit,
   maxScroll,
   nextFocus,
@@ -135,6 +140,9 @@ export class GamePickerScene extends Phaser.Scene {
   private scrollY = 0;
   private maxScrollY = 0;
   private builtFor = '';
+  /** Where the profile pictures go, how many fit, and what is drawn there now. */
+  private facesAt = { x: 0, y: 0, count: 1 };
+  private facesDrawn: { of: ReturnType<typeof getFaces>; image: Phaser.GameObjects.Image } | null = null;
   private coverRebuildPending = false;
   private dpr = 1;
   private resizeTimer: Phaser.Time.TimerEvent | null = null;
@@ -252,8 +260,11 @@ export class GamePickerScene extends Phaser.Scene {
     const metrics = pickerMetrics(width, GAME_REGISTRY.length, height);
     if (!metrics || height < 1) return; // no size yet: wait for the resize
     this.dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    const key = `${width}x${height}|${getLocale()}|${this.dpr}|${metrics.density}|${isOwner()}`;
-    if (key === this.builtFor) return;
+    const key = `${width}x${height}|${getLocale()}|${this.dpr}|${metrics.density}|${isOwner()}|${getFaces().length > 0}`;
+    if (key === this.builtFor) {
+      this.drawFaces(); // somebody came online or left: only their row changes
+      return;
+    }
     this.builtFor = key;
     this.teardown();
     this.buildBackdrop(width, height);
@@ -264,6 +275,7 @@ export class GamePickerScene extends Phaser.Scene {
     this.tweens.killAll();
     this.page?.destroy(true);
     this.page = null;
+    this.facesDrawn = null;
     for (const obj of this.backdrop) obj.destroy();
     this.backdrop = [];
     for (const key of this.textureKeys) this.textures.remove(key);
@@ -381,18 +393,24 @@ export class GamePickerScene extends Phaser.Scene {
     y += 48 + chrome.afterHeader;
 
     const title = paintTitle(t('hub.title'), m.titleSize, this.dpr);
-    const titleImg = this.addArt(title.canvas, title.width, title.height, width / 2, y + title.height / 2);
-    titleImg.setRotation(reduce ? 0 : Phaser.Math.DegToRad(-2));
-    page.add(titleImg);
-    y += title.height + chrome.afterTitle;
-
-    const subtitle = this.text(width / 2, y, t('hub.subtitle'), {
+    const subtitle = this.text(width / 2, 0, t('hub.subtitle'), {
       fontSize: `${chrome.subtitleSize}px`,
       color: HUB_MUTED,
       align: 'center',
       wordWrap: { width: m.contentW },
     }).setOrigin(0.5, 0);
-    page.add(subtitle);
+    if (getFaces().length > 0) {
+      const { beside, count } = facesFit(m.contentW, Math.max(title.width, subtitle.width));
+      this.facesAt = { x: left - 9, y, count }; // the first tile lines up with the buttons
+      this.drawFaces();
+      if (!beside) y += FACE_H + chrome.afterHeader;
+    }
+    const titleImg = this.addArt(title.canvas, title.width, title.height, width / 2, y + title.height / 2);
+    titleImg.setRotation(reduce ? 0 : Phaser.Math.DegToRad(-2));
+    page.add(titleImg);
+    y += title.height + chrome.afterTitle;
+
+    page.add(subtitle.setY(y));
     y += subtitle.height + chrome.afterSubtitle;
 
     const prepared = GAME_REGISTRY.map((game) => this.prepareCard(game, m.cardW, width, height, m.density));
@@ -421,6 +439,23 @@ export class GamePickerScene extends Phaser.Scene {
     // The header buttons come after the cards.
     if (this.focusIndex >= this.cards.length + this.header.length) this.focusIndex = -1;
     for (const ref of this.cards) this.refreshCard(ref, false);
+  }
+
+  /** Draws the profile pictures again when they have changed. */
+  private drawFaces(): void {
+    const faces = getFaces();
+    if (!this.page || faces.length === 0 || this.facesDrawn?.of === faces) return;
+    const { x, y, count } = this.facesAt;
+    const row = paintFaces(faces, count, this.dpr, { online: t('social.online'), noName: t('social.noName') });
+    const old = this.facesDrawn?.image;
+    const image = this.addArt(row.canvas, row.width, row.height, x, y).setOrigin(0, 0);
+    this.page.add(image);
+    this.facesDrawn = { of: faces, image };
+    if (!old) return;
+    const key = old.texture.key;
+    old.destroy();
+    this.textures.remove(key);
+    this.textureKeys = this.textureKeys.filter((k) => k !== key);
   }
 
   private buildFooter(page: Phaser.GameObjects.Container, width: number, footerY: number): void {

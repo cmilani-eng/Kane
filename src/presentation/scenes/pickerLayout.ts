@@ -247,6 +247,20 @@ export function headerFit(
   return { showLanguageWord: false, buttonScale: Math.min(1, room / Math.max(1, buttonW)) };
 }
 
+/** One profile picture at the top, with its name and "Online" under it. */
+export const FACE_W = 64;
+export const FACE_H = 76;
+
+/**
+ * The profile pictures go left of the centred title, where they take no height from the cards.
+ * When fewer than four fit there, as on a phone, they get a row of their own.
+ */
+export function facesFit(contentW: number, titleW: number): { beside: boolean; count: number } {
+  const beside = Math.floor(((contentW - titleW) / 2 - HEADER_GAP) / FACE_W);
+  if (beside >= 4) return { beside: true, count: beside };
+  return { beside: false, count: Math.max(1, Math.floor(contentW / FACE_W)) };
+}
+
 /** Resting tilt in degrees: odd cards lean left, even cards lean right, as on the old picker. */
 export function cardTiltDeg(index: number): number {
   return index % 2 === 0 ? -1.6 : 1.4;
