@@ -26,6 +26,7 @@ import {
   canCrouch,
   canRun,
   CLOWN,
+  STAB,
   closetInReach,
   createGame,
   distance,
@@ -422,12 +423,12 @@ export class HorrorHubScene extends Phaser.Scene {
     const scare = run.scare / MAX_SCARE;
     const total = jobs(run).length;
     const rushing = run.story.goal === 'rush' && !seemsFine(run);
-    this.goal.setText(t(run.story.goal === 'rush' && !rushing ? 'horror.unknown.easy' : `horror.${run.story.id}.found`, { n: run.fright && !rushing && run.stage === 'danger' ? total : total - itemsLeft(run), total }));
+    this.goal.setText(!total ? '' : t(run.story.goal === 'rush' && !rushing ? 'horror.unknown.easy' : `horror.${run.story.id}.found`, { n: run.fright && !rushing && run.stage === 'danger' ? total : total - itemsLeft(run), total }));
     if (run.story.night) {
       // Midnight to six, five minutes at a time.
       const minutes = Math.min(355, Math.floor((run.night / run.story.night) * 72) * 5);
       const hour = Math.floor(minutes / 60);
-      this.goal.setText(`${t('horror.inside.clock', { h12: hour || 12, h24: hour, m: String(minutes % 60).padStart(2, '0') })}\n${this.goal.text}`);
+      this.goal.setText(`${t('horror.inside.clock', { h12: hour || 12, h24: hour, m: String(minutes % 60).padStart(2, '0') })}\n${this.goal.text}`.trim());
     }
     const left = Math.max(0, Math.ceil(run.timer));
     const locked = run.stage === 'locked';
@@ -436,7 +437,7 @@ export class HorrorHubScene extends Phaser.Scene {
     // Before the panic there is nothing to count, and once he has you nothing else matters.
     const caught = this.phase === 'caught';
     if (locked) this.goal.setText(t('horror.watching.code'));
-    if (caught || !total) this.goal.setText('');
+    if (caught) this.goal.setText('');
     if (caught) this.banner.setText('');
     this.banner.setAlpha(isReduceMotion() ? 1 : 0.8 + 0.2 * Math.sin(this.clock * 4));
     this.message.setAlpha(Phaser.Math.Clamp((this.messageUntil - this.clock) * 2, 0, 1));
@@ -633,7 +634,7 @@ export class HorrorHubScene extends Phaser.Scene {
     if (this.phase !== 'paused') this.clock += dt;
     if (this.phase === 'menu') look(this.run, dt * 0.12, 0);
     if (this.phase === 'playing') this.step(dt);
-    if (this.phase === 'caught' && (this.caughtFor += dt) > (this.run.story.goal === 'party' ? CLOWN.end : CAUGHT_TIME)) this.finish();
+    if (this.phase === 'caught' && (this.caughtFor += dt) > (this.run.story.goal === 'party' ? CLOWN.end : this.run.story.goal === 'chores' ? STAB.end : CAUGHT_TIME)) this.finish();
     const caught = this.run.outcome === 'lost' ? this.caughtFor : null;
     this.world.render(this.run, this.clock, caught, isReduceMotion());
   }
@@ -793,7 +794,7 @@ export class HorrorHubScene extends Phaser.Scene {
             const { since, hold } = lunge(run, 0)!;
             audio?.attack(-since, hold);
           } else if (party) audio?.clownCaught();
-          else audio?.caught();
+          else audio?.caught(run.story.goal === 'chores' ? STAB.black : undefined);
       }
     }
     if (this.hud?.visible) this.drawHud();
