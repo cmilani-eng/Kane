@@ -237,7 +237,7 @@ export const enGB = {
   'legal.privacyMovies':
     'Movie Animator (Others’ movies): a movie that a player posts can be watched by everyone who visits the site. We store the movie, with its title and typed lines, the time it was posted and an account ID in Google Realtime Database. No player name goes with it, and recorded voices are never sent. A player who is not signed in gets a guest account (an ID, no name or email) the first time they post or open Others’ movies. A word filter blocks many rude words, email addresses, links and phone numbers, but it cannot catch everything, so please do not put real names, schools or addresses in a movie. A movie stays up until it is deleted. The account that posted it can delete it, but a guest who clears their browser data no longer can. Anyone can report a movie: it is hidden on their device, and the report is stored with their account ID for the site owner to check.',
   'legal.privacyPlayers':
-    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a cartoon character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. To have any of this deleted, contact the site owner.',
+    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a cartoon character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. While a player with a profile has the site open, the friends they accepted, and nobody else, can see that they are online; we keep no record of when. To have any of this deleted, contact the site owner.',
   'legal.privacyContact': 'Contact: project owner (Cassio) via the repo.',
   'legal.termsTitle': 'Terms of use (stub)',
   'legal.termsMeta':
@@ -1694,6 +1694,7 @@ export const enGB = {
   'social.saved': 'Saved!',
   'social.code': 'Your friend code: {code}',
   'social.friends': 'Friends',
+  'social.online': 'Online',
   'social.saveFirst': 'Save your profile to add friends.',
   'social.addCode': 'A friend’s code',
   'social.add': 'Add friend',

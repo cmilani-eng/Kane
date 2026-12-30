@@ -115,6 +115,43 @@ describe('friends', () => {
   });
 });
 
+describe('who is online', () => {
+  const PAGE = '-Oabcdefghijklmnopqr';
+  const befriend = (state: string) =>
+    env.withSecurityRulesDisabled((admin) => admin.database().ref('friends').set({ ann: { ben: state }, ben: { ann: 'yes' } }));
+
+  it('is for the player and the friends they accepted, not even the owner', async () => {
+    await assertSucceeds(write('ann', `online/ann/${PAGE}`, true));
+    await assertSucceeds(read('ann', 'online/ann'));
+    await assertFails(read('ben', 'online/ann'));
+    await assertFails(read('boss', 'online/ann'));
+    await assertFails(read('boss', 'online'));
+    await assertFails(signedOut().ref('online/ann').once('value'));
+    for (const state of ['asked', 'no']) {
+      await befriend(state);
+      await assertFails(read('ben', 'online/ann'));
+    }
+    await befriend('yes');
+    await assertSucceeds(read('ben', 'online/ann'));
+  });
+
+  it('is written by the player only, once they have a profile and while not banned', async () => {
+    await assertFails(write('ben', `online/ann/${PAGE}`, true));
+    await assertFails(write('cat', `online/cat/${PAGE}`, true));
+    await assertFails(write('ann', `online/ann/${PAGE}`, 'at school'));
+    await assertFails(write('ann', 'online/ann/hello', true));
+    await assertFails(write('ann', 'online/ann', true));
+    await ban('ann');
+    await assertFails(write('ann', `online/ann/${PAGE}`, true));
+  });
+
+  it('can be cleared after logging out, one page at a time', async () => {
+    await assertSucceeds(write('ann', `online/ann/${PAGE}`, true));
+    await assertFails(signedOut().ref('online/ann').remove());
+    await assertSucceeds(signedOut().ref(`online/ann/${PAGE}`).remove());
+  });
+});
+
 describe('bans', () => {
   it('only the owner bans, and nobody can make themselves the owner', async () => {
     await assertFails(write('ann', 'bans/ben', { on: true, at: NOW }));
