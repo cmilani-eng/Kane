@@ -252,8 +252,8 @@ training"). The Gemma pool is often busy (429), so GLM-5.3 is the dependable one
 | Secret | `OPENROUTER_API_KEY` from Secret Manager, never in the bundle or a `VITE_` var |
 | Timeout | 8 seconds |
 | Output limit | `max_tokens` 700 |
-| Per-user limit | 20 calls a day |
-| Global limit | A daily cap on calls |
+| Global limit | `LLM_CALLS_PER_DAY` calls a day (default 50), shared with the chess bot, which may use at most half |
+| Per-user limit | A tenth of that (5, or 20 at most) |
 | Cache | Keyed by `(templateId, params, wrongAnswer)` |
 
 **What it sends.** Only the generated question, the code-computed answer, the child's

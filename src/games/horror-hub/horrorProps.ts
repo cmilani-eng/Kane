@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import { paint, paintMoonlight, paintSign, SYMBOLS } from './horrorArt';
-import { glowing, lit, mesh, shine, texture } from './horrorHeads';
-import { chunk, orb, pieces, ring, rod, sheet, spun, wire, type Kit, type Pieces } from './horrorKit';
+import { glowing, lit, mesh, texture } from './horrorHeads';
+import { chunk, orb, pieces, ring, rod, sheet, spun, wire, type Kit, type Pieces, type Stuff } from './horrorKit';
 import { CELL, type Item, type Point, type StoryId } from './horrorRules';
 
 /** A window: half as wide and half as high as this, round this height. */
@@ -273,8 +273,55 @@ function partyTable(p: Pieces, n: number): void {
   [0xb8342e, 0xc79a2a, 0x2f6f9a].forEach((colour, i) => balloon(p, 0.7 + i * 0.2, 1.95 + ((i * 2 + n) % 3) * 0.17, 0.46 - i * 0.1, 0.17, colour, true));
 }
 
+/** A china doll, sitting with its legs out in front of it. Its eyes have gone. */
+function doll(p: Pieces, n: number, x: number, y: number, z: number, turn = 0, lean = 0): void {
+  const [dress, hair] = [[0x5a2230, 0x24405a, 0x4a5a34, 0x6a5a38, 0x3a2a4a][n % 5]!, [0x140c06, 0x5a3a14, 0x3a1408][n % 3]!];
+  const [face, limb] = [0x7a7264, 0x6a6254];
+  /** Each part, where it is on the doll. */
+  const put = (stuff: Stuff, colour: number, part: THREE.BufferGeometry, a: number, b: number, c: number): void => p.put(stuff, colour, part.translate(a, b, c), x, y, z, lean, turn);
+  put('cloth', dress, spun([[0.135, 0], [0.13, 0.03], [0.07, 0.13], [0.05, 0.2], [0, 0.205]], 22), 0, 0, 0);
+  put('cloth', 0x8a8270, spun([[0.075, 0], [0.05, 0.018], [0.03, 0.02]], 18), 0, 0.198, 0);
+  put('gloss', face, orb(0.066, 22, 16).scale(0.94, 1.08, 0.94), 0, 0.282, 0.004);
+  put('dull', hair, orb(0.073, 20, 14).scale(1, 1.06, 0.88), 0, 0.294, -0.018);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) put('dull', hair, orb(0.024, 10, 8), s * 0.066, 0.29 - i * 0.032, -0.008);
+    put('dull', 0x010101, orb(0.0135, 12, 10).scale(1, 1.15, 0.6), s * 0.0245, 0.289, 0.058);
+    put('dull', 0x5a2a28, orb(0.012, 10, 8).scale(1, 0.8, 0.3), s * 0.036, 0.262, 0.053);
+    put('gloss', limb, rod(0.017, 0.16, 10).rotateX(Math.PI / 2), s * 0.042, 0.025, 0.14);
+    put('gloss', 0x0c0a0a, orb(0.024, 12, 8).scale(0.85, 1, 1.2), s * 0.042, 0.03, 0.225);
+    put('cloth', dress, rod(0.021, 0.13, 10, 0.017).rotateZ(s * 0.5), s * 0.075, 0.13, 0.02);
+    put('gloss', limb, orb(0.017, 10, 8), s * 0.108, 0.072, 0.024);
+  }
+  put('dull', 0x3a0c0c, orb(0.009, 10, 8).scale(1.4, 0.6, 0.4), 0, 0.245, 0.062);
+}
+
+/** Three dolls have sat down to tea. The fourth chair is yours. */
+function teaTable(p: Pieces, n: number): void {
+  p.put('wood', 0x4a3a2e, rod(0.52, 0.035, 34), 0, 0.5, 0);
+  p.put('wood', 0x3a2a20, spun([[0.2, 0], [0.18, 0.03], [0.05, 0.08], [0.045, 0.48]], 20), 0, 0, 0);
+  p.put('cloth', 0x8a8270, sheet(48, 1, (u, v) => { const a = u * Math.PI * 2; const r = 0.1 + v * (0.34 + 0.02 * Math.sin(a * 12)); return [Math.sin(a) * r, 0.522, Math.cos(a) * r]; }, 2, 0.4));
+  p.put('gloss', 0x7a7468, spun([[0, 0], [0.05, 0], [0.085, 0.05], [0.07, 0.1], [0.03, 0.12], [0.012, 0.13], [0.014, 0.145], [0, 0.15]], 22, 24), 0, 0.525, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + n * 0.4;
+    const [sin, cos] = [Math.sin(a), Math.cos(a)];
+    p.put('gloss', 0x8a8478, plate(0.055), sin * 0.36, 0.524, cos * 0.36);
+    p.put('gloss', 0x8a8478, spun([[0, 0], [0.018, 0], [0.032, 0.04], [0.029, 0.04], [0, 0.008]], 16), sin * 0.36, 0.53, cos * 0.36);
+    const [x, z] = [sin * 0.78, cos * 0.78];
+    p.put('wood', 0x4a2c22, chunk(0.3, 0.03, 0.3), x, 0.3, z, 0, a);
+    for (const s of [-1, 1]) for (const t of [-1, 1]) p.put('wood', 0x4a2c22, rod(0.012, 0.3, 8), x + (cos * s + sin * t) * 0.12, 0.15, z + (cos * t - sin * s) * 0.12);
+    p.put('wood', 0x4a2c22, chunk(0.3, 0.3, 0.02), x + sin * 0.15, 0.5, z + cos * 0.15, 0, a);
+    if (i !== n % 4) doll(p, i + n * 3, x, 0.315, z, a + Math.PI, i === (n + 2) % 4 ? 0.25 : 0);
+  }
+}
+
 /** Adds what fills its cell to the rest of the furniture. */
-export function furnish(p: Pieces, id: StoryId, n: number): void {
+export function furnish(p: Pieces, id: StoryId, n: number, tile: string): void {
+  if (tile === 't') return teaTable(p, n);
+  if (tile === 'b') {
+    // Whoever slept in it got up in a hurry.
+    bedstead(p, 1.35);
+    return unmade(p, 1.35);
+  }
   if (id === 'inside') return [diningTable, sofa, sideboard][n % 3]!(p, n);
   if (id === 'watching') return partyTable(p, n);
   p.put('wood', 0x3a2413, chunk(2.3, 0.05, 2.3, 0.012), 0, 0.56, 0);
@@ -361,58 +408,96 @@ export function makeDoor(kit: Kit): THREE.Group {
 
 export interface Closet {
   readonly group: THREE.Group;
-  /** `far` is how far the player is from its doors, and `dark` whether the lights are out. */
-  animate(far: number, dark: boolean): void;
+  /** `inside`: the player is in this one. `opened`: and he has pulled its doors open. */
+  animate(inside: boolean, opened: boolean): void;
 }
 
-/** A closet that fills its cell, opening towards +z, with slats in the doors to look out through. */
-export function makeCloset(kit: Kit, n: number): Closet {
-  const [front, tall, wide] = [CELL / 2 - 0.08, 2.3, 2.3];
-  const [wood, inner] = [0x35200f, 0x20130a];
-  const p = pieces(kit, 51 + n);
-  for (const side of [-1, 1]) {
-    p.box('wood', wood, (CELL - wide) / 2, 3, 0.12, (side * (CELL + wide)) / 4, 0, front);
-    p.box('wood', inner, 0.05, 3, CELL - 0.2, side * (CELL / 2 - 0.05), 0, -0.1);
-    p.box('wood', wood, 0.07, tall + 0.09, 0.05, side * (wide / 2 + 0.03), 0, front + 0.08);
-  }
-  p.box('wood', wood, wide, 3 - tall, 0.12, 0, tall, front);
-  p.box('wood', wood, wide + 0.3, 0.1, 0.09, 0, tall + 0.02, front + 0.08);
-  p.box('wood', wood, wide + 0.42, 0.035, 0.13, 0, tall + 0.12, front + 0.09);
-  for (let i = 0; i < 12; i++) p.box('wood', inner, 0.24, 3, 0.03, -CELL / 2 + 0.13 + i * 0.25, 0, -CELL / 2 + 0.05);
-  p.box('wood', inner, CELL - 0.15, 0.03, 0.62, 0, 2.2, -0.75);
-  p.put('metal', 0x5a5448, rod(0.017, CELL - 0.1, 12), 0, 2.05, -0.6, 0, 0, Math.PI / 2);
-  for (let i = 0; i < 7; i++) {
-    const x = -1.15 + i * 0.37 + 0.05 * Math.sin(i * 5 + n);
-    p.put('metal', 0x6a6458, wire([[x, 2.03, -0.6], [x, 2.09, -0.585], [x, 2.075, -0.62], [x, 1.99, -0.6]], 0.004, 10, 4));
-    coat(p, x, 1.97, -0.6, [0x35181c, 0x1c2a33, 0x2a2f1c, 0x463a24, 0x1a1a1e][(i + n) % 5]!, 0.85 + ((i * 3) % 4) * 0.13);
-  }
-  for (const [x, y, w, colour] of [[-0.9, 2.215, 0.5, 0x5a4a30], [-0.2, 2.215, 0.42, 0x3a4a4a], [0.75, 2.215, 0.6, 0x4a3020]] as const) p.box('cloth', colour, w, 0.26, 0.36, x, y, -0.75);
-  for (const x of [-0.7, -0.52, 0.5, 0.7]) p.put('dull', 0x120d0a, chunk(0.09, 0.08, 0.27, 0.03), x, 0.04, -0.85, 0, 0.2 * Math.sin(x * 9));
-  const group = p.done();
-  const doors = [-1, 1].map((side) => {
-    const d = pieces(kit, 61 + n + side);
-    const half = wide / 2;
-    for (const x of [0.045, half - 0.05]) d.box('wood', 0x452a14, 0.085, tall, 0.045, -side * x, 0, 0);
-    for (const y of [0, 1.02, tall - 0.12]) d.box('wood', 0x452a14, half - 0.1, 0.12, 0.04, (-side * half) / 2, y, 0);
-    for (let y = 0.17; y < tall - 0.13; y += 0.075) {
-      if (y > 0.98 && y < 1.17) continue;
-      d.put('wood', 0x452a14, chunk(half - 0.16, 0.009, 0.05, 0.003), (-side * half) / 2, y, 0, 0.62);
-    }
-    d.put('metal', 0x7a6430, orb(0.022, 12, 10), -side * (half - 0.05), 1.08, 0.05);
-    const door = d.done();
-    door.position.set((side * wide) / 2, 0, front);
-    group.add(door);
-    return door;
+/** The light somebody left on in a closet, behind the coats. */
+const paintLeftOn = (): HTMLCanvasElement =>
+  paint(64, 96, (ctx) => {
+    const glow = ctx.createRadialGradient(32, 16, 2, 32, 34, 72);
+    [[0, '#ffdf9a'], [0.12, '#c98a3c'], [0.45, '#5e3410'], [1, '#160a03']].forEach(([at, colour]) => glow.addColorStop(at as number, colour as string));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 64, 96);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    for (let x = 0; x < 64; x += 8) ctx.fillRect(x, 0, 1, 96);
   });
-  const lamp = shine(0x3d6a90, 0.8, 0, 2.66, front + 0.42);
-  group.add(lamp);
-  let swing = 0;
+
+/** How far each door stands open when nobody is in there, and when it has just been used, as an angle. */
+const AJAR = [0.05, 0.62] as const;
+const WIDE_OPEN = 1.9;
+
+/** A big old closet that stands at the wall on the +z side of its cell: two doors, slats to look out through, a drawer, and coats. */
+export function makeCloset(kit: Kit, n: number): Closet {
+  const front = CELL / 2 + 0.34;
+  const [half, top, back] = [0.76, 2.26, 0.62];
+  const [wood, dark, door] = ([[0x3f2310, 0x1c0f07, 0x4f2d14], [0x2c190d, 0x140b06, 0x3a2211], [0x4a2c17, 0x20120a, 0x5a371c]] as const)[n % 3]!;
+  const deep = front - back;
+  const p = pieces(kit, 51 + n);
+  for (const s of [-1, 1]) {
+    p.put('wood', wood, chunk(0.05, top - 0.1, deep), s * (half - 0.025), 0.1 + (top - 0.1) / 2, back + deep / 2);
+    p.put('wood', wood, chunk(0.09, top - 0.1, 0.05, 0.014), s * (half - 0.045), 0.1 + (top - 0.1) / 2, front);
+    for (const z of [front - 0.04, front - 0.3]) p.put('wood', dark, spun([[0.03, 0], [0.05, 0.03], [0.055, 0.07], [0.035, 0.1]], 16, 12), s * (half - 0.07), 0, z);
+  }
+  for (const [y, h] of [[0.12, 0.05], [0.44, 0.05], [top - 0.06, 0.13]] as const) p.put('wood', wood, chunk(half * 2 - 0.1, h, 0.05, 0.012), 0, y, front);
+  p.put('wood', dark, chunk(half * 2 - 0.1, 0.03, deep), 0, 0.43, back + deep / 2);
+  p.put('wood', dark, chunk(half * 2, 0.03, deep), 0, top - 0.015, back + deep / 2);
+  // The top of it, a step at a time, and what was put up there and forgotten.
+  for (const [w, d, y] of [[1.6, 0.42, 0.02], [1.68, 0.47, 0.055], [1.76, 0.52, 0.095]] as const) p.put('wood', wood, chunk(w, 0.04, d, 0.014), 0, top + y, front - 0.16);
+  p.put('cloth', [0x3a2415, 0x24303a, 0x43231c][n % 3]!, chunk(0.62, 0.19, 0.34, 0.03), -0.28, top + 0.215, front - 0.17, 0, 0.09);
+  for (const x of [-0.46, -0.1]) p.put('metal', 0x7a6430, chunk(0.05, 0.05, 0.012), x, top + 0.24, front + 0.005, 0, 0.09);
+  p.put('cloth', [0x6a5a42, 0x4a2a30, 0x4a5240][n % 3]!, rod(0.17, 0.2, 26), 0.42, top + 0.215, front - 0.16);
+  p.put('cloth', 0x2a2018, rod(0.178, 0.05, 26), 0.42, top + 0.3, front - 0.16);
+  // One long drawer.
+  p.put('wood', door, chunk(half * 2 - 0.2, 0.25, 0.03, 0.012), 0, 0.28, front + 0.012);
+  p.put('wood', dark, chunk(half * 2 - 0.34, 0.13, 0.012, 0.005), 0, 0.28, front + 0.024);
+  for (const x of [-0.38, 0.38]) {
+    p.put('metal', 0x8a7030, orb(0.014, 10, 8), x, 0.3, front + 0.04);
+    p.put('metal', 0x8a7030, ring(0.032, 0.005, 18, 6), x, 0.27, front + 0.045);
+  }
+  // Coats on their hangers, one of them with nobody's shape in it.
+  p.put('metal', 0x5a5448, rod(0.014, half * 2 - 0.1, 12), 0, 2.02, back + 0.36, 0, 0, Math.PI / 2);
+  for (let i = 0; i < 5; i++) {
+    const x = -0.54 + i * 0.27 + 0.03 * Math.sin(i * 5 + n);
+    p.put('metal', 0x6a6458, wire([[x, 2, back + 0.36], [x, 2.055, back + 0.375], [x, 2.04, back + 0.34], [x, 1.96, back + 0.36]], 0.004, 10, 4));
+    coat(p, x, 1.94, back + 0.36, [0x35181c, 0x1c2a33, 0x2a2f1c, 0x463a24, 0x1a1a1e][(i + n) % 5]!, 0.72 + ((i * 3 + n) % 4) * 0.16);
+  }
+  for (const x of [-0.42, -0.27, 0.3, 0.45]) p.put('dull', 0x120d0a, chunk(0.09, 0.08, 0.26, 0.03), x, 0.49, back + 0.42, 0, 0.2 * Math.sin(x * 9));
+  const group = p.done();
+  const light = mesh(new THREE.PlaneGeometry(half * 2 - 0.06, top - 0.45), new THREE.MeshBasicMaterial({ map: texture(paintLeftOn()) }), 0, 0.45 + (top - 0.45) / 2, back + 0.02);
+  group.add(light);
+  const [wide, tall, low] = [half - 0.095, 1.66, 0.48];
+  const doors = [-1, 1].map((side) => {
+    const d = pieces(kit, 61 + n * 2 + side);
+    for (const x of [0.035, wide - 0.035]) d.put('wood', door, chunk(0.07, tall, 0.035, 0.01), -side * x, tall / 2, 0);
+    for (const [y, h] of [[0.045, 0.09], [0.7, 0.09], [tall - 0.045, 0.09]] as const) d.put('wood', door, chunk(wide - 0.12, h, 0.033, 0.008), (-side * wide) / 2, y, 0);
+    // Slats above, to look out through, and a panel below.
+    for (let y = 0.78; y < tall - 0.1; y += 0.074) d.put('wood', door, chunk(wide - 0.12, 0.007, 0.044, 0.003), (-side * wide) / 2, y, 0, 0.62);
+    d.put('wood', dark, chunk(wide - 0.12, 0.6, 0.012), (-side * wide) / 2, 0.37, -0.004);
+    d.put('wood', door, chunk(wide - 0.24, 0.42, 0.024, 0.012), (-side * wide) / 2, 0.37, 0.004);
+    d.put('metal', 0x8a7030, chunk(0.032, 0.15, 0.006, 0.003), -side * (wide - 0.035), 0.72, 0.02);
+    d.put('metal', 0x8a7030, orb(0.021, 14, 10), -side * (wide - 0.035), 0.75, 0.045);
+    if (side > 0) d.put('metal', 0x5a5040, wire([[-wide + 0.035, 0.68, 0.02], [-wide + 0.035, 0.68, 0.06], [-wide + 0.05, 0.665, 0.075], [-wide + 0.035, 0.65, 0.06]], 0.004, 14, 6));
+    for (const y of [0.2, tall - 0.2]) d.put('metal', 0x8a7030, rod(0.009, 0.08, 8), 0, y, 0.02);
+    const made = d.done();
+    made.position.set(side * (half - 0.09), low, front + 0.005);
+    group.add(made);
+    return made;
+  });
+  const swing: number[] = [...AJAR];
+  let was = false;
   return {
     group,
-    animate(far, dark) {
-      swing += ((far < 1 ? 1 : 0) - swing) * 0.16;
-      doors.forEach((door, i) => (door.rotation.y = (i ? 1 : -1) * swing * 1.75));
-      lamp.visible = dark;
+    animate(inside, opened) {
+      // Getting in or out, the doors have to open first.
+      if (inside !== was) swing.fill(1.25);
+      was = inside;
+      swing.forEach((now, i) => {
+        swing[i] = now + ((opened ? WIDE_OPEN : inside ? 0 : AJAR[i]!) - now) * (opened ? 0.3 : 0.1);
+        doors[i]!.rotation.y = (i ? 1 : -1) * swing[i]!;
+      });
+      // With you in there it would give you away.
+      light.visible = !inside;
     },
   };
 }
@@ -428,14 +513,14 @@ const SHARDS_EACH = 26;
 const SETTLED = 2;
 
 /** All the windows at once. Each is on a wall at `x`, `z`, and looks into the room along `dx`, `dz`. */
-export function makeWindows(kit: Kit, spots: readonly (Point & { dx: number; dz: number })[]): Windows {
+export function makeWindows(kit: Kit, spots: readonly (Point & { dx: number; dz: number; up: number })[]): Windows {
   const group = new THREE.Group();
   const [frames, panes, teeth] = [pieces(kit, 71), pieces(kit, 72), pieces(kit, 73)];
   const { wide, tall, y } = WINDOW;
   const painted = 0x5a5443;
-  spots.forEach(({ x, z, dx, dz }, n) => {
+  spots.forEach(({ x, z, dx, dz, up }, n) => {
     const way = Math.atan2(dx, dz);
-    for (const p of [frames, panes, teeth]) p.from(x, 0, z, way);
+    for (const p of [frames, panes, teeth]) p.from(x, up, z, way);
     for (const s of [-1, 1]) {
       // The wall is thick: there is a way through it before the glass.
       frames.put('wood', painted, chunk(0.03, tall * 2, 0.26), s * (wide - 0.012), y, -0.12);
@@ -476,9 +561,9 @@ export function makeWindows(kit: Kit, spots: readonly (Point & { dx: number; dz:
   const glass = new THREE.MeshPhysicalMaterial({ color: 0xa9c8f5, emissive: 0x1a2a40, side: THREE.DoubleSide, transparent: true, opacity: 0.55, roughness: 0.05, clearcoat: 1 });
   const shards = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 3), glass, spots.length * SHARDS_EACH);
   const at = new THREE.Object3D();
-  spots.forEach(({ x, z, dx, dz }, i) => {
+  spots.forEach(({ x, z, dx, dz, up }, i) => {
     at.rotation.set(0, Math.atan2(dx, dz), 0);
-    at.position.set(x + dx * 1.7, 0.02, z + dz * 1.7);
+    at.position.set(x + dx * 1.7, up + 0.02, z + dz * 1.7);
     at.updateMatrix();
     moonlight.setMatrixAt(i, at.matrix);
   });
@@ -496,13 +581,13 @@ export function makeWindows(kit: Kit, spots: readonly (Point & { dx: number; dz:
       if (!broken || age === drawn) return;
       drawn = age;
       flying.forEach(([along, up, fast, spin, size], i) => {
-        const { x, z, dx, dz } = spots[Math.floor(i / SHARDS_EACH)]!;
+        const { x, z, dx, dz, up: floor } = spots[Math.floor(i / SHARDS_EACH)]!;
         const top = 0.95 + up * 1.4;
         const lands = Math.sqrt(top / 4.9);
         const t = Math.min(age, lands);
         const into = 0.05 + t * (0.6 + fast * 3.4);
         const aside = along * 1.4 * (1 + t);
-        at.position.set(x + dx * into + dz * aside, Math.max(0.025, top - 4.9 * t * t), z + dz * into - dx * aside);
+        at.position.set(x + dx * into + dz * aside, floor + Math.max(0.025, top - 4.9 * t * t), z + dz * into - dx * aside);
         // Flat on the floor in the end, at whatever angle it stopped.
         at.rotation.set(t < lands ? spin * t * 22 : -Math.PI / 2, t < lands ? along * t * 18 : 0, spin * 9);
         at.scale.set(0.3 + size * 1.1, 0.3 + (1 - size) * 1.2, 1);
@@ -524,7 +609,7 @@ export interface Job {
 }
 
 /** A job that swaps one lot of shapes for another when it is done. Everything outside the two stays. */
-function chore(build: (p: Pieces, was: Pieces, is: Pieces) => void): (kit: Kit) => Job {
+export function chore(build: (p: Pieces, was: Pieces, is: Pieces) => void): (kit: Kit) => Job {
   return (kit) => {
     const all = [pieces(kit, 81), pieces(kit, 82), pieces(kit, 83)] as const;
     build(...all);
@@ -552,7 +637,53 @@ const leaf = (long: number, wide: number, bend: number): THREE.BufferGeometry =>
     return [(u - 0.5) * half, up - Math.abs(u - 0.5) * half * 0.35, out];
   });
 
-/** The housework, by number. The names are in messages.ts, as `horror.chore.0` to `5`. */
+/** The same, but everything is this many times as big. */
+const sized = (p: Pieces, size: number): Pick<Pieces, 'put'> => ({
+  put: (stuff, colour, part, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => p.put(stuff, colour, part.scale(size, size, size), x * size, y * size, z * size, rx, ry, rz),
+});
+
+/** An iron bed with a mattress on it. */
+function bedstead(at: Pieces, size = 1): void {
+  const p = sized(at, size);
+  for (const x of [-0.54, 0.54]) {
+    p.put('metal', 0x2c2a28, rod(0.022, 1.02, 12), x, 0.51, -0.76);
+    p.put('metal', 0x2c2a28, rod(0.022, 0.62, 12), x, 0.31, 0.72);
+    for (const [y, z] of [[1.04, -0.76], [0.64, 0.72]] as const) p.put('metal', 0x7a6430, orb(0.034, 14, 10), x, y, z);
+    p.put('metal', 0x2c2a28, chunk(0.03, 0.05, 1.44), x, 0.28, -0.02);
+  }
+  for (const [y, z] of [[0.96, -0.76], [0.58, -0.76], [0.56, 0.72], [0.26, 0.72]] as const) p.put('metal', 0x2c2a28, rod(0.014, 1.08, 10), 0, y, z, 0, 0, Math.PI / 2);
+  for (let i = -4; i <= 4; i++) {
+    p.put('metal', 0x2c2a28, rod(0.008, 0.38, 8), i * 0.115, 0.77, -0.76);
+    p.put('metal', 0x2c2a28, rod(0.008, 0.3, 8), i * 0.115, 0.41, 0.72);
+  }
+  p.put('cloth', 0x6f6858, chunk(1.03, 0.2, 1.42, 0.05), 0, 0.4, -0.02);
+}
+
+/** Its blanket, thrown back. */
+function unmade(at: Pieces, size = 1): void {
+  const p = sized(at, size);
+  p.put('cloth', 0x2f4456, sheet(34, 30, (u, v) => {
+    const [x, z] = [-0.4 + u * 1.05, -0.1 + v * 0.85];
+    const fold = Math.abs(Math.sin(x * 9 + Math.sin(z * 7) * 2)) * 0.09 + Math.abs(Math.sin(z * 11 + x * 4)) * 0.07 + 0.05 * Math.sin(x * 23 + z * 9) * Math.sin(z * 5);
+    const over = Math.max(0, x - 0.5);
+    return [Math.min(x, 0.55 + 0.02 * Math.sin(z * 9)), 0.52 + fold - over * 3, z + 0.05 * Math.sin(x * 8)];
+  }, 1, 0.85));
+  p.put('cloth', 0x8a8474, crumpled(0.17, 3, 0.1).scale(1.3, 0.6, 0.85), -0.22, 0.58, -0.42, 0, 0.7);
+}
+
+/** Its blanket, as it should be. */
+function made(at: Pieces, size = 1): void {
+  const p = sized(at, size);
+  p.put('cloth', 0x2f4456, sheet(30, 24, (u, v) => {
+    const [x, z] = [(u - 0.5) * 1.62, -0.34 + v * 1.05];
+    const over = Math.max(0, Math.abs(x) - 0.53);
+    return [Math.sign(x) * (Math.min(Math.abs(x), 0.53) + over * 0.1), 0.525 - over * 1.05 + 0.006 * Math.sin(z * 14 + x * 5) + 0.02 * Math.cos(x * 2.6), z + over * 0.12 * Math.sin(z * 20)];
+  }, 1.6, 1.05));
+  p.put('cloth', 0x9a9484, sheet(20, 3, (u, v) => [(u - 0.5) * 1.07, 0.548 + 0.02 * Math.cos((u - 0.5) * 2.8), -0.36 + v * 0.14]));
+  p.put('cloth', 0xa09a8a, chunk(0.72, 0.16, 0.34, 0.07), 0, 0.57, -0.52, -0.16);
+}
+
+/** The housework, by number. The names are in messages.ts, as `horror.chore.0` to `9`. */
 const CHORES: readonly ((kit: Kit) => Job)[] = [
   // Wash up: a sink with a tower of dirty plates.
   chore((p, was, is) => {
@@ -586,32 +717,9 @@ const CHORES: readonly ((kit: Kit) => Job)[] = [
   }),
   // Make the bed.
   chore((p, was, is) => {
-    for (const x of [-0.54, 0.54]) {
-      p.put('metal', 0x2c2a28, rod(0.022, 1.02, 12), x, 0.51, -0.76);
-      p.put('metal', 0x2c2a28, rod(0.022, 0.62, 12), x, 0.31, 0.72);
-      for (const [y, z] of [[1.04, -0.76], [0.64, 0.72]] as const) p.put('metal', 0x7a6430, orb(0.034, 14, 10), x, y, z);
-      p.put('metal', 0x2c2a28, chunk(0.03, 0.05, 1.44), x, 0.28, -0.02);
-    }
-    for (const [y, z] of [[0.96, -0.76], [0.58, -0.76], [0.56, 0.72], [0.26, 0.72]] as const) p.put('metal', 0x2c2a28, rod(0.014, 1.08, 10), 0, y, z, 0, 0, Math.PI / 2);
-    for (let i = -4; i <= 4; i++) {
-      p.put('metal', 0x2c2a28, rod(0.008, 0.38, 8), i * 0.115, 0.77, -0.76);
-      p.put('metal', 0x2c2a28, rod(0.008, 0.3, 8), i * 0.115, 0.41, 0.72);
-    }
-    p.put('cloth', 0x6f6858, chunk(1.03, 0.2, 1.42, 0.05), 0, 0.4, -0.02);
-    was.put('cloth', 0x2f4456, sheet(34, 30, (u, v) => {
-      const [x, z] = [-0.4 + u * 1.05, -0.1 + v * 0.85];
-      const fold = Math.abs(Math.sin(x * 9 + Math.sin(z * 7) * 2)) * 0.09 + Math.abs(Math.sin(z * 11 + x * 4)) * 0.07 + 0.05 * Math.sin(x * 23 + z * 9) * Math.sin(z * 5);
-      const over = Math.max(0, x - 0.5);
-      return [Math.min(x, 0.55 + 0.02 * Math.sin(z * 9)), 0.52 + fold - over * 3, z + 0.05 * Math.sin(x * 8)];
-    }, 1, 0.85));
-    was.put('cloth', 0x8a8474, crumpled(0.17, 3, 0.1).scale(1.3, 0.6, 0.85), -0.22, 0.58, -0.42, 0, 0.7);
-    is.put('cloth', 0x2f4456, sheet(30, 24, (u, v) => {
-      const [x, z] = [(u - 0.5) * 1.62, -0.34 + v * 1.05];
-      const over = Math.max(0, Math.abs(x) - 0.53);
-      return [Math.sign(x) * (Math.min(Math.abs(x), 0.53) + over * 0.1), 0.525 - over * 1.05 + 0.006 * Math.sin(z * 14 + x * 5) + 0.02 * Math.cos(x * 2.6), z + over * 0.12 * Math.sin(z * 20)];
-    }, 1.6, 1.05));
-    is.put('cloth', 0x9a9484, sheet(20, 3, (u, v) => [(u - 0.5) * 1.07, 0.548 + 0.02 * Math.cos((u - 0.5) * 2.8), -0.36 + v * 0.14]));
-    is.put('cloth', 0xa09a8a, chunk(0.72, 0.16, 0.34, 0.07), 0, 0.57, -0.52, -0.16);
+    bedstead(p);
+    unmade(was);
+    made(is);
   }),
   // Water the plant.
   chore((p, was, is) => {
@@ -686,6 +794,75 @@ const CHORES: readonly ((kit: Kit) => Job)[] = [
     is.put('metal', 0x66696b, ring(0.05, 0.009, 14, 6, Math.PI), 0, 0.83, 0);
     is.put('gloss', 0x0b0b0d, crumpled(0.2, 6, 0.18), 0.48, 0.19, 0.08);
     is.put('gloss', 0x0b0b0d, crumpled(0.05, 2, 0.4).scale(1, 1.5, 1), 0.48, 0.42, 0.08);
+  }),
+  // Put the dolls away. They like it better on the shelf: they can see you from there.
+  chore((p, was, is) => {
+    for (const y of [0.5, 1.02, 1.54]) p.put('wood', 0x3a2414, chunk(1.3, 0.035, 0.32), 0, y, -0.28);
+    for (const s of [-1, 1]) p.put('wood', 0x3a2414, chunk(0.04, 1.6, 0.32), s * 0.66, 0.8, -0.28);
+    p.put('wood', 0x24160c, chunk(1.3, 1.5, 0.02), 0, 0.82, -0.43);
+    [[-0.42, 0.3], [0.1, 0.42], [0.5, 0.18], [-0.12, 0.02]].forEach(([x, z], i) => doll(was, i, x!, 0.1, z!, i * 1.9 + 0.6, i % 2 ? 1.5 : -1.4));
+    [[-0.42, 0.52], [0.02, 0.52], [0.44, 0.52], [-0.2, 1.04]].forEach(([x, y], i) => doll(is, i, x!, y!, -0.26, 0.12 * Math.sin(i * 4)));
+    doll(p, 4, 0.36, 1.04, -0.26, -0.2);
+  }),
+  // Wind up the clock on the landing. It stopped at the hour he comes.
+  chore((p, was, is) => {
+    const case_ = 0x33190b;
+    p.put('wood', case_, chunk(0.56, 0.42, 0.36, 0.014), 0, 0.21, -0.25);
+    p.put('wood', case_, chunk(0.44, 1.02, 0.3, 0.012), 0, 0.92, -0.27);
+    p.put('wood', case_, chunk(0.56, 0.52, 0.36, 0.014), 0, 1.68, -0.25);
+    p.put('wood', case_, chunk(0.64, 0.05, 0.42, 0.014), 0, 1.96, -0.25);
+    for (const s of [-1, 0, 1]) p.put('wood', case_, spun([[0.02, 0], [0.035, 0.03], [0.012, 0.07], [0.022, 0.1], [0, 0.13]], 14, 14), s * 0.26, 1.98, -0.12);
+    p.put('dull', 0x050403, chunk(0.3, 0.8, 0.01), 0, 0.92, -0.115);
+    p.put('gloss', 0x8a8064, rod(0.2, 0.012, 40), 0, 1.68, -0.064, Math.PI / 2);
+    p.put('metal', 0x8a7030, ring(0.205, 0.012, 40, 8), 0, 1.68, -0.056);
+    for (let i = 0; i < 12; i++) p.put('dull', 0x0a0808, chunk(i % 3 ? 0.008 : 0.016, 0.034, 0.003, 0.001), Math.sin(i * 0.5236) * 0.165, 1.68 + Math.cos(i * 0.5236) * 0.165, -0.055, 0, 0, -i * 0.5236);
+    const hands = (to: Pieces, hour: number, minute: number): void => {
+      for (const [a, long, wide] of [[hour, 0.1, 0.014], [minute, 0.15, 0.009]] as const) to.put('dull', 0x0a0808, chunk(wide, long, 0.004, 0.001), (Math.sin(a) * long) / 2, 1.68 + (Math.cos(a) * long) / 2, -0.05, 0, 0, -a);
+    };
+    hands(was, 1.6, 0.05);
+    hands(is, 2.4, 3.7);
+    for (const [to, lean] of [[was, 0.34], [is, -0.12]] as const) {
+      to.put('metal', 0x9a7a30, rod(0.005, 0.6, 6), Math.sin(lean) * 0.3, 1.24 - Math.cos(lean) * 0.3, -0.105, 0, 0, lean);
+      to.put('metal', 0x9a7a30, rod(0.062, 0.012, 26), Math.sin(lean) * 0.6, 1.24 - Math.cos(lean) * 0.6, -0.1, Math.PI / 2);
+    }
+    was.put('metal', 0x8a7030, wire([[0.3, 0.012, 0.12], [0.36, 0.012, 0.14], [0.38, 0.012, 0.1], [0.34, 0.012, 0.09], [0.32, 0.012, 0.12]], 0.006, 16, 6));
+  }),
+  // Let the bath out. That is a lot of hair.
+  chore((p, was, is) => {
+    p.put('enamel', 0x7a786c, spun([[0, 0.13], [0.24, 0.13], [0.31, 0.26], [0.335, 0.58], [0.365, 0.6], [0.365, 0.62], [0.33, 0.62], [0.295, 0.27], [0.22, 0.16], [0, 0.155]], 40).scale(2, 1, 1), 0, 0, -0.05);
+    for (const s of [-1, 1]) for (const t of [-1, 1]) p.put('metal', 0x8a7030, spun([[0.02, 0], [0.045, 0.02], [0.03, 0.09], [0.05, 0.16]], 12, 10), s * 0.4, 0, -0.05 + t * 0.17);
+    for (const x of [-0.07, 0.07]) {
+      p.put('metal', 0x9a968a, rod(0.014, 0.9, 12), x, 0.45, -0.44);
+      p.put('metal', 0x9a968a, wire([[x, 0.88, -0.44], [x, 0.94, -0.42], [x, 0.93, -0.33], [x, 0.86, -0.32]], 0.013, 18, 10));
+      for (const turn of [0, Math.PI / 2]) p.put('metal', 0x9a968a, rod(0.007, 0.08, 8), x, 0.97, -0.43, Math.PI / 2, 0, turn);
+    }
+    was.put('gloss', 0x0a0c0a, new THREE.CircleGeometry(0.318, 40).rotateX(-Math.PI / 2).scale(1.99, 1, 0.98), 0, 0.53, -0.05);
+    for (let i = 0; i < 46; i++) {
+      const [a, long] = [i * 2.399, 0.14 + ((i * 7) % 9) * 0.035];
+      const at = (r: number, off: number): [number, number, number] => [0.12 + Math.sin(a + off) * r * 1.2, 0.534 + (i % 3) * 0.001, -0.03 + Math.cos(a + off) * Math.min(r, 0.25)];
+      was.put('dull', 0x020202, wire([at(0.02, 0), at(long * 0.4, 0.3), at(long * 0.75, 0.1), at(long, 0.5)], 0.0025, 10, 4));
+    }
+    is.put('dull', 0x2a241a, ring(0.302, 0.005, 40, 5).rotateX(Math.PI / 2).scale(2, 1, 1), 0, 0.42, -0.05);
+    is.put('metal', 0x5a5850, rod(0.03, 0.006, 16), -0.4, 0.165, -0.05);
+    for (let i = 0; i < 9; i++) is.put('dull', 0x020202, wire([[-0.4, 0.17, -0.05], [-0.36 + 0.02 * (i % 4), 0.168, -0.05 + Math.sin(i) * 0.06], [-0.26 + 0.03 * (i % 3), 0.168, -0.05 + Math.sin(i * 1.7) * 0.09]], 0.0025, 10, 4));
+  }),
+  // Rock the cradle. Somebody tucked a doll in.
+  chore((p, was, is) => {
+    const wood = 0x3f2614;
+    for (const s of [-1, 1]) {
+      p.put('wood', wood, chunk(0.03, 0.3, 0.86), s * 0.25, 0.42, 0, 0, 0, -s * 0.14);
+      p.put('wood', wood, ring(0.5, 0.022, 20, 8, 1.2).rotateZ(-Math.PI / 2 - 0.6), 0, 0.52, s * 0.36);
+      for (let i = 0; i < 5; i++) p.put('wood', 0x24140a, chunk(0.008, 0.16, 0.05, 0.002), s * 0.272, 0.43, -0.3 + i * 0.15, 0, 0, -s * 0.14);
+    }
+    p.put('wood', wood, chunk(0.46, 0.34, 0.03), 0, 0.42, 0.42);
+    p.put('wood', wood, chunk(0.5, 0.6, 0.03), 0, 0.55, -0.42);
+    p.put('wood', wood, chunk(0.46, 0.03, 0.84), 0, 0.28, 0);
+    // The hood.
+    p.put('wood', wood, rod(0.27, 0.34, 24, 0.27, true).rotateX(Math.PI / 2).scale(1, 0.75, 1).translate(0, 0, 0), 0, 0.64, -0.26);
+    p.put('cloth', 0x8a8270, chunk(0.4, 0.09, 0.78, 0.04), 0, 0.34, 0);
+    was.put('cloth', 0x4a3a44, crumpled(0.17, 5, 0.12).scale(1.05, 0.6, 1.5), 0, 0.42, 0.12);
+    is.put('cloth', 0x4a3a44, sheet(18, 16, (u, v) => [(u - 0.5) * 0.44, 0.43 + 0.05 * Math.cos((u - 0.5) * 3) + 0.008 * Math.sin(u * 17 + v * 9), -0.1 + v * 0.48], 0.44, 0.5));
+    doll(is, 1, 0, 0.42, 0.02, 0, -1.15);
   }),
 ];
 

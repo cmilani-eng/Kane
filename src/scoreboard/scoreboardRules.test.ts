@@ -126,6 +126,7 @@ describe('mayReport', () => {
   it('counts a person on the live site', () => {
     expect(mayReport(live)).toBe(true);
     expect(mayReport({ ...live, pageHost: 'kane-rts-game.firebaseapp.com' })).toBe(true);
+    expect(mayReport({ ...live, pageHost: 'kane.games' })).toBe(true);
   });
 
   // Development and previews must never add test numbers to the live totals.

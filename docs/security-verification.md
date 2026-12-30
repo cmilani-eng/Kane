@@ -46,7 +46,7 @@ Data in either response means the database is open: fix the rules first. There i
 ### 4. Sign-in methods
 
 - **Where:** Firebase console → Authentication → Sign-in method.
-- **Good:** only the methods the app uses are enabled ([firestore-security-rules.md](./firestore-security-rules.md) names Anonymous and Email/Password).
+- **Good:** only the methods the app uses are enabled ([firestore-security-rules.md](./firestore-security-rules.md) names Anonymous, Email/Password and Google).
 - **Context:** the shipped Kane bundle embeds a Firebase web config (checked on 2026-11-07), so sign-in is wired up in production.
 
 ### 5. Branch protection on `dev`

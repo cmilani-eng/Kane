@@ -3,8 +3,8 @@
  *
  * satsTutor — the SATs Quest "Ask Owl" proxy to OpenRouter. The OpenRouter API key lives only
  * in Secret Manager (OPENROUTER_API_KEY) and is never sent to the browser. Every call must be
- * signed in, is checked by tutorCore, counted against a per-child and a global daily cap in a
- * transaction, cached by question + wrong answer, and validated before it is returned.
+ * signed in, is checked by tutorCore, counted against a per-child and an account-wide daily cap in a
+ * transaction (LLM_CALLS_PER_DAY, shared with chessBot), cached by question + wrong answer, and validated before it is returned.
  *
  * chessBot — the Chess Masters talking bot: a sarcastic-but-kind rival persona that comments on
  * the game and answers chat. Same OpenRouter key and the same sign-in, daily-cap and validation
@@ -27,7 +27,7 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
-import { defineSecret, defineString } from 'firebase-functions/params';
+import { defineInt, defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import {
   BOT_LIMITS,
@@ -43,11 +43,14 @@ import {
   openRouterModel,
   dayKey,
   DEFAULT_MODEL,
+  FREE_CALLS_PER_DAY,
   parseTutorReply,
   readCached,
   TUTOR_LIMITS,
   usageDecision,
   validateTutorRequest,
+  type UsageDecision,
+  type UsageShares,
 } from './satsTutor/tutorCore.js';
 
 import { requestIceServers, TURN_TTL_SECONDS } from './turn/turnCore.js';
@@ -58,11 +61,39 @@ const OPENROUTER_API_KEY = defineSecret('OPENROUTER_API_KEY');
 const SATS_TUTOR_MODEL = defineString('SATS_TUTOR_MODEL', { default: DEFAULT_MODEL });
 const CHESS_BOT_MODEL = defineString('CHESS_BOT_MODEL', { default: DEFAULT_MODEL });
 
+// Calls a day the OpenRouter account allows. Raise it to 1000 once $10 of credit has been bought.
+const LLM_CALLS_PER_DAY = defineInt('LLM_CALLS_PER_DAY', { default: FREE_CALLS_PER_DAY });
+
 const TURN_KEY_ID = defineSecret('TURN_KEY_ID');
 const TURN_KEY_API_TOKEN = defineSecret('TURN_KEY_API_TOKEN');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CACHE_DAYS = 30;
+
+/** Count one model call for this child, or say why not. Both games spend the same OpenRouter account. */
+async function takeCall(
+  uid: string,
+  game: 'satsLlmUsage' | 'chessLlmUsage',
+  shares: UsageShares,
+  now: number,
+): Promise<UsageDecision> {
+  const db = getFirestore();
+  const day = dayKey(now);
+  const expireAt = Timestamp.fromMillis(now + 2 * DAY_MS);
+  const other = game === 'satsLlmUsage' ? 'chessLlmUsage' : 'satsLlmUsage';
+  const userRef = db.collection(game).doc(`${uid}_${day}`);
+  const gameRef = db.collection(game).doc(`global_${day}`);
+  const otherRef = db.collection(other).doc(`global_${day}`);
+  return db.runTransaction(async (tx) => {
+    const [user, own, rest] = (await tx.getAll(userRef, gameRef, otherRef)).map((snap) => Number(snap.get('count') ?? 0));
+    const verdict = usageDecision({ user, game: own, account: own + rest }, LLM_CALLS_PER_DAY.value(), shares);
+    if (verdict === 'ok') {
+      tx.set(userRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
+      tx.set(gameRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
+    }
+    return verdict;
+  });
+}
 
 export const satsTutor = onCall(
   {
@@ -87,19 +118,7 @@ export const satsTutor = onCall(
     if (cached) return { ...cached, cached: true };
 
     const now = Date.now();
-    const day = dayKey(now);
-    const expireAt = Timestamp.fromMillis(now + 2 * DAY_MS);
-    const userRef = db.collection('satsLlmUsage').doc(`${uid}_${day}`);
-    const globalRef = db.collection('satsLlmUsage').doc(`global_${day}`);
-    const decision = await db.runTransaction(async (tx) => {
-      const [userSnap, globalSnap] = await Promise.all([tx.get(userRef), tx.get(globalRef)]);
-      const verdict = usageDecision(Number(userSnap.get('count') ?? 0), Number(globalSnap.get('count') ?? 0));
-      if (verdict === 'ok') {
-        tx.set(userRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
-        tx.set(globalRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
-      }
-      return verdict;
-    });
+    const decision = await takeCall(uid, 'satsLlmUsage', TUTOR_LIMITS, now);
     if (decision !== 'ok') {
       throw new HttpsError('resource-exhausted', 'Owl has answered lots of questions today. Use the worked steps instead.');
     }
@@ -149,21 +168,7 @@ export const chessBot = onCall(
     // Anything that looks personal never reaches the model, and does not use up the daily cap.
     if (req.event === 'chat' && looksPersonal(req.text)) return { privacy: true };
 
-    const db = getFirestore();
-    const now = Date.now();
-    const day = dayKey(now);
-    const expireAt = Timestamp.fromMillis(now + 2 * DAY_MS);
-    const userRef = db.collection('chessLlmUsage').doc(`${uid}_${day}`);
-    const globalRef = db.collection('chessLlmUsage').doc(`global_${day}`);
-    const decision = await db.runTransaction(async (tx) => {
-      const [userSnap, globalSnap] = await Promise.all([tx.get(userRef), tx.get(globalRef)]);
-      const verdict = usageDecision(Number(userSnap.get('count') ?? 0), Number(globalSnap.get('count') ?? 0), BOT_LIMITS);
-      if (verdict === 'ok') {
-        tx.set(userRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
-        tx.set(globalRef, { count: FieldValue.increment(1), day, expireAt }, { merge: true });
-      }
-      return verdict;
-    });
+    const decision = await takeCall(uid, 'chessLlmUsage', BOT_LIMITS, Date.now());
     if (decision !== 'ok') throw new HttpsError('resource-exhausted', 'The bot has talked enough for today.');
 
     let content: string;

@@ -227,7 +227,7 @@ export const enGB = {
     'Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off. The optional site scoreboard may send anonymous totals (visitors, plays, Skate Rush tops) to Google Realtime Database on the live host only — no names, accounts or free text; see docs/scoreboard.md.',
   'legal.privacySale': 'No sale of personal data in this stub.',
   'legal.privacyAuth':
-    'Email / anonymous Auth and a cloud profile are available when Firebase is configured; guest play stays on this device.',
+    'Email, Google and guest sign-in and a cloud profile are available when Firebase is configured; guest play stays on this device. If you continue with Google, Google gives us the name, email address and picture link of that account; other players never see them.',
   'legal.privacySats':
     'SATs Quest progress may stay on this device or sync when signed in — question answers are not stored for advertising. SATs Quest UI stays British English by design.',
   'legal.privacyOwl':
@@ -237,7 +237,7 @@ export const enGB = {
   'legal.privacyMovies':
     'Movie Animator (Others’ movies): a movie that a player posts can be watched by everyone who visits the site. We store the movie, with its title and typed lines, the time it was posted and an account ID in Google Realtime Database. No player name goes with it, and recorded voices are never sent. A player who is not signed in gets a guest account (an ID, no name or email) the first time they post or open Others’ movies. A word filter blocks many rude words, email addresses, links and phone numbers, but it cannot catch everything, so please do not put real names, schools or addresses in a movie. A movie stays up until it is deleted. The account that posted it can delete it, but a guest who clears their browser data no longer can. Anyone can report a movie: it is hidden on their device, and the report is stored with their account ID for the site owner to check.',
   'legal.privacyPlayers':
-    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a ready-made character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. To have any of this deleted, contact the site owner.',
+    'Profiles, friends and suggestions: a player who saves a profile chooses a player name and a cartoon character (no photos). Other signed-in players can see them. We store them in Google Realtime Database with an account ID, a friend code, the friends list and the time of the last save. The suggestion box sends the text, the time and the account ID to the site owner. A player who is not signed in gets a guest account (an ID, no email) the first time they save a profile or send a suggestion. A word filter blocks many rude words, links and phone numbers, but it cannot catch everything, so please do not use real names. If the owner bans an account, we store that and the time. To have any of this deleted, contact the site owner.',
   'legal.privacyContact': 'Contact: project owner (Cassio) via the repo.',
   'legal.termsTitle': 'Terms of use (stub)',
   'legal.termsMeta':
@@ -395,7 +395,10 @@ export const enGB = {
   'auth.displayPlaceholder': 'Commander',
   'auth.email': 'Email',
   'auth.password': 'Password',
+  'auth.show': 'Show',
+  'auth.hide': 'Hide',
   'auth.sendReset': 'Send reset link',
+  'auth.google': 'Continue with Google',
   'auth.guest': 'Play as guest',
   'auth.guestLocal': 'Play as guest (local only)',
   'auth.forgot': 'Forgot password?',
@@ -412,6 +415,7 @@ export const enGB = {
   'auth.errMissingEmail': 'Enter your email first.',
   'auth.errNotAllowed': 'That sign-in method is disabled in Firebase Console.',
   'auth.errCredentialInUse': 'That email is already linked to another account — try Log in.',
+  'auth.errPopup': 'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
   'auth.errGeneric': 'Something went wrong. Try again.',
   'help.title': 'Controls',
   'help.sub': 'Touch + keyboard cheat sheet',
@@ -1656,8 +1660,8 @@ export const enGB = {
   'social.nameHint': 'Other players can see it, so do not use your real name.',
   'social.nameBad': 'Pick another name: no rude words, links or phone numbers.',
   'social.noName': 'Player',
-  'social.person': 'Character',
-  'social.color': 'Shirt colour',
+  'social.hair': 'Hair and hats',
+  'social.color': 'Colour',
   'social.ownerAvatar': 'Owner’s crown: only you can wear it',
   'social.save': 'Save',
   'social.saved': 'Saved!',
@@ -1919,7 +1923,7 @@ export const enGB = {
   // Horror Hub
   'hub.horror.title': 'Horror Hub',
   'hub.horror.tagline': 'Creep. Find. Escape.',
-  'hub.horror.warning': 'Warning: scary! Ages 6+',
+  'hub.horror.warning': 'Warning: scary! Ages 10+',
   'hub.horror.blurb':
     'Four horror stories in first-person 3D, with monsters that jump out at you. Escape a maze, hide in a closet, get out of a party gone wrong, and keep your scare meter down.',
   'board.why.horror': 'No score: you escape or you are caught',
@@ -1933,6 +1937,18 @@ export const enGB = {
   'horror.level.watching': 'Uneasy',
   'horror.level.unknown': 'Nightmare Factory',
   'horror.fans': 'Only for real horror fans. Most people will not enjoy this one!',
+  'horror.startFan': 'I AM {age} OR 9 AND A REAL HORROR FAN',
+  'horror.static.who': 'For ages 10 and up. If you are 8, you need to be a real horror fan!',
+  'horror.inside.who': 'You do not have to be a horror fan, but you do have to be 10. Nobody younger may come in!',
+  'horror.watching.who': 'Definitely 10 and up. You need to be able to handle jump scares!',
+  'horror.watching.locked': 'The door has locked behind you! Search the room for notes, put the code together and type it into the computer. You have 1:50!',
+  'horror.watching.code': 'Notes for the code',
+  'horror.watching.note': 'You found a note! Each shape has its own number.',
+  'horror.watching.empty': 'No number in here. Only a smile.',
+  'horror.watching.denied': 'WRONG CODE! That cost you 10 seconds.',
+  'horror.watching.gone': 'Where did he go?',
+  'horror.keypad': 'Match the shapes to your notes and type the code',
+  'horror.chore.search': 'Searching',
   'horror.start': 'I AM {age} OR OLDER: START',
   'horror.back': 'BACK',
   'horror.controls':
@@ -1948,6 +1964,7 @@ export const enGB = {
   'horror.menu': 'OTHER STORIES',
   'horror.again': 'PLAY AGAIN',
   'horror.escaped': 'You escaped!',
+  'horror.survived': 'You survived the night!',
   'horror.caught': 'Caught!',
   'horror.static.title': 'Static Man',
   'horror.static.story':
@@ -1958,17 +1975,17 @@ export const enGB = {
   'horror.static.lost': 'Every screen in the shop switches on. Now there are two of you in there.',
   'horror.inside.title': 'He’s Inside',
   'horror.inside.story':
-    'It is late, and you are home alone with a few chores to do. That is all. So who is that at the window?',
+    'It is midnight, and you are home alone with a few chores to do. That is all. So who is that at the window?',
   'horror.inside.goal':
-    'Do {n} chores. When the lights go out, he is inside: find a closet and stay there until they come back on. The closets move every time, and he listens, so be quiet!',
+    'Survive the night, until 6 AM! There are {n} chores, upstairs and down, and each one makes the night go faster. When the lights go out, he is inside: hide in a closet until they come back on. If he sees you get in, he will open it!',
   'horror.inside.found': 'Chores: {n} / {total}',
-  'horror.inside.won': 'The last chore is done and the sun is coming up. One of the closets is still shut.',
-  'horror.inside.lost': 'He found you before you found a closet.',
+  'horror.inside.won': 'It is 6 AM, and the sun is coming up. One of the closets is still shut.',
+  'horror.inside.lost': 'He found you before the morning did.',
   'horror.watching.title': 'He’s Watching',
   'horror.watching.story':
     'It is the best party of the year. There is cake, there is music, and there is a clown nobody remembers inviting. He has not blinked yet.',
   'horror.watching.goal':
-    'Get out! Pull the {n} levers in the right order to open the door. The posters on the walls show the order.',
+    'Pull the {n} levers in the right order to open the door. The posters on the walls show the order. Then find the code in the locked room behind it!',
   'horror.watching.found': 'Levers: {n} / {total}',
   'horror.watching.won':
     'You are out in the street. Behind you the party has started again, and every guest is a balloon.',
@@ -1993,7 +2010,7 @@ export const enGB = {
   'horror.inside.first': 'Stand beside each chore to do it. If the lights go out, get in a closet!',
   'horror.inside.banner': 'HE’S INSIDE',
   'horror.inside.gone': 'The lights are back on. He has gone. For now.',
-  'horror.inside.hidden': 'You are hidden. Turn round, look out through the slats, and do not make a sound.',
+  'horror.inside.hidden': 'You are hidden. Watch through the slats, and wait until the lights come back on.',
   'horror.watching.first': 'Enjoy the party! And have a look at the numbers on the posters.',
   'horror.watching.panic': 'The clown is after the guests! Find the levers and get out!',
   'horror.unknown.first': 'What a lovely day! Do your three little jobs. There is no hurry.',
@@ -2003,7 +2020,7 @@ export const enGB = {
   'horror.unknown.trap': 'That was never the way out. RUN back to where you came in!',
   'horror.unknown.rush': 'HURRY! Shut down every machine and find the door before the time runs out!',
   'horror.controls.run': 'Hold Shift to run, or tap RUN.',
-  'horror.controls.crouch': 'Hold Shift to run and press C to crouch, or tap RUN and CROUCH.',
+  'horror.controls.crouch': 'Hold Shift to run, press C to crouch and E to get in or out of a closet, or tap RUN, CROUCH and HIDE.',
   'horror.pad.run': 'RUN',
   'horror.pad.crouch': 'CROUCH',
   'horror.noise': 'NOISE METER',
@@ -2012,6 +2029,17 @@ export const enGB = {
   'horror.noise.hearable': 'Hearable',
   'horror.noise.loud': 'LOUD',
   'horror.heard': 'He heard that!',
+  'horror.inside.saw': 'HE SAW YOU!',
+  'horror.inside.opens': 'He knows you are in this closet! GET OUT!',
+  'horror.inside.clock': '{h12}:{m} AM',
+  'horror.closet.in': 'Press E to hide',
+  'horror.closet.out': 'Press E to get out',
+  'horror.pad.hide': 'HIDE',
+  'horror.pad.out': 'GET OUT',
+  'horror.chore.6': 'Putting the dolls away',
+  'horror.chore.7': 'Winding up the clock',
+  'horror.chore.8': 'Letting the bath out',
+  'horror.chore.9': 'Rocking the cradle',
   'horror.inside.dark': 'Follow the arrow to a closet. The louder you are, the sooner he finds you!',
 } as const;
 
