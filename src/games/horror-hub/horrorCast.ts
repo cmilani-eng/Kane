@@ -3,7 +3,7 @@
  * +z. Their bodies were sculpted by scripts/sculptPeople.py; until those have loaded they are
  * plain shapes. The last story's creature is in horrorUnknown.ts.
  *
- * Called by: ./horrorWorld.ts
+ * Called by: ./horrorCorridor.ts, ./horrorWorld.ts
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -446,8 +446,8 @@ export async function realMonster(id: Who, kit: Kit): Promise<Monster> {
 
 export interface Guest {
   readonly group: THREE.Group;
-  /** `stares`: the music has stopped, and they stand quite still. */
-  animate(time: number, running: boolean, caught: boolean, stares: boolean): void;
+  /** `stares`: the music has stopped, and they stand quite still. `sprints`: running with their arms at their sides. */
+  animate(time: number, running: boolean, caught: boolean, stares: boolean, sprints?: boolean): void;
 }
 
 /** Someone in plain shapes, for while the real ones are on their way. */
@@ -479,7 +479,7 @@ function moveGuest(n: number, { group: person, arms, legs }: Omit<Rig, 'head' | 
   group.add(person, balloon);
   return {
     group,
-    animate(time, running, caught, stares) {
+    animate(time, running, caught, stares, sprints = false) {
       person.visible = !caught;
       balloon.visible = caught;
       balloon.position.y = Math.sin(time * 1.3 + n) * 0.06;
@@ -491,6 +491,9 @@ function moveGuest(n: number, { group: person, arms, legs }: Omit<Rig, 'head' | 
       arms.forEach((arm, i) => {
         arm.top.rotation.z = (i ? 1 : -1) * (running ? 2.6 : stares ? 0.12 : 1.1 + beat * 0.5);
         arm.mid.rotation.z = (i ? 1 : -1) * (running ? 0.2 : stares ? 0 : 0.5 - beat * 0.4);
+        if (!sprints) return;
+        arm.top.rotation.set((i ? -1 : 1) * beat * 0.9, 0, (i ? 1 : -1) * 0.2);
+        arm.mid.rotation.set(-1.3, 0, 0);
       });
       legs.forEach((leg, i) => (leg.top.rotation.x = (i ? 1 : -1) * beat * (running ? 0.9 : 0.15)));
     },

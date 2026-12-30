@@ -11,7 +11,6 @@
 import { loadJson, saveJson, type StorageLike } from '../../storage/deviceJsonStore';
 import { SHOP_POWERS, emptyStock, type PieceType, type ShopPower, type Stock } from './chessCore';
 import { TIME_CONTROLS, type TimeControlId } from './chessClock';
-import type { Mode } from './chessMatch';
 import {
   LEVELS,
   START_POINTS,
@@ -34,7 +33,7 @@ export interface Progress {
   /** Points not yet spent in the Workshop. */
   points: number;
   owned: UpgradeId[];
-  /** Workshop power-ups bought and not yet used. */
+  /** Workshop power-ups bought: this many of each in every Upgrades game. */
   powers: Stock;
   /** Results against the computer, all modes. */
   wins: number;
@@ -122,28 +121,21 @@ export function buyPower(progress: Progress, kind: ShopPower): { progress: Progr
   return { progress: { ...progress, powers: stock, points }, result };
 }
 
-/** A power-up played against the computer is gone for good. */
-export const usePower = (progress: Progress, kind: ShopPower): Progress => ({
-  ...progress,
-  powers: { ...progress.powers, [kind]: Math.max(0, progress.powers[kind] - 1) },
-});
-
-/** Give every upgrade and unused power-up back for its full price, to try a different set. */
+/** Give every upgrade and power-up back for its full price, to try a different set. */
 export function refundUpgrades(progress: Progress): Progress {
   const back = costOf(progress.owned) + stockCost(progress.powers);
   return { ...progress, owned: [], benched: [], powers: emptyStock(), points: Math.min(MAX_POINTS, progress.points + back) };
 }
 
 /**
- * Record a game against the computer. Only Upgrades games earn points, and none when the player
- * hand-picked the computer's upgrades, so that points cannot be farmed against a weak set.
+ * Record a game against the computer. Every mode earns points. When the player hand-picked the
+ * computer's upgrades it pays as Easy does, so that points cannot be farmed against a weak set.
  */
 export function finishGame(
   progress: Progress,
-  game: { mode: Mode; level: Level; result: GameResult; captured: readonly PieceType[]; handPicked?: boolean },
+  game: { level: Level; result: GameResult; captured: readonly PieceType[]; handPicked?: boolean },
 ): { progress: Progress; earned: number } {
-  const pays = game.mode === 'upgrades' && !game.handPicked;
-  const earned = pays ? pointsEarned(game.captured, game.result, game.level) : 0;
+  const earned = pointsEarned(game.captured, game.result, game.handPicked ? 'easy' : game.level);
   return {
     progress: {
       ...progress,

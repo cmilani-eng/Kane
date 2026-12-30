@@ -40,7 +40,7 @@ import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
 import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
-import { emptyProgress, finishGame, loadProgress, saveProgress, usePower, type Progress } from './chessStore';
+import { emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
 import {
   describeSquare,
   endReason,
@@ -324,9 +324,6 @@ export class ChessMastersScene extends Phaser.Scene {
     const result = playAction(before, action);
     if (!result) return false;
     this.match = result.match;
-    // Saved at once, so leaving the game does not bring a used power-up back.
-    const spent = SHOP_POWERS.find((kind) => kind === action.type);
-    if (spent && this.setup.vsComputer && mover === this.setup.human) this.remember(usePower(this.progress, spent));
     if (this.clock && result.report.turnEnded) this.clock = pressClock(this.clock, mover);
 
     this.choice = noChoice();
@@ -373,7 +370,6 @@ export class ChessMastersScene extends Phaser.Scene {
     if (!this.recorded && human !== null) {
       const result = winner === null ? 'draw' : winner === human ? 'win' : 'loss';
       const done = finishGame(this.progress, {
-        mode: match.mode,
         level: this.setup.level,
         result,
         captured: match.captured[human],
@@ -381,7 +377,7 @@ export class ChessMastersScene extends Phaser.Scene {
       });
       this.remember(done.progress);
       this.banter(endMoment(match.outcome, human), match.turns, true);
-      if (match.mode === 'upgrades') this.earned = { earned: done.earned, total: done.progress.points };
+      this.earned = { earned: done.earned, total: done.progress.points };
     }
     this.recorded = true;
     playSfx(winner !== null && (human === null || winner === human) ? 'victory' : 'defeat');
@@ -399,8 +395,7 @@ export class ChessMastersScene extends Phaser.Scene {
           title: endTitle(outcome, human),
           reason: endReason(outcome, human),
           points: this.earned,
-          handPicked: human !== null && this.setup.handPicked,
-          workshop: human !== null && this.setup.mode === 'upgrades',
+          workshop: human !== null,
         },
         {
           onAgain: () => this.playAgain(),

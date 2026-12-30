@@ -75,15 +75,15 @@ describe('chess progress', () => {
     expect(refundUpgrades(bought.progress)).toMatchObject({ points: 10, owned: [] });
   });
 
-  it('records results, and pays points only for Upgrades games', () => {
+  it('records results, and pays points for every game', () => {
     const start = emptyProgress();
-    const upgrades = finishGame(start, { mode: 'upgrades', level: 'easy', result: 'win', captured: [5] });
-    expect(upgrades.earned).toBe(9);
-    expect(upgrades.progress).toMatchObject({ points: START_POINTS + 9, wins: 1 });
-    const classic = finishGame(start, { mode: 'classic', level: 'hard', result: 'loss', captured: [5] });
-    expect(classic.earned).toBe(0);
-    expect(classic.progress).toMatchObject({ points: START_POINTS, losses: 1 });
-    expect(finishGame(start, { mode: 'blitz', level: 'medium', result: 'draw', captured: [] }).progress.draws).toBe(1);
+    const won = finishGame(start, { level: 'easy', result: 'win', captured: [5] });
+    expect(won.earned).toBe(9);
+    expect(won.progress).toMatchObject({ points: START_POINTS + 9, wins: 1 });
+    const lost = finishGame(start, { level: 'hard', result: 'loss', captured: [5] });
+    expect(lost.earned).toBe(5);
+    expect(lost.progress).toMatchObject({ points: START_POINTS + 5, losses: 1 });
+    expect(finishGame(start, { level: 'medium', result: 'draw', captured: [] }).progress.draws).toBe(1);
   });
 });
 
@@ -120,10 +120,10 @@ describe('the choices of upgrades', () => {
     expect(upgradesInUse(buyUpgrade(refunded, 'amazon').progress)).toEqual(['amazon']);
   });
 
-  it('pays no points when the computer’s upgrades were hand-picked, but keeps the result', () => {
-    const game = { mode: 'upgrades' as const, level: 'hard' as const, result: 'win' as const, captured: [5 as const] };
+  it('pays as Easy does when the computer’s upgrades were hand-picked', () => {
+    const game = { level: 'hard' as const, result: 'win' as const, captured: [5 as const] };
     const done = finishGame(emptyProgress(), { ...game, handPicked: true });
-    expect(done.earned).toBe(0);
-    expect(done.progress).toMatchObject({ points: START_POINTS, wins: 1 });
+    expect(done.earned).toBe(9);
+    expect(done.progress).toMatchObject({ points: START_POINTS + 9, wins: 1 });
   });
 });

@@ -215,7 +215,7 @@ describe('choosing which upgrades are used', () => {
     expect(upgradesInUse(game.progress())).toEqual(['longLeap']);
   });
 
-  it('lets you pick any upgrades for the computer, bought or not, and says no points are earned', () => {
+  it('lets you pick any upgrades for the computer, bought or not, and says it pays as on Easy', () => {
     const game = ready();
     game.press('COMPUTER’S UPGRADES');
     game.press('NONE');
@@ -224,7 +224,7 @@ describe('choosing which upgrades are used', () => {
     game.press('Rook');
     game.press('Use Tunnel');
     game.press('DONE');
-    expect(game.panel().result).toContain('no points');
+    expect(game.panel().result).toContain('as on Easy');
     game.press('START');
     expect(game.started[0]).toMatchObject({ upgrades: [[], ['tunnel', 'amazon']], handPicked: true });
   });

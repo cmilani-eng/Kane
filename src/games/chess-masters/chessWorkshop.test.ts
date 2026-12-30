@@ -23,7 +23,7 @@ import { ChessMenus, type GameSetup } from './chessMenus';
 import { seededRandom } from './chessRandom';
 import { applyAction, findLegalAction, isDeadMaterial, isInCheck, legalActions, positionKey, positionStatus } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower } from './chessSelection';
-import { STORAGE_KEY, emptyProgress, loadProgress, refundUpgrades, usePower, type Progress } from './chessStore';
+import { STORAGE_KEY, emptyProgress, loadProgress, refundUpgrades, type Progress } from './chessStore';
 import { destinations, move, position, sq } from './chessTestkit.testkit';
 import { eventText, statusLines } from './chessText';
 import { UPGRADE_IDS, maskOf, type UpgradeId } from './chessUpgrades';
@@ -95,10 +95,9 @@ describe('buying power-ups', () => {
     expect(game.progress()).toMatchObject({ points: 50, powers: { recruit: 4 } });
   });
 
-  it('refunds what was not used, loses what was, and survives bad saved data', () => {
+  it('refunds in full, and survives bad saved data', () => {
     const start: Progress = { ...emptyProgress(), points: 0, powers: { ...emptyStock(), sniper: 2, turncoat: 1 } };
-    expect(refundUpgrades(usePower(start, 'sniper'))).toMatchObject({ points: 7, powers: emptyStock() });
-    expect(usePower(emptyProgress(), 'sniper').powers).toEqual(emptyStock());
+    expect(refundUpgrades(start)).toMatchObject({ points: 9, powers: emptyStock() });
     const saved = (powers: unknown) => ({
       getItem: (key: string) => (key === STORAGE_KEY ? JSON.stringify({ powers }) : null),
       setItem: () => undefined,
