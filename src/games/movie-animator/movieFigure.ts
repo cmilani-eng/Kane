@@ -7,10 +7,10 @@
  * Tested by: movieFigure.test.ts
  */
 import { figureJoints, propMotion, type FigureJoints } from './moviePose';
-import type { ObjectKind, PoseId, StickColor } from './movieRules';
+import type { ObjectKind, PoseId, StarId, StickColor } from './movieRules';
 import { shade, type Shape } from './movieShapes';
 
-export const STICK_HEX: Record<StickColor, number> = {
+export const STICK_HEX: Record<StickColor | StarId, number> = {
   ink: 0x243049,
   blue: 0x2f6dff,
   red: 0xe23d4a,
@@ -19,7 +19,15 @@ export const STICK_HEX: Record<StickColor, number> = {
   purple: 0x8e44d6,
   orange: 0xff8a1f,
   pink: 0xff5fa8,
+  owner: 0xffc02e,
+  superhero: 0x3b3fd1,
+  dragon: 0x2f9e4f,
+  sloth: 0x9a7b57,
+  tall: 0x14a3a8,
 };
+
+/** How many times a normal figure's height this character (or prop) stands. */
+export const figureTall = (variant: string): number => (variant === 'tall' ? 1.3 : 1);
 
 export interface FigureLook {
   readonly variant: string;
@@ -88,6 +96,128 @@ function headSpace(j: FigureJoints): (x: number, y: number) => [number, number] 
     const ly = y * j.headR;
     return [j.head[0] + lx * c - ly * n, j.head[1] + lx * n + ly * c];
   };
+}
+
+/**
+ * Turns points measured on an upright figure (fractions of its height from its middle, x towards
+ * the face) into page points, so a cape or a tail goes wherever the body does.
+ */
+function bodySpace(j: FigureJoints): (x: number, y: number) => [number, number] {
+  // Neck to hip is this much of the height, and the hip this far below the middle.
+  const downX = (j.hip[0] - j.neck[0]) / 0.372;
+  const downY = (j.hip[1] - j.neck[1]) / 0.372;
+  return (x, y) => [
+    j.hip[0] + (y - 0.08) * downX + x * j.facing * downY,
+    j.hip[1] + (y - 0.08) * downY - x * j.facing * downX,
+  ];
+}
+
+/** An oval on the head that tilts with it. */
+function headOval(at: (x: number, y: number) => [number, number], x: number, y: number, rx: number, ry: number, c: number): Shape {
+  const p: number[] = [];
+  for (let i = 0; i < 16; i++) p.push(...at(x + Math.cos((i * Math.PI) / 8) * rx, y + Math.sin((i * Math.PI) / 8) * ry));
+  return { k: 'poly', p, c };
+}
+
+/** One dragon wing, from the shoulder out: root, top corner, then three tips with a scoop between each. */
+export const DRAGON_WING = [
+  [0.04, -0.22], [0.26, -0.5], [0.52, -0.4], [0.38, -0.27], [0.42, -0.1], [0.26, -0.13], [0.2, 0.02], [0.04, -0.06],
+] as const;
+
+/** What a character wears or grows behind the body: a cape, wings, a tail. */
+function backShapes(variant: string, j: FigureJoints, phase: number, color: number): Shape[] {
+  const at = bodySpace(j);
+  const cycle = Math.sin(phase * Math.PI * 2);
+  const cape = (c: number): Shape[] =>
+    ([[0.02, shade(c, -0.55)], [0, c]] as const).map(([grow, tint]) => ({
+      k: 'poly',
+      p: [
+        ...at(0.06 + grow, -0.25 - grow), ...at(-0.1 - grow, -0.25 - grow),
+        ...at(-0.36 - grow + cycle * 0.03, 0.3 + grow), ...at(0.1 + grow, 0.3 + grow),
+      ],
+      c: tint,
+    }));
+  switch (variant) {
+    case 'owner': {
+      const stars = ([[-0.42, -0.42, 0.05], [0.4, -0.5, 0.06], [0.44, 0.02, 0.04]] as const).map(([x, y, r]): Shape => {
+        const size = (r / 0.13) * j.headR;
+        return { k: 'poly', p: starPoints(...at(x, y), size, size * 0.45), c: 0xfff1a8 };
+      });
+      return [...stars, ...cape(0x7b2fd0)];
+    }
+    case 'superhero':
+      return cape(0xff3b4e);
+    case 'dragon': {
+      const dark = shade(color, -0.55);
+      const flap = cycle * 0.06;
+      const out: Shape[] = [];
+      for (const side of [-1, 1]) {
+        const p = DRAGON_WING.flatMap(([x, y]) => at(x * side, y - flap * (x / 0.5)));
+        out.push({ k: 'line', p: [...p, p[0]!, p[1]!], w: j.headR * 0.4, c: dark }, { k: 'poly', p, c: 0xff9d3c });
+        for (const tip of [2, 4, 6]) {
+          out.push({ k: 'line', p: [p[0]!, p[1]!, p[tip * 2]!, p[tip * 2 + 1]!], w: j.headR * 0.14, c: 0xd9701f });
+        }
+      }
+      const sway = cycle * 0.04;
+      const tail = [...at(-0.02, 0.1), ...at(-0.14, 0.25), ...at(-0.3, 0.27), ...at(-0.42, 0.14 + sway)];
+      const tip = [...at(-0.34, 0.12 + sway), ...at(-0.5, -0.02 + sway), ...at(-0.52, 0.17 + sway)];
+      out.push({ k: 'line', p: tail, w: j.headR * 0.95, c: dark }, { k: 'line', p: [...tip, tip[0]!, tip[1]!], w: j.headR * 0.4, c: dark });
+      out.push({ k: 'line', p: tail, w: j.headR * 0.6, c: color }, { k: 'poly', p: tip, c: 0xff9d3c });
+      return out;
+    }
+    default:
+      return [];
+  }
+}
+
+/** What sits on the front of the body, over the shirt. */
+function frontShapes(variant: string, j: FigureJoints): Shape[] {
+  const at = bodySpace(j);
+  switch (variant) {
+    case 'superhero':
+      return [
+        { k: 'poly', p: starPoints(...at(0, -0.12), j.headR * 0.62, j.headR * 0.28), c: 0xffd23f },
+        { k: 'line', p: [...at(-0.07, 0.03), ...at(0.07, 0.03)], w: j.headR * 0.3, c: 0xffd23f },
+      ];
+    case 'dragon': {
+      const out: Shape[] = [{ k: 'line', p: [...at(0.02, -0.17), ...at(0.02, 0.08)], w: j.headR * 0.85, c: 0xffe08a }];
+      for (const y of [-0.13, -0.06, 0.01, 0.08]) out.push({ k: 'line', p: [...at(-0.03, y), ...at(0.07, y)], w: j.headR * 0.1, c: 0xd9a13c });
+      return out;
+    }
+    case 'sloth':
+      return [{ k: 'line', p: [...at(0.02, -0.12), ...at(0.02, 0.05)], w: j.headR * 0.8, c: 0xc9ab80 }];
+    default:
+      return [];
+  }
+}
+
+/** What goes on the face under the eyes and the mouth. `at` already slides with a turned head. */
+function maskShapes(variant: string, at: (x: number, y: number) => [number, number], r: number, color: number): Shape[] {
+  switch (variant) {
+    case 'superhero':
+      return [
+        { k: 'poly', p: [...at(-0.62, -0.3), ...at(0.2, -0.2), ...at(1.02, -0.3), ...at(0.86, 0.2), ...at(0.2, 0.1), ...at(-0.46, 0.2)], c: 0xff3b4e },
+        headOval(at, -0.12, -0.02, 0.23, 0.2, 0xffffff),
+        headOval(at, 0.52, -0.02, 0.23, 0.2, 0xffffff),
+      ];
+    case 'dragon':
+      // A snout, with two nostrils.
+      return [
+        headOval(at, 0.42, 0.46, 0.72, 0.42, shade(color, 0.3)),
+        headOval(at, 0.62, 0.24, 0.07, 0.06, shade(color, -0.6)),
+        headOval(at, 0.88, 0.26, 0.07, 0.06, shade(color, -0.6)),
+      ];
+    case 'sloth':
+      // A pale face, dark patches that droop from the eyes, and a wide nose.
+      return [
+        headOval(at, 0.2, 0.14, 0.84, 0.78, 0xf0dcb8),
+        { k: 'line', p: [...at(-0.12, 0), ...at(-0.44, 0.2)], w: r * 0.5, c: 0x9b7350 },
+        { k: 'line', p: [...at(0.52, 0), ...at(0.84, 0.2)], w: r * 0.5, c: 0x9b7350 },
+        headOval(at, 0.2, 0.26, 0.17, 0.12, 0x4a3326),
+      ];
+    default:
+      return [];
+  }
 }
 
 function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
@@ -190,8 +320,8 @@ function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
         { k: 'disc', x: kx, y: ky, r: r * 0.28, c: 0x7be0ff },
       ];
     }
-    case 'crown': {
-      // The site owner's crown (src/social/avatar.ts); the movie cast never wears it.
+    case 'owner': {
+      // The site owner's crown, the same one their profile wears (src/social/avatar.ts).
       const gem = (x: number, y: number, size: number, c: number): Shape => {
         const [gx, gy] = at(x, y);
         return { k: 'disc', x: gx, y: gy, r: r * size, c };
@@ -215,6 +345,35 @@ function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
         gem(0.62, -0.55, 0.12, 0xffffff),
       ];
     }
+    case 'superhero':
+      // Black hair swept up into a quiff.
+      return [
+        { k: 'poly', p: arc(182, 350, 1.12), c: 0x1b2233 },
+        { k: 'poly', p: [...at(-0.3, -0.95), ...at(0.5, -1.75), ...at(1.15, -1.25), ...at(0.95, -0.55)], c: 0x1b2233 },
+      ];
+    case 'dragon': {
+      // Two horns, and a row of spikes down the back of the head.
+      const spikes = [185, 215, 245].map((a): Shape => {
+        const spot = (deg: number, out: number): [number, number] => at(Math.cos((deg * Math.PI) / 180) * out, Math.sin((deg * Math.PI) / 180) * out);
+        return { k: 'poly', p: [...spot(a - 14, 1.05), ...spot(a, 1.6), ...spot(a + 14, 1.05)], c: 0xff9d3c };
+      });
+      return [
+        ...spikes,
+        { k: 'poly', p: [...at(-0.45, -0.9), ...at(-0.6, -1.9), ...at(0.05, -1.05)], c: 0xfff1d6 },
+        { k: 'poly', p: [...at(0.4, -1.0), ...at(0.95, -1.85), ...at(0.85, -0.7)], c: 0xfff1d6 },
+      ];
+    }
+    case 'sloth':
+      // A shaggy tuft that will not lie flat.
+      return [-0.45, -0.1, 0.25].map((x): Shape => ({
+        k: 'line',
+        p: [...at(x, -0.95), ...at(x - 0.25, -1.4)],
+        w: r * 0.26,
+        c: shade(color, -0.2),
+      }));
+    case 'tall':
+      // A flat-top, for a little extra height.
+      return [{ k: 'poly', p: [...arc(190, 350, 1.12), ...at(1.0, -1.5), ...at(-1.0, -1.5)], c: 0xc4622d }];
     case 'ink':
     default:
       // A cap with the peak pointing where the figure looks.
@@ -226,7 +385,7 @@ function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
   }
 }
 
-function faceShapes(pose: PoseId, j: FigureJoints, turned: boolean, skin: number): Shape[] {
+function faceShapes(variant: string, pose: PoseId, j: FigureJoints, turned: boolean, skin: number): Shape[] {
   const whole = headSpace(j);
   // Side-on, the whole face slides towards the way the figure looks.
   const at = (x: number, y: number): [number, number] => whole(x + (turned ? 0.34 : 0), y);
@@ -239,6 +398,7 @@ function faceShapes(pose: PoseId, j: FigureJoints, turned: boolean, skin: number
     const [nx, ny] = whole(1.1, 0.2);
     out.push({ k: 'disc', x: nx, y: ny, r: r * 0.26, c: skin });
   }
+  out.push(...maskShapes(variant, at, r, skin));
   // The face sits a little towards the way the figure looks.
   for (const ex of [-0.12, 0.52]) {
     const [x, y] = at(ex, -0.02);
@@ -280,17 +440,39 @@ function faceShapes(pose: PoseId, j: FigureJoints, turned: boolean, skin: number
   return out;
 }
 
+/** Three long claws on each hand, carrying on the way the forearm points. */
+function clawShapes(j: FigureJoints, limb: number): Shape[] {
+  const out: Shape[] = [];
+  for (const side of ['L', 'R'] as const) {
+    const [hx, hy] = j[`hand${side}`];
+    const way = Math.atan2(hy - j[`elbow${side}`][1], hx - j[`elbow${side}`][0]);
+    for (const spread of [-0.5, 0, 0.5]) {
+      const from = [hx + Math.cos(way + spread) * limb * 0.6, hy + Math.sin(way + spread) * limb * 0.6];
+      const to = [hx + Math.cos(way + spread * 0.7) * limb * 1.7, hy + Math.sin(way + spread * 0.7) * limb * 1.7];
+      out.push({ k: 'line', p: [...from, ...to], w: limb * 0.3, c: 0xfff1d6 });
+    }
+  }
+  return out;
+}
+
 /** A cartoon stick person `scale` tall standing at (cx, cy). */
 export function figureShapes(cx: number, cy: number, scale: number, look: FigureLook): Shape[] {
-  const color = look.tint ?? STICK_HEX[look.variant as StickColor] ?? STICK_HEX.ink;
+  const color = look.tint ?? STICK_HEX[look.variant as StickColor | StarId] ?? STICK_HEX.ink;
   const far = shade(color, -0.28);
-  const j = figureJoints(look.pose, look.phase, cx, cy, scale, look.facing ?? 1, look.stretch ?? 1);
+  // A tall figure is longer in the body and the limbs, on the same feet and with the same size of head.
+  const tall = figureTall(look.variant);
+  const j: FigureJoints = {
+    ...figureJoints(look.pose, look.phase, cx, cy - scale * 0.4 * (tall - 1), scale * tall, look.facing ?? 1, look.stretch ?? 1),
+    headR: scale * 0.13,
+  };
   const limb = Math.max(3, scale * 0.078);
   const body = Math.max(5, scale * 0.17);
   const edge = Math.max(2, scale * 0.028);
   const outline = look.outline ?? 0x05101d;
   const shoe = shade(color, -0.5);
-  const skin = shade(color, 0.8);
+  // Animals are one colour all over; people get a pale face and hands.
+  const animal = look.variant === 'dragon' || look.variant === 'sloth';
+  const skin = animal ? color : shade(color, 0.8);
 
   const arm = (side: 'L' | 'R', tint: number, w: number): Shape => ({
     k: 'line',
@@ -323,6 +505,8 @@ export function figureShapes(cx: number, cy: number, scale: number, look: Figure
   const shapes: Shape[] = [];
   if (!look.noShadow) shapes.push(ground(cx, j.groundY, scale, j.lift, Math.abs(Math.sin(j.tilt)) > 0.8 ? 0.42 : 0.26));
 
+  shapes.push(...backShapes(look.variant, j, look.phase, color));
+
   // The outline first: every part again, a little fatter, in one colour.
   const o = { c: outline, a: 0.6 };
   for (const side of ['L', 'R'] as const) {
@@ -336,14 +520,16 @@ export function figureShapes(cx: number, cy: number, scale: number, look: Figure
   shapes.push(arm('L', far, limb), leg('L', far, limb), foot('L', shade(shoe, -0.2), limb * 1.25));
   shapes.push({ k: 'disc', x: j.handL[0], y: j.handL[1], r: limb * 0.72, c: shade(skin, -0.18) });
   shapes.push({ k: 'line', p: spine, w: body, c: color });
-  shapes.push({ k: 'line', p: waist, w: body, c: shade(color, -0.32) });
+  shapes.push({ k: 'line', p: waist, w: body, c: animal ? color : shade(color, -0.32) });
+  shapes.push(...frontShapes(look.variant, j));
   shapes.push(leg('R', color, limb), foot('R', shoe, limb * 1.25));
   shapes.push({ k: 'line', p: [...j.neck, ...j.head], w: limb, c: skin });
   shapes.push({ k: 'disc', x: j.head[0], y: j.head[1], r: j.headR * 1.12, c: skin });
   shapes.push(...hairShapes(look.variant, j, color));
-  shapes.push(...faceShapes(look.pose, j, look.turned ?? false, skin));
+  shapes.push(...faceShapes(look.variant, look.pose, j, look.turned ?? false, skin));
   shapes.push(arm('R', shade(color, 0.12), limb));
   shapes.push({ k: 'disc', x: j.handR[0], y: j.handR[1], r: limb * 0.72, c: skin });
+  if (look.variant === 'sloth') shapes.push(...clawShapes(j, limb));
   return shapes;
 }
 
