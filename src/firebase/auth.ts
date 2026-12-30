@@ -1,20 +1,25 @@
 /**
- * Email/password + anonymous Auth + session observer.
+ * Email/password, Google + anonymous Auth + session observer.
  * Falls back gracefully when SDK config is missing (local-only guest SP).
  */
 import {
   EmailAuthProvider,
+  GoogleAuthProvider,
   createUserWithEmailAndPassword,
   linkWithCredential,
+  linkWithPopup,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInAnonymously,
+  signInWithCredential,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   type User,
 } from 'firebase/auth';
+import { FirebaseError } from 'firebase/app';
 import { t, type MessageKey } from '../i18n';
 import { getFirebaseAuth, isFirebaseSdkReady } from './app';
 import type { KaneAuthUser } from './types';
@@ -32,10 +37,11 @@ function mapUser(u: User | null): KaneAuthUser | null {
       : u.providerData.some((p) => p.providerId === 'google.com')
         ? 'google'
         : 'none';
+  const name = u.displayName?.trim();
   return {
     uid: u.uid,
     displayName:
-      u.displayName?.trim() ||
+      (name !== GUEST_DISPLAY_NAME && name) || // a guest who made an account still carries "Guest"
       (u.isAnonymous ? GUEST_DISPLAY_NAME : u.email?.split('@')[0] || 'Commander'),
     email: u.email,
     isAnonymous: u.isAnonymous,
@@ -44,11 +50,11 @@ function mapUser(u: User | null): KaneAuthUser | null {
 }
 
 /**
- * Firebase Auth session (email or anonymous) — cloud progression eligible
+ * Firebase Auth session (email, Google or anonymous) — cloud progression eligible
  * under `users/{uid}` when rules allow. Local stub guests never appear here.
  */
 export function isCloudAccount(user: KaneAuthUser | null): boolean {
-  return !!user && (user.provider === 'email' || user.provider === 'anonymous');
+  return !!user && user.provider !== 'none';
 }
 
 /** True for Firebase anonymous guests (not email-linked). */
@@ -78,6 +84,8 @@ function authErrorKey(code: string): MessageKey | null {
       return 'auth.errNotAllowed';
     case 'auth/credential-already-in-use':
       return 'auth.errCredentialInUse';
+    case 'auth/popup-blocked':
+      return 'auth.errPopup';
     default:
       return null;
   }
@@ -202,6 +210,32 @@ export async function signInWithEmail(
   }
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   const mapped = mapUser(cred.user)!;
+  emit(mapped);
+  return mapped;
+}
+
+/** Opens Google's own window. Null when the player closes it. */
+export async function signInWithGoogle(): Promise<KaneAuthUser | null> {
+  const auth = getFirebaseAuth();
+  if (!auth || !isFirebaseSdkReady()) {
+    throw new Error('Firebase Auth is not configured. Add VITE_FIREBASE_* to .env.local.');
+  }
+  const google = new GoogleAuthProvider();
+  let user: User;
+  try {
+    // Upgrade anonymous guest in place, as signUpWithEmail does.
+    ({ user } = auth.currentUser?.isAnonymous
+      ? await linkWithPopup(auth.currentUser, google)
+      : await signInWithPopup(auth, google));
+  } catch (err) {
+    if (!(err instanceof FirebaseError)) throw err;
+    if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return null;
+    // A guest whose Google account or address already has an account here logs in to that one.
+    const credential = GoogleAuthProvider.credentialFromError(err);
+    if (!credential) throw err;
+    ({ user } = await signInWithCredential(auth, credential));
+  }
+  const mapped = mapUser(user)!;
   emit(mapped);
   return mapped;
 }

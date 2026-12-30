@@ -227,7 +227,7 @@ export const enGB = {
     'Kane is a free fantasy RTS played in the browser. In local-first mode we store gameplay counters and optional age-gate / admin stubs on this device (localStorage). No ad SDK is loaded while ads are flagged off. The optional site scoreboard may send anonymous totals (visitors, plays, Skate Rush tops) to Google Realtime Database on the live host only — no names, accounts or free text; see docs/scoreboard.md.',
   'legal.privacySale': 'No sale of personal data in this stub.',
   'legal.privacyAuth':
-    'Email / anonymous Auth and a cloud profile are available when Firebase is configured; guest play stays on this device.',
+    'Email, Google and guest sign-in and a cloud profile are available when Firebase is configured; guest play stays on this device. If you continue with Google, Google gives us the name, email address and picture link of that account; other players never see them.',
   'legal.privacySats':
     'SATs Quest progress may stay on this device or sync when signed in — question answers are not stored for advertising. SATs Quest UI stays British English by design.',
   'legal.privacyOwl':
@@ -398,6 +398,7 @@ export const enGB = {
   'auth.show': 'Show',
   'auth.hide': 'Hide',
   'auth.sendReset': 'Send reset link',
+  'auth.google': 'Continue with Google',
   'auth.guest': 'Play as guest',
   'auth.guestLocal': 'Play as guest (local only)',
   'auth.forgot': 'Forgot password?',
@@ -414,6 +415,7 @@ export const enGB = {
   'auth.errMissingEmail': 'Enter your email first.',
   'auth.errNotAllowed': 'That sign-in method is disabled in Firebase Console.',
   'auth.errCredentialInUse': 'That email is already linked to another account — try Log in.',
+  'auth.errPopup': 'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
   'auth.errGeneric': 'Something went wrong. Try again.',
   'help.title': 'Controls',
   'help.sub': 'Touch + keyboard cheat sheet',
@@ -2224,7 +2226,7 @@ export const ptBR = {
     'Kane é um RTS de fantasia gratuito no navegador. No modo local, guardamos os contadores da partida e os rascunhos opcionais de idade e admin neste aparelho (localStorage). Nenhum SDK de anúncio é carregado enquanto os anúncios estão desligados. O placar opcional do site pode enviar totais anónimos (visitas, partidas, tops do Skate Rush) ao Realtime Database do Google só no host ao vivo — sem nomes, contas ou texto livre; ver docs/scoreboard.md.',
   'legal.privacySale': 'Não há venda de dados pessoais neste rascunho.',
   'legal.privacyAuth':
-    'Auth por e-mail ou anónimo e um perfil na nuvem estão disponíveis quando o Firebase está configurado; o jogo como visitante fica neste aparelho.',
+    'Entrar com e-mail, com o Google ou como visitante e um perfil na nuvem estão disponíveis quando o Firebase está configurado; o jogo como visitante fica neste aparelho. Se você continuar com o Google, ele nos dá o nome, o e-mail e o link da foto dessa conta; os outros jogadores nunca os veem.',
   'legal.privacySats':
     'O progresso do SATs Quest pode ficar neste aparelho ou sincronizar com sessão iniciada — as respostas não são guardadas para publicidade. A UI do SATs Quest permanece em inglês britânico de propósito.',
   'legal.privacyOwl':
@@ -2394,6 +2396,7 @@ export const ptBR = {
   'auth.show': 'Mostrar',
   'auth.hide': 'Ocultar',
   'auth.sendReset': 'Enviar link',
+  'auth.google': 'Continuar com o Google',
   'auth.guest': 'Jogar como convidado',
   'auth.guestLocal': 'Jogar como convidado (só local)',
   'auth.forgot': 'Esqueceu a senha?',
@@ -2410,6 +2413,7 @@ export const ptBR = {
   'auth.errMissingEmail': 'Informe o e-mail primeiro.',
   'auth.errNotAllowed': 'Esse método de entrada está desativado no Firebase Console.',
   'auth.errCredentialInUse': 'Esse e-mail já está ligado a outra conta — tente Entrar.',
+  'auth.errPopup': 'O navegador bloqueou a janela do Google. Permita pop-ups neste site e tente de novo.',
   'auth.errGeneric': 'Algo deu errado. Tente de novo.',
   'help.title': 'Controles',
   'help.sub': 'Toque e teclado',
@@ -4215,7 +4219,7 @@ export const es = {
     'Kane es un RTS de fantasía gratis en el navegador. En el modo local guardamos los contadores de la partida y los borradores opcionales de edad y admin en este aparato (localStorage). No se carga ningún SDK de anuncios mientras los anuncios estén apagados. El marcador opcional del sitio puede enviar totales anónimos (visitas, partidas, tops de Skate Rush) a Realtime Database de Google solo en el host en vivo — sin nombres, cuentas ni texto libre; ver docs/scoreboard.md.',
   'legal.privacySale': 'No hay venta de datos personales en este borrador.',
   'legal.privacyAuth':
-    'Auth por correo o anónimo y un perfil en la nube están disponibles cuando Firebase está configurado; jugar como invitado se queda en este aparato.',
+    'Entrar con correo, con Google o como invitado y un perfil en la nube están disponibles cuando Firebase está configurado; jugar como invitado se queda en este aparato. Si continúas con Google, nos da el nombre, el correo y el enlace de la foto de esa cuenta; los demás jugadores nunca los ven.',
   'legal.privacySats':
     'El progreso de SATs Quest puede quedarse en este aparato o sincronizarse al iniciar sesión — las respuestas no se guardan para publicidad. La UI de SATs Quest sigue en inglés británico a propósito.',
   'legal.privacyOwl':
@@ -4384,6 +4388,7 @@ export const es = {
   'auth.show': 'Mostrar',
   'auth.hide': 'Ocultar',
   'auth.sendReset': 'Enviar enlace',
+  'auth.google': 'Continuar con Google',
   'auth.guest': 'Jugar como invitado',
   'auth.guestLocal': 'Jugar como invitado (solo local)',
   'auth.forgot': '¿Olvidaste la contraseña?',
@@ -4400,6 +4405,7 @@ export const es = {
   'auth.errMissingEmail': 'Escribe el correo primero.',
   'auth.errNotAllowed': 'Ese método de acceso está desactivado en Firebase Console.',
   'auth.errCredentialInUse': 'Ese correo ya está vinculado a otra cuenta — prueba Entrar.',
+  'auth.errPopup': 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes en este sitio e inténtalo de nuevo.',
   'auth.errGeneric': 'Algo salió mal. Prueba de nuevo.',
   'help.title': 'Controles',
   'help.sub': 'Toque y teclado',

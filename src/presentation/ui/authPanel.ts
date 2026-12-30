@@ -1,5 +1,5 @@
 /**
- * Email/password auth sheet — DOM overlay (reliable mobile inputs).
+ * Email/password and Google auth sheet — DOM overlay (reliable mobile inputs).
  * Modes: login | signup | reset. Guest continue optional for Start Game gate
  * (Firebase anonymous when SDK configured; local-only fallback otherwise).
  * Visual language matches Friend lobby + Stats (navy / gold / cream).
@@ -11,6 +11,7 @@ import {
   resetPassword,
   signInAsGuest,
   signInWithEmail,
+  signInWithGoogle,
   signUpWithEmail,
 } from '../../firebase/auth';
 import { isFirebaseSdkReady } from '../../firebase/app';
@@ -53,6 +54,13 @@ const BUTTON = 'cursor-pointer border-none font-sans disabled:cursor-wait disabl
 const BIG_BUTTON = `${BUTTON} min-h-12 px-3.5 py-[11px] text-center leading-[1.25] whitespace-normal short:flex-[1_1_140px]`;
 const PRIMARY = `${BIG_BUTTON} rounded-[14px] bg-[#9dff6a] text-sm font-black uppercase text-[#06121f] shadow-[0_5px_0_#4a9a2c] hover:brightness-110`;
 const GHOST = `${BIG_BUTTON} bg-kane-slate text-[13px] text-kane-parchment`;
+const GOOGLE = `${BIG_BUTTON} flex items-center justify-center gap-2.5 rounded-[14px] bg-white text-sm font-bold text-[#1f1f1f] hover:brightness-95`;
+const GOOGLE_G = `<svg class="size-[18px]" viewBox="0 0 48 48" aria-hidden="true">
+  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+</svg>`;
 const LINKISH = `${BUTTON} bg-transparent p-1.5 text-xs/normal text-kane-ice`;
 
 function destroy(): void {
@@ -188,6 +196,16 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
     primary.onclick = () => void submit();
     actionsEl.appendChild(primary);
 
+    if (mode !== 'reset') {
+      const google = document.createElement('button');
+      google.type = 'button';
+      google.className = GOOGLE;
+      google.innerHTML = `${GOOGLE_G}<span>${t('auth.google')}</span>`;
+      google.disabled = !sdk || busy || !flags.firebaseAuthUi;
+      google.onclick = () => void continueWithGoogle();
+      actionsEl.appendChild(google);
+    }
+
     if (opts.allowGuest && (opts.onGuest || sdk)) {
       const guest = document.createElement('button');
       guest.type = 'button';
@@ -276,6 +294,28 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
     }
   };
 
+  const finish = async (user: KaneAuthUser): Promise<void> => {
+    await bootstrapCloudAccount(user);
+    playSfx('ui');
+    destroy();
+    opts.onAuthed(user);
+  };
+
+  const continueWithGoogle = async (): Promise<void> => {
+    if (busy) return;
+    setErr(null);
+    try {
+      // The form stays usable meanwhile: Firebase notices a closed Google window only after some seconds.
+      const user = await signInWithGoogle();
+      if (!user || !root.isConnected) return;
+      busy = true;
+      render();
+      await finish(user);
+    } catch (err) {
+      setErr(authErrorMessage(err));
+    }
+  };
+
   const submit = async (): Promise<void> => {
     if (busy) return;
     const email = typed('kane-auth-email');
@@ -296,10 +336,7 @@ export function showAuthPanel(opts: AuthPanelOpts): void {
         mode === 'signup'
           ? await signUpWithEmail(email, pass, name)
           : await signInWithEmail(email, pass);
-      await bootstrapCloudAccount(user);
-      playSfx('ui');
-      destroy();
-      opts.onAuthed(user);
+      await finish(user);
     } catch (err) {
       busy = false;
       render();

@@ -24,10 +24,10 @@ They are invented people, made in Blender from [MakeHuman](http://www.makehumanc
 
 ## Making an account the owner
 
-1. On the site, open **Profile**, log in with an email account and copy the **Player ID** at the bottom.
+1. On the site, open **Profile**, log in with an email or Google account and copy the **Player ID** at the bottom.
 2. In the Firebase console, under **Realtime Database → Data**, add `movieOwners/<that ID>` with the value `true`.
 
-An account already listed there for the movie board needs nothing more. The Admin button appears within a second or so. None of this works until the live rules are the ones in git: see [scoreboard.md](scoreboard.md#when-the-live-rules-are-out-of-date). Use an email account: a guest one is lost with the browser's data.
+An account already listed there for the movie board needs nothing more. The Admin button appears within a second or so. None of this works until the live rules are the ones in git: see [scoreboard.md](scoreboard.md#when-the-live-rules-are-out-of-date). Use one of those: a guest account is lost with the browser's data.
 
 ## What a ban does
 
