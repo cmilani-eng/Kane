@@ -235,7 +235,7 @@ export const es = {
   'legal.privacyMovies':
     'Movie Animator (Películas de otros): una película publicada por un jugador puede verla cualquiera que visite el sitio. Guardamos la película, con su título y las frases escritas, la hora de publicación y un ID de cuenta en Realtime Database de Google. No va ningún nombre de jugador, y las voces grabadas nunca se envían. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin nombre ni correo) la primera vez que publica o abre Películas de otros. Un filtro bloquea muchas palabrotas, correos, enlaces y teléfonos, pero no lo detecta todo, así que no pongas nombres reales, colegios ni direcciones en una película. La película sigue publicada hasta que se borra. La cuenta que la publicó puede borrarla, pero un invitado que borre los datos del navegador ya no podrá. Cualquiera puede denunciar una película: se oculta en su aparato, y la denuncia se guarda con el ID de su cuenta para que el dueño del sitio la revise.',
   'legal.privacyPlayers':
-    'Perfiles, amigos y sugerencias: quien guarda un perfil elige un nombre de jugador y un personaje de dibujos (sin fotos). Otros jugadores conectados pueden verlos. Los guardamos en Google Realtime Database con un ID de cuenta, un código de amigo, la lista de amigos y la hora del último guardado. El buzón de sugerencias envía el texto, la hora y el ID de cuenta al dueño del sitio. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin correo) la primera vez que guarda un perfil o envía una sugerencia. Un filtro bloquea muchas groserías, enlaces y teléfonos, pero no puede detectarlo todo, así que no uses nombres reales. Si el dueño expulsa una cuenta, guardamos eso y la hora. Para borrar cualquiera de estos datos, contacta con el dueño del sitio.',
+    'Perfiles, amigos y sugerencias: quien guarda un perfil elige un nombre de jugador y un personaje de dibujos (sin fotos). Otros jugadores conectados pueden verlos. Los guardamos en Google Realtime Database con un ID de cuenta, un código de amigo, la lista de amigos y la hora del último guardado. El buzón de sugerencias envía el texto, la hora y el ID de cuenta al dueño del sitio. Quien no ha iniciado sesión recibe una cuenta de invitado (un ID, sin correo) la primera vez que guarda un perfil o envía una sugerencia. Un filtro bloquea muchas groserías, enlaces y teléfonos, pero no puede detectarlo todo, así que no uses nombres reales. Si el dueño expulsa una cuenta, guardamos eso y la hora. Mientras alguien con perfil tiene el sitio abierto, solo los amigos que aceptó pueden ver que está en línea; no guardamos registro de cuándo. Para borrar cualquiera de estos datos, contacta con el dueño del sitio.',
   'legal.privacyContact': 'Contacto: dueño del proyecto (Cassio), por el repositorio.',
   'legal.termsTitle': 'Términos de uso (borrador)',
   'legal.termsMeta':
@@ -1684,6 +1684,7 @@ export const es = {
   'social.saved': '¡Guardado!',
   'social.code': 'Tu código de amigo: {code}',
   'social.friends': 'Amigos',
+  'social.online': 'En línea',
   'social.saveFirst': 'Guarda tu perfil para añadir amigos.',
   'social.addCode': 'Código de un amigo',
   'social.add': 'Añadir amigo',
