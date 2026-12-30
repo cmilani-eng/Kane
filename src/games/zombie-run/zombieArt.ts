@@ -66,7 +66,7 @@ export interface ZombieLabels {
 }
 
 /** The places a run can be fought in. (The practice range is its own place, by day.) */
-export const MAP_IDS = ['graveyard', 'desert', 'snow', 'city'] as const;
+export const MAP_IDS = ['graveyard', 'desert', 'snow', 'city', 'beach', 'volcano', 'moon'] as const;
 export type MapId = (typeof MAP_IDS)[number];
 
 export interface FrameView {
@@ -300,6 +300,105 @@ function drawCity(ctx: Ctx, time: number): void {
   fillGround(ctx, '#2a2c36', '#44475a');
 }
 
+/** A sunny beach: the sea along the skyline, and palm trees. */
+function drawBeach(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#3fa9f5', '#cdeeff');
+  ctx.fillStyle = '#fff1a8';
+  ctx.beginPath();
+  ctx.arc(680, 84, 30, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#1f7fc4';
+  ctx.fillRect(0, HORIZON_Y - 30, VIEW_W, 32);
+  // Wave crests, drifting slowly.
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let i = 0; i < 9; i++) ctx.fillRect(((i * 131 + time * 9) % (VIEW_W + 60)) - 60, HORIZON_Y - 24 + (i % 3) * 8, 46, 2);
+  for (const [x, h, lean] of [[90, 74, 16], [230, 54, -12], [820, 66, -18], [915, 48, 10]] as const) {
+    ctx.strokeStyle = '#7a5230';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, HORIZON_Y);
+    ctx.quadraticCurveTo(x + lean * 0.2, HORIZON_Y - h * 0.5, x + lean, HORIZON_Y - h);
+    ctx.stroke();
+    ctx.fillStyle = '#2e8b4a';
+    for (const turn of [-2.6, -1.9, -1.2, -0.5, 0.3, 3.4]) {
+      ctx.beginPath();
+      ctx.ellipse(x + lean + Math.cos(turn) * 15, HORIZON_Y - h + Math.sin(turn) * 9 + 4, 17, 5, turn, 0, TAU);
+      ctx.fill();
+    }
+  }
+  fillGround(ctx, '#e3c582', '#f6e3b0');
+}
+
+/** A volcano at night: lava down its side, and embers rising. */
+function drawVolcano(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#1a0710', '#b03a1c');
+  drawHills(ctx, '#3a1a1c', 140, [[160, 112, 300, 146], [760, 108, VIEW_W, 134]]);
+  ctx.fillStyle = '#261114';
+  ctx.beginPath();
+  ctx.moveTo(250, HORIZON_Y + 2);
+  ctx.lineTo(430, 88);
+  ctx.lineTo(530, 88);
+  ctx.lineTo(720, HORIZON_Y + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,150,60,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(480, 88, 74, 20, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#ffb347';
+  ctx.beginPath();
+  ctx.ellipse(480, 89, 50, 6, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#ff8a2a';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(470, 92);
+  ctx.quadraticCurveTo(440, 118, 470, 140);
+  ctx.quadraticCurveTo(490, 154, 470, HORIZON_Y);
+  ctx.moveTo(505, 92);
+  ctx.quadraticCurveTo(540, 116, 560, 142);
+  ctx.stroke();
+  // The same scatter as the stars, rising as embers.
+  ctx.fillStyle = 'rgba(255,190,90,0.9)';
+  for (const [x, y, r] of STARS) ctx.fillRect(x + Math.sin(time + y) * 8, HORIZON_Y - ((y * 3.7 + time * 22 * r) % HORIZON_Y), r * 2, r * 2);
+  fillGround(ctx, '#5e322b', '#93523a');
+}
+
+/** The Moon: the Earth in a black sky, grey hills and craters. */
+function drawMoon(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#02030a', '#161c38');
+  drawStars(ctx, time);
+  ctx.fillStyle = '#3d8bff';
+  ctx.beginPath();
+  ctx.arc(290, 72, 34, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#4fc26a';
+  for (const [x, y, w, h] of [[276, 60, 14, 9], [304, 82, 11, 13], [296, 52, 8, 5]] as const) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, h, 0.4, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(286, 76, 25, 4, -0.3, 0, TAU);
+  ctx.fill();
+  drawHills(ctx, '#868c9c', 138, [[150, 112, 300, 146], [470, 122, 640, 140], [820, 106, VIEW_W, 132]]);
+  fillGround(ctx, '#8a90a0', '#bcc1cd');
+  // Craters, off to the sides of the lane.
+  for (const [x, y, w] of [[60, 250, 44], [900, 300, 54], [30, 400, 60], [935, 440, 50], [130, 196, 26], [850, 206, 30]] as const) {
+    ctx.fillStyle = 'rgba(60,66,84,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, w * 0.3, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(225,229,238,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + w * 0.09, w * 0.84, w * 0.2, 0, 0, TAU);
+    ctx.fill();
+  }
+}
+
 function drawDay(ctx: Ctx): void {
   fillSky(ctx, '#6ec3ff', '#d6f0ff');
   ctx.fillStyle = '#fff1a8';
@@ -329,6 +428,9 @@ const PLACES: Readonly<Record<MapId | 'range', Place>> = {
   desert: { draw: drawDesert, lane: 'rgba(150,96,52,0.4)', line: 'rgba(255,255,255,0.22)' },
   snow: { draw: drawSnow, lane: 'rgba(120,150,185,0.4)', line: 'rgba(60,90,130,0.22)' },
   city: { draw: drawCity, lane: 'rgba(130,134,150,0.3)', line: 'rgba(255,214,90,0.4)' },
+  beach: { draw: drawBeach, lane: 'rgba(190,150,90,0.38)', line: 'rgba(255,255,255,0.4)' },
+  volcano: { draw: drawVolcano, lane: 'rgba(255,170,90,0.26)', line: 'rgba(255,214,90,0.35)' },
+  moon: { draw: drawMoon, lane: 'rgba(70,76,96,0.3)', line: 'rgba(255,255,255,0.35)' },
   range: { draw: drawDay, lane: 'rgba(214,190,130,0.55)', line: 'rgba(255,255,255,0.4)' },
 };
 
