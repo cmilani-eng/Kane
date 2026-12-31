@@ -1,6 +1,6 @@
 /**
  * Follows the signed-in account on every page of the site: shows the ban notice, tells a player
- * they are let back in, notes when the account is the owner's, and keeps the pictures of the player
+ * they are let back in, notes when the account is the owner's or has free fighters, and keeps the pictures of the player
  * and their friends for the top of the picker, with who is online.
  *
  * Called by: src/main.ts (this browser already has an account), src/firebase/auth.ts (a new sign-in)
@@ -9,11 +9,12 @@ import { subscribeAuth } from '../firebase/auth';
 import { hideBanNotice, showBanNotice, showUnbanNotice } from '../presentation/ui/banNotice';
 import { avatarCanvas } from './avatar';
 import { setFaces, type Face } from './faces';
-import { setOwner } from './ownerState';
+import { setFreeFighters, setOwner } from './ownerState';
 import {
   clearMyBan,
   goOnline,
   socialReady,
+  watchFreeFighters,
   watchFriends,
   watchMyBan,
   watchOnline,
@@ -34,8 +35,9 @@ export function startAccountWatch(): void {
     stops.forEach((stop) => stop());
     stops = [];
     setOwner(false);
+    setFreeFighters(false);
     hideBanNotice();
-    if (uid) stops = [watchOwner(uid, setOwner), followBan(uid), followFaces(uid)];
+    if (uid) stops = [watchOwner(uid, setOwner), watchFreeFighters(uid, setFreeFighters), followBan(uid), followFaces(uid)];
   });
 }
 
