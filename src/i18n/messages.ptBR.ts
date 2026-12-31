@@ -1817,6 +1817,12 @@ export const ptBR = {
   'zombie.kind.surgeon': 'Mega Médico',
   'zombie.kind.titan': 'Titã do Balde',
   'zombie.kind.twister': 'Gigante Furacão',
+  'zombie.kind.jelly': 'Gigante de Gelatina',
+  'zombie.kind.disco': 'Gigante Disco',
+  'zombie.about.jelly':
+    'Um chefe feito de gelatina: estoure-o e dois zumbis pequenos pulam para fora. Guarde um tiro para eles.',
+  'zombie.about.disco':
+    'Um chefe que dança para o lado toda vez que um tiro não o estoura. Siga-o e continue atirando.',
   'zombie.about.magma':
     'Um chefão que fica mais rápido a cada tiro que leva. Quando começar a atirar, não pare.',
   'zombie.about.ghost':
