@@ -48,7 +48,7 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false },
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
   ghost: { rank: 'legendary', health: 140, power: 1.9, speed: 1.4, reach: 1.1, special: 48, jumps: false },
-  blackhole: { rank: 'ultra', health: 165, power: 2.2, speed: 1.4, reach: 1.25, special: 56, jumps: false, pulls: true },
+  blackhole: { rank: 'ultra', health: 180, power: 2.4, speed: 1.4, reach: 1.25, special: 64, jumps: false, pulls: true },
 };
 
 export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump' | 'pull';
@@ -178,7 +178,7 @@ export const SPECIALS: Record<FighterId, { readonly cast: number; readonly len: 
   dragon: { cast: 0.35, len: 1.4, lasts: 1 },
   kungfu: { cast: 0.15, len: 1.3, lasts: 0 },
   ghost: { cast: 0.5, len: 1.3, lasts: 0 },
-  blackhole: { cast: 0.4, len: 1.8, lasts: 1.6 },
+  blackhole: { cast: 0.3, len: 1.1, lasts: 0.85 },
 };
 /** Seconds between the ground cracking and the rocks coming up: the time to step away. */
 export const EARTH_DELAY = 0.5;
@@ -198,9 +198,9 @@ const CLOUD_TICKS = 6;
 export const SCARE_DELAY = 0.45;
 const SCARE_R = 1.8;
 /** The black hole's collapse: how long it drags them in, how hard, and how far the burst goes. */
-export const NOVA_DELAY = 1.1;
+export const NOVA_DELAY = 0.6;
 export const NOVA_R = 2.8;
-const NOVA_PULL = 2.6;
+const NOVA_PULL = 3.2;
 const RUSH_HITS = 6;
 
 export type Phase = 'ready' | 'fight' | 'over' | 'done';

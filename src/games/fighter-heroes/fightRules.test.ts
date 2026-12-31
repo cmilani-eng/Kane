@@ -244,6 +244,15 @@ describe('specials', () => {
     expect(110 - n.fighters[1].hp).toBeLessThan(hit);
   });
 
+  it('is over quickly for Black Hole', () => {
+    const m = facing('blackhole', 'fire', 2);
+    m.fighters[0].energy = FULL_ENERGY;
+    const events = run(m, 1.25, press('special'));
+    expect(kinds(events)).toContain('hit');
+    expect(m.fighters[0].state).toBe('stand');
+    expect(m.blasts).toEqual([]);
+  });
+
   it('lets a jump clear the stomp of the giant', () => {
     const m = facing('giant', 'kungfu', 3);
     m.fighters[0].energy = FULL_ENERGY;
