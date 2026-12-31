@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { COLORS, SIZE, fightPose, makeActor, moveActor, type Actor } from './fightCast';
-import { ARENA_R, EARTH_DELAY, HOLE_R, PARRY_WINDOW, RING_SPEED, SPECIALS, gap, type Blast, type Fighter, type FighterId, type Match } from './fightRules';
+import { ARENA_R, BREATH_LEN, CLOUD_R, EARTH_DELAY, HOLE_R, PARRY_WINDOW, RING_SPEED, SPECIALS, gap, type Blast, type Fighter, type FighterId, type Match } from './fightRules';
 
 interface Home {
   readonly top: number;
@@ -15,7 +15,7 @@ interface Home {
   readonly floor: number;
   readonly prop: number;
   /** What stands around the stage. */
-  readonly shape: 'spike' | 'boulder' | 'tree' | 'pillar';
+  readonly shape: 'spike' | 'boulder' | 'tree' | 'grave' | 'pillar';
   /** The props hang in the air instead of standing. */
   readonly floats?: boolean;
 }
@@ -26,6 +26,8 @@ const HOMES: Record<FighterId, Home> = {
   giant: { top: 0x5b86c9, bottom: 0xffe3b0, floor: 0xa98a62, prop: 0x8d7a66, shape: 'boulder' },
   earth: { top: 0x58b0e8, bottom: 0xe6f7c8, floor: 0x7d9a55, prop: 0x3f8f3a, shape: 'tree' },
   nebula: { top: 0x080418, bottom: 0x6a2fa8, floor: 0x3a2c6e, prop: 0x7a5cd0, shape: 'boulder', floats: true },
+  zombie: { top: 0x0d1626, bottom: 0x5f7d5a, floor: 0x4c5a45, prop: 0x98a0a8, shape: 'grave' },
+  dragon: { top: 0x1f6f9e, bottom: 0xffd9a0, floor: 0x4f8f7a, prop: 0x5d8a78, shape: 'boulder', floats: true },
   kungfu: { top: 0xff9a5a, bottom: 0xffe9b8, floor: 0xc98a4b, prop: 0xc4303a, shape: 'pillar' },
 };
 
@@ -96,6 +98,12 @@ function makeProp(home: Home, i: number): THREE.Object3D {
     add(new THREE.CylinderGeometry(0.18, 0.26, tall, 7), 0x6b4a2c, tall * 0.4);
     add(new THREE.IcosahedronGeometry(1.25), home.prop, tall);
     add(new THREE.IcosahedronGeometry(0.85), home.prop, tall + 0.95);
+  } else if (home.shape === 'grave') {
+    // A tombstone with a round top, sunk a little to one side.
+    add(new THREE.BoxGeometry(1.5, 1.8, 0.35), home.prop, 0.8);
+    add(new THREE.CylinderGeometry(0.75, 0.75, 0.35, 18).rotateX(Math.PI / 2), home.prop, 1.7);
+    add(new THREE.SphereGeometry(1, 10, 6).scale(1.2, 0.25, 1.6), 0x3e4a38, 0).position.z = -1.3;
+    g.rotation.z = Math.sin(i * 5) * 0.14;
   } else {
     // A red gate: two posts and two beams.
     for (const x of [-1.1, 1.1]) add(new THREE.CylinderGeometry(0.16, 0.18, 3.6, 10), home.prop, 1.6).position.x = x;
@@ -144,6 +152,27 @@ function makeBlast(kind: Blast['kind']): THREE.Group {
       rocks.add(rock);
     }
     g.add(rocks);
+  } else if (kind === 'zombie') {
+    // Puffs that roll round each other over a ring as wide as the harm goes.
+    const puffs = new THREE.Group();
+    puffs.name = 'spin';
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const far = i === 8 ? 0 : 0.75;
+      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 + (i % 3) * 0.1, 2), glow(i % 2 ? 0xc6e81f : 0x6f9c22, 0.42));
+      puff.position.set(Math.cos(a) * far, 0.55 + (i % 4) * 0.35, Math.sin(a) * far);
+      puffs.add(puff);
+    }
+    g.add(puffs);
+    add(new THREE.RingGeometry(CLOUD_R - 0.1, CLOUD_R, 40).rotateX(-Math.PI / 2), glow(0xc6e81f, 0.7), 0, 0.03);
+  } else if (kind === 'dragon') {
+    // A flame from the mouth, wider the further it goes.
+    for (let i = 0; i < 9; i++) {
+      const far = i / 8;
+      const at = [0, 1.95 - far * 0.85, 0.75 + far * (BREATH_LEN - 1.2)] as const;
+      add(new THREE.IcosahedronGeometry(0.2 + far * 0.6, 1), glow(i % 2 ? 0x12b886 : 0x2fd6a0, 0.42), ...at).name = 'puff';
+      add(new THREE.IcosahedronGeometry(0.12 + far * 0.3, 1), glow(0xf2ffd0, 0.8), ...at).name = 'puff';
+    }
   } else {
     add(new THREE.SphereGeometry(0.5, 24, 18), glow(0x05020c), 0, 1.2);
     add(new THREE.TorusGeometry(0.85, 0.07, 8, 40).rotateX(1.2), glow(0xff7af0, 0.9), 0, 1.2).name = 'spin';
@@ -155,14 +184,16 @@ function makeBlast(kind: Blast['kind']): THREE.Group {
 
 function showBlast(b: Blast, g: THREE.Group): void {
   g.position.set(b.x, 0, b.z);
-  if (b.kind === 'fire' || b.kind === 'water') g.rotation.y = Math.atan2(b.dx, b.dz);
+  if (b.kind === 'fire' || b.kind === 'water' || b.kind === 'dragon') g.rotation.y = Math.atan2(b.dx, b.dz);
   const lasts = SPECIALS[b.kind].lasts;
   // Grows out of the hands or the floor, and shrinks away at the end.
   const fade = Math.min(1, b.t * 7, (lasts - b.t) * 6);
   if (b.kind === 'giant') g.scale.set(0.3 + b.t * RING_SPEED, 1, 0.3 + b.t * RING_SPEED);
+  else if (b.kind === 'dragon') g.scale.z = Math.max(0.01, fade);
   else if (b.kind !== 'earth') g.scale.setScalar(Math.max(0.01, fade));
-  for (const part of g.children) {
+  for (const [i, part] of g.children.entries()) {
     if (part.name === 'spin') part.rotation.y = b.t * 9;
+    if (part.name === 'puff') part.scale.setScalar(1 + Math.sin(b.t * 28 - i) * 0.18);
     if (part.name === 'mark') part.visible = b.t < EARTH_DELAY;
     if (part.name === 'rocks') {
       const up = Math.min(1, Math.max(0, (b.t - EARTH_DELAY) * 12), Math.max(0, (lasts - b.t) * 5));
@@ -261,7 +292,7 @@ export class FightWorld {
   private buildHome(id: FighterId): void {
     const home = HOMES[id];
     const g = new THREE.Group();
-    this.scene.background = skyTexture(home, id === 'nebula');
+    this.scene.background = skyTexture(home, id === 'nebula' || id === 'zombie');
     this.scene.fog = new THREE.Fog(home.bottom, 26, 60);
     const stage = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_R + 0.9, ARENA_R + 0.3, 0.8, 56), new THREE.MeshStandardMaterial({ color: home.floor, roughness: 0.9 }));
     stage.position.y = -0.4;
@@ -313,18 +344,21 @@ export class FightWorld {
     if (!this.calm) this.shake = Math.max(this.shake, amount);
   }
 
-  /** The menu: one fighter on guard, turning slowly. */
-  showcase(id: FighterId, dt: number): void {
+  /** The menu: one fighter on guard, turning slowly, between `top` and `bottom` (shares of the height). */
+  showcase(id: FighterId, dt: number, { top, bottom }: { top: number; bottom: number }): void {
     this.time += dt;
     const show = this.actors[0];
     if (!show) return;
     const stand = { id, state: 'stand', t: 0, y: 0, side: 1, walked: 0 } as Fighter;
     moveActor(show.actor, fightPose(stand, this.time, false), dt, this.time);
     show.actor.group.rotation.y = this.calm ? 0.35 : Math.sin(this.time * 0.7) * 0.7;
-    // A big fighter, and a narrow picture, need a step back.
-    const back = Math.max(5.9, 3.6 / this.camera.aspect) * SIZE[id];
-    this.camera.position.set(0, 1.8 * SIZE[id], back);
-    this.camera.lookAt(0, 1.25 * SIZE[id], 0);
+    // From the toes to the tips of the horns, then back until that fits the space, and the width too.
+    const tall = 2.85 * SIZE[id];
+    const half = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const seen = Math.max(tall / Math.max(0.2, bottom - top), 5.9 * 2 * half, (2.6 * SIZE[id]) / this.camera.aspect);
+    const y = tall / 2 + ((top + bottom) / 2 - 0.5) * seen;
+    this.camera.position.set(0, y + 0.5, seen / 2 / half);
+    this.camera.lookAt(0, y, 0);
     this.stepSparks(dt);
     this.trail({ x: 0, y: 0, z: 0 } as Fighter, id, dt, 1);
     this.renderer.render(this.scene, this.camera);

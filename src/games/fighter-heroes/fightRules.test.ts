@@ -6,20 +6,23 @@ import {
   FIGHTERS,
   FIGHTER_IDS,
   FULL_ENERGY,
-  UNLOCK_POINTS,
+  SPECIALS,
   WINS_NEEDED,
+  buy,
   createMatch,
   gap,
-  isUnlocked,
+  owns,
   pickFoe,
+  priceOf,
   stepMatch,
   type Action,
   type FightEvent,
   type FighterId,
   type Input,
   type Match,
+  type Progress,
 } from './fightRules';
-import { STORAGE_KEY, loadPoints, savePoints } from './fightStore';
+import { STORAGE_KEY, loadProgress, saveProgress } from './fightStore';
 
 const DT = 1 / 60;
 const STILL: Input = { x: 0, z: 0, press: [] };
@@ -47,20 +50,24 @@ function facing(left: FighterId, right: FighterId, apart = 1.4): Match {
 const kinds = (events: FightEvent[]): string[] => events.map((e) => e.kind);
 
 describe('the fighters', () => {
-  it('has the five elements and Kung-Fu', () => {
-    expect(FIGHTER_IDS).toEqual(['fire', 'water', 'giant', 'earth', 'nebula', 'kungfu']);
+  it('has the five elements, then Zombie, Dragon and Kung-Fu', () => {
+    expect(FIGHTER_IDS).toEqual(['fire', 'water', 'giant', 'earth', 'nebula', 'zombie', 'dragon', 'kungfu']);
   });
 
-  it('makes Kung-Fu quicker and stronger than every element, with a stronger special and a tiny bit more health', () => {
-    const kungfu = FIGHTERS.kungfu;
-    for (const id of ELEMENT_IDS) {
+  it('makes Kung-Fu quicker and stronger than everyone, with a stronger special', () => {
+    const { kungfu } = FIGHTERS;
+    for (const id of FIGHTER_IDS) {
+      if (id === 'kungfu') continue;
       const it = FIGHTERS[id];
       expect(kungfu.speed).toBeGreaterThan(it.speed);
       expect(kungfu.power).toBeGreaterThan(it.power);
       expect(kungfu.special).toBeGreaterThan(it.special);
-      expect(kungfu.health - it.health).toBeGreaterThan(0);
-      expect(kungfu.health - it.health).toBeLessThanOrEqual(15);
     }
+  });
+
+  it('gives the Giant 150 health, the most of all', () => {
+    expect(FIGHTERS.giant.health).toBe(150);
+    for (const id of FIGHTER_IDS) if (id !== 'giant') expect(FIGHTERS[id].health).toBeLessThan(150);
   });
 
   it('lets only Kung-Fu jump', () => {
@@ -189,7 +196,7 @@ describe('specials', () => {
     expect(m.fighters[0].energy).toBeLessThan(FULL_ENERGY);
   });
 
-  it.each(['fire', 'water', 'earth', 'nebula'] as const)('%s has one that can be stepped away from', (id) => {
+  it.each(['fire', 'water', 'earth', 'nebula', 'zombie', 'dragon'] as const)('%s has one that can be stepped away from', (id) => {
     const m = facing(id, 'kungfu', 4.5);
     m.fighters[0].energy = FULL_ENERGY;
     run(m, 3, press('special'), STILL);
@@ -215,6 +222,30 @@ describe('specials', () => {
     m.fighters[0].hp = 50;
     run(m, 2, press('special'));
     expect(m.fighters[0].hp).toBe(60);
+  });
+
+  it('gives the zombie half of what its cloud takes, and no more health than it began with', () => {
+    for (const [before, after] of [[50, 65], [120, FIGHTERS.zombie.health]]) {
+      const m = facing('zombie', 'fire', 1.6);
+      m.fighters[0].energy = FULL_ENERGY;
+      m.fighters[0].hp = before;
+      run(m, 5, press('special'));
+      expect(m.fighters[0].hp).toBeCloseTo(after);
+    }
+  });
+
+  it('does not make up for the beats of a breath or a cloud that they were out of', () => {
+    for (const kind of ['dragon', 'zombie', 'nebula'] as const) {
+      const m = facing(kind, 'giant', 6);
+      const foe = m.fighters[1];
+      const blast = { kind, owner: 0 as const, x: -3, z: 0, dx: 1, dz: 0, t: 0, hits: 0 };
+      m.blasts.push(blast);
+      foe.safe = SPECIALS[kind].lasts * 0.75;
+      foe.x = -1.8;
+      run(m, SPECIALS[kind].lasts + 0.1);
+      expect(blast.hits, kind).toBeGreaterThan(0);
+      expect(blast.hits, kind).toBeLessThanOrEqual(2);
+    }
   });
 
   it('cannot leave two fighters stuck when the carrier is hit', () => {
@@ -260,29 +291,50 @@ describe('rounds', () => {
 });
 
 describe('points', () => {
-  it('unlocks Kung-Fu, and only Kung-Fu, with points', () => {
-    for (const id of ELEMENT_IDS) expect(isUnlocked(id, 0)).toBe(true);
-    expect(isUnlocked('kungfu', UNLOCK_POINTS - 1)).toBe(false);
-    expect(isUnlocked('kungfu', UNLOCK_POINTS)).toBe(true);
+  const has = (points: number, ...bought: FighterId[]): Progress => ({ points, bought });
+
+  it('sells Zombie for 8,000, Dragon for 9,000 and Kung-Fu for 10,000, and gives the elements away', () => {
+    for (const id of ELEMENT_IDS) expect(owns(has(0), id)).toBe(true);
+    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000]] as const) {
+      expect(priceOf(id)).toBe(price);
+      expect(buy(has(price - 1), id)).toEqual(has(price - 1));
+      expect(buy(has(price + 50), id)).toEqual(has(50, id));
+    }
   });
 
-  it('never picks the player, or a Kung-Fu still locked, as the one to fight', () => {
+  it('unlocks nobody until they are bought, however many points there are', () => {
+    for (const id of ['zombie', 'dragon', 'kungfu'] as const) expect(owns(has(1e6), id)).toBe(false);
+  });
+
+  it('never charges twice, or for a fighter who is free', () => {
+    const once = buy(has(20000), 'zombie');
+    expect(buy(once, 'zombie')).toEqual(once);
+    expect(buy(once, 'fire')).toEqual(once);
+    expect(buy(once, 'kungfu')).toEqual(has(2000, 'zombie', 'kungfu'));
+  });
+
+  it('never picks the player, or anyone still locked, as the one to fight', () => {
     for (let r = 0; r < 1; r += 0.05) {
-      expect(['fire', 'kungfu']).not.toContain(pickFoe('fire', 0, () => r));
-      expect(pickFoe('fire', UNLOCK_POINTS, () => r)).not.toBe('fire');
+      expect(['fire', 'zombie', 'dragon', 'kungfu']).not.toContain(pickFoe('fire', has(1e6), () => r));
+      expect(['fire', 'zombie', 'dragon']).not.toContain(pickFoe('fire', has(0, 'kungfu'), () => r));
     }
-    expect(pickFoe('fire', UNLOCK_POINTS, () => 0.99)).toBe('kungfu');
+    expect(pickFoe('fire', has(0, 'kungfu'), () => 0.99)).toBe('kungfu');
   });
 
   it('remembers them, and survives a broken note', () => {
     const kept = new Map<string, string>();
     const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-    expect(loadPoints(storage)).toBe(0);
-    savePoints(350, storage);
-    expect(loadPoints(storage)).toBe(350);
-    for (const bad of ['{', 'null', '7', '{"points":"9"}', '{"points":-5}', '{"points":1e999}']) {
+    expect(loadProgress(storage)).toEqual(has(0));
+    saveProgress(has(350, 'dragon'), storage);
+    expect(loadProgress(storage)).toEqual(has(350, 'dragon'));
+    // A note from before there was anything to buy keeps its points.
+    kept.set(STORAGE_KEY, '{"points":1200}');
+    expect(loadProgress(storage)).toEqual(has(1200));
+    kept.set(STORAGE_KEY, '{"points":5,"bought":["kungfu","fire","nobody",7,"kungfu"]}');
+    expect(loadProgress(storage)).toEqual(has(5, 'kungfu'));
+    for (const bad of ['{', 'null', '7', '{"points":"9"}', '{"points":-5}', '{"points":1e999}', '{"bought":"kungfu"}']) {
       kept.set(STORAGE_KEY, bad);
-      expect(loadPoints(storage)).toBe(0);
+      expect(loadProgress(storage)).toEqual(has(0));
     }
   });
 });

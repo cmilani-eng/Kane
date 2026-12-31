@@ -1,13 +1,13 @@
 /**
  * Fighter Heroes — the Phaser scene of the 3D fighting game. The rules are in fightRules.ts, the
- * computer's fighter in fightAi.ts, the points in fightStore.ts and the 3D picture in fightWorld.ts,
+ * computer's fighter in fightAi.ts, the points and who they bought in fightStore.ts and the 3D picture in fightWorld.ts,
  * on a canvas behind this one. This file draws the menu, the health bars and the on-screen buttons,
  * reads the keys and touches, and steps the rules at a fixed 60 Hz.
  *
  * Called by: src/games/fighter-heroes/index.ts (registry)
  */
 import Phaser from 'phaser';
-import { t, type MessageKey } from '../../i18n';
+import { getLocale, t, type MessageKey } from '../../i18n';
 import { playEndFanfare, playSfx, type SfxKey } from '../../presentation/audio/sfx';
 import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
@@ -23,12 +23,13 @@ import {
   LEVEL_IDS,
   LOSS_POINTS,
   READY_TIME,
-  UNLOCK_POINTS,
   WINS_NEEDED,
   WIN_POINTS,
+  buy,
   createMatch,
-  isUnlocked,
+  owns,
   pickFoe,
+  priceOf,
   stepMatch,
   type Action,
   type FightEvent,
@@ -36,8 +37,9 @@ import {
   type Input,
   type LevelId,
   type Match,
+  type Progress,
 } from './fightRules';
-import { loadPoints, savePoints } from './fightStore';
+import { loadProgress, saveProgress } from './fightStore';
 import { FightWorld } from './fightWorld';
 
 const TICK = 1 / 60;
@@ -47,7 +49,7 @@ const MAX_STEPS_PER_FRAME = 6;
 /** By letter, not by place on the keyboard: A must be A on a French keyboard too. */
 const KEYS: Record<string, Action> = { p: 'punch', k: 'kick', c: 'carry', a: 'parry', s: 'special', j: 'jump' };
 
-const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', kungfu: '🥋' };
+const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋' };
 
 /** The touch buttons, in two rows of three from the bottom left. Jump is Kung-Fu's alone. */
 const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = [
@@ -71,6 +73,8 @@ const NAMES: Record<FighterId, MessageKey> = {
   giant: 'fighter.name.giant',
   earth: 'fighter.name.earth',
   nebula: 'fighter.name.nebula',
+  zombie: 'fighter.name.zombie',
+  dragon: 'fighter.name.dragon',
   kungfu: 'fighter.name.kungfu',
 };
 const ABOUT: Record<FighterId, MessageKey> = {
@@ -79,6 +83,8 @@ const ABOUT: Record<FighterId, MessageKey> = {
   giant: 'fighter.about.giant',
   earth: 'fighter.about.earth',
   nebula: 'fighter.about.nebula',
+  zombie: 'fighter.about.zombie',
+  dragon: 'fighter.about.dragon',
   kungfu: 'fighter.about.kungfu',
 };
 const LEVEL_NAMES: Record<LevelId, MessageKey> = {
@@ -105,13 +111,18 @@ type Text = Phaser.GameObjects.Text;
 
 const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 const nameOf = (id: FighterId): string => `${ICONS[id]} ${t(NAMES[id])}`;
+/** 10,000 rather than 10000. */
+const num = (n: number): string => n.toLocaleString(getLocale());
+
 
 export class FighterHeroesScene extends Phaser.Scene {
   private phase: Phase = 'menu';
   private world: FightWorld | null = null;
   private me: FighterId = 'fire';
   private level: LevelId = 'easy';
-  private points = 0;
+  private progress: Progress = { points: 0, bought: [] };
+  /** The part of the menu's height left free for the fighter, as shares from the top. */
+  private stage = { top: 0.2, bottom: 0.8 };
   /** Until when "too heavy" shows, after a try at picking up the Giant. */
   private heavyUntil = 0;
   private match: Match | null = null;
@@ -148,7 +159,7 @@ export class FighterHeroesScene extends Phaser.Scene {
   create(): void {
     this.phase = 'menu';
     this.match = null;
-    this.points = loadPoints();
+    this.progress = loadProgress();
     this.touch = window.matchMedia('(pointer: coarse)').matches;
     createBackPill(this, `← ${t('hub.title')}`, () => this.scene.start('GamePicker'));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
@@ -287,12 +298,10 @@ export class FighterHeroesScene extends Phaser.Scene {
 
     // Beside the "← Games" pill when there is room, below it when there is not.
     const title = words(Math.max(24, Math.min(46, vw * 0.06)), HUB_INK, t('hub.fighter.title').toLocaleUpperCase(), vw / 2, wide ? 6 : 42, vw);
-    const unlocked = isUnlocked('kungfu', this.points);
-    const progress = unlocked ? t('fighter.points', { points: this.points }) : t('fighter.toUnlock', { points: this.points, goal: UNLOCK_POINTS });
-    const score = words(14, HUB_GOLD, progress, vw / 2, title.y + title.height, vw - 24);
+    const score = words(14, HUB_GOLD, t('fighter.points', { points: num(this.progress.points) }), vw / 2, title.y + title.height, vw - 24);
 
-    // The six fighters along the bottom: one row, or two on a tall screen.
-    const cols = wide ? 6 : 3;
+    // The eight fighters along the bottom: one row, or two on a tall screen.
+    const cols = wide ? 8 : 4;
     const gapPx = 8;
     const tileW = Math.min(150, (vw - 24 - (cols - 1) * gapPx) / cols);
     const tileH = Math.max(48, Math.min(62, vh * 0.12));
@@ -304,24 +313,34 @@ export class FighterHeroesScene extends Phaser.Scene {
       const row = Math.floor(i / cols);
       const x = vw / 2 + (col - (cols - 1) / 2) * (tileW + gapPx);
       const y = bottom - tileH / 2 - (rows - 1 - row) * (tileH + gapPx);
-      const label = isUnlocked(id, this.points) ? nameOf(id) : `🔒 ${t(NAMES[id])}`;
+      const label = `${owns(this.progress, id) ? ICONS[id] : `🔒 ${num(priceOf(id))}`}\n${t(NAMES[id])}`;
       this.key(x, y, tileW, tileH, label, id === this.me ? 0x2b4a74 : 0x12253c, id === this.me ? 0xffffff : COLORS[id], () => this.pick(id));
     }
 
     // Who this is: at the left on a wide screen, under the title on a tall one.
-    const middle = (score.y + score.height + (bottom - tileH)) / 2;
+    const tilesTop = bottom - rows * (tileH + gapPx) + gapPx;
+    const middle = (score.y + score.height + tilesTop) / 2;
     const infoW = wide ? vw * 0.27 : vw - 32;
     const infoX = wide ? 16 + infoW / 2 : vw / 2;
     const name = words(26, css(COLORS[this.me]), t(NAMES[this.me]).toLocaleUpperCase(), infoX, 0, infoW);
     const about = words(14, HUB_INK, t(ABOUT[this.me]), infoX, 0, infoW);
     name.setY(wide ? middle - (name.height + about.height) / 2 : score.y + score.height + 8);
     about.setY(name.y + name.height);
+    const above = wide ? score : about;
+    this.stage = { top: (above.y + above.height) / vh, bottom: tilesTop / vh };
 
-    // The three levels start the fight; for a fighter still locked, what it takes instead.
-    if (!isUnlocked(this.me, this.points)) {
+    // The three levels start the fight; a fighter not yet bought has a price there instead.
+    if (!owns(this.progress, this.me)) {
       const w = wide ? infoW : vw - 32;
-      const lock = words(16, HUB_GOLD, `🔒 ${t('fighter.locked', { goal: UNLOCK_POINTS })}`, wide ? vw - 16 - w / 2 : vw / 2, 0, w);
-      lock.setY(wide ? middle - lock.height / 2 : vh - 14 - levelH / 2 - lock.height / 2);
+      const x = wide ? vw - 16 - w / 2 : vw / 2;
+      const price = priceOf(this.me);
+      const short = price - this.progress.points;
+      if (short > 0) {
+        const lock = words(16, HUB_GOLD, `🔒 ${t('fighter.short', { n: num(short), name: t(NAMES[this.me]) })}`, x, 0, w);
+        lock.setY(wide ? middle - lock.height / 2 : vh - 14 - levelH / 2 - lock.height / 2);
+      } else {
+        this.key(x, wide ? middle : vh - 14 - levelH / 2, w, levelH, t('fighter.buy', { price: num(price) }), 0xa8791a, 0xffd23f, () => this.buy());
+      }
       return;
     }
     const levelW = wide ? Math.max(130, Math.min(210, vw * 0.22)) : (vw - 24 - 2 * gapPx) / 3;
@@ -330,6 +349,14 @@ export class FighterHeroesScene extends Phaser.Scene {
       const y = wide ? middle + (i - 1) * (levelH + 10) : vh - 14 - levelH / 2;
       this.key(x, y, levelW, levelH, `${t(LEVEL_NAMES[level])}  ★ ${WIN_POINTS[level]}`, 0x1c7a4d, 0x4dedc4, () => this.startFight(level));
     }
+  }
+
+  private buy(): void {
+    this.progress = buy(this.progress, this.me);
+    saveProgress(this.progress);
+    playSfx('hero');
+    this.world?.burst(0, 1.4, 0.6, COLORS[this.me], 60, 5);
+    this.buildMenu();
   }
 
   // ---------------------------------------------------------------- input
@@ -404,12 +431,12 @@ export class FighterHeroesScene extends Phaser.Scene {
   // ---------------------------------------------------------------- a fight
 
   private startFight(level: LevelId): void {
-    if (!isUnlocked(this.me, this.points)) return;
+    if (!owns(this.progress, this.me)) return;
     this.closePanel();
     this.menu?.destroy();
     this.menu = null;
     this.level = level;
-    const foe = pickFoe(this.me, this.points, Math.random);
+    const foe = pickFoe(this.me, this.progress, Math.random);
     this.match = createMatch(this.me, foe);
     this.brain = createBrain();
     this.world?.cast([this.me, foe], foe);
@@ -428,7 +455,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     const dt = Math.min(delta, 100) / 1000;
     const m = this.match;
     if (!m) {
-      world.showcase(this.me, dt);
+      world.showcase(this.me, dt, this.stage);
       return;
     }
     if (this.phase !== 'playing') {
@@ -558,25 +585,22 @@ export class FighterHeroesScene extends Phaser.Scene {
   private endFight(m: Match): void {
     const won = m.winner === 0;
     const earned = won ? WIN_POINTS[this.level] : LOSS_POINTS;
-    const before = this.points;
-    this.points = before + earned;
-    savePoints(this.points);
+    const before = this.progress.points;
+    const points = before + earned;
+    this.progress = { ...this.progress, points };
+    saveProgress(this.progress);
     playEndFanfare(won);
     this.phase = 'over';
     this.letGo();
     this.drawFight();
     this.big?.setVisible(false);
-    const unlocked = isUnlocked('kungfu', this.points);
+    // Said once, by the fight that brings in the last of the price.
+    const canBuy = FIGHTER_IDS.find((id) => !owns(this.progress, id) && points >= priceOf(id) && before < priceOf(id));
     this.openPanel({
       pill: t(LEVEL_NAMES[this.level]),
       title: t(won ? 'fighter.won' : 'fighter.lost'),
       copy: t('fighter.earned', { n: earned }),
-      result:
-        unlocked && !isUnlocked('kungfu', before)
-          ? `🥋 ${t('fighter.unlocked')}`
-          : unlocked
-            ? t('fighter.points', { points: this.points })
-            : t('fighter.toUnlock', { points: this.points, goal: UNLOCK_POINTS }),
+      result: canBuy ? `${ICONS[canBuy]} ${t('fighter.canBuy', { name: t(NAMES[canBuy]) })}` : t('fighter.points', { points: num(points) }),
       buttons: [
         { label: t('fighter.again'), primary: true, onClick: () => this.startFight(this.level) },
         { label: t('fighter.change'), onClick: () => this.showMenu() },

@@ -49,7 +49,7 @@ export interface Outfit {
   readonly claws?: boolean;
 }
 
-const OUTFITS: Record<BodyType | StarId, Outfit> = {
+export const OUTFITS: Record<BodyType | StarId, Outfit> = {
   strong: { skin: 0xc98a5a, shirt: 0xff5a3c, trim: 0xffd23f, pants: 0x2a3a78, shoes: 0xf4f6fb, hair: 0x2b1a12, wide: 1.3, deep: 1.15, limb: 1.3, tall: 1.02 },
   fat: { skin: 0xf2c9a0, shirt: 0xffc21f, trim: 0xff5d9e, pants: 0x2f9e5b, shoes: 0xe23d4a, hair: 0x8e44d6, wide: 1.55, deep: 1.7, limb: 1.15, tall: 0.92 },
   normal: { skin: 0xe8b48c, shirt: 0x3aa0ff, trim: 0xffffff, pants: 0x33415c, shoes: 0xffd23f, hair: 0x6b3d1e, wide: 1, deep: 1, limb: 1, tall: 1 },
@@ -381,9 +381,15 @@ function faceParts(look: Outfit, r: number): THREE.Object3D[] {
   return out;
 }
 
+/** The hair and the costume of one of the cast, for `makeFigure`. */
+export const partsFor = (type: BodyType | StarId, look: Outfit): [THREE.Object3D[], THREE.Object3D[]] => [
+  hairFor(type, look, HEAD_R),
+  costumeFor(type, look, (SHOULDER - HIP) * look.tall),
+];
+
 export function makeCharacter(type: BodyType | StarId): THREE.Group {
   const look = OUTFITS[type] ?? OUTFITS.normal;
-  const group = makeFigure(look, hairFor(type, look, HEAD_R), costumeFor(type, look, (SHOULDER - HIP) * look.tall));
+  const group = makeFigure(look, ...partsFor(type, look));
   group.userData.bodyType = type;
   return group;
 }

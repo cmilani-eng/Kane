@@ -1,12 +1,12 @@
 /**
- * Fighter Heroes — what the six fighters look like and how they move. The body, face and joints are
- * Movie Animator's cartoon figure; this file gives each fighter an outfit, a head of flame, wave,
+ * Fighter Heroes — what the eight fighters look like and how they move. The body, face and joints are
+ * Movie Animator's cartoon figure, and the dragon is its Dragon star; this file gives each fighter an outfit, a head of flame, wave,
  * stone or stars, and a pose for every state a fight can put them in.
  *
  * Called by: ./fightWorld.ts
  */
 import * as THREE from 'three';
-import { HEAD_R, lined, makeFigure, mesh, setJoints, toon, type Outfit, type Pose3d } from '../movie-animator/movieCast3d';
+import { HEAD_R, OUTFITS, lined, makeFigure, mesh, partsFor, setJoints, toon, type Outfit, type Pose3d } from '../movie-animator/movieCast3d';
 import { CARRY_TIME, FIGHTERS, MOVES, SPECIALS, type Fighter, type FighterId } from './fightRules';
 
 /** The bright colour of each fighter: their buttons, bars, sparks and specials. */
@@ -16,10 +16,12 @@ export const COLORS: Record<FighterId, number> = {
   giant: 0xd9a441,
   earth: 0x7ec850,
   nebula: 0xc07bff,
+  zombie: 0xc6e81f,
+  dragon: 0x2fd6a0,
   kungfu: 0xffd23f,
 };
 
-export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, kungfu: 1.02 };
+export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02 };
 
 const LOOKS: Record<FighterId, Outfit> = {
   fire: { skin: 0xffa45c, shirt: 0xd9301a, trim: 0xffd23f, pants: 0x5a1414, shoes: 0xffb020, hair: 0xc02a10, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
@@ -27,14 +29,17 @@ const LOOKS: Record<FighterId, Outfit> = {
   giant: { skin: 0xe0a070, shirt: 0x8a5a2b, trim: 0xe8c46a, pants: 0x5b4632, shoes: 0x3b2a1c, hair: 0xb5481f, wide: 1.5, deep: 1.45, limb: 1.5, tall: 1 },
   earth: { skin: 0xa98a62, shirt: 0x5d7d3a, trim: 0x8b8f94, pants: 0x4b3a28, shoes: 0x6d7278, hair: 0x4b3a28, wide: 1.3, deep: 1.2, limb: 1.25, tall: 0.98 },
   nebula: { skin: 0xb58cff, shirt: 0x241656, trim: 0xff7af0, pants: 0x150c38, shoes: 0x7be0ff, hair: 0x5a2fd0, wide: 0.92, deep: 0.92, limb: 0.92, tall: 1.05 },
+  zombie: { skin: 0x93b86a, shirt: 0x6a4c93, trim: 0x4a3b2f, pants: 0x4d5a75, shoes: 0x3a3230, hair: 0x2c2a33, wide: 1.1, deep: 1, limb: 1.05, tall: 1 },
+  dragon: { ...OUTFITS.dragon, claws: true },
   kungfu: { skin: 0xe8b48c, shirt: 0xfaf6ea, trim: 0x1b1b22, pants: 0xfaf6ea, shoes: 0x1b1b22, hair: 0x16121a, wide: 1.05, deep: 0.95, limb: 1.05, tall: 1.02 },
 };
 
-/** A part that keeps moving by itself: `flicker` stretches up and down, `orbit` turns. */
+/** A part that keeps moving by itself: `flicker` stretches up and down, `orbit` turns, `flap` beats to one side. */
 interface Live {
   readonly part: THREE.Object3D;
   readonly flicker?: number;
   readonly orbit?: number;
+  readonly flap?: 1 | -1;
 }
 
 /** A flame: a bright cone inside a darker one. */
@@ -137,6 +142,27 @@ function hairFor(id: FighterId, live: Live[]): THREE.Object3D[] {
       live.push({ part: turning, orbit: 1.6 });
       return [cap, tail, ring];
     }
+    case 'zombie': {
+      // Tufts of hair with bald patches between, dark rings round the eyes, a stitched scar and one tooth.
+      const tufts = [[-0.22, 0.27, 0.02, 0.6], [-0.06, 0.34, 0.1, 0.15], [0.1, 0.34, -0.05, -0.2], [0.24, 0.24, -0.08, -0.7], [-0.1, 0.27, -0.2, 0.3], [0.1, 0.2, -0.27, -0.3]].map(([x, y, z, lean]) => {
+        const tuft = mesh(new THREE.ConeGeometry(0.075, 0.24, 7), toon(hair), x, y, z);
+        tuft.rotation.set(z * 2, 0, lean);
+        return tuft;
+      });
+      const rings = [-1, 1].map((side) => {
+        const ring = mesh(new THREE.SphereGeometry(0.145, 16, 10), toon(0x4f6b3c), side * 0.14, 0.035, r * 0.78);
+        ring.scale.set(1, 1.1, 0.5);
+        return ring;
+      });
+      const scar = new THREE.Group();
+      scar.add(mesh(new THREE.BoxGeometry(0.2, 0.018, 0.02), toon(0x3c2f2f)));
+      for (const x of [-0.07, 0, 0.07]) scar.add(mesh(new THREE.BoxGeometry(0.016, 0.075, 0.02), toon(0x3c2f2f), x));
+      scar.position.set(0.1, r * 0.8, r * 0.62);
+      scar.rotation.set(-0.85, 0.15, -0.25);
+      return [...tufts, ...rings, scar, mesh(new THREE.BoxGeometry(0.045, 0.055, 0.02), toon(0xfff6d8), 0.045, -0.165, r * 0.94)];
+    }
+    case 'dragon':
+      return partsFor('dragon', LOOKS.dragon)[0];
     case 'kungfu': {
       // Short black hair, and a red headband with its two loose ends.
       const cap = mesh(new THREE.SphereGeometry(r * 1.07, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), toon(hair), 0, r * 0.1, -0.03);
@@ -189,6 +215,17 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       orb.position.y = fist;
       live.push({ part: orb, orbit: side === 'L' ? 3 : -3 });
       joint(`elbow${side}`).add(orb);
+    } else if (id === 'zombie') {
+      // Sleeves torn to rags, and a dirty bandage on one arm.
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const rag = mesh(new THREE.ConeGeometry(0.05, 0.16 + (i % 2) * 0.07, 4), toon(LOOKS.zombie.shirt), Math.sin(a) * 0.09, -0.07, Math.cos(a) * 0.09);
+        rag.rotation.x = Math.PI;
+        joint(`elbow${side}`).add(rag);
+      }
+      if (side === 'L') joint('elbowL').add(mesh(new THREE.CylinderGeometry(0.108, 0.104, 0.12, 12), toon(0xe6dfc8), 0, -0.22, 0));
+    } else if (id === 'dragon') {
+      live.push({ part: joint(`wing${side}`), flap: side === 'L' ? -1 : 1 });
     } else {
       const wrap = mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.13, 12), toon(0xe23d4a), 0, -0.2, 0);
       joint(`elbow${side}`).add(wrap);
@@ -200,6 +237,14 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.03), new THREE.MeshBasicMaterial({ color: 0xffffff }));
       star.position.set(x, y, 0.285);
       joint('upper').add(star);
+    }
+  } else if (id === 'zombie') {
+    // Rips in the shirt with skin showing through.
+    for (const [x, y, turn] of [[-0.13, 0.5, 0.5], [0.12, 0.36, -0.4], [0.02, 0.26, 0.2]]) {
+      const rip = mesh(new THREE.SphereGeometry(0.07, 10, 8), toon(LOOKS.zombie.skin), x, y, 0.27);
+      rip.scale.set(1.5, 0.4, 0.5);
+      rip.rotation.z = turn;
+      joint('upper').add(rip);
     }
   } else if (id === 'kungfu') {
     // The two edges of the jacket crossing, and the ends of the black belt.
@@ -223,7 +268,8 @@ export interface Actor {
 
 export function makeActor(id: FighterId): Actor {
   const live: Live[] = [];
-  const group = makeFigure({ ...LOOKS[id], size: SIZE[id] }, hairFor(id, live));
+  const costume = id === 'dragon' ? partsFor('dragon', LOOKS.dragon)[1] : [];
+  const group = makeFigure({ ...LOOKS[id], size: SIZE[id] }, hairFor(id, live), costume);
   dress(id, group, live);
   return { id, group, live, pose: {} };
 }
@@ -239,6 +285,8 @@ const GUARD: Pose3d = {
   yaw: -0.35,
   pitch: 0.08,
 };
+/** Nobody mistakes a zombie: both arms straight out in front. */
+const SHAMBLE: Pose3d = { ...GUARD, armL: { fwd: 1.5, out: 0, bend: 0.12 }, armR: { fwd: 1.3, out: 0, bend: 0.2 }, yaw: 0, headTilt: 0.18 };
 const LYING: Pose3d = {
   armL: { out: 1.2, bend: 0.3 },
   armR: { out: 1.5, bend: 0.2 },
@@ -316,11 +364,12 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
       return { armL: { out: 2.75 + bounce * 0.12 }, armR: { out: 2.75 - bounce * 0.12 }, legL: { out: 0.15 }, legR: { out: 0.15 }, lift: Math.abs(bounce) * 0.14, headNod: -0.15 };
     case 'stand': {
       if (f.y > 0) return { ...GUARD, legL: { fwd: 1.2, bend: 1.7 }, legR: { fwd: 0.5, bend: 1.9 }, armL: { out: 1.1, bend: 0.8 }, armR: { out: 1.1, bend: 0.8 } };
-      if (!walking) return { ...GUARD, lift: -0.05 + bounce * 0.018 };
+      const guard = f.id === 'zombie' ? SHAMBLE : GUARD;
+      if (!walking) return { ...guard, lift: -0.05 + bounce * 0.018 };
       const s = Math.sin(f.walked * 3.4) * 0.55;
       const step = Math.cos(f.walked * 3.4);
       return {
-        ...GUARD,
+        ...guard,
         legL: { fwd: s, out: 0.1, bend: 0.3 + Math.max(0, step) * 0.7 },
         legR: { fwd: -s, out: 0.1, bend: 0.3 + Math.max(0, -step) * 0.7 },
         lift: -0.03 + Math.abs(s) * 0.05,
@@ -349,6 +398,15 @@ function specialPose(f: Fighter, time: number): Pose3d {
         : { ...GUARD, armL: { fwd: 0.75, out: 0.1 }, armR: { fwd: 0.75, out: 0.1 }, legL: { fwd: 1.3, out: 0.2, bend: 2 }, legR: { fwd: 0.2, bend: 1.6 }, yaw: 0, pitch: 0.95, lift: -0.3 };
     case 'nebula':
       return { armL: { out: 1.9, bend: 0.4 }, armR: { out: 1.9, bend: 0.4 }, legL: { out: 0.12, bend: 0.5 }, legR: { out: 0.05, bend: 0.3 }, lift: 0.25, headNod: -0.2, yaw: Math.sin(time * 6) * 0.1 };
+    case 'zombie':
+      return ready
+        ? { ...SHAMBLE, armL: { fwd: 2.7, out: 0.3, bend: 0.4 }, armR: { fwd: 2.7, out: 0.3, bend: 0.4 }, pitch: -0.25, headNod: -0.3 }
+        : { ...SHAMBLE, armL: { fwd: 1.6, out: 0.35 }, armR: { fwd: 1.6, out: 0.35 }, pitch: 0.2 };
+    case 'dragon':
+      // A deep breath in, then the head goes forward and the arms back.
+      return ready
+        ? { ...GUARD, armL: { out: 1.3, bend: 0.8 }, armR: { out: 1.3, bend: 0.8 }, yaw: 0, pitch: -0.35, headNod: -0.3 }
+        : { ...GUARD, armL: { fwd: -0.7, out: 0.5, bend: 0.5 }, armR: { fwd: -0.7, out: 0.5, bend: 0.5 }, yaw: 0, pitch: 0.4, headNod: -0.35 };
     case 'kungfu': {
       if (f.landed >= 6) return { ...GUARD, legL: { fwd: -0.1, bend: 0.2 }, legR: { fwd: 1.9 }, pitch: -0.5, yaw: -0.5 };
       const arm = f.side === 1 ? 'armR' : 'armL';
@@ -377,8 +435,9 @@ export function moveActor(actor: Actor, to: Pose3d, dt: number, time: number): v
   }
   actor.pose = next;
   setJoints(actor.group, next);
-  for (const { part, flicker, orbit } of actor.live) {
+  for (const { part, flicker, orbit, flap } of actor.live) {
     if (flicker !== undefined) part.scale.y = 1 + Math.sin(time * 13 + flicker * 2.1) * 0.22;
     if (orbit !== undefined) part.rotation.y = time * orbit;
+    if (flap !== undefined) part.rotation.y = flap * (0.2 + Math.sin(time * 5) * 0.3);
   }
 }
