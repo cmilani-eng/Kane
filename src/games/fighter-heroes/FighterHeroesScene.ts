@@ -38,6 +38,7 @@ import {
   type LevelId,
   type Match,
   type Progress,
+  type Rank,
 } from './fightRules';
 import { loadProgress, saveProgress } from './fightStore';
 import { FightWorld } from './fightWorld';
@@ -49,7 +50,7 @@ const MAX_STEPS_PER_FRAME = 6;
 /** By letter, not by place on the keyboard: A must be A on a French keyboard too. */
 const KEYS: Record<string, Action> = { p: 'punch', k: 'kick', c: 'carry', a: 'parry', s: 'special', j: 'jump' };
 
-const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋' };
+const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋', ghost: '👻', blackhole: '🌀' };
 
 /** The touch buttons, in two rows of three from the bottom left. Jump is Kung-Fu's alone. */
 const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = [
@@ -76,6 +77,8 @@ const NAMES: Record<FighterId, MessageKey> = {
   zombie: 'fighter.name.zombie',
   dragon: 'fighter.name.dragon',
   kungfu: 'fighter.name.kungfu',
+  ghost: 'fighter.name.ghost',
+  blackhole: 'fighter.name.blackhole',
 };
 const ABOUT: Record<FighterId, MessageKey> = {
   fire: 'fighter.about.fire',
@@ -86,6 +89,15 @@ const ABOUT: Record<FighterId, MessageKey> = {
   zombie: 'fighter.about.zombie',
   dragon: 'fighter.about.dragon',
   kungfu: 'fighter.about.kungfu',
+  ghost: 'fighter.about.ghost',
+  blackhole: 'fighter.about.blackhole',
+};
+const RANKS: Record<Rank, { readonly name: MessageKey; readonly color: number }> = {
+  common: { name: 'fighter.rank.common', color: 0xb8c4d6 },
+  uncommon: { name: 'fighter.rank.uncommon', color: 0x4ddb6a },
+  rare: { name: 'fighter.rank.rare', color: 0x3aa0ff },
+  legendary: { name: 'fighter.rank.legendary', color: 0xffb020 },
+  ultra: { name: 'fighter.rank.ultra', color: 0xff3ea5 },
 };
 const LEVEL_NAMES: Record<LevelId, MessageKey> = {
   easy: 'skate.level.easy',
@@ -112,7 +124,7 @@ type Text = Phaser.GameObjects.Text;
 const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 const nameOf = (id: FighterId): string => `${ICONS[id]} ${t(NAMES[id])}`;
 /** 10,000 rather than 10000. */
-const num = (n: number): string => n.toLocaleString(getLocale());
+const num = (n: number, short = false): string => n.toLocaleString(getLocale(), short ? { notation: 'compact' } : undefined);
 
 
 export class FighterHeroesScene extends Phaser.Scene {
@@ -272,8 +284,8 @@ export class FighterHeroesScene extends Phaser.Scene {
     const face = this.add.graphics();
     face.fillStyle(fill, 0.92).fillRoundedRect(x - w / 2, y - h / 2, w, h, 14);
     face.lineStyle(3, edge, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 14);
-    const text = this.text(15, HUB_INK).setOrigin(0.5).setPosition(x, y).setText(label);
-    if (text.width > w - 10) text.setScale((w - 10) / text.width);
+    const text = this.text(15, HUB_INK).setOrigin(0.5).setPosition(x, y).setWordWrapWidth(w - 6).setText(label);
+    text.setScale(Math.min(1, (w - 10) / text.width, (h - 4) / text.height));
     const hit = this.add.rectangle(x, y, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
     const click = pressedClick(onClick);
     hit.on('pointerdown', click.down).on('pointerout', click.out).on('pointerup', click.up);
@@ -300,32 +312,40 @@ export class FighterHeroesScene extends Phaser.Scene {
     const title = words(Math.max(24, Math.min(46, vw * 0.06)), HUB_INK, t('hub.fighter.title').toLocaleUpperCase(), vw / 2, wide ? 6 : 42, vw);
     const score = words(14, HUB_GOLD, t('fighter.points', { points: num(this.progress.points) }), vw / 2, title.y + title.height, vw - 24);
 
-    // The eight fighters along the bottom: one row, or two on a tall screen.
-    const cols = wide ? 8 : 4;
+    // The ten fighters along the bottom: one row where there is room, else two.
+    const cols = wide && vw >= 900 ? 10 : 5;
     const gapPx = 8;
     const tileW = Math.min(150, (vw - 24 - (cols - 1) * gapPx) / cols);
     const tileH = Math.max(48, Math.min(62, vh * 0.12));
-    const levelH = 50;
     const rows = FIGHTER_IDS.length / cols;
-    const bottom = vh - 14 - (wide ? 0 : levelH + 14);
+    const bottom = vh - 14 - (wide ? 0 : 50 + 14);
+    const tilesTop = bottom - rows * (tileH + gapPx) + gapPx;
+    const scoreEnd = score.y + score.height;
+    // Beside the fighter the three levels share the height there is.
+    const levelH = wide ? Math.min(50, (tilesTop - scoreEnd - 32) / 3) : 50;
     for (const [i, id] of FIGHTER_IDS.entries()) {
       const col = i % cols;
       const row = Math.floor(i / cols);
       const x = vw / 2 + (col - (cols - 1) / 2) * (tileW + gapPx);
       const y = bottom - tileH / 2 - (rows - 1 - row) * (tileH + gapPx);
-      const label = `${owns(this.progress, id) ? ICONS[id] : `🔒 ${num(priceOf(id))}`}\n${t(NAMES[id])}`;
-      this.key(x, y, tileW, tileH, label, id === this.me ? 0x2b4a74 : 0x12253c, id === this.me ? 0xffffff : COLORS[id], () => this.pick(id));
+      const label = `${owns(this.progress, id) ? ICONS[id] : `🔒\u00a0${num(priceOf(id), !wide)}`}\n${t(NAMES[id])}`;
+      this.key(x, y, tileW, tileH, label, id === this.me ? 0x2b4a74 : 0x12253c, id === this.me ? 0xffffff : RANKS[FIGHTERS[id].rank].color, () => this.pick(id));
     }
 
     // Who this is: at the left on a wide screen, under the title on a tall one.
-    const tilesTop = bottom - rows * (tileH + gapPx) + gapPx;
-    const middle = (score.y + score.height + tilesTop) / 2;
+    const middle = (scoreEnd + tilesTop) / 2;
     const infoW = wide ? vw * 0.27 : vw - 32;
     const infoX = wide ? 16 + infoW / 2 : vw / 2;
     const name = words(26, css(COLORS[this.me]), t(NAMES[this.me]).toLocaleUpperCase(), infoX, 0, infoW);
     const about = words(14, HUB_INK, t(ABOUT[this.me]), infoX, 0, infoW);
-    name.setY(wide ? middle - (name.height + about.height) / 2 : score.y + score.height + 8);
-    about.setY(name.y + name.height);
+    const { name: rankName, color: rankColor } = RANKS[FIGHTERS[this.me].rank];
+    const rank = words(13, css(rankColor), t(rankName), infoX, 0, infoW);
+    // On a very low screen the words shrink rather than run over the buttons.
+    const infoH = name.height + rank.height + about.height - 4;
+    const fit = wide ? Math.min(1, (tilesTop - scoreEnd - 4) / infoH) : 1;
+    name.setScale(fit).setY(wide ? middle - (infoH * fit) / 2 : scoreEnd + 4);
+    rank.setScale(fit).setY(name.y + (name.height - 4) * fit);
+    about.setScale(fit).setY(rank.y + rank.height * fit);
     const above = wide ? score : about;
     this.stage = { top: (above.y + above.height) / vh, bottom: tilesTop / vh };
 
@@ -347,7 +367,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     for (const [i, level] of LEVEL_IDS.entries()) {
       const x = wide ? vw - 16 - levelW / 2 : vw / 2 + (i - 1) * (levelW + gapPx);
       const y = wide ? middle + (i - 1) * (levelH + 10) : vh - 14 - levelH / 2;
-      this.key(x, y, levelW, levelH, `${t(LEVEL_NAMES[level])}  ★ ${WIN_POINTS[level]}`, 0x1c7a4d, 0x4dedc4, () => this.startFight(level));
+      this.key(x, y, levelW, levelH, `${t(LEVEL_NAMES[level])}  ★\u00a0${WIN_POINTS[level]}`, 0x1c7a4d, 0x4dedc4, () => this.startFight(level));
     }
   }
 

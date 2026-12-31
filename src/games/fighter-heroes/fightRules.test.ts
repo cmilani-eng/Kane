@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ARENA_R,
   BREAK_FREE,
   CARRY_TIME,
   ELEMENT_IDS,
@@ -50,15 +51,22 @@ function facing(left: FighterId, right: FighterId, apart = 1.4): Match {
 const kinds = (events: FightEvent[]): string[] => events.map((e) => e.kind);
 
 describe('the fighters', () => {
-  it('has the five elements, then Zombie, Dragon and Kung-Fu', () => {
-    expect(FIGHTER_IDS).toEqual(['fire', 'water', 'giant', 'earth', 'nebula', 'zombie', 'dragon', 'kungfu']);
+  it('has ten, each with a rank', () => {
+    expect(FIGHTER_IDS.map((id) => [id, FIGHTERS[id].rank])).toEqual([
+      ...ELEMENT_IDS.map((id) => [id, 'common']),
+      ['zombie', 'uncommon'],
+      ['dragon', 'uncommon'],
+      ['kungfu', 'rare'],
+      ['ghost', 'legendary'],
+      ['blackhole', 'ultra'],
+    ]);
   });
 
-  it('makes Kung-Fu quicker and stronger than everyone, with a stronger special', () => {
+  it('makes Kung-Fu quicker and stronger than every common and uncommon fighter, with a stronger special', () => {
     const { kungfu } = FIGHTERS;
     for (const id of FIGHTER_IDS) {
-      if (id === 'kungfu') continue;
       const it = FIGHTERS[id];
+      if (it.rank !== 'common' && it.rank !== 'uncommon') continue;
       expect(kungfu.speed).toBeGreaterThan(it.speed);
       expect(kungfu.power).toBeGreaterThan(it.power);
       expect(kungfu.special).toBeGreaterThan(it.special);
@@ -196,7 +204,7 @@ describe('specials', () => {
     expect(m.fighters[0].energy).toBeLessThan(FULL_ENERGY);
   });
 
-  it.each(['fire', 'water', 'earth', 'nebula', 'zombie', 'dragon'] as const)('%s has one that can be stepped away from', (id) => {
+  it.each(['fire', 'water', 'earth', 'nebula', 'zombie', 'dragon', 'blackhole'] as const)('%s has one that can be stepped away from', (id) => {
     const m = facing(id, 'kungfu', 4.5);
     m.fighters[0].energy = FULL_ENERGY;
     run(m, 3, press('special'), STILL);
@@ -232,6 +240,37 @@ describe('specials', () => {
       run(m, 5, press('special'));
       expect(m.fighters[0].hp).toBeCloseTo(after);
     }
+  });
+
+  it('lets even the slow Giant walk away from the scare of the ghost', () => {
+    const m = facing('ghost', 'giant', 4);
+    m.fighters[0].energy = FULL_ENERGY;
+    run(m, SPECIALS.ghost.cast + 0.05, press('special'));
+    expect(m.fighters[0].x).toBeGreaterThan(m.fighters[1].x);
+    run(m, 1, STILL, { x: -1, z: 0, press: [] }, true);
+    expect(m.fighters[1].hp).toBe(FIGHTERS.giant.health);
+  });
+
+  it('lets nothing touch a ghost that has vanished, and brings it back behind them', () => {
+    const m = facing('ghost', 'fire', 1.6);
+    m.fighters[0].energy = FULL_ENERGY;
+    run(m, 0.45, press('special'), press('punch'));
+    expect(m.fighters[0].hp).toBe(FIGHTERS.ghost.health);
+    expect(m.fighters[0].x).toBeLessThan(m.fighters[1].x);
+    run(m, 0.1);
+    expect(m.fighters[0].x).toBeGreaterThan(m.fighters[1].x);
+  });
+
+  it('brings the ghost back in front, looking at them, when their back is to the edge', () => {
+    const m = facing('ghost', 'fire', 1.6);
+    const [ghost, foe] = m.fighters;
+    ghost.energy = FULL_ENERGY;
+    ghost.x = ARENA_R - 1.6;
+    foe.x = ARENA_R;
+    run(m, SPECIALS.ghost.cast + 0.1, press('special'));
+    expect(ghost.x).toBeLessThan(foe.x);
+    expect(Math.hypot(ghost.x, ghost.z)).toBeLessThanOrEqual(ARENA_R);
+    expect(Math.sin(ghost.face)).toBeCloseTo(1);
   });
 
   it('does not make up for the beats of a breath or a cloud that they were out of', () => {
@@ -293,9 +332,9 @@ describe('rounds', () => {
 describe('points', () => {
   const has = (points: number, ...bought: FighterId[]): Progress => ({ points, bought });
 
-  it('sells Zombie for 8,000, Dragon for 9,000 and Kung-Fu for 10,000, and gives the elements away', () => {
+  it('sells five, dearer with every rank, and gives the elements away', () => {
     for (const id of ELEMENT_IDS) expect(owns(has(0), id)).toBe(true);
-    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000]] as const) {
+    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000], ['ghost', 12000], ['blackhole', 15000]] as const) {
       expect(priceOf(id)).toBe(price);
       expect(buy(has(price - 1), id)).toEqual(has(price - 1));
       expect(buy(has(price + 50), id)).toEqual(has(50, id));
@@ -303,7 +342,7 @@ describe('points', () => {
   });
 
   it('unlocks nobody until they are bought, however many points there are', () => {
-    for (const id of ['zombie', 'dragon', 'kungfu'] as const) expect(owns(has(1e6), id)).toBe(false);
+    for (const id of FIGHTER_IDS.slice(5)) expect(owns(has(1e6), id)).toBe(false);
   });
 
   it('never charges twice, or for a fighter who is free', () => {
@@ -315,7 +354,7 @@ describe('points', () => {
 
   it('never picks the player, or anyone still locked, as the one to fight', () => {
     for (let r = 0; r < 1; r += 0.05) {
-      expect(['fire', 'zombie', 'dragon', 'kungfu']).not.toContain(pickFoe('fire', has(1e6), () => r));
+      expect(['fire', ...FIGHTER_IDS.slice(5)]).not.toContain(pickFoe('fire', has(1e6), () => r));
       expect(['fire', 'zombie', 'dragon']).not.toContain(pickFoe('fire', has(0, 'kungfu'), () => r));
     }
     expect(pickFoe('fire', has(0, 'kungfu'), () => 0.99)).toBe('kungfu');

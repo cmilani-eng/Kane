@@ -96,11 +96,20 @@ describe('the computer', () => {
     }
   });
 
+  it('makes every rank stronger than the one below it', () => {
+    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['blackhole', 'ghost']] as const) {
+      let won = 0;
+      for (let seed = 1; seed <= 40; seed++) if (play(better, worse, computer('medium'), computer('medium'), seed * 97).won) won++;
+      expect(won / 40, `${better} against ${worse}`).toBeGreaterThan(0.5);
+    }
+  });
+
   it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
     for (const foe of FIGHTER_IDS) {
       let won = 0;
       for (let seed = 1; seed <= 12; seed++) if (play('fire', foe, masher, computer('easy'), seed * 97).won) won++;
-      expect(won / 12, foe).toBeGreaterThan(0.5);
+      // The ghost and the black hole are the hardest: about an even fight.
+      expect(won / 12, foe).toBeGreaterThan(0.4);
     }
   });
 

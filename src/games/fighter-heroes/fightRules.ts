@@ -13,10 +13,14 @@
 
 export const ELEMENT_IDS = ['fire', 'water', 'giant', 'earth', 'nebula'] as const;
 /** The elements, then the ones to buy, cheapest first. */
-export const FIGHTER_IDS = [...ELEMENT_IDS, 'zombie', 'dragon', 'kungfu'] as const;
+export const FIGHTER_IDS = [...ELEMENT_IDS, 'zombie', 'dragon', 'kungfu', 'ghost', 'blackhole'] as const;
 export type FighterId = (typeof FIGHTER_IDS)[number];
 
+/** How special a fighter is, from the plainest up. */
+export type Rank = 'common' | 'uncommon' | 'rare' | 'legendary' | 'ultra';
+
 export interface FighterSpec {
+  readonly rank: Rank;
   readonly health: number;
   /** Multiplies the damage of punches, kicks and throws. */
   readonly power: number;
@@ -31,16 +35,18 @@ export interface FighterSpec {
   readonly heavy?: boolean;
 }
 
-/** Kung-Fu is the last prize: the quickest and strongest of all, with the strongest special (see the test). */
+/** Every rank above the elements is stronger than the one below it (see the tests). */
 export const FIGHTERS: Record<FighterId, FighterSpec> = {
-  fire: { health: 100, power: 1.08, speed: 1.05, reach: 1, special: 26, jumps: false },
-  water: { health: 100, power: 1, speed: 1.08, reach: 1, special: 20, jumps: false },
-  giant: { health: 150, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false, heavy: true },
-  earth: { health: 100, power: 1.1, speed: 0.96, reach: 1.05, special: 28, jumps: false },
-  nebula: { health: 100, power: 0.96, speed: 1.12, reach: 1.05, special: 25, jumps: false },
-  zombie: { health: 125, power: 1.2, speed: 0.92, reach: 1.05, special: 30, jumps: false },
-  dragon: { health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false },
-  kungfu: { health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
+  fire: { rank: 'common', health: 100, power: 1.08, speed: 1.05, reach: 1, special: 26, jumps: false },
+  water: { rank: 'common', health: 100, power: 1, speed: 1.08, reach: 1, special: 20, jumps: false },
+  giant: { rank: 'common', health: 150, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false, heavy: true },
+  earth: { rank: 'common', health: 100, power: 1.1, speed: 0.96, reach: 1.05, special: 28, jumps: false },
+  nebula: { rank: 'common', health: 100, power: 0.96, speed: 1.12, reach: 1.05, special: 25, jumps: false },
+  zombie: { rank: 'uncommon', health: 125, power: 1.2, speed: 0.92, reach: 1.05, special: 30, jumps: false },
+  dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false },
+  kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
+  ghost: { rank: 'legendary', health: 125, power: 1.65, speed: 1.3, reach: 1.1, special: 42, jumps: false },
+  blackhole: { rank: 'ultra', health: 145, power: 1.85, speed: 1.25, reach: 1.2, special: 46, jumps: false },
 };
 
 export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump';
@@ -144,7 +150,7 @@ export interface Fighter {
 
 /** A special that has left its fighter. `dx`, `dz` is the way it was sent. */
 export interface Blast {
-  readonly kind: Exclude<FighterId, 'kungfu'>;
+  readonly kind: Exclude<FighterId, 'kungfu' | 'ghost'>;
   readonly owner: 0 | 1;
   x: number;
   z: number;
@@ -164,6 +170,8 @@ export const SPECIALS: Record<FighterId, { readonly cast: number; readonly len: 
   zombie: { cast: 0.4, len: 0.8, lasts: 3.2 },
   dragon: { cast: 0.35, len: 1.4, lasts: 1 },
   kungfu: { cast: 0.15, len: 1.3, lasts: 0 },
+  ghost: { cast: 0.5, len: 1.3, lasts: 0 },
+  blackhole: { cast: 0.4, len: 1.8, lasts: 1.6 },
 };
 /** Seconds between the ground cracking and the rocks coming up: the time to step away. */
 export const EARTH_DELAY = 0.5;
@@ -179,6 +187,13 @@ const BREATH_TICKS = 5;
 export const CLOUD_R = 1.3;
 const CLOUD_SPEED = 2.4;
 const CLOUD_TICKS = 6;
+/** The ghost's scare: how long after it turns up behind them, and how near they have to be. */
+export const SCARE_DELAY = 0.45;
+const SCARE_R = 1.8;
+/** The black hole's collapse: how long it drags them in, how hard, and how far the burst goes. */
+export const NOVA_DELAY = 1.1;
+export const NOVA_R = 2.8;
+const NOVA_PULL = 2.6;
 const RUSH_HITS = 6;
 
 export type Phase = 'ready' | 'fight' | 'over' | 'done';
@@ -252,9 +267,12 @@ function enter(f: Fighter, state: State, len = 0): void {
   f.landed = 0;
 }
 
+/** A ghost is nowhere at all from the start of its special until it turns up behind the other one. */
+export const vanished = (f: Fighter): boolean => f.id === 'ghost' && f.state === 'special' && f.t < SPECIALS.ghost.cast;
+
 /** Can anything hit them just now? */
 function open(f: Fighter): boolean {
-  return f.safe <= 0 && f.y <= HIGH && f.state !== 'held' && f.state !== 'thrown' && f.state !== 'down';
+  return f.safe <= 0 && !vanished(f) && f.y <= HIGH && f.state !== 'held' && f.state !== 'thrown' && f.state !== 'down';
 }
 
 /** A carrier lets go: the carried fighter stands up beside them. */
@@ -393,13 +411,29 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
   strike(m, i, { damage: move.damage * power, stun: kick ? 0.42 : 0.3, push: kick ? 5 : 2.2 }, events);
 }
 
-/** The special leaves its fighter, or, for Kung-Fu, carries them into the other one. */
+/** The special leaves its fighter, or, for Kung-Fu and the ghost, carries them to the other one. */
 function special(m: Match, i: 0 | 1, dt: number, events: FightEvent[]): void {
   const f = m.fighters[i];
   const foe = m.fighters[other(i)];
   const { cast, len } = SPECIALS[f.id];
   if (f.state !== 'special' || f.t < cast) return;
   const ahead = facing(f);
+  if (f.id === 'ghost') {
+    if (f.landed === 0) {
+      f.landed = 1;
+      // Behind them, or in front when their back is to the edge.
+      const look = facing(foe);
+      const room = Math.hypot(foe.x - look.x * BODY, foe.z - look.z * BODY) <= ARENA_R;
+      const side = room ? -BODY : BODY;
+      f.x = foe.x + look.x * side;
+      f.z = foe.z + look.z * side;
+      f.face = room ? foe.face : foe.face + Math.PI;
+    } else if (f.landed === 1 && f.t >= cast + SCARE_DELAY) {
+      f.landed = 2;
+      if (open(foe) && gap(f, foe) < SCARE_R) strike(m, i, { damage: FIGHTERS.ghost.special, push: 8, floor: true }, events);
+    }
+    return;
+  }
   if (f.id !== 'kungfu') {
     if (f.landed > 0) return;
     f.landed = 1;
@@ -438,6 +472,11 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
   const dz = foe.z - b.z;
   const d = Math.hypot(dx, dz);
   const can = b.hits === 0 && open(foe);
+  const drag = (pull: number): void => {
+    if (d <= 0.2) return;
+    foe.x -= (dx / d) * pull * dt;
+    foe.z -= (dz / d) * pull * dt;
+  };
   /** One of `ticks` even beats of a blast that hurts bit by bit; a beat they were out of is gone. */
   const beat = (ticks: number): boolean => {
     const every = SPECIALS[b.kind].lasts / (ticks + 1);
@@ -470,6 +509,14 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
       b.hits = 1;
       strike(m, b.owner, { damage, push: 2, floor: true }, events);
     }
+  } else if (b.kind === 'blackhole') {
+    // It drags them in from anywhere, then bursts: whoever walks away in time is out of it.
+    if (b.t < NOVA_DELAY) {
+      if (open(foe)) drag(NOVA_PULL);
+    } else if (can && b.t < NOVA_DELAY + 0.2 && d < NOVA_R) {
+      b.hits = 1;
+      strike(m, b.owner, { damage, push: 12, floor: true }, events);
+    }
   } else if (b.kind === 'dragon') {
     // The flame goes where the dragon faced when it began, so a step aside is a step out of it.
     const along = dx * b.dx + dz * b.dz;
@@ -490,12 +537,9 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
       events.push({ kind: 'hit', who: other(b.owner) });
     }
   } else {
-    // The black hole drags them in and wears them down while they are near it.
+    // Nebula's little black hole drags them in and wears them down while they are near it.
     if (!open(foe)) return;
-    if (d < 5 && d > 0.2) {
-      foe.x -= (dx / d) * HOLE_PULL * dt;
-      foe.z -= (dz / d) * HOLE_PULL * dt;
-    }
+    if (d < 5) drag(HOLE_PULL);
     if (d < HOLE_R && beat(HOLE_TICKS)) {
       b.hits++;
       drain(foe, damage / HOLE_TICKS);
@@ -683,7 +727,7 @@ export type LevelId = (typeof LEVEL_IDS)[number];
 export const WIN_POINTS: Record<LevelId, number> = { easy: 100, medium: 150, hard: 200 };
 export const LOSS_POINTS = 25;
 /** What a fighter costs in points; the ones not here are free. */
-const PRICES: Partial<Record<FighterId, number>> = { zombie: 8000, dragon: 9000, kungfu: 10000 };
+const PRICES: Partial<Record<FighterId, number>> = { zombie: 8000, dragon: 9000, kungfu: 10000, ghost: 12000, blackhole: 15000 };
 export const priceOf = (id: FighterId): number => PRICES[id] ?? 0;
 
 export interface Progress {

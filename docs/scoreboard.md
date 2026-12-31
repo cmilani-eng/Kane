@@ -27,7 +27,7 @@ Counted: only the live site (`kane.games`, `kane-rts-game.web.app`, `kane-rts-ga
 | Zombie Run | A wave run that starts. The practice range does not count. | None | The furthest wave and best score are kept on the device. A site-wide top score would need new rules. |
 | On the Run | A run that starts, in any of the three getaways. | None | The best score for each getaway is kept on the device. A site-wide top score would need new rules. |
 | Horror Hub | A story that starts, and each new try. | None | A story is escaped or not: there is no score. |
-| Fighter Heroes | A fight that starts, at any level, including "Fight again". | None | Points buy Zombie, Dragon and Kung-Fu, and grow with every fight. They are kept on the device. |
+| Fighter Heroes | A fight that starts, at any level, including "Fight again". | None | Points buy the other fighters and grow with every fight. They are kept on the device. |
 | Movie Animator | Starting the studio once per visit to the game. | None | Free creation. Posted movies go to the shared board: see [movie-board.md](movie-board.md). |
 
 Measures that could be added later, if the owner wants them (each needs new code and a rules change): fastest KANE victory for each difficulty, fastest Angel on each Blob map, fewest moves to checkmate the Hard computer.
