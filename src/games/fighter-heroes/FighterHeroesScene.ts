@@ -92,6 +92,7 @@ const SOUNDS: Partial<Record<FightEvent['kind'], SfxKey>> = {
   hit: 'attack',
   parry: 'build',
   grab: 'select',
+  heavy: 'build',
   free: 'select',
   special: 'ability',
   jump: 'ui',
@@ -111,6 +112,8 @@ export class FighterHeroesScene extends Phaser.Scene {
   private me: FighterId = 'fire';
   private level: LevelId = 'easy';
   private points = 0;
+  /** Until when "too heavy" shows, after a try at picking up the Giant. */
+  private heavyUntil = 0;
   private match: Match | null = null;
   private brain: Brain = createBrain();
   /** Time not yet spent on fixed steps, in seconds. */
@@ -463,6 +466,9 @@ export class FighterHeroesScene extends Phaser.Scene {
       this.world?.jolt(event.big ? 0.32 : 0.07);
     } else if (event.kind === 'parry') {
       this.world?.burstAt(f, 0xffffff, 16);
+    } else if (event.kind === 'heavy') {
+      this.world?.burstAt(f, COLORS[f.id], 10);
+      if (event.who === 1) this.heavyUntil = this.time.now + 1200;
     } else if (event.kind === 'special') {
       this.world?.burstAt(f, COLORS[f.id], 24);
     } else if (event.kind === 'ko') {
@@ -511,7 +517,16 @@ export class FighterHeroesScene extends Phaser.Scene {
             : t('fighter.ko');
     big?.setVisible(words !== '').setText(words);
     const me = m.fighters[0];
-    const tip = m.phase !== 'fight' ? '' : me.state === 'held' ? t('fighter.breakFree') : me.energy >= FULL_ENERGY ? t('fighter.special') : '';
+    const tip =
+      m.phase !== 'fight'
+        ? ''
+        : me.state === 'held'
+          ? t('fighter.breakFree')
+          : this.time.now < this.heavyUntil
+            ? t('fighter.tooHeavy')
+            : me.energy >= FULL_ENERGY
+              ? t('fighter.special')
+              : '';
     small?.setVisible(tip !== '').setText(tip);
     for (const text of this.names) text.setVisible(true);
     this.pauseKey?.setVisible(this.phase === 'playing');

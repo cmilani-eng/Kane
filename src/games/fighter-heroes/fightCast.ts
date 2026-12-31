@@ -138,10 +138,9 @@ function hairFor(id: FighterId, live: Live[]): THREE.Object3D[] {
       return [cap, tail, ring];
     }
     case 'kungfu': {
-      // Black hair in a topknot, and a red headband and its two tails.
+      // Short black hair, and a red headband with its two loose ends.
       const cap = mesh(new THREE.SphereGeometry(r * 1.07, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), toon(hair), 0, r * 0.1, -0.03);
       cap.rotation.x = -0.3;
-      const knot = lined(mesh(new THREE.SphereGeometry(0.12, 14, 12), toon(hair), 0, r * 1.32, -0.08));
       const band = mesh(new THREE.TorusGeometry(r * 1.05, 0.045, 8, 28), toon(0xe23d4a), 0, r * 0.4, 0);
       band.rotation.x = Math.PI / 2;
       const tails = [-1, 1].map((side) => {
@@ -151,7 +150,7 @@ function hairFor(id: FighterId, live: Live[]): THREE.Object3D[] {
         tail.rotation.set(0.7, 0, side * 0.25);
         return tail;
       });
-      return [cap, knot, band, ...tails];
+      return [cap, band, ...tails];
     }
   }
 }

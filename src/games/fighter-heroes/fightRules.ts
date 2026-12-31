@@ -4,7 +4,7 @@
  * on by one tick. A fight is the first to two rounds.
  *
  * Each move beats another: a punch or kick stops a carry, a parry stops a punch or kick, and a
- * carry picks up someone who is parrying. A special needs full energy, which comes from giving and
+ * carry picks up someone who is parrying, unless it is the Giant. A special needs full energy, which comes from giving and
  * taking hits; it cannot be parried, but all of them can be dodged.
  *
  * Called by: ./FighterHeroesScene.ts, ./fightWorld.ts, ./fightAi.ts
@@ -26,13 +26,15 @@ export interface FighterSpec {
   /** What their special takes off if all of it lands. */
   readonly special: number;
   readonly jumps: boolean;
+  /** Too heavy for anyone to pick up. */
+  readonly heavy?: boolean;
 }
 
-/** Kung-Fu is the prize: ahead of every element in every column but reach (see the test). */
+/** Kung-Fu is the prize: ahead of every element in every number but reach (see the test). */
 export const FIGHTERS: Record<FighterId, FighterSpec> = {
   fire: { health: 100, power: 1.08, speed: 1.05, reach: 1, special: 26, jumps: false },
   water: { health: 100, power: 1, speed: 1.08, reach: 1, special: 20, jumps: false },
-  giant: { health: 100, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false },
+  giant: { health: 100, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false, heavy: true },
   earth: { health: 100, power: 1.1, speed: 0.96, reach: 1.05, special: 28, jumps: false },
   nebula: { health: 100, power: 0.96, speed: 1.12, reach: 1.05, special: 25, jumps: false },
   kungfu: { health: 110, power: 1.3, speed: 1.25, reach: 1.05, special: 36, jumps: true },
@@ -182,8 +184,8 @@ export interface Match {
 
 export type FightEvent =
   | { readonly kind: 'fight' | 'round' | 'done' }
-  /** `who` was hit, parried a hit, was picked up, broke free, or fell for good. */
-  | { readonly kind: 'hit' | 'parry' | 'grab' | 'free' | 'ko'; readonly who: 0 | 1; readonly big?: boolean }
+  /** `who` was hit, parried a hit, was picked up, was too heavy for it, broke free, or fell for good. */
+  | { readonly kind: 'hit' | 'parry' | 'grab' | 'heavy' | 'free' | 'ko'; readonly who: 0 | 1; readonly big?: boolean }
   /** `who` swung at something, used a special or jumped. */
   | { readonly kind: 'swing' | 'special' | 'jump'; readonly who: 0 | 1 };
 
@@ -354,6 +356,10 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
     // Nobody can be picked up in the air, mid-special or while still reeling from a hit.
     if (foe.y > 0 || foe.state === 'special' || foe.state === 'hurt') return;
     f.landed = 1;
+    if (FIGHTERS[foe.id].heavy) {
+      events.push({ kind: 'heavy', who: other(i) });
+      return;
+    }
     enter(f, 'carry', CARRY_TIME);
     enter(foe, 'held');
     foe.struggle = 0;

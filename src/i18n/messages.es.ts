@@ -2097,7 +2097,7 @@ export const es = {
   'fighter.name.kungfu': 'Kung-Fu',
   'fighter.about.fire': 'Especial: Bola de fuego. Vuela recta y sigue quemando.',
   'fighter.about.water': 'Especial: Maremoto. Arrastra al rival y te cura.',
-  'fighter.about.giant': 'Especial: Megapisotón. Una onda de choque alrededor. Lento pero fuerte.',
+  'fighter.about.giant': 'Especial: Megapisotón. Una onda de choque alrededor. Lento pero fuerte, ¡y pesa demasiado para cargarlo!',
   'fighter.about.earth': 'Especial: Púas de roca. Brotan bajo los pies del rival.',
   'fighter.about.nebula': 'Especial: Agujero negro. Atrae al rival y lo desgasta.',
   'fighter.about.kungfu': 'Especial: Furia del dragón. El maestro: más rápido, más fuerte, más resistente y el único que puede saltar.',
@@ -2110,7 +2110,7 @@ export const es = {
   'fighter.controls':
     'Flechas: moverse · P puño · K patada · C cargar y lanzar · A bloqueo · S especial · J salto (solo Kung-Fu) · Esc pausa',
   'fighter.how':
-    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando: pulsa otra vez para lanzarlo. Los golpes llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
+    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
   'fighter.points': '★ {points} puntos · Kung-Fu desbloqueado',
   'fighter.toUnlock': '★ {points} / {goal} puntos para desbloquear a Kung-Fu',
   'fighter.locked': 'Gana peleas para llegar a {goal} puntos y desbloquear a Kung-Fu',
@@ -2122,6 +2122,7 @@ export const es = {
   'fighter.draw': '¡EMPATE!',
   'fighter.special': '★ ¡ESPECIAL LISTO! ★',
   'fighter.breakFree': '¡Pulsa rápido cualquier ataque para soltarte!',
+  'fighter.tooHeavy': '¡PESA DEMASIADO!',
   'fighter.won': '¡GANASTE!',
   'fighter.lost': 'PERDISTE',
   'fighter.earned': '+{n} puntos',
