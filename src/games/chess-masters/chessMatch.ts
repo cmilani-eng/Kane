@@ -33,7 +33,7 @@ import {
   type Stock,
 } from './chessCore';
 import { nextRandom } from './chessRandom';
-import { ATTACK_UPGRADES, applyAction, birthSquare, findLegalAction, isDeadMaterial, isInCheck, positionKey, positionStatus } from './chessRules';
+import { ATTACK_UPGRADES, applyAction, birthSquare, bombSquares, findLegalAction, isDeadMaterial, isInCheck, positionKey, positionStatus } from './chessRules';
 
 export const MODES = ['classic', 'powerup', 'upgrades', 'blitz'] as const;
 export type Mode = (typeof MODES)[number];
@@ -158,9 +158,13 @@ function spawnPickup(pos: Position, rng: number): { pos: Position; rng: number; 
 
 const spawnDue = (turns: number): boolean => turns >= SPAWN_FIRST_TURN && (turns - SPAWN_FIRST_TURN) % SPAWN_EVERY === 0;
 
-/** What an action captures, if anything. */
+/** What an action captures, if anything; for a Bomb, the biggest enemy piece it destroys. */
 function victimOf(pos: Position, action: Action): PieceType | null {
   if (action.type === 'sniper') return PAWN;
+  if (action.type === 'bomb') {
+    const enemies = bombSquares(pos, action.target).filter((square) => colorOf(pos.board[square]!) !== pos.turn);
+    return (Math.max(0, ...enemies.map((square) => typeOf(pos.board[square]!))) || null) as PieceType | null;
+  }
   if (action.type !== 'move') return null;
   if (action.flag === 'ep') return PAWN;
   const target = pos.board[action.to]!;
@@ -186,7 +190,12 @@ export function playAction(match: Match, wanted: Action): { match: Match; report
   const turnEnded = pos.turn !== side;
   const check = isInCheck(pos, otherColor(side));
   const captured: Match['captured'] = [[...match.captured[0]], [...match.captured[1]]];
-  if (victim) captured[side].push(victim);
+  if (action.type === 'bomb') {
+    for (const square of bombSquares(before, action.target)) {
+      const piece = before.board[square]!;
+      captured[otherColor(colorOf(piece))].push(typeOf(piece));
+    }
+  } else if (victim) captured[side].push(victim);
   if (blasted) captured[otherColor(side)].push(blasted);
 
   let { rng, turns, seen } = match;

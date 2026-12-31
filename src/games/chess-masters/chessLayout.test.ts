@@ -20,7 +20,7 @@ const overlap = (a: Rect, b: Rect): boolean =>
 
 describe('chessLayout', () => {
   it.each(SCREENS)('fits a %s (%i x %i)', (_name, width, height) => {
-    for (const powers of [0, 4, 8]) {
+    for (const powers of [0, 4, 8, 12]) {
       for (const hasChat of [false, true]) {
         const layout = chessLayout(width, height, powers, hasChat);
         const parts = [
@@ -60,7 +60,7 @@ describe('chessLayout', () => {
 
   it('keeps room under the buttons on a phone for what the tapped piece does', () => {
     for (const [width, height] of [[375, 812], [375, 667], [390, 700]] as const) {
-      for (const powers of [0, 4, 8]) expect(chessLayout(width, height, powers).info.h).toBeGreaterThanOrEqual(40);
+      for (const powers of [0, 4, 8, 12]) expect(chessLayout(width, height, powers).info.h).toBeGreaterThanOrEqual(40);
     }
   });
 

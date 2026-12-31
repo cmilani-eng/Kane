@@ -224,9 +224,11 @@ export class ChessHud {
       right = box.x - 8;
     }
     const orb = big ? 28 : 22;
+    // Many kinds overlap, to leave half the card for the name and the captures.
+    const orbStep = Math.min(orb - 1, (rect.w * 0.45) / Math.max(1, view.held.length));
     for (let i = view.held.length - 1; i >= 0; i--) {
       root.add(this.scene.add.image(right - orb / 2, rect.y + rect.h / 2, orbKey(view.held[i]!)).setDisplaySize(orb, orb));
-      right -= orb - 1;
+      right -= orbStep;
     }
 
     const left = rect.x + 16 + avatar + 8;
@@ -309,7 +311,7 @@ export class ChessHud {
   private tray(root: Phaser.GameObjects.Container, rect: Rect, items: readonly TrayView[]): void {
     const many = items.length > TRAY_COLUMNS;
     const grid = rect.h >= 84 && !many;
-    const columns = grid ? 2 : TRAY_COLUMNS;
+    const columns = grid ? 2 : Math.max(TRAY_COLUMNS, Math.ceil(items.length / 2));
     const rows = grid || many ? 2 : 1;
     const gap = 6;
     const w = (rect.w - gap * (columns - 1)) / columns;
@@ -329,9 +331,11 @@ export class ChessHud {
         parts.push(label);
       } else {
         const icon = Math.min(26, h * 0.54);
-        parts.push(this.scene.add.image(box.x + w / 2 - 10, box.y + 3 + icon / 2, orbKey(item.kind)).setDisplaySize(icon, icon));
-        parts.push(this.text(box.x + w / 2 + 6, box.y + 3 + icon / 2, count, 12, HUB_INK, '900').setOrigin(0, 0.5));
-        const label = this.text(box.x + w / 2, box.y + h - 3, item.label, 10, HUB_INK, '800').setOrigin(0.5, 1);
+        // A narrow button has no room for a readable name, so the count goes there; a tap still says what it is.
+        const named = w >= 48;
+        parts.push(this.scene.add.image(box.x + w / 2 - (named ? 10 : 0), box.y + 3 + icon / 2, orbKey(item.kind)).setDisplaySize(icon, icon));
+        if (named) parts.push(this.text(box.x + w / 2 + 6, box.y + 3 + icon / 2, count, 12, HUB_INK, '900').setOrigin(0, 0.5));
+        const label = this.text(box.x + w / 2, box.y + h - 3, named ? item.label : count, 10, HUB_INK, '800').setOrigin(0.5, 1);
         if (label.width > w - 4) label.setScale((w - 4) / label.width);
         parts.push(label);
       }

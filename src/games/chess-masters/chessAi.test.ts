@@ -1,6 +1,6 @@
 /** The computer: only legal actions in every mode, sensible choices, and it answers in time. */
 import { describe, expect, it } from 'vitest';
-import { QUEEN, emptyInventory, emptyStock, parseFen, typeOf, type Position } from './chessCore';
+import { QUEEN, SHOP_POWERS, emptyInventory, emptyStock, parseFen, typeOf, type Position, type Stock } from './chessCore';
 import { chooseAction, powerCandidatesFor, type AiInput, type AiSettings } from './chessAi';
 import { evaluate, pieceValues } from './chessEval';
 import { MODES, createMatch, playAction, type Match } from './chessMatch';
@@ -25,7 +25,7 @@ describe('only ever legal', () => {
       for (const level of LEVELS) {
         const everything = maskOf(UPGRADE_IDS);
         // The random side brings Workshop power-ups, as a player would against the computer.
-        const brought = { shield: 3, freeze: 3, double: 3, teleport: 3, sniper: 3, recruit: 3, turncoat: 3, knighthood: 3 };
+        const brought = Object.fromEntries(SHOP_POWERS.map((kind) => [kind, 3])) as Stock;
         let match = createMatch({ mode, upgrades: [everything, everything], powers: [emptyStock(), brought], seed: 8 });
         if (mode === 'powerup') {
           const stocked = { ...emptyInventory(), shield: 1, freeze: 1, double: 1 };
