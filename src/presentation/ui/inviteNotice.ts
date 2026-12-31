@@ -64,7 +64,7 @@ export function showInviteNotice(invite: ShownInvite | null, answered?: (from: s
   const buttons = [sheetButton(t('invite.later'), SHEET_PLAIN, answer)];
   if (!tooSmall) {
     buttons.unshift(
-      sheetButton(t('hub.play'), SHEET_PRIMARY, async () => {
+      sheetButton(t('lobby.joinConfirm'), SHEET_PRIMARY, async () => {
         await answer();
         window.location.assign(inviteHref(invite));
       }),
