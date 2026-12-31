@@ -55,6 +55,7 @@ import { showCosmeticsCard } from '../../presentation/ui/cosmeticsCard';
 import { accountChipName, showDashboardPanel } from '../../presentation/ui/dashboardPanel';
 import { flags } from '../../config/flags';
 import { clearSearchParam } from '../../presentation/scenes/pickerUrl';
+import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { showLobbyCard } from '../../presentation/ui/lobbyCard';
 import { forceCloseAllMenuOverlays } from '../../presentation/ui/menuOverlays';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
@@ -119,7 +120,8 @@ export class KaneMenuScene extends Phaser.Scene {
       hideMenuGamesLink();
       hideMenuBannerStub();
     });
-    // Invited (`?join=<code>`), or the host: the picker's invite sheet has opened the lobby already.
+    placeInviteKey({ left: 12, top: 12 }, () => this.openLobby());
+    // Invited (`?join=<code>`), or the host: an invite sheet has opened the lobby already.
     const lobby = getLobbySession();
     const code = new URLSearchParams(window.location.search).get('join');
     if (code) {

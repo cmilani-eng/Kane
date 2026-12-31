@@ -1,8 +1,8 @@
 /**
  * The invite sheet: pick a friend who is online, then a game. A game with a friend lobby opens for
- * this player too, in the lobby the friend is invited to.
+ * this player too, in the lobby the friend is invited to. From inside a game it is for that game only.
  *
- * Called by: ../scenes/GamePickerScene.ts (loaded on demand: it needs Firebase)
+ * Called by: ../scenes/GamePickerScene.ts, inviteKey.ts (loaded on demand: it needs Firebase)
  */
 import { GAME_REGISTRY, type GameManifest } from '../../games/registry';
 import { t } from '../../i18n';
@@ -16,6 +16,7 @@ import {
   SHEET_HEADING,
   SHEET_NOTE,
   SHEET_PLAIN,
+  SHEET_PRIMARY,
   sheetButton,
   type HubSheet,
   type HubSheetOptions,
@@ -28,11 +29,12 @@ const FRIEND = [
   'disabled:cursor-not-allowed disabled:opacity-50',
 ].join(' ');
 
-/** `play` opens a game from the picker. */
+/** `play` opens the game, for one with a friend lobby. `here` is the game being played, if any. */
 export function showInvitePanel(
   { onClose }: HubSheetOptions,
   picked: string | null,
   play: (game: GameManifest) => void,
+  here?: GameManifest,
 ): HubSheet {
   let drawn = getFaces();
   // Friends come and go while the sheet is open.
@@ -45,10 +47,12 @@ export function showInvitePanel(
   const status = el('p', `${SHEET_NOTE} min-h-5`);
   status.setAttribute('role', 'status');
   const small = isPhoneSizedScreen(window.innerWidth, window.innerHeight);
-  const games = GAME_REGISTRY.filter((game) => !game.bigScreenOnly || !small).map((game) =>
-    sheetButton(`${game.friendLobby ? '👥 ' : ''}${t(game.title)}`, SHEET_PLAIN, () => invite(game)),
-  );
-  const list = el('div', 'flex flex-wrap gap-2');
+  const games = here
+    ? [sheetButton(t('invite.here', { game: t(here.title) }), SHEET_PRIMARY, () => invite(here))]
+    : GAME_REGISTRY.filter((game) => !game.bigScreenOnly || !small).map((game) =>
+        sheetButton(`${game.friendLobby ? '👥 ' : ''}${t(game.title)}`, SHEET_PLAIN, () => invite(game)),
+      );
+  const list = el('div', `flex flex-wrap gap-2 ${here ? 'mt-4' : ''}`);
   list.append(...games);
 
   function showFriends(): void {
@@ -116,9 +120,9 @@ export function showInvitePanel(
   sheet.content.append(
     el('h3', SHEET_HEADING, t('invite.who')),
     friends,
-    el('h3', SHEET_HEADING, t('invite.which')),
+    ...(here ? [] : [el('h3', SHEET_HEADING, t('invite.which'))]),
     list,
-    el('p', SHEET_NOTE, t('invite.note')),
+    el('p', SHEET_NOTE, t(!here ? 'invite.note' : here.friendLobby ? 'invite.toLobby' : 'invite.alone')),
     status,
   );
   return sheet;

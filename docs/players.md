@@ -1,6 +1,6 @@
 # Profiles, friends, bans and suggestions
 
-The picker's header has **Profile** and **Suggestions** for everybody, and **Admin** for the site's owner. All of it lives in the Realtime Database; [`database.rules.json`](../database.rules.json) is what enforces it, and the screens only follow. The code is `src/social/` plus the sheets in `src/presentation/ui/` (`profilePanel`, `invitePanel`, `inviteNotice`, `ideasPanel`, `adminPanel`, `lobbyRoom`, `banNotice`).
+The picker's header has **Profile** and **Suggestions** for everybody, and **Admin** for the site's owner. All of it lives in the Realtime Database; [`database.rules.json`](../database.rules.json) is what enforces it, and the screens only follow. The code is `src/social/` plus the sheets in `src/presentation/ui/` (`profilePanel`, `invitePanel`, `inviteKey`, `inviteNotice`, `ideasPanel`, `adminPanel`, `lobbyRoom`, `banNotice`).
 
 | Path | Holds | Who |
 |------|-------|-----|
@@ -28,6 +28,8 @@ Each open page writes one entry under `online/<uid>`, and the database removes i
 **Invite**, or a friend's picture, opens a sheet to pick a friend who is online and a game. The friend gets a bar with **Join** and **Not now** wherever they are on the site. **Join** loads `/?game=<id>`, which ends the game they were in.
 
 A game marked `friendLobby` in `src/games/registry.ts` (Kane and Squad Showdown) is played together: the sheet opens a lobby first, the invite carries its code, and **Join** adds `&join=<code>`, which the game's first scene reads. Kane's lobby has the same invite buttons. A game with its own kind of room gives the sheet a `hostRoom` function, which opens that room and returns its code. See [multiplayer.md](multiplayer.md).
+
+While a friend is online, every game has a small invite key beside "← Games" (`src/presentation/ui/inviteKey.ts`). It opens the same sheet for that game only, and the game stands still meanwhile. From a Kane battle against the computer the invite leads both to a lobby and ends the battle; in a match against a friend there is no key. A game with something else in that corner calls `placeInviteKey`.
 
 There is one invite at a time from each friend. The database removes it when it is answered or when the sender's page closes, and it is not shown while the sender is offline.
 
