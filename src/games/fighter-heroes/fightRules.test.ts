@@ -73,9 +73,9 @@ describe('the fighters', () => {
     }
   });
 
-  it('gives the Giant 150 health, the most of all', () => {
+  it('gives the Giant 150 health, the most of all but the Black Hole', () => {
     expect(FIGHTERS.giant.health).toBe(150);
-    for (const id of FIGHTER_IDS) if (id !== 'giant') expect(FIGHTERS[id].health).toBeLessThan(150);
+    for (const id of FIGHTER_IDS) if (id !== 'giant' && id !== 'blackhole') expect(FIGHTERS[id].health).toBeLessThan(150);
   });
 
   it('lets only Kung-Fu jump', () => {
