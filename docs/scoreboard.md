@@ -139,7 +139,7 @@ Then open the live site and the Scoreboard: it should show numbers. No new secre
 
 ## When the live rules are out of date
 
-After each merge to `dev`, once the site is deployed, the deploy workflow's **Publish database rules and check they are live** job publishes `database.rules.json` when the live rules differ from it, then checks that they match. The site is live either way. If the job is red the rules were not published, most likely because the deploy service account may not write database rules: give it the **Firebase Realtime Database Admin** role in Google Cloud IAM and re-run the job, or publish by hand with `npm run rules:deploy`. To check from your machine:
+After each merge to `dev`, once the site is deployed, the deploy workflow's **Publish database rules and check they are live** job publishes `database.rules.json` when the live rules differ from it, then checks that they match. The site is live either way. If the job is red the rules were not published, most likely because the deploy service account may not write database rules: give it the **Firebase Realtime Database Admin** role in Google Cloud IAM and re-run the job, or publish by hand with `npm run rules:deploy`. The job's **Show whether this account may publish the rules** step prints Google's reason; it only tries, so it never publishes or turns the deploy red. To check from your machine:
 
 ```bash
 npm run check:rules
