@@ -39,6 +39,24 @@ The label under the match clock says which path is in use: `Direct link · 42 ms
   blip while orders still arrive does not end the match. Presence is written again on
   every reconnection.
 
+## Rejoining after a page reload
+
+A player who reloads the page mid-match goes back into it (`networking/rejoinStore.ts`).
+The battle is deterministic, so each browser keeps, in the tab's session storage, how
+the match was started and the orders applied on every tick. After a reload the picker
+opens Kane again, the menu starts the battle with that log, and the battle is replayed
+up to the tick it had reached (a few seconds of "Rejoining the match…"), then lockstep
+carries on from its saved position.
+
+- The friend sees the forfeit countdown meanwhile. The reload has to finish within the
+  20 seconds before the forfeit; the log is ignored once it is 25 seconds old.
+- A rejoined match continues on the database path for both players. The direct link is
+  not opened again.
+- The log lives in the tab: closing the tab, or opening the game in another one, does
+  not rejoin. Ending the match or leaving it clears the log.
+- A side that fell behind (the replay, a long freeze) runs faster than real time until
+  it is back within its own delay of the friend (`lockstep.behind`).
+
 ## TURN relay
 
 Public STUN is enough for most home networks. Some mobile and office networks will not
@@ -82,7 +100,7 @@ your own (and for local testing). Those values are visible in the bundle.
 lobby, plays a match and reports the tick rate, the stalls, the delay and whether the two
 sides stayed in sync. It needs the Auth and Database emulators and a dev server; the
 header of the script lists the commands and the options for added lag, no WebRTC, a
-direct link that drops mid-match, a hidden tab, a player who leaves, and a rematch. With `VITE_TURN_*` pointing at a local
+direct link that drops mid-match, a hidden tab, a player who leaves, a page reload (`MP_RELOAD_AT`), and a rematch. With `VITE_TURN_*` pointing at a local
 TURN server, `MP_NO_WEBRTC=relay` allows only relayed candidates, which checks the relay
 path.
 

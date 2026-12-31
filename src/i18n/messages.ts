@@ -47,6 +47,7 @@ export const enGB = {
     'Could not start the match. Check your friend is ready and try again.',
   'pvp.waiting': 'Waiting for your friend…',
   'pvp.waitingJoin': 'Waiting for your friend to join the match…',
+  'pvp.rejoining': 'Rejoining the match…',
   'pvp.peerAway': 'Your friend paused the match. It waits until they come back.',
   'pvp.peerLeftCountdown': 'Your friend left the match. You win in {n} s unless they come back.',
   'pvp.outOfSync': 'Out of sync: the two matches have drifted apart. Start again from the lobby.',
