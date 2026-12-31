@@ -117,6 +117,18 @@ describe('moves', () => {
     expect(gap(a, b)).toBeGreaterThan(2);
   });
 
+  it('lets nobody pick up the Giant, not even another Giant', () => {
+    for (const id of FIGHTER_IDS) {
+      const m = facing(id, 'giant');
+      const events = run(m, 1, press('carry'), press('parry'));
+      expect(kinds(events).filter((kind) => kind === 'heavy')).toHaveLength(1);
+      expect(kinds(events)).not.toContain('grab');
+      expect(m.fighters.map((f) => [f.state, f.hp / FIGHTERS[f.id].health])).toEqual([['stand', 1], ['stand', 1]]);
+    }
+    const m = facing('giant', 'fire');
+    expect(kinds(run(m, 0.3, press('carry')))).toContain('grab');
+  });
+
   it('throws by itself when the carry has lasted long enough', () => {
     const m = facing('water', 'fire');
     run(m, 0.3, press('carry'));

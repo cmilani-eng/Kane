@@ -94,6 +94,19 @@ describe('the computer', () => {
     }
   });
 
+  it('knows the Giant cannot be picked up, and still gets through a parry held over and over', () => {
+    const parrier: Player = () => ({ x: 0, z: 0, press: ['parry'] });
+    const m = createMatch('giant', 'fire');
+    const rng = seeded(7);
+    const foe = computer('medium');
+    const kinds = new Set<string>();
+    for (let i = 0; i < 60 * 60 && m.phase !== 'done'; i++) {
+      for (const event of stepMatch(m, [parrier(m, 0, rng), foe(m, 1, rng)], DT)) kinds.add(event.kind);
+    }
+    expect(kinds).not.toContain('heavy');
+    expect(m.winner).toBe(1);
+  });
+
   it('makes matches that last between half a minute and five', () => {
     for (const id of FIGHTER_IDS) {
       const { seconds } = play(id, 'water', computer('medium'), computer('medium'), 5);
