@@ -1731,6 +1731,8 @@ export const es = {
   'admin.ban': 'Expulsar',
   'admin.unban': 'Dejar volver',
   'admin.confirmBan': '¿Expulsar a {name}? No podrá jugar hasta que le dejes volver.',
+  'admin.giveFighters': '🥊 Dar acceso a personajes gratis en Fighter Heroes',
+  'admin.takeFighters': '🥊 Quitar los personajes gratis en Fighter Heroes',
   'admin.ideas': 'Sugerencias ({n})',
   'admin.noIdeas': 'Aún no hay sugerencias.',
   'admin.from': 'De {name}',

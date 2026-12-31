@@ -1,13 +1,13 @@
 /**
- * The owner's sheet: read suggestions, ban players and let them back in. The picker only shows its
- * button to the owner, and database.rules.json refuses these reads and writes to everybody else.
+ * The owner's sheet: read suggestions, ban players and let them back in, and give players the
+ * Fighter Heroes fighters free. The picker only shows its button to the owner, and database.rules.json refuses these reads and writes to everybody else.
  *
  * Called by: ../scenes/GamePickerScene.ts (loaded on demand: it needs Firebase)
  * Tested by: adminPanel.test.ts
  */
 import { t } from '../../i18n';
 import { avatarCanvas, DEFAULT_AVATAR } from '../../social/avatar';
-import { currentUid, removeIdea, setBan, watchAdminData, type AdminData, type Player } from '../../social/social';
+import { currentUid, giveFighters, removeIdea, setBan, watchAdminData, type AdminData, type Player } from '../../social/social';
 import {
   el,
   openHubSheet,
@@ -77,16 +77,23 @@ export function showAdminPanel({ onClose }: HubSheetOptions): HubSheet {
     ];
   }
 
+  /** Not for the owner, who has every fighter already, nor for somebody who is banned. */
+  function fightersButton(uid: string): HTMLButtonElement[] {
+    if (uid === me || data?.bans[uid]?.on) return [];
+    const has = data?.freeFighters[uid] === true;
+    return [act(t(has ? 'admin.takeFighters' : 'admin.giveFighters'), `${SHEET_PLAIN} basis-full`, () => giveFighters(uid, !has))];
+  }
+
   function playerRow(uid: string): HTMLElement {
     const player = data?.players[uid];
-    const row = el('div', 'mt-2 flex items-center gap-2 rounded-xl bg-white/6 px-3 py-2');
+    const row = el('div', 'mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-white/6 px-3 py-2');
     row.dataset.uid = uid;
     const who = el('div', 'min-w-0 flex-1');
     who.append(
       el('div', 'truncate font-extrabold', nameOf(uid)),
       el('div', 'select-text truncate text-[11px] text-[#8fa7c2]', player ? player.code : uid),
     );
-    row.append(avatarCanvas(player?.avatar ?? DEFAULT_AVATAR, 44), who, ...banButton(uid));
+    row.append(avatarCanvas(player?.avatar ?? DEFAULT_AVATAR, 44), who, ...banButton(uid), ...fightersButton(uid));
     return row;
   }
 
