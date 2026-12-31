@@ -204,12 +204,10 @@ export const CLOWN = { dark: 0.3, looks: 1.2, has: 2.4, end: 3 };
 export const STAB = { comes: 0.35, shows: 0.8, drawn: 1.25, first: 1.55, last: 2.1, end: 3 };
 /** When the man made of static has you: until when he only looks at you, until when his picture is off, until when he screams, and the end. */
 export const SCREEN = { off: 1, back: 1.55, gone: 2.6, end: 3.1 };
-/** When the last creature has you: until when it is dark, until when there are only its eyes, until when it comes nearer, until when it bites, and the end. */
-export const EATEN = { dark: 0.35, eyes: 0.95, bites: 1.9, gone: 3, end: 3.8 };
-/** Seconds from one of its bites to the next. */
-export const BITE = 0.36;
+/** When the last creature has you: until when it screams in your face, and the end. */
+export const FACE = { gone: 2.4, end: 3 };
 /** Being caught, story by story. */
-export const CAUGHT: Record<Goal, { readonly end: number }> = { escape: SCREEN, chores: STAB, party: CLOWN, rush: EATEN };
+export const CAUGHT: Record<Goal, { readonly end: number }> = { escape: SCREEN, chores: STAB, party: CLOWN, rush: FACE };
 /** How many easy jobs there are before the rush. */
 const EASY_JOBS = 3;
 /** What the easy jobs are, as numbers of house chores. */
