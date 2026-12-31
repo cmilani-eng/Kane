@@ -321,15 +321,21 @@ describe('points', () => {
     expect(pickFoe('fire', has(0, 'kungfu'), () => 0.99)).toBe('kungfu');
   });
 
+  it('leaves Kung-Fu with those who had him before there was a shop, and with nobody else', () => {
+    const load = (note: string): Progress => loadProgress({ getItem: () => note, setItem: () => undefined });
+    expect(load('{"points":999}')).toEqual(has(999));
+    expect(load('{"points":1000}')).toEqual(has(1000, 'kungfu'));
+    // Notes written since say who was bought, so points alone no longer bring him.
+    expect(load('{"points":9000,"bought":[]}')).toEqual(has(9000));
+    expect(load('{"points":9000,"bought":["zombie"]}')).toEqual(has(9000, 'zombie'));
+  });
+
   it('remembers them, and survives a broken note', () => {
     const kept = new Map<string, string>();
     const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
     expect(loadProgress(storage)).toEqual(has(0));
     saveProgress(has(350, 'dragon'), storage);
     expect(loadProgress(storage)).toEqual(has(350, 'dragon'));
-    // A note from before there was anything to buy keeps its points.
-    kept.set(STORAGE_KEY, '{"points":1200}');
-    expect(loadProgress(storage)).toEqual(has(1200));
     kept.set(STORAGE_KEY, '{"points":5,"bought":["kungfu","fire","nobody",7,"kungfu"]}');
     expect(loadProgress(storage)).toEqual(has(5, 'kungfu'));
     for (const bad of ['{', 'null', '7', '{"points":"9"}', '{"points":-5}', '{"points":1e999}', '{"bought":"kungfu"}']) {
