@@ -21,6 +21,8 @@
  *   MP_HIDE_AT   ms into the match at which the guest's tab is hidden (no more frames)
  *   MP_LEAVE_AT  ms into the match at which the guest closes the browser; the host should
  *                be given the win about 20 s later
+ *   MP_RELOAD_AT ms into the match at which a page is reloaded; it should rejoin
+ *   MP_RELOAD_WHO `host` to reload the host's page instead of the guest's
  *   MP_REMATCH   `1` = after the match, both press Rematch and a second match is measured
  *
  * Exits 1 if the match never starts, goes out of sync, or runs slower than 18 ticks a
@@ -176,6 +178,22 @@ try {
       console.log('mpMatch: closing the guest\'s direct link');
       void guest.page.evaluate(() => window.__peers.forEach((peer) => peer.close()));
     }, dropAt);
+  }
+
+  if (process.env.MP_RELOAD_AT) {
+    const who = process.env.MP_RELOAD_WHO === 'host' ? host : guest;
+    setTimeout(async () => {
+      const before = await snapshot(who);
+      const reloadedAt = Date.now();
+      console.log(`mpMatch: reloading the ${who.name}'s page at tick ${before.tick}`);
+      await who.page.reload({ waitUntil: 'domcontentloaded' });
+      await who.page.waitForFunction(
+        (tick) => globalThis.__KANE_GAME?.scene?.getScene('KaneBattlefield')?.simTick > tick + 20,
+        before.tick,
+        { timeout: 60_000 },
+      );
+      console.log(`mpMatch: the ${who.name} was back and past that tick ${Date.now() - reloadedAt} ms after the reload`);
+    }, Number(process.env.MP_RELOAD_AT));
   }
 
   if (process.env.MP_HIDE_AT) {

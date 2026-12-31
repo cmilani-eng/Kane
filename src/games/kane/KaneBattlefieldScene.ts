@@ -133,6 +133,13 @@ import {
 import { ensureAmbientBgm } from '../../presentation/audio/bgm';
 import { playSfx } from '../../presentation/audio/sfx';
 import { createBackgroundTicker } from '../../presentation/backgroundTicker';
+import {
+  clearRejoin,
+  saveRejoinPos,
+  saveRejoinStart,
+  saveRejoinTick,
+  type RejoinState,
+} from '../../networking/rejoinStore';
 import { RtsCamera } from '../../presentation/camera/rtsCamera';
 import { createSkirmishMap } from '../../presentation/maps/mapManager';
 import { FogOverlay } from '../../presentation/ui/fogOverlay';
@@ -220,10 +227,20 @@ const ABANDON_MS = 20_000;
 const ORDER_PING_MS = 450;
 /** Ticks between state hashes that the two players compare. */
 const HASH_EVERY_TICKS = 30;
+/** After a reload, how long each frame spends replaying the logged battle. */
+const REPLAY_SLICE_MS = 12;
 /** Extra ticks to keep after both sides have passed a command before pruning RTDB children. */
 const PRUNE_MARGIN_TICKS = 4;
 
 /** A two-player match, as the lobby hands it to the battle scene. */
+/** How a two-player battle was started: enough to start it again after a page reload. */
+export interface PvpStart {
+  species?: SpeciesId;
+  difficulty?: AiDifficultyId;
+  mapId?: string;
+  pvp: PvpMatch;
+}
+
 export interface PvpMatch {
   code: string;
   role: 'host' | 'guest';
@@ -334,6 +351,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private matchDelayTicks: number | null = null;
   private stallCount = 0;
   private wasStalling = false;
+  /** Two-player, after a page reload: the logged battle still being replayed, then null. */
+  private replay: RejoinState<PvpStart> | null = null;
   private viewCull: ViewBounds | null = null;
   private playerSkinAccent = 0xf0c75e;
   private lastSelectTap = { t: 0, unitId: -1, sx: 0, sy: 0 };
@@ -347,6 +366,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     difficulty?: AiDifficultyId;
     mapId?: string;
     pvp?: PvpMatch;
+    /** Set when the page was reloaded mid-match: the logged battle to replay and carry on. */
+    rejoin?: RejoinState<PvpStart>;
   }): void {
     this.input.mouse?.disableContextMenu();
 
@@ -401,7 +422,10 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       ? createBattlefieldWorld(data.pvp.hostSpecies, difficulty, data.mapId, data.pvp.seed, data.pvp.guestSpecies, true)
       : createBattlefieldWorld(playerSpecies, difficulty, data?.mapId, matchSeed);
     this.world.controlTeam = this.me;
-    if (data?.pvp) this.startLockstep(data.pvp);
+    this.replay = data?.pvp && data.rejoin ? data.rejoin : null;
+    if (data?.pvp) {
+      this.startLockstep({ species: data.species, difficulty: data.difficulty, mapId: data.mapId, pvp: data.pvp });
+    }
     // Every battle starts here. A two-player battle is one game, so only its host counts it.
     if (data?.pvp?.role !== 'guest') reportPlay('kane');
     this.placeables = placeableBuildings(playerSpecies);
@@ -1543,7 +1567,9 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   }
 
   /** Two-player: connects this match to the friend. Without a database there is no match. */
-  private startLockstep(pvp: PvpMatch): void {
+  private startLockstep(start: PvpStart): void {
+    const pvp = start.pvp;
+    const resume = this.replay?.pos;
     this.world.pvp = true;
     const run = this.runId;
     const db = getMatchDatabase();
@@ -1558,6 +1584,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         uid: pvp.uid,
         peerUid: pvp.peerUid,
         sessionId: pvp.sessionId,
+        rejoin: resume !== undefined,
       }).then((handle) => {
         // The scene object is re-used: a transport opened for an earlier match must not join this one.
         if (!this.sys.isActive() || run !== this.runId) {
@@ -1568,8 +1595,10 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         this.matchLink = handle;
         this.matchMode = handle.mode;
         this.matchRttMs = handle.rttMs;
-        this.matchDelayTicks = handle.delayTicks;
-        this.lockstep = createLockstep(handle.transport, handle.delayTicks, handle.readyEveryTicks);
+        this.matchDelayTicks = Math.max(handle.delayTicks, resume?.delay ?? 0);
+        this.lockstep = createLockstep(handle.transport, this.matchDelayTicks, handle.readyEveryTicks, resume);
+        // A rejoined match keeps its log, so a second reload works too.
+        if (!resume) saveRejoinStart(start);
         this.refreshLinkText();
       });
     }
@@ -1601,6 +1630,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       document.removeEventListener('visibilitychange', onVisibility);
       ticker.stop();
+      // Left the battle on purpose (menu, rematch): nothing to come back to.
+      clearRejoin();
     });
     this.waitText = this.add
       .text(this.scale.width / 2, this.scale.height * 0.18, t('pvp.waiting'), {
@@ -1695,7 +1726,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       const seconds = Math.max(0, Math.ceil((ABANDON_MS - this.abandonMs) / 1000));
       message = t('pvp.peerLeftCountdown', { n: seconds });
     } else if (this.waitingNow) {
-      if (!this.peerSeen) message = t('pvp.waitingJoin');
+      if (this.replay) message = t('pvp.rejoining');
+      else if (!this.peerSeen) message = t('pvp.waitingJoin');
       else if (this.peerPresence === 'away') message = t('pvp.peerAway');
       else message = t('pvp.waiting');
     }
@@ -1706,6 +1738,24 @@ export class KaneBattlefieldScene extends Phaser.Scene {
   private stepLockstep(delta: number): void {
     const lockstep = this.lockstep;
     if (this.outOfSync) return;
+    if (this.replay) {
+      // After a reload: run the logged battle again, a slice per frame, up to where it stood.
+      const { ticks, pos } = this.replay;
+      const until = performance.now() + REPLAY_SLICE_MS;
+      while (this.simTick <= pos.ranThrough && performance.now() < until) {
+        for (const command of ticks.get(this.simTick) ?? []) this.schedule.add(this.simTick, command);
+        applyDueCommands(this.world, this.schedule, this.simTick);
+        stepBattlefieldSim(this.world, this.ai);
+        this.simTick++;
+      }
+      if (this.simTick <= pos.ranThrough) {
+        this.waitingNow = true;
+        this.refreshWaitText();
+        return;
+      }
+      this.matchElapsedMs = this.simTick * SIM_STEP_MS;
+      this.replay = null;
+    }
     // Transport still negotiating (WebRTC or RTDB fallback) — show the wait banner.
     if (!lockstep) {
       this.waitingNow = true;
@@ -1713,6 +1763,8 @@ export class KaneBattlefieldScene extends Phaser.Scene {
       return;
     }
     this.simAccMs += delta;
+    // Fallen behind the friend: one more step this frame until caught up.
+    if (lockstep.behind(this.simTick)) this.simAccMs += SIM_STEP_MS;
     let waiting = false;
     // Presence is only a hint: while the friend's orders keep arriving the battle runs.
     for (let steps = 0; this.simAccMs >= SIM_STEP_MS && steps < MAX_SIM_STEPS_PER_FRAME; steps++) {
@@ -1720,13 +1772,17 @@ export class KaneBattlefieldScene extends Phaser.Scene {
         waiting = true;
         break;
       }
-      for (const command of lockstep.beginTick(this.simTick)) this.schedule.add(this.simTick, command);
+      const commands = lockstep.beginTick(this.simTick);
+      for (const command of commands) this.schedule.add(this.simTick, command);
       applyDueCommands(this.world, this.schedule, this.simTick);
       stepBattlefieldSim(this.world, this.ai);
       if (this.simTick % HASH_EVERY_TICKS === 0) {
         lockstep.recordHash(this.simTick, battlefieldHash(this.world));
         lockstep.pruneApplied(this.simTick, PRUNE_MARGIN_TICKS);
       }
+      // The log a reloaded page replays (rejoinStore): this tick's orders, then the position.
+      if (commands.length > 0) saveRejoinTick(this.simTick, commands);
+      saveRejoinPos({ ...lockstep.position(), delay: this.matchDelayTicks ?? 0, at: Date.now() });
       this.simTick++;
       this.simAccMs -= SIM_STEP_MS;
     }
@@ -1869,6 +1925,7 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     if (this.matchResult !== 'ongoing') return;
     if (result === 'ongoing') return;
     this.matchResult = result;
+    if (this.pvp) clearRejoin();
     if (this.paused) {
       this.paused = false;
       this.pauseMenu.hide();

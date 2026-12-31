@@ -45,6 +45,7 @@ export const es = {
     'No se pudo empezar la partida. Comprueba que tu amigo esté listo e inténtalo de nuevo.',
   'pvp.waiting': 'Esperando a tu amigo…',
   'pvp.waitingJoin': 'Esperando a que tu amigo se una a la partida…',
+  'pvp.rejoining': 'Volviendo a la partida…',
   'pvp.peerAway': 'Tu amigo pausó la partida. Espera a que vuelva.',
   'pvp.peerLeftCountdown': 'Tu amigo ha salido de la partida. Ganas en {n} s si no vuelve.',
   'pvp.outOfSync': 'Desincronizadas: las dos partidas se separaron. Empieza de nuevo desde el lobby.',

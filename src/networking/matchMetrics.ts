@@ -10,6 +10,7 @@ export type MatchMetricEvent =
   | 'stall'
   | 'failover'
   | 'abandon'
+  | 'rejoin'
   | 'desync'
   | 'summary';
 
