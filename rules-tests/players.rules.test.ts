@@ -152,6 +152,25 @@ describe('who is online', () => {
   });
 });
 
+describe('free Fighter Heroes fighters', () => {
+  it('only the owner gives them and takes them back', async () => {
+    await assertFails(write('ann', 'freeFighters/ann', true));
+    await assertFails(write('ann', 'freeFighters/ben', true));
+    await assertFails(signedOut().ref('freeFighters/ann').set(true));
+    await assertSucceeds(write('boss', 'freeFighters/ann', true));
+    await assertFails(write('boss', 'freeFighters/ann', 'yes'));
+    await assertFails(write('ann', 'freeFighters/ann', null));
+    await assertSucceeds(write('boss', 'freeFighters/ann', null));
+  });
+
+  it('a player reads their own, and the owner the whole list', async () => {
+    await assertSucceeds(read('ann', 'freeFighters/ann'));
+    await assertFails(read('ann', 'freeFighters/ben'));
+    await assertFails(read('ann', 'freeFighters'));
+    await assertSucceeds(read('boss', 'freeFighters'));
+  });
+});
+
 describe('bans', () => {
   it('only the owner bans, and nobody can make themselves the owner', async () => {
     await assertFails(write('ann', 'bans/ben', { on: true, at: NOW }));

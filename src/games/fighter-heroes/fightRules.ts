@@ -45,8 +45,8 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   zombie: { rank: 'uncommon', health: 125, power: 1.2, speed: 0.92, reach: 1.05, special: 30, jumps: false },
   dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false },
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
-  ghost: { rank: 'legendary', health: 135, power: 1.65, speed: 1.3, reach: 1.1, special: 42, jumps: false },
-  blackhole: { rank: 'ultra', health: 148, power: 1.85, speed: 1.25, reach: 1.2, special: 48, jumps: false },
+  ghost: { rank: 'legendary', health: 140, power: 1.9, speed: 1.4, reach: 1.1, special: 48, jumps: false },
+  blackhole: { rank: 'ultra', health: 165, power: 2.2, speed: 1.4, reach: 1.25, special: 56, jumps: false },
 };
 
 export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump';

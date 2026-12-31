@@ -1743,6 +1743,8 @@ export const ptBR = {
   'admin.ban': 'Banir',
   'admin.unban': 'Deixar voltar',
   'admin.confirmBan': 'Banir {name}? A pessoa não poderá jogar até você deixar voltar.',
+  'admin.giveFighters': '🥊 Dar acesso a personagens grátis no Fighter Heroes',
+  'admin.takeFighters': '🥊 Tirar os personagens grátis no Fighter Heroes',
   'admin.ideas': 'Sugestões ({n})',
   'admin.noIdeas': 'Nenhuma sugestão ainda.',
   'admin.from': 'De {name}',
