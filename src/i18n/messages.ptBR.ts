@@ -2153,7 +2153,7 @@ export const ptBR = {
   'fighter.act.pull': 'BURACO',
   'fighter.controls': 'Setas: mover · P soco · K chute · C carregar e arremessar · A defesa · S especial · J pulo (só Kung-Fu) · H buraco negro (só Buraco Negro) · Esc pausa',
   'fighter.how':
-    'A defesa para socos e chutes. Carregar levanta quem está se defendendo, menos o Gigante: aperte de novo para arremessar. Os golpes enchem sua barra de energia. Quando ela estiver cheia, use seu especial!',
+    'A defesa para socos e chutes. Carregar levanta quem está se defendendo, menos o Gigante: aperte de novo para arremessar. Os golpes que você acerta enchem sua barra de energia. Quando ela estiver cheia, use seu especial!',
   'fighter.points': '★ {points} pontos',
   'fighter.choose': 'Escolha seu rival',
   'fighter.random': 'ALEATÓRIO',
