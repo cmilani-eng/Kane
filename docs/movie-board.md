@@ -48,7 +48,7 @@ From then on that account sees extra keys when it taps a movie on any tab:
 
 - **Add to For you** / **Remove from For you** writes or clears `movieShelf/forYou/<movie id>`.
 - **Ban** (on someone else's post, after a confirmation) removes the post for everyone and writes `movieBanned/<poster's account id>: true`, after which the rules refuse new posts from that account. To lift a ban, delete that entry in the console.
-- The owner's own posts are added to `movieShelf/owner/` as they are posted.
+- The owner's own posts are added to `movieShelf/owner/` as they are posted. Opening **Owner's videos** as the owner adds the ones it lacks: posts from this account, and posts identical to the ones saved as posted on this device (made as a guest before logging in). It looks at the newest 24 posts.
 
 The rules enforce every part of this: only an account under `movieOwners` can write a shelf or a ban or remove another account's post. An account can read only its own `movieOwners` entry, and nobody can read `movieBanned` from the site.
 

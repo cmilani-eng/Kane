@@ -721,6 +721,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.openPanel({
       pill: t(yours ? 'movie.gallery.pill' : 'movie.others.pill'),
       title: t(yours ? 'movie.gallery.title' : view === 'all' ? 'movie.others.title' : `movie.${view}.title`),
+      tabs: yours
+        ? undefined
+        : BOARD_VIEWS.map((tab) => ({ label: t(`movie.tab.${tab}`), open: tab === view, onClick: () => void this.showOthers(tab) })),
       copy: movies.length ? undefined : copy,
       note: movies.length ? t(yours ? 'movie.gallery.note' : view === 'all' ? 'movie.others.note' : `movie.${view}.note`) : undefined,
       tiles: this.thumbs.map((thumb) => ({
@@ -735,14 +738,6 @@ export class MovieAnimatorScene extends Phaser.Scene {
       })),
       buttons: [
         ...(pages > 1 ? [{ label: t('movie.more'), onClick: () => turn((page + 1) % pages), newRow: true }] : []),
-        // The other two views of the shared board, as tabs.
-        ...(yours
-          ? []
-          : BOARD_VIEWS.filter((other) => other !== view).map((other, n) => ({
-              label: t(`movie.tab.${other}`),
-              onClick: () => void this.showOthers(other),
-              newRow: n === 0,
-            }))),
         { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
         yours
           ? { label: t('movie.others'), onClick: () => void this.showOthers() }
@@ -829,8 +824,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
           isBoardOwner(this.boardDb, user),
         ])
       : [null, false];
-    // What the owner posted before being made the owner is not on the shelf yet.
-    const late = user && owner && found && view === 'owner' && (await shelveOwnPosts(this.boardDb, user, found)) > 0;
+    // What the owner posted before being made the owner, or as a guest, is not on the shelf yet.
+    const late =
+      user && owner && found && view === 'owner' && (await shelveOwnPosts(this.boardDb, user, found, loadLibrary().postedMovies)) > 0;
     const entries = late ? await readShelf(this.boardDb, user, 'owner') : found;
     if (run !== this.run || this.phase !== 'others' || view !== this.boardView) return;
     this.boardOwner = owner;

@@ -32,6 +32,14 @@ export interface GamePanelButton {
   newRow?: boolean;
 }
 
+/** One of a row of tabs under the title. */
+export interface GamePanelTab {
+  label: string;
+  /** This tab's page is the one showing. */
+  open: boolean;
+  onClick: () => void;
+}
+
 /** A picture card: a texture the caller owns (and may keep repainting), with a caption. */
 export interface GamePanelTile {
   texture: string;
@@ -44,6 +52,8 @@ export interface GamePanelTile {
 export interface GamePanelSpec {
   pill: string;
   title: string;
+  /** Tabs of one width across the panel, between the title and the copy. */
+  tabs?: GamePanelTab[];
   copy?: string;
   /** Bold line under the copy (the evolution chain). */
   chain?: string;
@@ -62,6 +72,7 @@ const KEY_EDGE = 0x328da8;
 const KEY_FACE = 0x7be0ff;
 const KEY_FACE_HOVER = 0x8ae6ff;
 const KEY_DEPTH = 5;
+const TAB_OPEN = 0xffd23f;
 const DEPTH = 30;
 
 function dprOf(): number {
@@ -225,6 +236,40 @@ export class GamePanel {
     title.setPosition(0, y);
     items.push(title);
     y += title.height + 8;
+
+    // Tabs, in the look of Zombie Run's index page
+    const tabs = spec.tabs ?? [];
+    if (tabs.length) {
+      const top = y + 4;
+      const gapT = 6;
+      const tabW = (innerW - gapT * (tabs.length - 1)) / tabs.length;
+      // Long words wrap onto a second line on a phone, and every tab grows to the tallest.
+      const labels = tabs.map((tab) =>
+        this.text(tab.label, 14, tab.open ? HUB_INK_DARK : HUB_MUTED, { fontStyle: '900', wordWrap: { width: tabW - 8 } }),
+      );
+      const tabH = Math.max(48, ...labels.map((label) => label.height + 14));
+      tabs.forEach((tab, n) => {
+        const cx = (n - (tabs.length - 1) / 2) * (tabW + gapT);
+        const face = scene.add.graphics();
+        const draw = (over: boolean): void => {
+          face.clear();
+          face.fillStyle(tab.open ? TAB_OPEN : 0xffffff, tab.open ? 1 : over ? 0.18 : 0.1);
+          face.fillRoundedRect(cx - tabW / 2, top, tabW, tabH, 16);
+        };
+        draw(false);
+        const hit = scene.add.rectangle(cx, top + tabH / 2, tabW, tabH, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+        const click = pressedClick(tab.onClick);
+        hit.on('pointerover', () => draw(true));
+        hit.on('pointerout', () => {
+          click.out();
+          draw(false);
+        });
+        hit.on('pointerdown', click.down);
+        hit.on('pointerup', click.up);
+        items.push(face, labels[n]!.setOrigin(0.5).setPosition(cx, top + tabH / 2), hit);
+      });
+      y = top + tabH + 14;
+    }
 
     // Copy, chain, result, note
     const block = (content: string, size: number, color: string, opts: Phaser.Types.GameObjects.Text.TextStyle, after: number): void => {
