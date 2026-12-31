@@ -11,6 +11,8 @@
  * - Every power-up but the Double Move uses the whole turn. A Teleport may not leave the enemy
  *   king in check, and a pawn can only teleport to ranks 2-7.
  * - A Double Move ends after its first half if that half gives check.
+ * - A Bomb destroys the piece it is used on, and all those next to it but kings and shielded ones.
+ * - A pawn never ends up on its first or last rank, whether cloned, shrunk or swapped with the king.
  * - Checkmate and stalemate mean "no legal action at all": no move and no usable power-up.
  * - Whatever captures a Cannon Queen is removed with her, so a king may not capture her.
  * - What a Pregnant Queen captures joins her side on the square behind her, or in front of her if
@@ -210,21 +212,36 @@ const isCannonQueen = (pos: Position, piece: number): boolean =>
 
 const pawnMayStand = (square: number): boolean => rankOf(square) >= 1 && rankOf(square) <= 6;
 
+/** The free square behind `square`, or else the one in front, where this type of piece may stand; -1 if neither. */
+function spotBeside(board: readonly number[], square: number, side: Color, type: PieceType, leaving = -1): number {
+  const forward = side === WHITE ? 8 : -8;
+  const free = (to: number): boolean =>
+    to >= 0 && to < 64 && (!board[to] || to === leaving) && (type !== PAWN || pawnMayStand(to));
+  return [square - forward, square + forward].find(free) ?? -1;
+}
+
 /** Where the piece a Pregnant Queen captures with this move joins her side, or -1. */
 export function birthSquare(pos: Position, move: MoveAction): number {
   const queen = pos.board[move.from]!;
   const victim = pos.board[move.to]!;
   if (!victim || typeOf(queen) !== QUEEN || !(pos.upgrades[colorOf(queen)] & ABILITY.pregnant)) return -1;
   if (isCannonQueen(pos, victim)) return -1;
-  const forward = colorOf(queen) === WHITE ? 8 : -8;
-  const free = (square: number): boolean =>
-    square >= 0 &&
-    square < 64 &&
-    // The queen has just left the square she came from.
-    (!pos.board[square] || square === move.from) &&
-    (typeOf(victim) !== PAWN || pawnMayStand(square));
-  return [move.to - forward, move.to + forward].find(free) ?? -1;
+  // The queen has just left the square she came from.
+  return spotBeside(pos.board, move.to, colorOf(queen), typeOf(victim), move.from);
 }
+
+/** Where the copy of a piece appears, or -1. */
+const cloneSquare = (pos: Position, square: number): number =>
+  spotBeside(pos.board, square, pos.turn, typeOf(pos.board[square]!));
+
+/** Every piece a Bomb destroys when the piece on `square` explodes. */
+export const bombSquares = (pos: Position, square: number): number[] => [
+  square,
+  ...KING_TO[square]!.filter((to) => {
+    const piece = pos.board[to]!;
+    return piece && typeOf(piece) !== KING && shieldTurns(piece) === 0;
+  }),
+];
 
 /** Moves that follow how the pieces travel, before asking whether they leave the king in check. */
 export function pseudoMoves(pos: Position, tacticalOnly = false): MoveAction[] {
@@ -480,8 +497,26 @@ export function applyAction(pos: Position, action: Action): Position {
     changeHeld(next, side, 'teleport', -1);
     collect(next, action.to, side);
   } else {
-    const kind = action.type;
-    next.board[action.target] = kind === 'sniper' ? EMPTY : makePiece(side, kind === 'knighthood' ? KNIGHT : PAWN);
+    const { type: kind, target } = action;
+    const piece = pos.board[target]!;
+    if (kind === 'bomb') {
+      for (const square of bombSquares(pos, target)) {
+        next.board[square] = EMPTY;
+        next.castling &= KEEP_CASTLING[square]!;
+      }
+    } else if (kind === 'clone') {
+      next.board[cloneSquare(pos, target)] = makePiece(side, typeOf(piece));
+    } else if (kind === 'shrink') {
+      next.board[target] = (piece & ~7) | PAWN;
+    } else if (kind === 'swap') {
+      const home = pos.kings[side];
+      next.board[home] = piece;
+      next.board[target] = pos.board[home]!;
+      next.kings[side] = target;
+      next.castling &= KEEP_CASTLING[home]! & KEEP_CASTLING[target]!;
+    } else {
+      next.board[target] = kind === 'sniper' ? EMPTY : makePiece(side, kind === 'knighthood' ? KNIGHT : PAWN);
+    }
     next.halfmove = 0;
     changeHeld(next, side, kind, -1);
   }
@@ -512,6 +547,10 @@ export function isPowerTarget(pos: Position, kind: AimedPower | 'teleport', squa
   if (!piece || typeOf(piece) === KING) return false;
   const own = colorOf(piece) === pos.turn;
   if (kind === 'knighthood') return own && typeOf(piece) === PAWN;
+  if (kind === 'bomb') return own;
+  if (kind === 'clone') return own && typeOf(piece) !== QUEEN && cloneSquare(pos, square) >= 0;
+  if (kind === 'shrink') return !own && typeOf(piece) !== PAWN && shieldTurns(piece) === 0 && pawnMayStand(square);
+  if (kind === 'swap') return own && !isFrozen(piece) && (typeOf(piece) !== PAWN || pawnMayStand(pos.kings[pos.turn]));
   if (kind === 'sniper' || kind === 'turncoat') return !own && typeOf(piece) === PAWN && shieldTurns(piece) === 0;
   if (kind === 'shield') return own && shieldTurns(piece) === 0;
   if (kind === 'freeze') return !own && shieldTurns(piece) === 0 && !isFrozen(piece);
@@ -633,9 +672,11 @@ export function isDeadMaterial(pos: Position, powerUps = false): boolean {
     if (pos.upgrades[colorOf(piece)] & (ATTACK_UPGRADES[type] ?? 0)) return false;
     minors.push({ type, shade: (fileOf(square) + rankOf(square)) % 2 });
   }
-  if (minors.length <= 1) return true;
+  // A Clone turns one knight or bishop into two.
+  const clones = pos.held[0].clone + pos.held[1].clone > 0;
+  if (minors.length === 0 || (minors.length === 1 && !clones)) return true;
   // A Teleport can move a bishop to the other square colour, so keep playing with power-ups.
-  if (powerUps || pos.held[0].teleport > 0 || pos.held[1].teleport > 0) return false;
+  if (powerUps || clones || pos.held[0].teleport > 0 || pos.held[1].teleport > 0) return false;
   return minors.every((m) => m.type === BISHOP && m.shade === minors[0]!.shade);
 }
 

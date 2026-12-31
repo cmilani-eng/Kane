@@ -14,6 +14,7 @@ import {
   makePiece,
   otherColor,
   rankOf,
+  typeOf,
   type Action,
   type AimedPower,
   type Color,
@@ -81,14 +82,14 @@ describe('buying power-ups', () => {
     const game = shop({ points: 50, powers: { ...emptyStock(), recruit: 4 } });
     game.menus.opponents('upgrades');
     game.press('2 PLAYERS');
-    game.press('Power-ups 2');
+    game.press('Power-ups 3');
     game.press('Buy Turncoat', 3);
     expect(game.panel().pill).toBe('0 points to spend');
     game.press('NEXT PLAYER');
     game.press('Power-ups 1');
     game.press('Buy Sniper', 2);
     game.press('CLEAR PICKS');
-    game.press('Power-ups 2');
+    game.press('Power-ups 3');
     game.press('Buy Knighthood');
     game.press('START GAME');
     game.press('START');
@@ -106,7 +107,7 @@ describe('buying power-ups', () => {
       getItem: (key: string) => (key === STORAGE_KEY ? JSON.stringify({ powers }) : null),
       setItem: () => undefined,
     });
-    expect(loadProgress(saved({ sniper: 12, recruit: -1, turncoat: 'x', bomb: 3 })).powers).toEqual({ ...emptyStock(), sniper: 12 });
+    expect(loadProgress(saved({ sniper: 12, recruit: -1, turncoat: 'x', laser: 3 })).powers).toEqual({ ...emptyStock(), sniper: 12 });
     expect(loadProgress(saved(undefined)).powers).toEqual(emptyStock());
     expect(loadProgress(saved('lots')).powers).toEqual(emptyStock());
   });
@@ -169,6 +170,60 @@ describe('Workshop power-ups', () => {
     const pos = holding('4k3/p7/8/8/8/8/P7/4K3 w - - 0 1', { knighthood: 1 });
     expect(findLegalAction(pos, aim('knighthood', 'a7'))).toBeNull();
     expect(at(play(pos, aim('knighthood', 'a2')).pos, 'a2')).toBe(makePiece(0, KNIGHT));
+  });
+
+  it('Bomb destroys your piece and its neighbours, but no king and nothing shielded', () => {
+    const pos = position('8/8/2kpq3/3Nr3/2P5/8/8/3K4 w - - 0 1', { held: [{ bomb: 1 }, {}], shielded: ['e5'] });
+    for (const wrong of ['d1', 'e6', 'b2']) expect(findLegalAction(pos, aim('bomb', wrong))).toBeNull();
+    const after = play(pos, aim('bomb', 'd5'));
+    for (const gone of ['d5', 'd6', 'e6', 'c4']) expect(at(after.pos, gone), gone).toBe(0);
+    expect(typeOf(at(after.pos, 'c6'))).toBe(KING);
+    expect(typeOf(at(after.pos, 'e5'))).toBe(ROOK);
+    expect(after.report.captured).toBe(QUEEN);
+    expect(after.captured.map((list) => [...list].sort())).toEqual([[PAWN, QUEEN], [PAWN, KNIGHT]]);
+  });
+
+  it('Bomb may not open a line to your own king, and ends castling with a rook it destroys', () => {
+    expect(findLegalAction(holding('4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1', { bomb: 1 }), aim('bomb', 'e2'))).toBeNull();
+    expect(play(holding('4k1Br/8/8/8/8/8/8/4K3 w k - 0 1', { bomb: 1 }), aim('bomb', 'g8')).pos.castling).toBe(0);
+  });
+
+  it('Clone copies a piece behind it, or in front, but never the king or queen', () => {
+    const pos = holding('4k3/8/8/8/3R4/8/P7/1N1QK1N1 w - - 0 1', { clone: 1 });
+    for (const wrong of ['d1', 'e1', 'e8']) expect(findLegalAction(pos, aim('clone', wrong))).toBeNull();
+    expect(at(play(pos, aim('clone', 'd4')).pos, 'd3')).toBe(makePiece(0, ROOK));
+    expect(at(play(pos, aim('clone', 'g1')).pos, 'g2')).toBe(makePiece(0, KNIGHT));
+    // A pawn cannot stand on the first rank, so its copy goes in front.
+    expect(at(play(pos, aim('clone', 'a2')).pos, 'a3')).toBe(makePiece(0, PAWN));
+    expect(findLegalAction(holding('4k3/8/8/8/8/8/1P6/1N2K3 w - - 0 1', { clone: 1 }), aim('clone', 'b1'))).toBeNull();
+    const black = position('4k3/8/8/3n4/8/8/8/4K3 b - - 0 1', { held: [{}, { clone: 1 }] });
+    expect(at(play(black, aim('clone', 'd5')).pos, 'd6')).toBe(makePiece(1, KNIGHT));
+  });
+
+  it('Clone keeps a lone knight or bishop playing', () => {
+    const fen = '4k3/8/8/8/8/8/8/2B1K3 w - - 0 1';
+    expect(isDeadMaterial(position(fen))).toBe(true);
+    expect(isDeadMaterial(holding(fen, { clone: 1 }))).toBe(false);
+  });
+
+  it('Shrink makes an enemy piece a pawn, off the end rows', () => {
+    const fen = '3qk3/3r4/p7/8/3R4/8/8/4K3 w - - 0 1';
+    const pos = holding(fen, { shrink: 1 });
+    for (const wrong of ['d8', 'e8', 'a6', 'd4']) expect(findLegalAction(pos, aim('shrink', wrong))).toBeNull();
+    expect(at(play(pos, aim('shrink', 'd7')).pos, 'd7')).toBe(makePiece(1, PAWN));
+    expect(findLegalAction(position(fen, { held: [{ shrink: 1 }, {}], shielded: ['d7'] }), aim('shrink', 'd7'))).toBeNull();
+  });
+
+  it('King Swap takes the king out of check, and ends castling', () => {
+    const fen = '4k3/4r3/8/8/8/N7/P7/R3K3 w Q - 0 1';
+    const pos = holding(fen, { swap: 1 });
+    // A pawn may not land on the first rank.
+    for (const wrong of ['a2', 'e7']) expect(findLegalAction(pos, aim('swap', wrong))).toBeNull();
+    const after = play(pos, aim('swap', 'a3')).pos;
+    expect([typeOf(at(after, 'a3')), typeOf(at(after, 'e1')), after.kings[0], after.castling]).toEqual([KING, KNIGHT, sq('a3'), 0]);
+    expect(findLegalAction(position(fen, { held: [{ swap: 1 }, {}], frozen: ['a3'] }), aim('swap', 'a3'))).toBeNull();
+    // Not onto a square the enemy attacks.
+    expect(findLegalAction(holding('r3k3/8/8/8/8/N7/8/4K3 w - - 0 1', { swap: 1 }), aim('swap', 'a3'))).toBeNull();
   });
 
   it('are aimed with a button and a tap', () => {
@@ -304,6 +359,7 @@ describe('random Upgrades games with everything in play never break the rules', 
     const random = seededRandom(99);
     const everything = maskOf(UPGRADE_IDS);
     const seen = { power: 0, halves: 0, blasted: 0, born: 0 };
+    const used = new Set<string>();
     for (let game = 0; game < 60; game++) {
       const full = Object.fromEntries(SHOP_POWERS.map((kind) => [kind, 2])) as Stock;
       let match = createMatch({ mode: 'upgrades', upgrades: [everything, everything], powers: [full, full], seed: game + 1 });
@@ -320,6 +376,7 @@ describe('random Upgrades games with everything in play never break the rules', 
         const { match: next, report } = playAction(match, action)!;
         match = next;
         if (action.type !== 'move') seen.power++;
+        used.add(action.type === 'move' && action.double ? 'double' : action.type);
         if (report.blasted) seen.blasted++;
         if (report.born) seen.born++;
         expect(report.blasted).not.toBe(KING);
@@ -337,6 +394,7 @@ describe('random Upgrades games with everything in play never break the rules', 
       }
     }
     expect(seen.power).toBeGreaterThan(100);
+    expect([...used].sort()).toEqual(['move', ...SHOP_POWERS].sort());
     expect(seen.halves).toBeGreaterThan(20);
     expect(seen.blasted).toBeGreaterThan(10);
     expect(seen.born).toBeGreaterThan(10);
