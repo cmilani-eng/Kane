@@ -5,6 +5,7 @@ import { emptyStock, parseSquare, type Action } from './chessCore';
 import { createMatch, playAction, resign, type Match } from './chessMatch';
 import { ChessMenus, type GameSetup } from './chessMenus';
 import type { TableEvents } from './chessNet';
+import { legalActions } from './chessRules';
 import { emptyProgress } from './chessStore';
 import { maskOf } from './chessUpgrades';
 
@@ -68,8 +69,7 @@ class Browser {
     key.onClick();
   }
 
-  play(text: string): void {
-    const action = move(text);
+  play(action: Action): void {
     this.match = playAction(this.match!, action)!.match;
     this.table.tell({ action });
   }
@@ -96,9 +96,18 @@ describe('a game against a friend', () => {
     ann.press('POWER-UP');
     expect([ann.setup.human, ben.setup.human]).toEqual([0, 1]);
     expect(ben.setup).toMatchObject({ mode: 'powerup', vsComputer: false, friend: { name: 'Ann', seed: 4 } });
-    for (const [browser, text] of [[ann, 'e2e4'], [ben, 'e7e5'], [ann, 'g1f3'], [ben, 'b8c6']] as const) browser.play(text);
-    expect(ann.match!.pos.pickups).not.toEqual({});
-    expect(ben.match).toEqual(ann.match);
+    const used = new Set<string>();
+    for (let i = 0; i < 200 && !ann.match!.outcome; i++) {
+      const { pos } = ann.match!;
+      const all = legalActions(pos);
+      const powers = all.filter((action) => action.type !== 'move');
+      const from = powers.length > 0 ? powers : all;
+      const action = from[(i * 31) % from.length]!;
+      used.add(action.type);
+      (pos.turn === ann.setup.human ? ann : ben).play(action);
+      expect(ben.match).toEqual(ann.match);
+    }
+    expect(used.size).toBeGreaterThan(4);
   });
 
   it('starts an Upgrades game once both have picked, and changes colours for the next', () => {
