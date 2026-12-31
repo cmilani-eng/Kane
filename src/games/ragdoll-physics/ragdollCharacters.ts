@@ -11,6 +11,7 @@
  *  - the footballer goes for loose objects instead, and kicks them across the room.
  *  - the scientist does the medic's work for everyone near it at once.
  * The DJ stays put: plain and white dummies nearby stop what they are doing and dance.
+ * All but the boss leap over anyone who is in their way.
  * Knocking a character over, or switching standing off, makes it let go.
  *
  * Called by: ragdollWorld.ts
@@ -79,8 +80,13 @@ const WIND_UP_MS = 700;
 /** Half a plain dummy's width, and how much further than touching an arm reaches. */
 const HALF_WIDE = 23;
 const ARM = 20;
+/** The lasso swings its catch over the cowboy's head, to come down this far behind. */
+const BEHIND = 200;
+const OVER_MS = 1200;
 /** The white dummy reaches further, to get hold of a hero before the hero hits it. */
 const GRASP = 55;
+/** How much further one reaches past a bystander it has no room to leap over: one dummy's width. */
+const PAST = 50;
 /** Too fast to catch. */
 const CATCH_SPEED = 5;
 export const THROW = {
@@ -98,7 +104,7 @@ interface Strike {
   zap?: Extract<SimEvent, { type: 'zap' }>['what'];
   /** Strikes everyone within reach at once. */
   around?: true;
-  /** Brings the other one closer, whatever the distance. */
+  /** Pulls the other one over its own head, whatever the distance. */
   pull?: true;
   /** For how long the other one cannot do a thing. */
   chillMs?: number;
@@ -117,7 +123,7 @@ export const STRIKES: Partial<Record<Role, Strike>> = {
   superhero: { damage: 80, out: 17, up: 8 },
   ice: { damage: 10, out: 0, up: 0, reach: 240, zap: 'ice', chillMs: 3200 },
   firefighter: { damage: 12, out: 12, up: 3, reach: 200, zap: 'water' },
-  cowboy: { damage: 20, out: 0, up: 5, reach: 300, zap: 'lasso', pull: true },
+  cowboy: { damage: 20, out: 0, up: 10, reach: 300, zap: 'lasso', pull: true },
   wrestler: { damage: 40, out: 9, up: 5 },
   // Five times the boss's blow, and as far as the axe reaches.
   butcher: { damage: 250, out: 14, up: 8, reach: 45 },
@@ -291,6 +297,7 @@ export class Characters {
       balance.act(figure.id, job.victim && role === 'wrestler' ? this.carryWay(figure, job) : 0, job.victim ? 'up' : 'down');
       return;
     }
+    if (balance.isLeaping(figure.id)) return;
     job.rest = Math.max(0, job.rest - dtMs);
     job.jabMs = Math.max(0, job.jabMs - dtMs);
     // The butcher's axe is in its right hand: to its left it swings from overhead.
@@ -304,12 +311,15 @@ export class Characters {
     const wide = target.kind === 'thing' ? THING_SPECS[target.item].w / 2 : HALF_WIDE * target.rig.size;
     const away = x - figure.rig.parts.chest.position.x;
     const reach = role === 'scientist' ? CURE.reach : role === 'thrower' ? GRASP : (STRIKES[role]?.reach ?? ARM);
-    if (Math.abs(away) > HALF_WIDE * figure.rig.size + wide + reach) {
+    const far = Math.abs(away) - HALF_WIDE * figure.rig.size - wide - reach;
+    if (far > 0) {
       const way = Math.sign(away);
       // The white dummy gets its breath back between throws; the others keep coming.
-      const go = (role !== 'thrower' || job.rest <= 0) && balance.canWalk(figure, way);
+      const ready = role !== 'thrower' || job.rest <= 0;
+      if (ready && role !== 'boss' && balance.leapOver(figure, way, target, wide)) return;
+      const go = ready && balance.canWalk(figure, way);
       balance.act(figure.id, go ? way * WALK[role] : 0, arms);
-      return;
+      if (go || role === 'boss' || far > PAST) return;
     }
     balance.act(figure.id, 0, arms);
     if (job.rest > 0) return;
@@ -489,7 +499,9 @@ export class Characters {
 
   private land(figure: FigureEntity, blow: Strike, target: FigureEntity): void {
     const away = target.rig.parts.chest.position.x - figure.rig.parts.chest.position.x;
-    const out = blow.pull ? -clamp(away / 26, -11, 11) : (away >= 0 ? 1 : -1) * blow.out;
+    const out = blow.pull ? (-Math.sign(away) * (Math.abs(away) + BEHIND) * FALL) / (2 * blow.up) : (away >= 0 ? 1 : -1) * blow.out;
+    // Not caught by two at once: the first would leave it in its own group for good.
+    if (blow.pull && !this.passing.has(target.id)) this.letBy(figure, target, this.clock + OVER_MS);
     if (blow.chillMs) target.chillMs = blow.chillMs;
     // The boss is too heavy to be knocked off its feet.
     else if (roleOf(target.skin) !== 'boss') {
@@ -497,6 +509,13 @@ export class Characters {
       for (const body of target.rig.list) this.room.M.Body.setVelocity(body, { x: out, y: -blow.up });
     }
     this.room.hurt(target, blow.damage);
+  }
+
+  /** The other one gets by this one without a knock, until then. */
+  private letBy(figure: FigureEntity, other: FigureEntity, until: number): void {
+    this.passing.set(other.id, { bodies: other.rig.list, group: other.rig.list[0].collisionFilter.group, until });
+    const { group } = figure.rig.list[0].collisionFilter;
+    for (const body of other.rig.list) body.collisionFilter.group = group;
   }
 
   private take(figure: FigureEntity, job: Job, victim: FigureEntity): void {
@@ -507,9 +526,7 @@ export class Characters {
     // Flat on its back or front, whichever quarter turn is nearest.
     job.turn = (Math.round(chest.angle / Math.PI - 0.5 * job.dir) + 0.5 * job.dir) * Math.PI;
     // The two must not push each other over while one is on top of the other.
-    this.passing.set(victim.id, { bodies: victim.rig.list, group: victim.rig.list[0].collisionFilter.group, until: Infinity });
-    const group = figure.rig.list[0].collisionFilter.group;
-    for (const body of victim.rig.list) body.collisionFilter.group = group;
+    this.letBy(figure, victim, Infinity);
     this.room.balance.topple(victim.id);
   }
 

@@ -198,6 +198,25 @@ describe('the soldier', () => {
     expect(healthWhenEaten).toBeLessThanOrEqual(WORN_DOWN);
   }, 30_000);
 
+  it.each([600, 260])('leaps over a bystander on its way, and is solid otherwise, in a room %i high', (height) => {
+    const world = makeStandingWorld(1300, height);
+    const soldier = world.addFigure(200, height - 80, SOLDIER_SKIN)!;
+    const plain = world.addFigure(400, height - 80, 0)!;
+    const foe = world.addFigure(900, height - 80, skinOf('zombie'))!;
+    foe.chillMs = Infinity;
+    let leapt = false;
+    run(world, 400, () => {
+      const leaping = world.balance.isLeaping(soldier.id);
+      leapt ||= leaping;
+      if (!leaping && world.balance.stance(soldier.id) === 'up') expect(Math.abs(chestX(soldier) - chestX(plain))).toBeGreaterThan(35);
+      expect(pinGap(soldier)).toBeLessThan(12);
+    });
+    expect(leapt).toBe(true);
+    expect(foe.health).toBeLessThan(100);
+    expect(world.balance.stance(plain.id)).toBe('up');
+    expect(plain.health).toBe(100);
+  });
+
   it('stands about when nobody is hostile', () => {
     const world = makeStandingWorld();
     const soldier = world.addFigure(300, 520, SOLDIER_SKIN)!;
@@ -306,7 +325,7 @@ describe('the fighters', () => {
     expect(mate.health).toBe(mate.full);
   }, 30_000);
 
-  it.each(HEROES)('the %s walks past a bystander and wears a hostile dummy down', (role) => {
+  it.each(HEROES)('the %s gets past a bystander and wears a hostile dummy down', (role) => {
     const world = makeStandingWorld(1300, 600);
     const hero = world.addFigure(200, 520, skinOf(role))!;
     const plain = world.addFigure(330, 520, 0)!;
@@ -318,7 +337,8 @@ describe('the fighters', () => {
     });
     expect(foe.health).toBeLessThanOrEqual(60);
     expect(hero.health).toBeGreaterThan(0);
-    expect(plain.health).toBe(100);
+    // The wrestler may throw one into the other.
+    expect(plain.health).toBeGreaterThan(80);
     expect(tumbles).toBeLessThan(14);
   }, 30_000);
 
