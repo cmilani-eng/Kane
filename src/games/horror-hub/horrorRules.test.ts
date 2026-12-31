@@ -998,6 +998,14 @@ describe('the creature of ???', () => {
     const [job] = jobs(calm);
     Object.assign(calm.player, { x: job!.x, z: job!.z });
     expect(run(calm, 6)).toEqual(['item', 'boo', 'lunge', 'whisper']);
+    // It says something else after the second of them, and nothing after the last.
+    const next = (): GameEvent[] => {
+      const { x, z } = jobs(calm).find((one) => !one.got)!;
+      Object.assign(calm.player, { x, z });
+      return run(calm, 6);
+    };
+    expect(next()).toEqual(['item', 'boo', 'lunge', 'sleep']);
+    expect(next()).toEqual(['home']);
   });
 });
 

@@ -205,7 +205,7 @@ export const STAB = { comes: 0.35, shows: 0.8, drawn: 1.25, first: 1.55, last: 2
 /** When the man made of static has you: until when he only looks at you, until when his picture is off, until when he screams, and the end. */
 export const SCREEN = { off: 1, back: 1.55, gone: 2.6, end: 3.1 };
 /** When the last creature has you: until when it screams in your face, and the end. */
-export const FACE = { gone: 2.4, end: 3 };
+export const FACE = { gone: 1.2, end: 1.7 };
 /** Being caught, story by story. */
 export const CAUGHT: Record<Goal, { readonly end: number }> = { escape: SCREEN, chores: STAB, party: CLOWN, rush: FACE };
 /** How many easy jobs there are before the rush. */
@@ -439,9 +439,10 @@ export type GameEvent =
   | 'home'
   | 'omen'
   | 'boo'
-  /** He goes for your face, and he whispers in your ear. */
+  /** He goes for your face, and he whispers in your ear: something else after the second easy job. */
   | 'lunge'
   | 'whisper'
+  | 'sleep'
   | 'trap'
   /** The door has shut behind you, there was no note in there, that was not the code, and he is at the window. */
   | 'locked'
@@ -1026,7 +1027,7 @@ function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   }
   him.here = game.stage === 'danger' || party;
   // Only now, with his mouth off you, is there anything to hear.
-  const whispers: GameEvent[] = fright.job && fright.shown ? ['whisper'] : [];
+  const whispers: GameEvent[] = fright.job && fright.shown ? [game.stage === 'calm' && itemsLeft(game) < EASY_JOBS - 1 ? 'sleep' : 'whisper'] : [];
   if (game.stage === 'calm') return whispers;
   if (fright.kind === 'fine' || fright.kind === 'door') {
     Object.assign(him, { memory: MEMORY + LETS_YOU_SEE, wait: LETS_YOU_SEE, goal: null });

@@ -2073,6 +2073,7 @@ export const ptBR = {
   'horror.chore.9': 'Balançando o berço',
   'horror.inside.dark': 'Siga a seta até um armário. Quanto mais barulho você fizer, mais rápido ele acha você!',
   'horror.unknown.whisper': 'Você nunca está a salvo…',
+  'horror.unknown.sleep': 'Nunca durma…',
   'horror.chase.run': 'CORRA! Deslize ou use as setas: esquerda, direita e para cima para pular.',
   'horror.chase.hit': 'Eles estão alcançando você!',
   'horror.chase.left': 'Porta: {n} m',
