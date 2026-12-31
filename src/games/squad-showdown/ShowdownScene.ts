@@ -16,6 +16,7 @@ import { playEndFanfare, playSfx } from '../../presentation/audio/sfx';
 import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
 import { clearSearchParam } from '../../presentation/scenes/pickerUrl';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
 import { pressedClick } from '../../presentation/ui/pressedClick';
 import { reportPlay } from '../../scoreboard/scoreboard';
@@ -171,12 +172,24 @@ export class ShowdownScene extends Phaser.Scene {
     this.scale.on('resize', this.layout, this);
 
     this.showMenu();
+    this.inviteKey();
     // Invited (`?join=<code>`), or the host: the picker's invite sheet has opened the room already.
     const code = takePendingRoom() ?? new URLSearchParams(window.location.search).get('join');
     if (code) {
       clearSearchParam('join');
       void this.enter(code.toUpperCase());
     }
+  }
+
+  /**
+   * The invite key beside "← Games": its sheet opens a room and invites the friend, and this player
+   * follows them into it. Not in a room: its own sheet invites, and a match must not be held up.
+   */
+  private inviteKey(): void {
+    placeInviteKey(this.session ? null : undefined, () => {
+      const code = takePendingRoom();
+      if (code) void this.enter(code);
+    });
   }
 
   private text(size: number, color: string): Text {
@@ -329,6 +342,7 @@ export class ShowdownScene extends Phaser.Scene {
       if (typeof session === 'string') return this.sorry(t(`lobby.reason.${session}`));
       if (run !== this.run) return session.leave(); // the game was closed meanwhile
       this.session = session;
+      this.inviteKey();
       this.round = 0;
       this.lateRound = session.first.state === 'play' ? session.first.round : -1;
       this.openRoom();
@@ -364,6 +378,7 @@ export class ShowdownScene extends Phaser.Scene {
   private leaveRoom(): void {
     this.session?.leave();
     this.session = null;
+    this.inviteKey();
     this.room = null;
     this.lobby?.close();
     this.lobby = null;
