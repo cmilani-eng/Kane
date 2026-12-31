@@ -17,7 +17,7 @@ import {
   shopPanel,
 } from './chessPanels';
 import { emptyProgress } from './chessStore';
-import { endReason, endTitle } from './chessText';
+import { endReason, endTitle, powerName } from './chessText';
 import { UPGRADE_IDS } from './chessUpgrades';
 
 afterEach(() => resetLocaleForTests());
@@ -59,7 +59,7 @@ describe('menus', () => {
 
   it('never buys with Enter in the Workshop', () => {
     const buy = vi.fn();
-    for (const tab of [...SHOP_PIECES, 'powers' as const]) {
+    for (const tab of [...SHOP_PIECES, 'powers' as const, 'morePowers' as const]) {
       const spec = shopPanel(
         { title: 'WORKSHOP', picks: [], powers: emptyStock(), points: 20, tab, message: '' },
         { onTab: nothing, onBuy: buy, onBuyPower: buy, clear: { label: 'REFUND ALL', onClick: nothing }, done: { label: 'DONE', onClick: nothing } },
@@ -71,7 +71,7 @@ describe('menus', () => {
 
   it('sells every upgrade and power-up, a tab at a time, and marks what is owned', () => {
     const offered: string[] = [];
-    for (const tab of [...SHOP_PIECES, 'powers' as const]) {
+    for (const tab of [...SHOP_PIECES, 'powers' as const, 'morePowers' as const]) {
       const spec = shopPanel(
         { title: 'T', picks: ['amazon'], powers: emptyStock(), points: 0, tab, message: '' },
         {
@@ -157,8 +157,7 @@ describe('help', () => {
 
   it('explains each Workshop power-up in Upgrades mode', () => {
     const text = helpPages('upgrades', []).join('\n');
-    for (const name of ['Sniper', 'Recruit', 'Turncoat', 'Knighthood']) expect(text).toContain(`${name}:`);
-    expect(text).not.toContain('Teleport:');
+    for (const kind of SHOP_POWERS) expect(text).toContain(`${powerName(kind)}:`);
   });
 
   it('explains the upgrades in play, and only those', () => {

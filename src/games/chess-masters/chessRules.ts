@@ -39,6 +39,8 @@ import {
   WHITE,
   colorOf,
   fileOf,
+  FROZEN_BITS,
+  frozenTurns,
   isFrozen,
   makePiece,
   otherColor,
@@ -60,6 +62,8 @@ import { ABILITY } from './chessUpgrades';
 
 /** A new shield lasts through this many of the opponent's turns. */
 export const SHIELD_TURNS = 2;
+/** A frozen piece misses this many of its own side's turns. */
+export const FREEZE_TURNS = 5;
 /** The most power-ups one side can hold; a collectable picked up when full is lost. */
 export const MAX_HELD = 3;
 
@@ -123,7 +127,7 @@ const KEEP_CASTLING: readonly number[] = Array.from({ length: 64 }, (_, square) 
 // ---------------------------------------------------------------- attacks
 
 /** Matches a piece of the right colour and type that is not frozen: a frozen piece threatens nothing. */
-const ACTIVE = 64 | 15;
+const ACTIVE = FROZEN_BITS | 15;
 
 function anyOn(board: readonly number[], squares: readonly number[], piece: number): boolean {
   for (const square of squares) if ((board[square]! & ACTIVE) === piece) return true;
@@ -420,15 +424,15 @@ function shiftPiece(pos: Position, move: MoveAction): Position {
   return next;
 }
 
-/** Hand the turn over (on a fresh copy): the mover's frozen pieces thaw and the other side's shields wear down. */
+/** Hand the turn over (on a fresh copy): the mover's ice and the other side's shields wear down. */
 function endTurn(pos: Position): Position {
   const mover = pos.turn;
   const { board } = pos;
   for (let square = 0; square < 64; square++) {
     const piece = board[square]!;
-    // Bits 4-6 are the only statuses; most pieces have none.
+    // Bits 4 and up are the only statuses; most pieces have none.
     if (piece < 16) continue;
-    if (colorOf(piece) === mover) board[square] = setFrozen(piece, false);
+    if (colorOf(piece) === mover) board[square] = setFrozen(piece, Math.max(0, frozenTurns(piece) - 1));
     else if (shieldTurns(piece) > 0) board[square] = setShield(piece, shieldTurns(piece) - 1);
   }
   pos.turn = otherColor(mover);
@@ -465,7 +469,7 @@ export function applyAction(pos: Position, action: Action): Position {
     next.board[action.target] = setShield(next.board[action.target]!, SHIELD_TURNS);
     changeHeld(next, side, 'shield', -1);
   } else if (action.type === 'freeze') {
-    next.board[action.target] = setFrozen(next.board[action.target]!, true);
+    next.board[action.target] = setFrozen(next.board[action.target]!, FREEZE_TURNS);
     changeHeld(next, side, 'freeze', -1);
   } else if (action.type === 'teleport') {
     const piece = next.board[action.from]!;
@@ -631,7 +635,7 @@ export function isDeadMaterial(pos: Position, powerUps = false): boolean {
   }
   if (minors.length <= 1) return true;
   // A Teleport can move a bishop to the other square colour, so keep playing with power-ups.
-  if (powerUps) return false;
+  if (powerUps || pos.held[0].teleport > 0 || pos.held[1].teleport > 0) return false;
   return minors.every((m) => m.type === BISHOP && m.shade === minors[0]!.shade);
 }
 

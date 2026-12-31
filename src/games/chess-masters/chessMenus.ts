@@ -135,7 +135,7 @@ export class ChessMenus {
   workshop(tab: ShopTab, message: string): void {
     const { host } = this;
     const { owned, points, powers } = host.progress();
-    const note = t(tab === 'powers' ? 'chess.shop.powersNote' : 'chess.shop.earn');
+    const note = t(typeof tab === 'string' ? 'chess.shop.powersNote' : 'chess.shop.earn');
     host.open(
       shopPanel(
         { title: t('chess.shop.title'), picks: owned, powers, points, tab, message, note },

@@ -53,7 +53,7 @@ import {
   statusLines,
   upgradeSides,
 } from './chessText';
-import { maskOf, stockCost } from './chessUpgrades';
+import { maskOf } from './chessUpgrades';
 import { reportPlay } from '../../scoreboard/scoreboard';
 
 const BOARD_KEY = 'chess-masters-board';
@@ -763,15 +763,15 @@ export class ChessMastersScene extends Phaser.Scene {
     };
   }
 
-  /** The power-up buttons for this game. Workshop ones stay for the whole game if either side brought any. */
-  private trayKinds(): readonly PowerKind[] | null {
+  /** The power-up buttons for this game. Workshop ones that either side brought stay for the whole game. */
+  private trayKinds(): readonly PowerKind[] {
     if (this.setup.mode === 'powerup') return ORB_POWERS;
-    return this.setup.powers?.some((stock) => stockCost(stock) > 0) ? SHOP_POWERS : null;
+    return SHOP_POWERS.filter((kind) => this.setup.powers?.some((stock) => stock[kind] > 0));
   }
 
   private trayView(match: Match): TrayView[] {
     const side = this.setup.vsComputer ? this.setup.human : match.pos.turn;
-    return (this.trayKinds() ?? []).map((kind) => ({
+    return this.trayKinds().map((kind) => ({
       kind,
       label: powerName(kind),
       count: match.pos.held[side][kind],
@@ -861,7 +861,7 @@ export class ChessMastersScene extends Phaser.Scene {
       this.hud?.clear();
       return;
     }
-    this.board = chessLayout(width, height, this.trayKinds() !== null, this.setup.vsComputer);
+    this.board = chessLayout(width, height, this.trayKinds().length, this.setup.vsComputer);
     const { x, y, w } = this.board.board;
     const pixels = Math.round(w * dprOf());
     if (this.canvas.width !== pixels) {

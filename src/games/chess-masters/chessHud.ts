@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { HUB_FONT, HUB_GOLD, HUB_INK, HUB_MUTED, HUB_PILL } from '../../presentation/ui/hubCardArt';
 import { POWER_KINDS, type Color, type PieceType, type PowerKind } from './chessCore';
 import { drawBotAvatar, drawPiece, drawPowerOrb } from './chessArt';
-import type { ChessLayout, Rect } from './chessLayout';
+import { TRAY_COLUMNS, type ChessLayout, type Rect } from './chessLayout';
 import { createTapGuard } from './chessTap';
 import { LEVELS, type Level } from './chessUpgrades';
 
@@ -307,9 +307,10 @@ export class ChessHud {
   }
 
   private tray(root: Phaser.GameObjects.Container, rect: Rect, items: readonly TrayView[]): void {
-    const grid = rect.h >= 84;
-    const columns = grid ? 2 : 4;
-    const rows = grid ? 2 : 1;
+    const many = items.length > TRAY_COLUMNS;
+    const grid = rect.h >= 84 && !many;
+    const columns = grid ? 2 : TRAY_COLUMNS;
+    const rows = grid || many ? 2 : 1;
     const gap = 6;
     const w = (rect.w - gap * (columns - 1)) / columns;
     const h = (rect.h - gap * (rows - 1)) / rows;
