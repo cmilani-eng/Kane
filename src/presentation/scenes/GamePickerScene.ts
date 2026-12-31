@@ -49,6 +49,7 @@ import {
 } from '../ui/hubCardArt';
 import type { HubSheet, HubSheetOptions } from '../ui/hubSheet';
 import { INVITE_NOTICE_ID } from '../ui/hubSheet';
+import { setPlaying } from '../ui/inviteKey';
 import { showScoreboardPanel } from '../ui/scoreboardPanel';
 import { isPhoneSizedScreen } from '../ui/screenSize';
 import { takeAutoStartGameId } from './pickerAutoStart';
@@ -187,6 +188,7 @@ export class GamePickerScene extends Phaser.Scene {
     // Safety net for a size or pixel-ratio change that sends no resize event.
     // rebuild() no-ops when the layout key is unchanged.
     this.rebuildPoll = this.time.addEvent({ delay: 400, loop: true, callback: () => this.rebuild() });
+    setPlaying(this.game, null);
     applyPickerDocumentChrome();
     this.rebuild();
     this.autoStartFromUrl();
@@ -918,6 +920,7 @@ export class GamePickerScene extends Phaser.Scene {
     try {
       const mod = await game.dynamicImport();
       mod.registerScenes(this.game);
+      setPlaying(this.game, game);
       this.scene.start(game.sceneKey);
     } catch (error) {
       console.error(`Failed to load game ${game.id}:`, error);

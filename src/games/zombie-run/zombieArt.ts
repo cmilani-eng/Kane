@@ -66,7 +66,7 @@ export interface ZombieLabels {
 }
 
 /** The places a run can be fought in. (The practice range is its own place, by day.) */
-export const MAP_IDS = ['graveyard', 'desert', 'snow', 'city', 'beach', 'volcano', 'moon'] as const;
+export const MAP_IDS = ['graveyard', 'desert', 'snow', 'city', 'beach', 'volcano', 'moon', 'jungle', 'candy', 'farm'] as const;
 export type MapId = (typeof MAP_IDS)[number];
 
 export interface FrameView {
@@ -405,6 +405,99 @@ function drawMoon(ctx: Ctx, time: number): void {
   }
 }
 
+/** A jungle: tall trees with vines along the skyline, and fireflies. */
+function drawJungle(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#0d3b2e', '#6fcf8f');
+  drawHills(ctx, '#1f6b45', 140, [[200, 110, 420, 146], [700, 104, VIEW_W, 138]]);
+  for (const [x, h] of [[40, 92], [150, 70], [300, 84], [640, 78], [790, 96], [920, 72]] as const) {
+    ctx.fillStyle = '#4a3320';
+    ctx.fillRect(x - 6, HORIZON_Y - h, 12, h + 2);
+    ctx.fillStyle = '#14563a';
+    for (const [dx, dy, r] of [[0, 0, 30], [-22, 12, 22], [22, 12, 22]] as const) {
+      ctx.beginPath();
+      ctx.arc(x + dx, HORIZON_Y - h + dy, r, 0, TAU);
+      ctx.fill();
+    }
+    // A vine, swaying a little.
+    ctx.strokeStyle = '#2f9a52';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 18, HORIZON_Y - h + 20);
+    ctx.quadraticCurveTo(x + 26 + Math.sin(time * 1.3 + x) * 5, HORIZON_Y - h * 0.5, x + 16, HORIZON_Y - 8);
+    ctx.stroke();
+  }
+  // The same scatter as the stars, drifting as fireflies.
+  ctx.fillStyle = 'rgba(230,255,140,0.9)';
+  for (const [x, y, r] of STARS) ctx.fillRect(x + Math.sin(time * 0.8 + y) * 12, y + Math.cos(time * 0.6 + x) * 6, r * 2, r * 2);
+  fillGround(ctx, '#2f7a3f', '#58a85a');
+}
+
+/** Candy land: a pink sky, ice-cream hills and lollipops. */
+function drawCandy(ctx: Ctx): void {
+  fillSky(ctx, '#ff9ed2', '#ffe6f4');
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  for (const [x, y, w] of [[180, 52, 70], [520, 40, 84], [840, 66, 64]] as const) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, 14, 0, 0, TAU);
+    ctx.ellipse(x - w * 0.3, y - 9, w * 0.45, 14, 0, 0, TAU);
+    ctx.fill();
+  }
+  drawHills(ctx, '#f7c6e0', 140, [[160, 106, 340, 146], [480, 118, 660, 140], [780, 102, VIEW_W, 134]]);
+  for (const [x, h, colour] of [[70, 70, '#ff5d8f'], [250, 52, '#5fd0ff'], [700, 60, '#ffd23f'], [900, 76, '#8be05a']] as const) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - 2.5, HORIZON_Y - h, 5, h + 2);
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(x, HORIZON_Y - h, 19, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, HORIZON_Y - h, 11, 0.4, 4.6);
+    ctx.stroke();
+  }
+  fillGround(ctx, '#ffc1dd', '#ffe3ef');
+}
+
+/** A farm at sunset: a red barn, a windmill turning, and hay bales. */
+function drawFarm(ctx: Ctx, time: number): void {
+  fillSky(ctx, '#f2784b', '#ffe1a1');
+  ctx.fillStyle = '#fff1a8';
+  ctx.beginPath();
+  ctx.arc(480, HORIZON_Y - 6, 40, Math.PI, TAU);
+  ctx.fill();
+  drawHills(ctx, '#7aa84a', 142, [[140, 118, 380, 148], [620, 114, VIEW_W, 140]]);
+  ctx.fillStyle = '#b3352b';
+  ctx.fillRect(110, HORIZON_Y - 58, 96, 60);
+  ctx.beginPath();
+  ctx.moveTo(100, HORIZON_Y - 58);
+  ctx.lineTo(158, HORIZON_Y - 96);
+  ctx.lineTo(216, HORIZON_Y - 58);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f4e3c1';
+  ctx.fillRect(144, HORIZON_Y - 34, 28, 36);
+  ctx.fillStyle = '#8a7a66';
+  ctx.fillRect(826, HORIZON_Y - 88, 8, 90);
+  ctx.strokeStyle = '#f4e3c1';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const turn = time * 0.9 + (i * TAU) / 4;
+    ctx.moveTo(830, HORIZON_Y - 88);
+    ctx.lineTo(830 + Math.cos(turn) * 34, HORIZON_Y - 88 + Math.sin(turn) * 34);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#e8c15a';
+  for (const x of [300, 350, 660]) {
+    ctx.beginPath();
+    ctx.ellipse(x, HORIZON_Y - 10, 20, 13, 0, 0, TAU);
+    ctx.fill();
+  }
+  fillGround(ctx, '#9a7a3e', '#c9a85c');
+}
+
 function drawDay(ctx: Ctx): void {
   fillSky(ctx, '#6ec3ff', '#d6f0ff');
   ctx.fillStyle = '#fff1a8';
@@ -437,6 +530,9 @@ const PLACES: Readonly<Record<MapId | 'range', Place>> = {
   beach: { draw: drawBeach, lane: 'rgba(190,150,90,0.38)', line: 'rgba(255,255,255,0.4)' },
   volcano: { draw: drawVolcano, lane: 'rgba(255,170,90,0.26)', line: 'rgba(255,214,90,0.35)' },
   moon: { draw: drawMoon, lane: 'rgba(70,76,96,0.3)', line: 'rgba(255,255,255,0.35)' },
+  jungle: { draw: drawJungle, lane: 'rgba(120,92,56,0.45)', line: 'rgba(255,255,255,0.2)' },
+  candy: { draw: drawCandy, lane: 'rgba(255,255,255,0.45)', line: 'rgba(255,93,143,0.4)' },
+  farm: { draw: drawFarm, lane: 'rgba(120,84,44,0.4)', line: 'rgba(255,255,255,0.25)' },
   range: { draw: drawDay, lane: 'rgba(214,190,130,0.55)', line: 'rgba(255,255,255,0.4)' },
 };
 

@@ -1760,6 +1760,9 @@ export const es = {
   'invite.who': 'Elige un amigo',
   'invite.which': 'Elige un juego',
   'invite.note': 'En los juegos con 👥 juegan juntos. Los demás se abren para que tu amigo juegue por su cuenta.',
+  'invite.here': 'Invitar a {game}',
+  'invite.alone': 'Este juego se abre para que tu amigo juegue por su cuenta.',
+  'invite.toLobby': 'Los dos van a un lobby para jugar uno contra el otro. La batalla en la que estás termina.',
   'invite.nobody': 'Ninguno de tus amigos está en línea ahora. Puedes invitarlos cuando lo estén.',
   'invite.sent': 'Invitación enviada a {name}.',
   'invite.match': '{name} quiere jugar a {game} contigo',
@@ -1787,6 +1790,9 @@ export const es = {
   'zombie.map.beach': 'PLAYA',
   'zombie.map.volcano': 'VOLCÁN',
   'zombie.map.moon': 'LUNA',
+  'zombie.map.jungle': 'SELVA',
+  'zombie.map.candy': 'TIERRA DE DULCES',
+  'zombie.map.farm': 'GRANJA',
   'zombie.best': '🏆 Récord: oleada {wave} · {score} puntos',
   'zombie.noBest': 'Aún no hay partidas. ¿Cuántas oleadas aguantas?',
   'zombie.found': 'Índice de Zombis: {found} de {total} encontrados',
@@ -2157,7 +2163,7 @@ export const es = {
   'fighter.controls':
     'Flechas: moverse · P puño · K patada · C cargar y lanzar · A bloqueo · S especial · J salto (solo Kung-Fu) · H agujero negro (solo Agujero Negro) · Esc pausa',
   'fighter.how':
-    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
+    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes que das llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
   'fighter.points': '★ {points} puntos',
   'fighter.choose': 'Elige a tu rival',
   'fighter.random': 'AL AZAR',

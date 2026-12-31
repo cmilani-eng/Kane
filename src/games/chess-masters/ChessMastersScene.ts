@@ -12,6 +12,7 @@ import { isReduceMotion } from '../../database/motionPrefs';
 import { t } from '../../i18n';
 import { playSfx } from '../../presentation/audio/sfx';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
 import { NO_BANTER_YET, endMoment, startMoment, turnMoment, type BanterMoment } from './chessBanter';
@@ -182,6 +183,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', this.onEscape, this);
     this.input.keyboard?.on('keydown', this.onChatKey, this);
     this.scale.on('resize', this.layout, this);
+    this.game.events.on(Phaser.Core.Events.RESUME, this.onResumed, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
     this.layout();
@@ -699,6 +701,11 @@ export class ChessMastersScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- time
 
+  /** Nobody is charged for the time the invite sheet stopped the game. A hidden tab passes the time away, and is. */
+  private onResumed(away: number): void {
+    if (away === 0) this.lastTick = performance.now();
+  }
+
   /** Charge the time since the last call to whoever's clock is running. */
   private runClock(): void {
     const now = performance.now();
@@ -860,10 +867,12 @@ export class ChessMastersScene extends Phaser.Scene {
     if (!this.match || !this.canvas) {
       this.board = null;
       this.hud?.clear();
+      placeInviteKey();
       return;
     }
     const powers = this.setup.mode === 'powerup' ? MAX_HELD : this.trayKinds().length;
     this.board = chessLayout(width, height, powers, this.setup.vsComputer);
+    placeInviteKey(this.board.board.y < 40 ? { left: 12, top: 47 } : undefined); // under the pill when the board is beside it
     const { x, y, w } = this.board.board;
     const pixels = Math.round(w * dprOf());
     if (this.canvas.width !== pixels) {
@@ -896,6 +905,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.menus = null;
     this.gameNumber++;
     this.scale.off('resize', this.layout, this);
+    this.game.events.off(Phaser.Core.Events.RESUME, this.onResumed, this);
     this.input.off('pointerdown', this.onPointerDown, this);
     this.input.off('pointerup', this.onPointerUp, this);
     this.input.keyboard?.off('keydown-ESC', this.onEscape, this);
