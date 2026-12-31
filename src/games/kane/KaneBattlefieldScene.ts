@@ -141,6 +141,7 @@ import { resolveMissionObjective } from '../../presentation/ui/missionObjective'
 import { minimapCameraSectorAt } from '../../presentation/ui/minimapCameraSectorTip';
 import { fogExploredCoveragePct } from '../../presentation/ui/minimapFogCoverageTip';
 import { pauseSelectedSectorAt } from '../../presentation/ui/pauseSelectedSectorTip';
+import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { PauseMenu } from '../../presentation/ui/pauseMenu';
 import { publishMatchStock, resetMatchStock } from '../../presentation/ui/matchUiStore';
 import {
@@ -558,6 +559,11 @@ export class KaneBattlefieldScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       unmountSelectionPanel();
       this.controlsHelp.destroy();
+    });
+    // Past the match title. Not against a friend: the sheet would hold the match up, and the lobby would end it.
+    placeInviteKey(this.pvp ? null : { left: 232, top: 12 }, () => {
+      this.recordAbandonIfNeeded();
+      this.scene.start('KaneMenu');
     });
     this.pauseMenu = new PauseMenu({
       scene: this,

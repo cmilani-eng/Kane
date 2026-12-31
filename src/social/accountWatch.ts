@@ -7,6 +7,7 @@
  */
 import { subscribeAuth } from '../firebase/auth';
 import { hideBanNotice, showBanNotice, showUnbanNotice } from '../presentation/ui/banNotice';
+import { drawInviteKey } from '../presentation/ui/inviteKey';
 import { inviteToShow, showInviteNotice } from '../presentation/ui/inviteNotice';
 import { avatarCanvas } from './avatar';
 import { getFaces, setFaces, type Face } from './faces';
@@ -52,6 +53,7 @@ function followFaces(me: string): () => void {
   const show = (): void => {
     setFaces([...people.values()].flatMap(({ face, online }) => (face ? [{ ...face, online }] : [])));
     showInviteNotice(inviteToShow(invites, getFaces()), (from) => removeInvite(me, from));
+    drawInviteKey();
   };
 
   const follow = (uid: string): void => {
@@ -99,6 +101,7 @@ function followFaces(me: string): () => void {
     people.forEach((person) => person.stop());
     goOffline?.();
     setFaces([]);
+    drawInviteKey();
   };
 }
 
