@@ -41,8 +41,8 @@ const FRAME_KEY = 'zombie-run-frame';
 const TOP_BAR = 52;
 /** Below this many CSS pixels of height the bar above the game is given up, if the pill fits beside it. */
 const SHORT_SCREEN = 520;
-/** Width the "← Games" pill and the invite key need at the left edge. */
-const PILL_ROOM = 140;
+/** Width the "← Games" pill needs at the left edge. */
+const PILL_ROOM = 128;
 const TICK = 1 / 60;
 /** After a long stall (a background tab), catch up at most this many steps instead of spiralling. */
 const MAX_STEPS_PER_FRAME = 6;

@@ -89,6 +89,14 @@ No browser is in charge. Each one moves and hurts only its own fighter, so a hit
 
 The rules for these paths are in `database.rules.json` and tested by `rules-tests/showdown.rules.test.ts`.
 
+## Chess Masters against a friend
+
+The invited friend and the host meet in the same lobby as Kane's players. After that nothing is peer to peer: each player writes numbered messages at `matches/$code/cmd/$uid/<n>`, under the same rules as Kane's fallback commands, and marks their presence as in Kane.
+
+- Both browsers start the same game from the same seed, so only what a player does is sent: the host's mode, each side's upgrades, every action, and resigning, running out of time or leaving. `chessFriend.ts` holds the messages and the flow, `chessNet.ts` the connection.
+- Each browser checks the friend's actions against the rules of chess and the upgrade budget. The Blitz clock is not checked: each player's own clock counts.
+- The host picks the mode of every game, and the colours change over each time. A connection lost for 20 seconds, or leaving, loses the game. Games against friends earn no points.
+
 ## Testing with two browsers
 
 `scripts/mpMatch.mjs` (`npm run test:mp`) opens two Chrome windows, hosts and joins a

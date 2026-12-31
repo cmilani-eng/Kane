@@ -54,7 +54,10 @@ export function upgradeNames(ids: readonly UpgradeId[], powers?: Stock): string 
 
 /** Why the game ended, from the point of view of `human` (null with two players). */
 export function endReason(outcome: Outcome, human: Color | null): string {
-  if (outcome.reason === 'resign' && human !== null && outcome.winner !== human) return t('chess.end.youResigned');
+  if (human !== null && outcome.winner !== human) {
+    if (outcome.reason === 'resign') return t('chess.end.youResigned');
+    if (outcome.reason === 'left') return t('chess.end.youLeft');
+  }
   return t(`chess.end.${outcome.reason}`);
 }
 
@@ -65,10 +68,14 @@ export function endTitle(outcome: Outcome, human: Color | null): string {
   return t(outcome.winner === WHITE ? 'chess.over.white' : 'chess.over.black');
 }
 
-/** "White" and "Black" with two players; "You" and "Computer · Easy" against the computer. */
+/** The colour this screen's player has, or null when two players share the screen. */
+export const mySide = (setup: GameSetup): Color | null => (setup.vsComputer || setup.friend ? setup.human : null);
+
+/** "White" and "Black" with two players on one screen; "You" and the friend or "Computer · Easy" otherwise. */
 export function playerName(setup: GameSetup, color: Color): string {
-  if (!setup.vsComputer) return colorName(color);
+  if (mySide(setup) === null) return colorName(color);
   if (color === setup.human) return t('chess.you');
+  if (setup.friend) return setup.friend.name;
   return t('chess.computer', { level: t(`chess.levelName.${setup.level}`) });
 }
 
@@ -113,7 +120,7 @@ export function infoText(match: Match, about: Choice['about'], human: Color | nu
 /** What the last action did, beyond what the board shows. */
 export function eventText(action: Action, report: TurnReport, setup: GameSetup, mover: Color): string {
   const who = playerName(setup, mover);
-  const mine = setup.vsComputer && mover === setup.human;
+  const mine = mover === mySide(setup);
   const lines: string[] = [];
   if (action.type !== 'move') {
     const square = squareName(action.type === 'teleport' ? action.to : action.target);
@@ -143,12 +150,13 @@ export interface Status {
 export function statusLines(match: Match, setup: GameSetup, choice: Choice, humanTurn: boolean, event: string): Status {
   const { pos, outcome } = match;
   if (outcome) {
-    return { headline: endTitle(outcome, setup.vsComputer ? setup.human : null), detail: '', alert: true };
+    return { headline: endTitle(outcome, mySide(setup)), detail: '', alert: true };
   }
   const check = isInCheck(pos, pos.turn);
-  let headline = setup.vsComputer
-    ? t(humanTurn ? 'chess.status.yourTurn' : 'chess.status.thinking')
-    : t('chess.status.toMove', { color: colorName(pos.turn) });
+  let headline: string;
+  if (mySide(setup) === null) headline = t('chess.status.toMove', { color: colorName(pos.turn) });
+  else if (humanTurn) headline = t('chess.status.yourTurn');
+  else headline = setup.friend ? t('chess.friend.turn', { name: setup.friend.name }) : t('chess.status.thinking');
   if (check) headline = `${t('chess.status.check')} ${headline}`;
 
   let detail = choice.problem ? t(choice.problem) : event;

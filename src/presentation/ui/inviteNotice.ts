@@ -18,22 +18,22 @@ const ARMED_AFTER_MS = 1000;
 export interface ShownInvite {
   from: Face;
   game: GameManifest;
-  code?: string;
+  code: string;
 }
 
-/** One at a time, and only from a friend who is still there to play. */
+/** One at a time, only from a friend who is still there to play, and only to a game for two. */
 export function inviteToShow(invites: Record<string, Invite>, faces: readonly Face[]): ShownInvite | null {
   for (const from of faces) {
     const invite = from.online && !from.me ? invites[from.uid] : undefined;
     const game = invite && getGameManifest(invite.game);
-    if (game) return { from, game, code: invite.code };
+    if (game?.friendLobby && invite?.code) return { from, game, code: invite.code };
   }
   return null;
 }
 
 /** A page load, as for a shared link: it ends whatever game is open, its sound and any match. */
 export function inviteHref({ game, code }: Pick<ShownInvite, 'game' | 'code'>): string {
-  return `/?${new URLSearchParams({ game: game.id, ...(code ? { join: code } : {}) }).toString()}`;
+  return `/?${new URLSearchParams({ game: game.id, join: code }).toString()}`;
 }
 
 let shown = '';
@@ -45,7 +45,7 @@ export function showInviteNotice(invite: ShownInvite | null, answered?: (from: s
   document.getElementById(INVITE_NOTICE_ID)?.remove();
   if (!invite) return;
 
-  const { from, game, code } = invite;
+  const { from, game } = invite;
   const tooSmall = !!game.bigScreenOnly && isPhoneSizedScreen(window.innerWidth, window.innerHeight);
   const words = { name: from.name || t('social.noName'), game: t(game.title) };
   const answer = async (): Promise<void> => {
@@ -59,7 +59,7 @@ export function showInviteNotice(invite: ShownInvite | null, answered?: (from: s
   );
   root.id = INVITE_NOTICE_ID;
   root.setAttribute('role', 'alert');
-  const text = el('div', 'min-w-40 flex-1 text-sm font-extrabold', t(code ? 'invite.match' : 'invite.try', words));
+  const text = el('div', 'min-w-40 flex-1 text-sm font-extrabold', t('invite.match', words));
   if (tooSmall) text.append(el('div', 'mt-1 text-[13px] font-normal text-[#bdcce0]', t('menu.bigScreen')));
   const buttons = [sheetButton(t('invite.later'), SHEET_PLAIN, answer)];
   if (!tooSmall) {
