@@ -49,11 +49,11 @@ const TICK = 1 / 60;
 const MAX_STEPS_PER_FRAME = 6;
 
 /** By letter, not by place on the keyboard: A must be A on a French keyboard too. */
-const KEYS: Record<string, Action> = { p: 'punch', k: 'kick', c: 'carry', a: 'parry', s: 'special', j: 'jump' };
+const KEYS: Record<string, Action> = { p: 'punch', k: 'kick', c: 'carry', a: 'parry', s: 'special', j: 'jump', h: 'pull' };
 
 const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋', ghost: '👻', blackhole: '🌀' };
 
-/** The touch buttons, in two rows of three from the bottom left. Jump is Kung-Fu's alone. */
+/** The touch buttons, in two rows of three from the bottom left. The last place is for the move only one fighter has. */
 const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = [
   { action: 'punch', icon: '👊', label: 'fighter.act.punch' },
   { action: 'kick', icon: '🦶', label: 'fighter.act.kick' },
@@ -61,6 +61,7 @@ const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = 
   { action: 'parry', icon: '✋', label: 'fighter.act.parry' },
   { action: 'special', icon: '⭐', label: 'fighter.act.special' },
   { action: 'jump', icon: '⏫', label: 'fighter.act.jump' },
+  { action: 'pull', icon: '🌀', label: 'fighter.act.pull' },
 ];
 const ARROWS = [
   { x: -1, y: 0, icon: '◀' },
@@ -115,6 +116,7 @@ const SOUNDS: Partial<Record<FightEvent['kind'], SfxKey>> = {
   free: 'select',
   special: 'ability',
   jump: 'ui',
+  pull: 'ability',
   ko: 'alert',
   fight: 'hero',
 };
@@ -247,11 +249,10 @@ export class FighterHeroesScene extends Phaser.Scene {
       r,
       padX: 14 + r * 2.4,
       padY: vh - 14 - r * 2.4,
-      actions: BUTTONS.map(({ action }, i) => ({
-        action,
-        x: vw - 12 - r - (2 - (i % 3)) * step,
-        y: vh - 14 - r - Math.floor(i / 3) * step,
-      })),
+      actions: BUTTONS.map(({ action }, i) => {
+        const place = Math.min(i, 5);
+        return { action, x: vw - 12 - r - (2 - (place % 3)) * step, y: vh - 14 - r - Math.floor(place / 3) * step };
+      }),
     };
     for (const [i, label] of this.padLabels.entries()) {
       label.setPosition(this.spots.padX + ARROWS[i].x * r * 1.4, this.spots.padY - ARROWS[i].y * r * 1.4);
@@ -441,7 +442,8 @@ export class FighterHeroesScene extends Phaser.Scene {
   };
 
   private has(action: Action): boolean {
-    return action !== 'jump' || FIGHTERS[this.me].jumps;
+    const { jumps, pulls } = FIGHTERS[this.me];
+    return action === 'jump' ? jumps : action === 'pull' ? pulls === true : true;
   }
 
   /** The arrows as seen on the screen, turned into a way across the arena floor. */
