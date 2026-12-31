@@ -4,7 +4,7 @@
  *
  * Markers: a gold wash for the last move and the chosen piece, a dot for a move, a ring for a
  * capture, a dashed ring for a power-up target, a red glow under a king in check, a gold
- * hexagon (with turns left) on a shielded piece, ice on a frozen one and a star on an upgraded
+ * hexagon on a shielded piece and ice on a frozen one (both with turns left) and a star on an upgraded
  * one. Some upgrades show in the piece's shape instead: a Spearhead pawn has a gold spear blade
  * for a head, an Amazon queen is a war horse with a gold mane and crown, a Cannon Queen carries a
  * gold cannon and a Pregnant Queen has a round belly with a gold heart.
@@ -21,7 +21,7 @@ import {
   WHITE,
   colorOf,
   fileOf,
-  isFrozen,
+  frozenTurns,
   rankOf,
   shieldTurns,
   typeOf,
@@ -392,7 +392,8 @@ export function drawBoardPiece(ctx: Ctx, piece: number, upgrades: number, x: num
     badge(ctx, x + cell * 0.8, y + cell * 0.2, cell * 0.14, GOLD, String(turns), '#2b1a00');
   }
 
-  if (isFrozen(piece)) {
+  const ice = frozenTurns(piece);
+  if (ice) {
     ctx.save();
     ctx.fillStyle = 'rgba(148, 226, 255, 0.5)';
     ctx.strokeStyle = 'rgba(232, 250, 255, 0.95)';
@@ -402,7 +403,7 @@ export function drawBoardPiece(ctx: Ctx, piece: number, upgrades: number, x: num
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-    drawPowerOrb(ctx, 'freeze', x + cell * 0.22, y + cell * 0.23, cell * 0.14);
+    badge(ctx, x + cell * 0.2, y + cell * 0.2, cell * 0.14, POWER_COLORS.freeze, String(ice), '#04263a');
   }
 
   const extras = starredUpgrades(type, upgrades).length;

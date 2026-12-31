@@ -20,9 +20,9 @@ const overlap = (a: Rect, b: Rect): boolean =>
 
 describe('chessLayout', () => {
   it.each(SCREENS)('fits a %s (%i x %i)', (_name, width, height) => {
-    for (const hasTray of [false, true]) {
+    for (const powers of [0, 4, 8]) {
       for (const hasChat of [false, true]) {
-        const layout = chessLayout(width, height, hasTray, hasChat);
+        const layout = chessLayout(width, height, powers, hasChat);
         const parts = [
           layout.board,
           layout.far,
@@ -32,7 +32,7 @@ describe('chessLayout', () => {
           ...(layout.tray ? [layout.tray] : []),
           ...(layout.chat ? [layout.chat] : []),
         ];
-        expect(layout.tray !== null).toBe(hasTray);
+        expect(layout.tray !== null).toBe(powers > 0);
         expect(layout.chat !== null).toBe(hasChat);
         expect(layout.board.w).toBe(layout.board.h);
         for (const rect of parts) {
@@ -51,16 +51,16 @@ describe('chessLayout', () => {
   });
 
   it('gives a big board: nearly the width of a phone, most of the height of a laptop', () => {
-    expect(chessLayout(375, 812, true).board.w).toBeGreaterThanOrEqual(360);
-    expect(chessLayout(375, 667, true).board.w).toBeGreaterThanOrEqual(300);
-    expect(chessLayout(1440, 780, true).board.w).toBeGreaterThanOrEqual(680);
-    expect(chessLayout(375, 812, false).wide).toBe(false);
-    expect(chessLayout(1440, 780, false).wide).toBe(true);
+    expect(chessLayout(375, 812, 4).board.w).toBeGreaterThanOrEqual(360);
+    expect(chessLayout(375, 667, 4).board.w).toBeGreaterThanOrEqual(300);
+    expect(chessLayout(1440, 780, 4).board.w).toBeGreaterThanOrEqual(680);
+    expect(chessLayout(375, 812, 0).wide).toBe(false);
+    expect(chessLayout(1440, 780, 0).wide).toBe(true);
   });
 
   it('keeps room under the buttons on a phone for what the tapped piece does', () => {
     for (const [width, height] of [[375, 812], [375, 667], [390, 700]] as const) {
-      for (const hasTray of [false, true]) expect(chessLayout(width, height, hasTray).info.h).toBeGreaterThanOrEqual(40);
+      for (const powers of [0, 4, 8]) expect(chessLayout(width, height, powers).info.h).toBeGreaterThanOrEqual(40);
     }
   });
 

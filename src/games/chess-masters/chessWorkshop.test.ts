@@ -10,13 +10,16 @@ import {
   SHOP_POWERS,
   colorOf,
   emptyStock,
+  frozenTurns,
   makePiece,
   otherColor,
   rankOf,
   type Action,
+  type AimedPower,
   type Color,
   type Position,
   type ShopPower,
+  type Stock,
 } from './chessCore';
 import { createMatch, playAction, type TurnReport } from './chessMatch';
 import { ChessMenus, type GameSetup } from './chessMenus';
@@ -28,7 +31,7 @@ import { destinations, move, position, sq } from './chessTestkit.testkit';
 import { eventText, statusLines } from './chessText';
 import { UPGRADE_IDS, maskOf, type UpgradeId } from './chessUpgrades';
 
-const aim = (type: ShopPower, target: string): Action => ({ type, target: sq(target) });
+const aim = (type: AimedPower, target: string): Action => ({ type, target: sq(target) });
 const holding = (fen: string, stock: Partial<Record<ShopPower, number>>): Position => position(fen, { held: [stock, {}] });
 const at = (pos: Position, square: string): number => pos.board[sq(square)]!;
 
@@ -78,13 +81,14 @@ describe('buying power-ups', () => {
     const game = shop({ points: 50, powers: { ...emptyStock(), recruit: 4 } });
     game.menus.opponents('upgrades');
     game.press('2 PLAYERS');
-    game.press('Power-ups');
+    game.press('Power-ups 2');
     game.press('Buy Turncoat', 3);
     expect(game.panel().pill).toBe('0 points to spend');
     game.press('NEXT PLAYER');
-    game.press('Power-ups');
+    game.press('Power-ups 1');
     game.press('Buy Sniper', 2);
     game.press('CLEAR PICKS');
+    game.press('Power-ups 2');
     game.press('Buy Knighthood');
     game.press('START GAME');
     game.press('START');
@@ -174,6 +178,22 @@ describe('Workshop power-ups', () => {
     expect(statusLines(createMatch({ mode: 'upgrades', position: pos }), setup, aiming, true, '').detail).toContain('Sniper');
     const down = pressBoard(pos, aiming, sq('a7'));
     expect(releaseBoard(pos, down.choice, down.press, sq('a7')).action).toEqual(aim('sniper', 'a7'));
+  });
+
+  it('sell the four orb powers too, which work beside upgrades', () => {
+    const powers: [Stock, Stock] = [{ ...emptyStock(), freeze: 1, shield: 1, double: 1, teleport: 1 }, emptyStock()];
+    const dealt = createMatch({ mode: 'upgrades', upgrades: [maskOf(['amazon']), 0], powers });
+    const frozen = playAction(dealt, aim('freeze', 'd8'))!.match;
+    expect(frozen.pos.held[0]).toEqual({ ...powers[0], freeze: 0 });
+    expect(frozenTurns(frozen.pos.board[sq('d8')]!)).toBe(5);
+    const kinds = new Set(legalActions(dealt.pos).map((a) => (a.type === 'move' && a.double ? 'double' : a.type)));
+    expect(kinds).toEqual(new Set(['move', 'freeze', 'shield', 'double', 'teleport']));
+  });
+
+  it('keep two bishops on one square colour playing while a Teleport is held', () => {
+    const fen = '4kb2/8/8/8/8/8/8/2B1K3 w - - 0 1';
+    expect(isDeadMaterial(position(fen))).toBe(true);
+    expect(isDeadMaterial(holding(fen, { teleport: 1 }))).toBe(false);
   });
 
   it('are only dealt in Upgrades games, and count in the repetition key', () => {
@@ -283,9 +303,9 @@ describe('random Upgrades games with everything in play never break the rules', 
   it('keeps both kings safe, and pawns off the end rows', () => {
     const random = seededRandom(99);
     const everything = maskOf(UPGRADE_IDS);
-    const seen = { power: 0, blasted: 0, born: 0 };
+    const seen = { power: 0, halves: 0, blasted: 0, born: 0 };
     for (let game = 0; game < 60; game++) {
-      const full = { sniper: 2, recruit: 2, turncoat: 2, knighthood: 2 };
+      const full = Object.fromEntries(SHOP_POWERS.map((kind) => [kind, 2])) as Stock;
       let match = createMatch({ mode: 'upgrades', upgrades: [everything, everything], powers: [full, full], seed: game + 1 });
       for (let ply = 0; ply < 90 && !match.outcome; ply++) {
         const actions = legalActions(match.pos);
@@ -304,7 +324,8 @@ describe('random Upgrades games with everything in play never break the rules', 
         if (report.born) seen.born++;
         expect(report.blasted).not.toBe(KING);
         expect(isInCheck(match.pos, mover)).toBe(false);
-        expect(match.pos.turn).toBe(otherColor(mover));
+        if (!report.turnEnded) seen.halves++;
+        expect(match.pos.turn).toBe(report.turnEnded ? otherColor(mover) : mover);
         for (const color of [0, 1] as Color[]) {
           expect(match.pos.board[match.pos.kings[color]]).toBe(makePiece(color, KING));
           expect(SHOP_POWERS.every((kind) => match.pos.held[color][kind] >= 0)).toBe(true);
@@ -316,6 +337,7 @@ describe('random Upgrades games with everything in play never break the rules', 
       }
     }
     expect(seen.power).toBeGreaterThan(100);
+    expect(seen.halves).toBeGreaterThan(20);
     expect(seen.blasted).toBeGreaterThan(10);
     expect(seen.born).toBeGreaterThan(10);
   }, 120_000);

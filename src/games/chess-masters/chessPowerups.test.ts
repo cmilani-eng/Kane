@@ -1,6 +1,6 @@
 /** The power-up rules, one promise at a time, then a fuzz test of the ones that must never break. */
 import { describe, expect, it } from 'vitest';
-import { KING, POWER_KINDS, colorOf, emptyInventory, isFrozen, otherColor, shieldTurns, typeOf, type Position } from './chessCore';
+import { KING, POWER_KINDS, colorOf, emptyInventory, frozenTurns, isFrozen, otherColor, shieldTurns, typeOf, type Position } from './chessCore';
 import { createMatch, playAction, type Match } from './chessMatch';
 import { seededRandom } from './chessRandom';
 import { applyAction, findLegalAction, heldCount, isInCheck, legalActions, legalMoves, positionStatus } from './chessRules';
@@ -80,13 +80,15 @@ describe('Shield', () => {
 });
 
 describe('Freeze', () => {
-  it('holds a piece for one of its turns', () => {
+  it('holds a piece for five of its turns', () => {
     let match = play(matchAt(position('4k3/8/8/2r5/8/8/8/4K3 w - - 0 1', { held: [{ freeze: 1 }, {}] })), freeze('c5'));
-    expect(isFrozen(match.pos.board[sq('c5')]!)).toBe(true);
-    expect(destinations(match.pos, 'c5')).toEqual([]);
-    match = play(match, move('e8', 'e7'));
+    for (let left = 5; left > 0; left--) {
+      expect(frozenTurns(match.pos.board[sq('c5')]!)).toBe(left);
+      expect(destinations(match.pos, 'c5')).toEqual([]);
+      match = play(match, left % 2 ? move('e8', 'e7') : move('e7', 'e8'));
+      match = play(match, left % 2 ? move('e1', 'f1') : move('f1', 'e1'));
+    }
     expect(isFrozen(match.pos.board[sq('c5')]!)).toBe(false);
-    match = play(match, move('e1', 'f1'));
     expect(destinations(match.pos, 'c5').length).toBeGreaterThan(0);
   });
 
@@ -105,7 +107,9 @@ describe('Freeze', () => {
   });
 
   it('only delays: the check is back when the piece thaws', () => {
-    const match = play(matchAt(position(BACK_RANK, { held: [{ freeze: 1 }, {}] })), freeze('e1'), move('g8', 'f8'));
+    const shuffle = [move('g8', 'f8'), move('h1', 'g1'), move('f8', 'g8'), move('g1', 'h1')];
+    const start = matchAt(position(BACK_RANK, { held: [{ freeze: 1 }, {}] }));
+    const match = play(start, freeze('e1'), ...shuffle, ...shuffle, move('g8', 'f8'));
     expect(isInCheck(match.pos, 0)).toBe(true);
     expect(match.outcome).toEqual({ winner: 1, reason: 'checkmate' });
   });

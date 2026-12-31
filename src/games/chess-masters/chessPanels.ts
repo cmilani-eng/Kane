@@ -44,8 +44,11 @@ import { DRAFT_BUDGET, LEVELS, POWER_PRICES, abilitiesOfPiece, maskOf, upgradesF
 const GAME_TITLE = 'Chess Masters';
 /** The pieces the Workshop sells moves for. */
 export const SHOP_PIECES: readonly PieceType[] = [PAWN, KNIGHT, BISHOP, ROOK, QUEEN];
-/** What the Workshop shows at one time: a piece's upgrades, or the power-ups. */
-export type ShopTab = PieceType | 'powers';
+/** Two tabs of power-ups, because all of them at once are too small to read on a phone. */
+const POWER_TABS = { powers: SHOP_POWERS.slice(0, 4), morePowers: SHOP_POWERS.slice(4) } as const;
+type PowerTab = keyof typeof POWER_TABS;
+/** What the Workshop shows at one time: a piece's upgrades, or some of the power-ups. */
+export type ShopTab = PieceType | PowerTab;
 
 export function modesPanel(progress: Progress, onPick: (mode: Mode) => void): GamePanelSpec {
   const played = progress.wins + progress.losses + progress.draws;
@@ -132,14 +135,14 @@ function pieceTabs(showing: ShopTab, picks: readonly UpgradeId[], onPiece: (piec
 const pieceCopy = (piece: PieceType, lines: readonly string[]): string =>
   `${pieceName(piece).toLocaleUpperCase()}\n${lines.join('\n')}`;
 
-/** The power-ups: each press buys one more. */
-function powerOffers(powers: Stock, onBuyPower: ShopActions['onBuyPower']): Pick<GamePanelSpec, 'copy' | 'buttons'> {
-  const lines = SHOP_POWERS.map((kind) =>
+/** One tab of power-ups: each press buys one more. */
+function powerOffers(tab: PowerTab, powers: Stock, onBuyPower: ShopActions['onBuyPower']): Pick<GamePanelSpec, 'copy' | 'buttons'> {
+  const lines = POWER_TABS[tab].map((kind) =>
     t('chess.shop.powerLine', { name: powerName(kind), cost: POWER_PRICES[kind], n: powers[kind], help: powerHelp(kind) }),
   );
   return {
     copy: lines.join('\n'),
-    buttons: SHOP_POWERS.map((kind, i) => ({
+    buttons: POWER_TABS[tab].map((kind, i) => ({
       label: t('chess.shop.buy', { name: powerName(kind) }),
       newRow: i === 0,
       onClick: () => onBuyPower(kind),
@@ -165,12 +168,19 @@ function upgradeOffers(piece: PieceType, picks: readonly UpgradeId[], onBuy: Sho
   };
 }
 
+function powerTabs(showing: ShopTab, powers: Stock, onTab: ShopActions['onTab']): GamePanelButton[] {
+  return (['powers', 'morePowers'] as const).map((tab, i) => {
+    const count = POWER_TABS[tab].reduce((sum, kind) => sum + powers[kind], 0);
+    const label = `${tab === showing ? '▸ ' : ''}${t('chess.shop.powers')} ${i + 1}${count ? ` (${count})` : ''}`;
+    return { label, onClick: () => onTab(tab) };
+  });
+}
+
 /** Tabs for the five pieces and the power-ups, then what the open one sells. */
 export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec {
   const { tab, picks, powers } = state;
   const { copy, buttons } =
-    tab === 'powers' ? powerOffers(powers, actions.onBuyPower) : upgradeOffers(tab, picks, actions.onBuy);
-  const stocked = SHOP_POWERS.reduce((sum, kind) => sum + powers[kind], 0);
+    typeof tab === 'string' ? powerOffers(tab, powers, actions.onBuyPower) : upgradeOffers(tab, picks, actions.onBuy);
   return {
     pill: t('chess.shop.pill', { n: state.points }),
     title: state.title,
@@ -179,10 +189,7 @@ export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec
     note: state.note,
     buttons: [
       ...pieceTabs(tab, picks, actions.onTab),
-      {
-        label: `${tab === 'powers' ? '▸ ' : ''}${t('chess.shop.powers')}${stocked ? ` (${stocked})` : ''}`,
-        onClick: () => actions.onTab('powers'),
-      },
+      ...powerTabs(tab, powers, actions.onTab),
       ...buttons,
       { label: actions.clear.label, newRow: true, onClick: actions.clear.onClick },
       // Enter closes the shop; it never buys.
@@ -316,7 +323,7 @@ export function helpPages(mode: Mode, upgradesInPlay: readonly SideUpgrades[]): 
   const pages = [`${modeHelp(mode)}\n\n${t('chess.help.controls')}`, t('chess.help.marks')];
   if (mode === 'powerup' || mode === 'upgrades') {
     const entries = (mode === 'powerup' ? ORB_POWERS : SHOP_POWERS).map(describePower);
-    pages.push(entries.slice(0, 2).join('\n\n'), entries.slice(2).join('\n\n'));
+    for (let i = 0; i < entries.length; i += 2) pages.push(entries.slice(i, i + 2).join('\n\n'));
   }
   if (mode === 'upgrades') {
     const seen = new Set<UpgradeId>(upgradesInPlay.flatMap((side) => side.ids));
