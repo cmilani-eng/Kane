@@ -135,6 +135,10 @@ export class FighterHeroesScene extends Phaser.Scene {
   private world: FightWorld | null = null;
   private me: FighterId = 'fire';
   private level: LevelId = 'easy';
+  /** Who to fight: null is anyone, picked at random. */
+  private foe: FighterId | null = null;
+  /** Whether the menu is asking who to fight. */
+  private choosing = false;
   private progress: Progress = { points: 0, bought: [] };
   /** Whether the menu on the screen was made with every fighter free. */
   private allFree = false;
@@ -275,6 +279,7 @@ export class FighterHeroesScene extends Phaser.Scene {
   private showMenu(): void {
     this.closePanel();
     this.phase = 'menu';
+    this.choosing = false;
     this.match = null;
     this.world?.cast([this.me], this.me);
     this.layout();
@@ -286,6 +291,19 @@ export class FighterHeroesScene extends Phaser.Scene {
     playSfx('select');
     this.world?.cast([id], id);
     this.buildMenu();
+  }
+
+  /** Step two of the menu, once the level is picked; and back again. */
+  private choose(on: boolean, level = this.level): void {
+    this.level = level;
+    this.choosing = on && owns(this.mine, this.me);
+    playSfx('select');
+    this.buildMenu();
+  }
+
+  private fight(foe: FighterId | null): void {
+    this.foe = foe;
+    this.startFight();
   }
 
   /** One key of the menu, centred on (x, y). */
@@ -319,8 +337,8 @@ export class FighterHeroesScene extends Phaser.Scene {
     };
 
     // Beside the "← Games" pill when there is room, below it when there is not.
-    const title = words(Math.max(24, Math.min(46, vw * 0.06)), HUB_INK, t('hub.fighter.title').toLocaleUpperCase(), vw / 2, wide ? 6 : 42, vw);
-    const score = words(14, HUB_GOLD, t('fighter.points', { points: num(this.progress.points) }), vw / 2, title.y + title.height, vw - 24);
+    const title = words(Math.max(24, Math.min(46, vw * 0.06)), HUB_INK, t(this.choosing ? 'fighter.choose' : 'hub.fighter.title').toLocaleUpperCase(), vw / 2, wide ? 6 : 42, vw);
+    const score = words(14, HUB_GOLD, this.choosing ? t(LEVEL_NAMES[this.level]) : t('fighter.points', { points: num(this.progress.points) }), vw / 2, title.y + title.height, vw - 24);
 
     // The ten fighters along the bottom: one row where there is room, else two.
     const cols = wide && vw >= 900 ? 10 : 5;
@@ -333,13 +351,15 @@ export class FighterHeroesScene extends Phaser.Scene {
     const scoreEnd = score.y + score.height;
     // Beside the fighter the three levels share the height there is.
     const levelH = wide ? Math.min(50, (tilesTop - scoreEnd - 32) / 3) : 50;
+    const chosen = this.choosing ? this.foe : this.me;
     for (const [i, id] of FIGHTER_IDS.entries()) {
       const col = i % cols;
       const row = Math.floor(i / cols);
       const x = vw / 2 + (col - (cols - 1) / 2) * (tileW + gapPx);
       const y = bottom - tileH / 2 - (rows - 1 - row) * (tileH + gapPx);
-      const label = `${owns(this.mine, id) ? ICONS[id] : `🔒\u00a0${num(priceOf(id), !wide)}`}\n${t(NAMES[id])}`;
-      this.key(x, y, tileW, tileH, label, id === this.me ? 0x2b4a74 : 0x12253c, id === this.me ? 0xffffff : RANKS[FIGHTERS[id].rank].color, () => this.pick(id));
+      // Anyone can be fought, bought or not.
+      const label = `${this.choosing || owns(this.mine, id) ? ICONS[id] : `🔒\u00a0${num(priceOf(id), !wide)}`}\n${t(NAMES[id])}`;
+      this.key(x, y, tileW, tileH, label, id === chosen ? 0x2b4a74 : 0x12253c, id === chosen ? 0xffffff : RANKS[FIGHTERS[id].rank].color, () => (this.choosing ? this.fight(id) : this.pick(id)));
     }
 
     // Who this is: at the left on a wide screen, under the title on a tall one.
@@ -359,7 +379,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     const above = wide ? score : about;
     this.stage = { top: (above.y + above.height) / vh, bottom: tilesTop / vh };
 
-    // The three levels start the fight; a fighter not yet bought has a price there instead.
+    // The three levels, then who to fight; a fighter not yet bought has a price there instead.
     if (!owns(this.mine, this.me)) {
       const w = wide ? infoW : vw - 32;
       const x = wide ? vw - 16 - w / 2 : vw / 2;
@@ -374,10 +394,17 @@ export class FighterHeroesScene extends Phaser.Scene {
       return;
     }
     const levelW = wide ? Math.max(130, Math.min(210, vw * 0.22)) : (vw - 24 - 2 * gapPx) / 3;
-    for (const [i, level] of LEVEL_IDS.entries()) {
-      const x = wide ? vw - 16 - levelW / 2 : vw / 2 + (i - 1) * (levelW + gapPx);
-      const y = wide ? middle + (i - 1) * (levelH + 10) : vh - 14 - levelH / 2;
-      this.key(x, y, levelW, levelH, `${t(LEVEL_NAMES[level])}  ★\u00a0${WIN_POINTS[level]}`, 0x1c7a4d, 0x4dedc4, () => this.startFight(level));
+    const keys = this.choosing
+      ? [
+          { label: `🎲 ${t('fighter.random')}`, fill: 0x1c7a4d, edge: this.foe ? 0x4dedc4 : 0xffffff, onClick: () => this.fight(null) },
+          { label: t('skate.back'), fill: 0x12253c, edge: 0x7be0ff, onClick: () => this.choose(false) },
+        ]
+      : LEVEL_IDS.map((level) => ({ label: `${t(LEVEL_NAMES[level])}  ★\u00a0${WIN_POINTS[level]}`, fill: 0x1c7a4d, edge: 0x4dedc4, onClick: () => this.choose(true, level) }));
+    for (const [i, { label, fill, edge, onClick }] of keys.entries()) {
+      const off = i - (keys.length - 1) / 2;
+      const x = wide ? vw - 16 - levelW / 2 : vw / 2 + off * (levelW + gapPx);
+      const y = wide ? middle + off * (levelH + 10) : vh - 14 - levelH / 2;
+      this.key(x, y, levelW, levelH, label, fill, edge, onClick);
     }
   }
 
@@ -395,9 +422,17 @@ export class FighterHeroesScene extends Phaser.Scene {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (this.phase === 'menu') {
       const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+      if (this.choosing) {
+        const foes = [null, ...FIGHTER_IDS];
+        if (step) this.foe = foes[(foes.indexOf(this.foe) + step + foes.length) % foes.length];
+        if (event.key === 'Enter') this.startFight();
+        else if (event.key === 'Escape') this.choose(false);
+        else if (step) this.buildMenu();
+        return;
+      }
       if (step) this.pick(FIGHTER_IDS[(FIGHTER_IDS.indexOf(this.me) + step + FIGHTER_IDS.length) % FIGHTER_IDS.length]);
       const level = LEVEL_IDS[Number(event.key) - 1] ?? (event.key === 'Enter' ? this.level : undefined);
-      if (level) this.startFight(level);
+      if (level) this.choose(true, level);
       return;
     }
     if (event.key === 'Escape') {
@@ -461,13 +496,12 @@ export class FighterHeroesScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- a fight
 
-  private startFight(level: LevelId): void {
+  private startFight(): void {
     if (!owns(this.mine, this.me)) return;
     this.closePanel();
     this.menu?.destroy();
     this.menu = null;
-    this.level = level;
-    const foe = pickFoe(this.me, this.mine, Math.random);
+    const foe = this.foe ?? pickFoe(this.me, this.mine, Math.random);
     this.match = createMatch(this.me, foe);
     this.brain = createBrain();
     this.world?.cast([this.me, foe], foe);
@@ -635,7 +669,7 @@ export class FighterHeroesScene extends Phaser.Scene {
       copy: t('fighter.earned', { n: earned }),
       result: canBuy ? `${ICONS[canBuy]} ${t('fighter.canBuy', { name: t(NAMES[canBuy]) })}` : t('fighter.points', { points: num(points) }),
       buttons: [
-        { label: t('fighter.again'), primary: true, onClick: () => this.startFight(this.level) },
+        { label: t('fighter.again'), primary: true, onClick: () => this.startFight() },
         { label: t('fighter.change'), onClick: () => this.showMenu() },
       ],
     });
