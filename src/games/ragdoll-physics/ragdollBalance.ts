@@ -10,8 +10,8 @@
  * Tested by: ragdollBalance.test.ts
  */
 import { BOOM } from './ragdollActions';
-import { anchorPoint, type FigureEntity, type Owner, type Room, type RopeEntity, type SimEvent } from './ragdollEntities';
-import { FIGURE_BOTTOM, FIGURE_TOP, PART_NAMES, partAt, type PartName } from './ragdollFigure';
+import { anchorPoint, type FigureEntity, type Owner, type Room, type RopeEntity, type SimEvent, type ThingEntity } from './ragdollEntities';
+import { CATEGORY, FIGURE_BOTTOM, FIGURE_TOP, PART_NAMES, partAt, type PartName } from './ragdollFigure';
 import { BELT, magnetPull } from './ragdollForces';
 import { isDead } from './ragdollHealth';
 import type { Grab } from './ragdollGrab';
@@ -59,6 +59,11 @@ const DROP = 14;
 const HALF_WIDE = 23;
 /** How far ahead a walking dummy looks. */
 const STRIDE = 12;
+/**
+ * A leap over whoever is in the way: how close they must be, how far it can carry, how fast it goes,
+ * and how much higher than them.
+ */
+const LEAP = { from: 60, most: 420, speed: 4, over: 40 };
 /** The soles rest this far into the ground, so that they stay touching it. */
 const SINK = 0.6;
 /** A chest higher than this above the ground is still in the air. */
@@ -112,6 +117,8 @@ interface Muscles {
   /** How fast it is walking (0 stands still), and what its arms are doing. */
   walk: number;
   arms: Arms;
+  /** In the air over someone: across at `speed`, `high` at the middle of its `forMs`. */
+  leap: { ms: number; forMs: number; speed: number; high: number } | null;
 }
 
 /** Hanging, held up under something, or one of them out to the side in a punch. */
@@ -144,6 +151,7 @@ const lazy = (): Muscles => ({
   sinceProbeMs: 0,
   walk: 0,
   arms: 'down',
+  leap: null,
 });
 
 /** Does a box overlap a convex outline? (Separating axes: the box's two and the outline's own.) */
@@ -265,6 +273,7 @@ export class Balance {
     muscles.stance = 'down';
     muscles.walk = 0;
     muscles.arms = 'down';
+    this.land(id, muscles);
     muscles.fresh = false;
     muscles.ms = 0;
     muscles.calmMs = 0;
@@ -285,6 +294,57 @@ export class Balance {
     if (next < half || next > this.room.width - half) return false;
     const footing = this.footing(next, ground.y - DROP, figure.rig.size);
     return !!footing && Math.abs(footing.y - ground.y) <= STEEPEST && this.free(figure, next, footing);
+  }
+
+  isLeaping(id: number): boolean {
+    return !!this.of(id).leap;
+  }
+
+  /**
+   * Leaps over whoever is just ahead, to land short of `target`. False if nobody is in the way, or
+   * there is nowhere to land.
+   */
+  leapOver(figure: FigureEntity, way: number, target: FigureEntity | ThingEntity, wide: number): boolean {
+    const { x, ground } = this.of(figure.id);
+    const half = HALF_WIDE * figure.rig.size + 2;
+    const others = [...this.room.figures.values()]
+      .filter((other) => other !== figure && other !== target)
+      .map((other) => {
+        const corners = other.rig.list.flatMap((body) => body.vertices);
+        const xs = corners.map((v) => v.x);
+        const ys = corners.map((v) => v.y);
+        return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+      })
+      // Not those flying or standing well above or below.
+      .filter((box) => box.bottom > ground.y - FIGURE_BOTTOM && box.top < ground.y);
+    const blocks = (box: Box, from: number, to: number): boolean => box.right > Math.min(from, to) - half && box.left < Math.max(from, to) + half;
+    const first = others.filter((box) => way * ((box.left + box.right) / 2 - x) > 0 && blocks(box, x, x + way * LEAP.from));
+    if (first.length === 0) return false;
+    const past = Math.max(...first.map((box) => way * ((way > 0 ? box.right : box.left) - x)));
+    const goal = target.kind === 'thing' ? target.body.position.x : target.rig.parts.chest.position.x;
+    const furthest = Math.min(LEAP.most, way * (goal - x) - half - wide);
+    for (let far = STRIDE; far <= furthest; far += STRIDE) {
+      const at = x + way * far;
+      const footing = at > half && at < this.room.width - half ? this.footing(at, ground.y - DROP, figure.rig.size) : null;
+      // An edge, or a thing it cannot jump, ends the search.
+      if (!footing || Math.abs(footing.y - ground.y) > STEEPEST || !this.free(figure, at, footing, false)) return false;
+      if (far <= past + half || others.some((box) => blocks(box, at, at))) continue;
+      const over = others.filter((box) => blocks(box, x, at));
+      // shortcut: in a room too low to clear them it brushes through; raise the ceiling to do better.
+      const high = Math.min(ground.y - Math.min(...over.map((box) => box.top)) + LEAP.over, ground.y - (FIGURE_TOP + FIGURE_BOTTOM) * figure.rig.size - 4);
+      const forMs = (Math.max(far, high) / LEAP.speed) * (1000 / 60);
+      this.of(figure.id).leap = { ms: 0, forMs, speed: (way * far * 1000) / 60 / forMs, high: Math.max(0, high) };
+      for (const body of figure.rig.list) body.collisionFilter.mask &= ~CATEGORY.figure;
+      return true;
+    }
+    return false;
+  }
+
+  /** Solid to the other dummies again. */
+  private land(id: number, muscles: Muscles): void {
+    if (!muscles.leap) return;
+    muscles.leap = null;
+    for (const body of this.room.figures.get(id)?.rig.list ?? []) body.collisionFilter.mask |= CATEGORY.figure;
   }
 
   toppleAll(): void {
@@ -382,7 +442,7 @@ export class Balance {
   }
 
   /** Is there room to stand there? */
-  private free(figure: FigureEntity, x: number, ground: Ground): boolean {
+  private free(figure: FigureEntity, x: number, ground: Ground, ofFigures = true): boolean {
     const { size } = figure.rig;
     const half = HALF_WIDE * size;
     const box: Box = {
@@ -398,9 +458,9 @@ export class Balance {
       if (thing === ground.thing || (!thing.body.isStatic && thing.body.mass < PUSHABLE * size ** 2)) continue;
       if (overlaps(box, thing.body.vertices)) return false;
     }
+    if (!ofFigures) return true;
     for (const other of this.room.figures.values()) {
-      // Heroes and the rest pass through each other: see addFigure in ragdollWorld.ts.
-      if (other === figure || !this.isUp(other.id) || figure.passes || other.passes) continue;
+      if (other === figure || !this.isUp(other.id) || this.isLeaping(other.id)) continue;
       // Where the other one stands, rather than where its waving arm happens to be.
       const theirs = this.of(other.id);
       if (Math.abs(theirs.x - x) < HALF_WIDE * (size + other.rig.size) && Math.abs(theirs.ground.y - ground.y) < FIGURE_BOTTOM) return false;
@@ -497,7 +557,16 @@ export class Balance {
       muscles.slide = (muscles.slide + (this.room.M.Body.getVelocity(chest).x - muscles.slide) * 0.02) * 0.9995 + downhill;
     } else muscles.slide = 0;
     const carried = this.carried(muscles.ground, muscles.slide);
-    if (muscles.stance === 'up') carried.x += muscles.walk;
+    const { leap } = muscles;
+    let height = 0;
+    if (leap) {
+      leap.ms += dtMs;
+      const part = (Math.PI * leap.ms) / leap.forMs;
+      height = leap.high * Math.max(0, Math.sin(part));
+      carried.x += leap.speed;
+      carried.y -= (leap.high * Math.cos(part) * Math.PI * 1000) / 60 / leap.forMs;
+      if (leap.ms >= leap.forMs) this.land(figure.id, muscles);
+    } else if (muscles.stance === 'up') carried.x += muscles.walk;
     const { size } = figure.rig;
     // It goes where the ground takes it, and gives a little to whatever leans on it.
     const wanted = muscles.x + (carried.x * dtMs * 60) / 1000 + (chest.position.x - muscles.x) * 0.004;
@@ -507,17 +576,17 @@ export class Balance {
     const rising = muscles.stance === 'rising';
     const part = rising ? ease(Math.min(1, muscles.ms / muscles.riseMs)) : 1;
     const { from } = muscles;
-    const busy = muscles.walk !== 0 || muscles.arms !== 'down';
-    const pose = busy ? busyBend(figure, muscles.ms, muscles.walk !== 0, muscles.arms) : idleBend(figure, muscles.ms);
+    const busy = !!leap || muscles.walk !== 0 || muscles.arms !== 'down';
+    const pose = busy ? busyBend(figure, muscles.ms, !!leap || muscles.walk !== 0, muscles.arms) : idleBend(figure, muscles.ms);
     const bend = rising ? from.bend.map((angle) => mix(angle, 0, part)) : pose;
-    const stand = muscles.ground.y - FIGURE_BOTTOM * size + SINK;
+    const stand = muscles.ground.y - FIGURE_BOTTOM * size + SINK - height;
     const spots = layOut(figure, {
       chest: { x: rising ? mix(from.chest.x, muscles.x, part) : muscles.x, y: rising ? mix(from.chest.y, stand, part) : stand },
       turn: rising ? mix(from.turn, muscles.upright, part) : muscles.upright,
       bend,
     });
     // Nothing in the pose may reach below the ground.
-    const under = Math.max(0, lowestOf(spots, size) - muscles.ground.y - SINK);
+    const under = Math.max(0, lowestOf(spots, size) + height - muscles.ground.y - SINK);
 
     const tilted = Math.abs(chest.angle - spots.chest.a);
     // How far the worst of the body is from where the muscles want it.

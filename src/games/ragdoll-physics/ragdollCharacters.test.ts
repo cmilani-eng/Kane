@@ -36,6 +36,31 @@ describe('the white dummy', () => {
     expect(other.rig.list[0].collisionFilter.group).toBe(group);
   });
 
+  it.each(SECTIONS.heroes)('throws a hero too, however strong (skin %i)', (skin) => {
+    const world = makeStandingWorld(1300, 600);
+    world.addFigure(200, 520, THROWER_SKIN);
+    const hero = world.addFigure(280, 520, skin)!;
+    hero.chillMs = 3000;
+    let thrown = 0;
+    run(world, 150, () => {
+      thrown += hurls(world).length;
+    });
+    expect(thrown).toBe(1);
+  });
+
+  it('gets its throws in against a strong hero, which beats it all the same, whoever came first', () => {
+    for (const skins of [[SOLDIER_SKIN, THROWER_SKIN], [THROWER_SKIN, SOLDIER_SKIN]]) {
+      const world = makeStandingWorld(1300, 600);
+      const pair = skins.map((skin, i) => world.addFigure(400 + i * 300, 520, skin)!);
+      let thrown = 0;
+      run(world, 3000, () => {
+        thrown += hurls(world).length;
+      });
+      expect(thrown).toBeGreaterThan(0);
+      expect(pair.map(isDead)).toEqual(skins.map((skin) => skin === THROWER_SKIN));
+    }
+  }, 30_000);
+
   it('walks across the room to get to someone', () => {
     const world = makeStandingWorld(1300, 600);
     const white = world.addFigure(150, 520, THROWER_SKIN)!;
@@ -173,6 +198,25 @@ describe('the soldier', () => {
     expect(healthWhenEaten).toBeLessThanOrEqual(WORN_DOWN);
   }, 30_000);
 
+  it.each([600, 260])('leaps over a bystander on its way, and is solid otherwise, in a room %i high', (height) => {
+    const world = makeStandingWorld(1300, height);
+    const soldier = world.addFigure(200, height - 80, SOLDIER_SKIN)!;
+    const plain = world.addFigure(400, height - 80, 0)!;
+    const foe = world.addFigure(900, height - 80, skinOf('zombie'))!;
+    foe.chillMs = Infinity;
+    let leapt = false;
+    run(world, 400, () => {
+      const leaping = world.balance.isLeaping(soldier.id);
+      leapt ||= leaping;
+      if (!leaping && world.balance.stance(soldier.id) === 'up') expect(Math.abs(chestX(soldier) - chestX(plain))).toBeGreaterThan(35);
+      expect(pinGap(soldier)).toBeLessThan(12);
+    });
+    expect(leapt).toBe(true);
+    expect(foe.health).toBeLessThan(100);
+    expect(world.balance.stance(plain.id)).toBe('up');
+    expect(plain.health).toBe(100);
+  });
+
   it('stands about when nobody is hostile', () => {
     const world = makeStandingWorld();
     const soldier = world.addFigure(300, 520, SOLDIER_SKIN)!;
@@ -281,7 +325,7 @@ describe('the fighters', () => {
     expect(mate.health).toBe(mate.full);
   }, 30_000);
 
-  it.each(HEROES)('the %s walks past a bystander and wears a hostile dummy down', (role) => {
+  it.each(HEROES)('the %s gets past a bystander and wears a hostile dummy down', (role) => {
     const world = makeStandingWorld(1300, 600);
     const hero = world.addFigure(200, 520, skinOf(role))!;
     const plain = world.addFigure(330, 520, 0)!;
@@ -293,22 +337,24 @@ describe('the fighters', () => {
     });
     expect(foe.health).toBeLessThanOrEqual(60);
     expect(hero.health).toBeGreaterThan(0);
-    expect(plain.health).toBe(100);
+    // The wrestler may throw one into the other.
+    expect(plain.health).toBeGreaterThan(80);
     expect(tumbles).toBeLessThan(14);
   }, 30_000);
 
-  it.each([
-    ['sets a normal dummy down again unharmed', 0, 0],
-    ['throws a hostile one', skinOf('ninja'), 1],
-  ])('the wrestler walks along with someone on its shoulder, and %s', (_what, skin, throws) => {
+  it('the wrestler leaves a normal dummy alone, and carries a hostile one along before throwing it', () => {
     const world = makeStandingWorld(1300, 600);
     const wrestler = world.addFigure(200, 520, skinOf('wrestler'))!;
-    const other = world.addFigure(280, 520, skin)!;
+    const plain = world.addFigure(140, 520, 0)!;
+    run(world, 200);
+    expect(world.balance.stance(plain.id)).toBe('up');
+    expect(Math.abs(chestX(plain) - 140)).toBeLessThan(15);
+    const other = world.addFigure(280, 520, skinOf('ninja'))!;
     const { chest } = other.rig.parts;
     let start: number | null = null;
     let walked = 0;
     let thrown = 0;
-    // Long enough for one ride; the ninja would hit it meanwhile.
+    // Long enough for one throw; the ninja would hit it meanwhile.
     other.chillMs = 1000;
     run(world, 260, () => {
       thrown += hurls(world).length;
@@ -320,8 +366,9 @@ describe('the fighters', () => {
       expect(pinGap(other)).toBeLessThan(12);
     });
     expect(walked).toBeGreaterThan(150);
-    expect(thrown).toBe(throws);
-    expect(other.health === other.full).toBe(!throws);
+    expect(thrown).toBe(1);
+    expect(other.health).toBeLessThan(other.full);
+    expect(plain.health).toBe(100);
   }, 30_000);
 
   it('the butcher has twice the health of the boss, five times its blow, and wins', () => {

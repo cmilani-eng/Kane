@@ -1620,7 +1620,7 @@ export const ptBR = {
   'ragdoll.toast.firefighter': 'O bombeiro empurra os vilões com o jato da mangueira.',
   'ragdoll.toast.scientist': 'O cientista cura todos por perto de uma vez.',
   'ragdoll.toast.cowboy': 'O caubói laça os vilões e puxa para perto.',
-  'ragdoll.toast.wrestler': 'O lutador carrega os bonecos no ombro e joga os vilões longe!',
+  'ragdoll.toast.wrestler': 'O lutador carrega os vilões no ombro e depois joga longe!',
   'ragdoll.toast.butcher': 'O Açougueiro tem um machadão, o dobro da vida do chefão arco-íris e cinco vezes a força dele!',
   'ragdoll.boss.pill': 'Aviso',
   'ragdoll.boss.title': 'Boneco chefão',

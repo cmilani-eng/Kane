@@ -23,8 +23,6 @@ export interface FigureEntity {
   health: number;
   /** What it could take when new. */
   full: number;
-  /** A hero on its way to someone: it and other dummies pass through each other, so bystanders never block it. */
-  passes: boolean;
   /** 0, rising to 1 as the boss swallows it: the view shrinks it. */
   swallowed: number;
   /** When its latest tumble began, in simulated time, and the worst knock in it. */
