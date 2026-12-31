@@ -1,6 +1,6 @@
 /** The computer: only legal actions in every mode, sensible choices, and it answers in time. */
 import { describe, expect, it } from 'vitest';
-import { QUEEN, SHOP_POWERS, emptyInventory, emptyStock, parseFen, typeOf, type Position, type Stock } from './chessCore';
+import { ORB_POWERS, QUEEN, SHOP_POWERS, emptyInventory, emptyStock, parseFen, typeOf, type Position, type Stock } from './chessCore';
 import { chooseAction, powerCandidatesFor, type AiInput, type AiSettings } from './chessAi';
 import { evaluate, pieceValues } from './chessEval';
 import { MODES, createMatch, playAction, type Match } from './chessMatch';
@@ -28,8 +28,8 @@ describe('only ever legal', () => {
         const brought = Object.fromEntries(SHOP_POWERS.map((kind) => [kind, 3])) as Stock;
         let match = createMatch({ mode, upgrades: [everything, everything], powers: [emptyStock(), brought], seed: 8 });
         if (mode === 'powerup') {
-          const stocked = { ...emptyInventory(), shield: 1, freeze: 1, double: 1 };
-          match = { ...match, pos: { ...match.pos, held: [{ ...stocked, teleport: 1 }, stocked] } };
+          const stocked = { ...emptyInventory(), ...Object.fromEntries(ORB_POWERS.map((kind) => [kind, 1])) };
+          match = { ...match, pos: { ...match.pos, held: [stocked, { ...stocked, teleport: 0 }] } };
         }
         for (let ply = 0; ply < 40 && !match.outcome; ply++) {
           let action;
@@ -100,8 +100,19 @@ describe('good choices', () => {
   });
 
   it('keeps a power-up rather than spending it for nothing', () => {
-    const pos = position('4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1', { held: [{ shield: 1, freeze: 1, teleport: 1 }, {}] });
+    const pos = position('4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1', {
+      held: [{ shield: 1, freeze: 1, teleport: 1, bomb: 1, shrink: 1, swap: 1 }, {}],
+    });
     expect(ask(pos, 'hard', { maxDepth: 3 })).toMatch(/^[a-h][1-8][a-h][1-8]$/);
+  });
+
+  it.each([
+    ['Shrink on the queen, not the knight', '4k3/pp6/3n4/3q4/8/8/PP6/R3K3 w - - 0 1', { shrink: 1 }, 'shrink:d5'],
+    ['Bomb where it takes more than it costs', '4k3/8/8/3qr3/3P4/8/PP6/R3K3 w - - 0 1', { bomb: 1 }, 'bomb:d4'],
+    ['Clone on the rook, not a pawn', '4k3/pppp4/8/8/R7/8/PPPP4/4K3 w - - 0 1', { clone: 1 }, 'clone:a4'],
+    ['King Swap to escape a mate', '6k1/8/8/8/8/N7/6PP/4r2K w - - 0 1', { swap: 1 }, 'swap:a3'],
+  ])('uses a %s', (_name, fen, held, expected) => {
+    expect(ask(position(fen, { held: [held, {}] }), 'medium')).toBe(expected);
   });
 
   it('uses a Double Move to win a queen', () => {
@@ -149,7 +160,7 @@ describe('limits', () => {
   });
 
   it('only suggests legal power-up uses', () => {
-    const pos = position(MIDDLEGAME, { held: [{ shield: 1, freeze: 1, teleport: 1 }, {}] });
+    const pos = position(MIDDLEGAME, { held: [Object.fromEntries(ORB_POWERS.map((kind) => [kind, 1])), {}] });
     const candidates = powerCandidatesFor(pos);
     expect(candidates.length).toBeGreaterThan(0);
     expect(candidates.length).toBeLessThan(40);

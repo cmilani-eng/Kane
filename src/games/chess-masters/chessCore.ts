@@ -56,7 +56,7 @@ export const CASTLE_BK = 4;
 export const CASTLE_BQ = 8;
 
 /** Power-ups that appear on the board in Power-Up games. */
-export const ORB_POWERS = ['shield', 'freeze', 'double', 'teleport'] as const;
+export const ORB_POWERS = ['shield', 'freeze', 'double', 'teleport', 'bomb', 'clone', 'shrink', 'swap'] as const;
 export type OrbPower = (typeof ORB_POWERS)[number];
 /**
  * Power-ups bought in the Workshop for Upgrades games, as many as the points allow. The Workshop shows
