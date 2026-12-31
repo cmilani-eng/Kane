@@ -33,6 +33,8 @@ export interface FighterSpec {
   readonly jumps: boolean;
   /** Too heavy for anyone to pick up. */
   readonly heavy?: boolean;
+  /** Can suck the other fighter over to them. */
+  readonly pulls?: boolean;
 }
 
 /** Every rank above the elements is stronger than the one below it (see the tests). */
@@ -46,10 +48,10 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false },
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
   ghost: { rank: 'legendary', health: 140, power: 1.9, speed: 1.4, reach: 1.1, special: 48, jumps: false },
-  blackhole: { rank: 'ultra', health: 165, power: 2.2, speed: 1.4, reach: 1.25, special: 56, jumps: false },
+  blackhole: { rank: 'ultra', health: 165, power: 2.2, speed: 1.4, reach: 1.25, special: 56, jumps: false, pulls: true },
 };
 
-export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump';
+export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump' | 'pull';
 
 /** One fighter's controls for one tick: which way to walk (at most 1 long) and what was pressed. */
 export interface Input {
@@ -100,6 +102,10 @@ const DOWN_TIME = 0.9;
 const SAFE_TIME = 0.5;
 /** How close two fighters can stand, so that their big heads do not meet. */
 const BODY = 1.3;
+/** The black hole's pull: when it starts, how long it can last, and its speed, which nobody can outrun. */
+const PULL_FROM = 0.2;
+const PULL_LEN = 1.8;
+const PULL_SPEED = 12;
 const BURN_TIME = 3;
 const BURN_RATE = 3;
 
@@ -110,6 +116,7 @@ export type State =
   | 'grab'
   | 'parry'
   | 'special'
+  | 'pull'
   | 'carry'
   | 'held'
   | 'thrown'
@@ -214,8 +221,8 @@ export type FightEvent =
   | { readonly kind: 'fight' | 'round' | 'done' }
   /** `who` was hit, parried a hit, was picked up, was too heavy for it, broke free, or fell for good. */
   | { readonly kind: 'hit' | 'parry' | 'grab' | 'heavy' | 'free' | 'ko'; readonly who: 0 | 1; readonly big?: boolean }
-  /** `who` swung at something, used a special or jumped. */
-  | { readonly kind: 'swing' | 'special' | 'jump'; readonly who: 0 | 1 };
+  /** `who` swung at something, used a special, jumped or began to suck the other one in. */
+  | { readonly kind: 'swing' | 'special' | 'jump' | 'pull'; readonly who: 0 | 1 };
 
 function makeFighter(id: FighterId, side: 1 | -1, energy: number): Fighter {
   return {
@@ -353,7 +360,7 @@ function act(m: Match, i: 0 | 1, events: FightEvent[]): void {
     return;
   }
   if (f.state !== 'stand') return;
-  const { speed, jumps } = FIGHTERS[f.id];
+  const { speed, jumps, pulls } = FIGHTERS[f.id];
   const grounded = f.y <= 0;
   if (want === 'punch' || want === 'kick' || (want === 'carry' && grounded)) {
     const move = want === 'carry' ? 'grab' : want;
@@ -370,6 +377,9 @@ function act(m: Match, i: 0 | 1, events: FightEvent[]): void {
     f.vy = JUMP_SPEED;
     f.y = 0.001;
     events.push({ kind: 'jump', who: i });
+  } else if (want === 'pull' && grounded && pulls) {
+    enter(f, 'pull', PULL_LEN);
+    events.push({ kind: 'pull', who: i });
   }
   f.want = null;
 }
@@ -409,6 +419,25 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
   f.landed = 1;
   const kick = f.state === 'kick';
   strike(m, i, { damage: move.damage * power, stun: kick ? 0.42 : 0.3, push: kick ? 5 : 2.2 }, events);
+}
+
+/** Slides someone towards a place. */
+function drag(f: Fighter, to: { readonly x: number; readonly z: number }, speed: number, dt: number): void {
+  const dx = f.x - to.x;
+  const dz = f.z - to.z;
+  const d = Math.hypot(dx, dz);
+  if (d <= 0.2) return;
+  f.x -= (dx / d) * speed * dt;
+  f.z -= (dz / d) * speed * dt;
+}
+
+/** Sucks the other fighter in until they stand face to face. It hurts nobody; a jump or a hit gets out of it. */
+function pull(m: Match, i: 0 | 1, dt: number): void {
+  const f = m.fighters[i];
+  const foe = m.fighters[other(i)];
+  if (f.state !== 'pull' || f.t < PULL_FROM) return;
+  if (open(foe)) drag(foe, f, PULL_SPEED, dt);
+  if (gap(f, foe) <= BODY + 0.1) enter(f, 'stand');
 }
 
 /** The special leaves its fighter, or, for Kung-Fu and the ghost, carries them to the other one. */
@@ -472,11 +501,6 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
   const dz = foe.z - b.z;
   const d = Math.hypot(dx, dz);
   const can = b.hits === 0 && open(foe);
-  const drag = (pull: number): void => {
-    if (d <= 0.2) return;
-    foe.x -= (dx / d) * pull * dt;
-    foe.z -= (dz / d) * pull * dt;
-  };
   /** One of `ticks` even beats of a blast that hurts bit by bit; a beat they were out of is gone. */
   const beat = (ticks: number): boolean => {
     const every = SPECIALS[b.kind].lasts / (ticks + 1);
@@ -512,7 +536,7 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
   } else if (b.kind === 'blackhole') {
     // It drags them in from anywhere, then bursts: whoever walks away in time is out of it.
     if (b.t < NOVA_DELAY) {
-      if (open(foe)) drag(NOVA_PULL);
+      if (open(foe)) drag(foe, b, NOVA_PULL, dt);
     } else if (can && b.t < NOVA_DELAY + 0.2 && d < NOVA_R) {
       b.hits = 1;
       strike(m, b.owner, { damage, push: 12, floor: true }, events);
@@ -539,7 +563,7 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
   } else {
     // Nebula's little black hole drags them in and wears them down while they are near it.
     if (!open(foe)) return;
-    if (d < 5) drag(HOLE_PULL);
+    if (d < 5) drag(foe, b, HOLE_PULL, dt);
     if (d < HOLE_R && beat(HOLE_TICKS)) {
       b.hits++;
       drain(foe, damage / HOLE_TICKS);
@@ -560,7 +584,7 @@ function moveFighter(m: Match, i: 0 | 1, input: Input, dt: number, events: Fight
   f.z += stepZ + f.vz * dt;
   f.walked += Math.hypot(stepX, stepZ);
 
-  if (f.state === 'stand' || f.state === 'parry') f.face = Math.atan2(foe.x - f.x, foe.z - f.z);
+  if (f.state === 'stand' || f.state === 'parry' || f.state === 'pull') f.face = Math.atan2(foe.x - f.x, foe.z - f.z);
   else if (f.state === 'carry' && (stepX || stepZ)) f.face = Math.atan2(stepX, stepZ);
   // A little step into a punch, kick or carry closes the last of the gap.
   if ((f.state === 'punch' || f.state === 'kick' || f.state === 'grab') && f.landed === 0 && gap(f, foe) > BODY + 0.2) {
@@ -706,6 +730,7 @@ export function stepMatch(m: Match, inputs: readonly [Input, Input], dt: number)
     const f = m.fighters[i];
     swing(m, i, events);
     special(m, i, dt, events);
+    pull(m, i, dt);
     if (f.burn > 0) {
       f.burn = Math.max(0, f.burn - dt);
       drain(f, BURN_RATE * dt);

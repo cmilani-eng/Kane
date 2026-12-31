@@ -404,6 +404,11 @@ export class FightWorld {
       } else {
         group.rotation.y = f.face;
       }
+      const mouth = group.getObjectByName('mouth');
+      if (mouth) {
+        mouth.visible = f.state === 'pull';
+        mouth.scale.setScalar(Math.min(1, 0.05 + f.t * 5));
+      }
       const gone = vanished(f);
       if (group.visible === gone) this.burstAt(f, COLORS[f.id], 30);
       group.visible = shown.ring.visible = !gone;
@@ -413,6 +418,7 @@ export class FightWorld {
       shown.shield.rotation.y = this.time * 4;
       if (m.phase === 'fight') {
         if (f.burn > 0) this.trail(f, 'fire', dt, 30);
+        if (foe.state === 'pull') this.trail(f, f.id, dt, 60);
         this.trail(f, f.id, dt, f.state === 'special' ? 60 : f.energy >= 100 ? 14 : 1.5);
       }
     }

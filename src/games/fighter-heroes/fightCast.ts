@@ -58,7 +58,7 @@ function flame(height: number, live: Live[], phase: number): THREE.Group {
 }
 
 /** The glowing rings of matter that fall into a black hole, with sparks riding round them. */
-function whirl(r: number, live: Live[]): THREE.Group {
+export function whirl(r: number, live: Live[]): THREE.Group {
   const turning = new THREE.Group();
   for (const [far, thick, color] of [[1, 0.09, 0xff2d6f], [1.18, 0.05, 0xffb35c], [0.86, 0.035, 0xfff1d6]]) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r * far, r * thick, 6, 44).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color }));
@@ -307,6 +307,15 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
     hole.position.set(0, 0.44, 0.31);
     hole.rotation.x = Math.PI / 2;
     joint('upper').add(hole);
+    // The big one between the hands, seen only while it sucks the other fighter in.
+    const mouth = new THREE.Group();
+    mouth.name = 'mouth';
+    mouth.visible = false;
+    mouth.position.set(0, 1.3, 0.95);
+    const disc = whirl(0.5, live);
+    disc.rotation.set(0.9, 0, 0.5);
+    mouth.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 18), new THREE.MeshBasicMaterial({ color: 0x05020c })), disc);
+    body.add(mouth);
   } else if (id === 'kungfu') {
     // The two edges of the jacket crossing, and the ends of the black belt.
     for (const side of [-1, 1]) {
@@ -421,6 +430,9 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
       };
     case 'special':
       return specialPose(f, time);
+    case 'pull':
+      // Leans back with both arms out, holding the hole open.
+      return { ...GUARD, armL: { fwd: 1.6, out: 0.35, bend: 0.1 }, armR: { fwd: 1.6, out: 0.35, bend: 0.1 }, legL: { fwd: 0.5, bend: 0.5 }, legR: { fwd: -0.3, bend: 0.4 }, yaw: 0, pitch: -0.2, lift: -0.08 + Math.sin(time * 40) * 0.015 };
     case 'win':
       return { armL: { out: 2.75 + bounce * 0.12 }, armR: { out: 2.75 - bounce * 0.12 }, legL: { out: 0.15 }, legR: { out: 0.15 }, lift: Math.abs(bounce) * 0.14, headNod: -0.15 };
     case 'stand': {

@@ -84,6 +84,10 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
     press.push('special');
     return answer();
   }
+  if (FIGHTERS[me.id].pulls && d > 3 && foe.state !== 'down' && rng() < skill.special * 0.4) {
+    press.push('pull');
+    return answer();
+  }
   if (d > 1.85) {
     go(1, rng() < 0.3 ? sway * 0.7 : 0);
     return answer();

@@ -2140,15 +2140,16 @@ export const es = {
   'fighter.about.dragon': 'Especial: Aliento de dragón. Una larga llamarada que golpea una y otra vez.',
   'fighter.about.kungfu': 'Especial: Furia del dragón. El maestro: rápido, fuerte y el único que puede saltar.',
   'fighter.about.ghost': 'Especial: ¡Bu! Desaparece, surge detrás del rival y lo tira del susto.',
-  'fighter.about.blackhole': 'Especial: Gran colapso. Atrae al rival desde cualquier lugar y estalla. ¡El más fuerte de todos!',
+  'fighter.about.blackhole': 'Especial: Gran colapso. Atrae al rival y estalla. ¡Su otro golpe, Agujero negro, lo trae hasta ti!',
   'fighter.act.punch': 'PUÑO',
   'fighter.act.kick': 'PATADA',
   'fighter.act.carry': 'CARGAR',
   'fighter.act.parry': 'BLOQUEO',
   'fighter.act.special': 'ESPECIAL',
   'fighter.act.jump': 'SALTO',
+  'fighter.act.pull': 'AGUJERO',
   'fighter.controls':
-    'Flechas: moverse · P puño · K patada · C cargar y lanzar · A bloqueo · S especial · J salto (solo Kung-Fu) · Esc pausa',
+    'Flechas: moverse · P puño · K patada · C cargar y lanzar · A bloqueo · S especial · J salto (solo Kung-Fu) · H agujero negro (solo Agujero Negro) · Esc pausa',
   'fighter.how':
     'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
   'fighter.points': '★ {points} puntos',
