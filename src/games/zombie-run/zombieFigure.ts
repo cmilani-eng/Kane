@@ -293,6 +293,28 @@ function drawExtras(ctx: Ctx, type: ZombieType, look: FigureLook, dark: string):
     ctx.fill();
     ctx.fillStyle = '#ffe14d';
     disc(ctx, 0, headY - 47, 4.5);
+  } else if (type === 'jelly') {
+    // A wobbling jelly on its head, with a cherry on top.
+    const wobble = Math.sin(look.time * 6) * 2.5;
+    ctx.fillStyle = 'rgba(255,190,215,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(-19, headY - 14);
+    ctx.quadraticCurveTo(-17 + wobble, headY - 44, wobble, headY - 44);
+    ctx.quadraticCurveTo(17 + wobble, headY - 44, 19, headY - 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d6392e';
+    disc(ctx, wobble, headY - 47, 5);
+  } else if (type === 'disco') {
+    // Big hair, and dark glasses over the eyes.
+    ctx.fillStyle = dark;
+    for (const [x, up, r] of [[0, 30, 17], [-16, 22, 13], [16, 22, 13], [-25, 8, 10], [25, 8, 10]] as const) disc(ctx, x, headY - up, r);
+    ctx.fillStyle = INK;
+    box(ctx, -16, headY - 9, 14, 10, 4);
+    box(ctx, 2, headY - 9, 14, 10, 4);
+    ctx.fillRect(-3, headY - 6, 6, 2.5);
+    ctx.fillStyle = '#ffd23f';
+    disc(ctx, 0, headY - 33, 3.5);
   } else if (type === 'twister') {
     // A little whirlwind for a hat, turning.
     ctx.fillStyle = '#e8f1ff';

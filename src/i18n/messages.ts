@@ -1819,6 +1819,12 @@ export const enGB = {
   'zombie.kind.surgeon': 'Mega Medic',
   'zombie.kind.titan': 'Bucket Titan',
   'zombie.kind.twister': 'Twister Giant',
+  'zombie.kind.jelly': 'Jelly Giant',
+  'zombie.kind.disco': 'Disco Giant',
+  'zombie.about.jelly':
+    'A boss made of jelly: pop it and two little zombies jump out. Keep a round ready for them.',
+  'zombie.about.disco':
+    'A boss that dances aside every time a hit does not pop it. Follow it and keep firing.',
   'zombie.about.magma':
     'A boss that gets faster every time it is hit. Once you start shooting, do not stop.',
   'zombie.about.ghost':

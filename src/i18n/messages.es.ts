@@ -1815,6 +1815,12 @@ export const es = {
   'zombie.kind.surgeon': 'Mega Médico',
   'zombie.kind.titan': 'Titán del Cubo',
   'zombie.kind.twister': 'Gigante Tornado',
+  'zombie.kind.jelly': 'Gigante de Gelatina',
+  'zombie.kind.disco': 'Gigante Disco',
+  'zombie.about.jelly':
+    'Un jefe hecho de gelatina: reviéntalo y saltan dos zombis pequeños. Guarda un disparo para ellos.',
+  'zombie.about.disco':
+    'Un jefe que baila a un lado cada vez que un disparo no lo revienta. Síguelo y sigue disparando.',
   'zombie.about.magma':
     'Un jefe que se vuelve más rápido con cada disparo que recibe. Cuando empieces a disparar, no pares.',
   'zombie.about.ghost':
