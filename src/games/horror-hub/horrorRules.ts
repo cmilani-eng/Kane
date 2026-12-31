@@ -129,8 +129,6 @@ const TURNS_YOU = 0.45;
 const FRIGHT_SCARE = 14;
 const FRIGHT_MOST = 85;
 /** The easy jobs are done, and this long after, or this near the door, he comes. */
-const GOING_HOME = 14;
-const NEARLY_HOME = 7;
 /** This near the first way out you find out what it is, and then have at least this long to run back. */
 const DOOR_BITES = 6;
 const RUN_BACK = 40;
@@ -204,6 +202,8 @@ export const CLOWN = { dark: 0.3, looks: 1.2, has: 2.4, end: 3 };
 export const STAB = { comes: 0.35, shows: 0.8, drawn: 1.25, first: 1.55, last: 2.1, end: 3 };
 /** When the man made of static has you: until when he only looks at you, until when his picture is off, until when he screams, and the end. */
 export const SCREEN = { off: 1, back: 1.55, gone: 2.6, end: 3.1 };
+/** Its lullaby, in s after the last easy job: when it starts, and each of its lines, where it breaks off, and when the lights go out. */
+export const SONG = { lines: [2.4, 5.7, 9, 12.3], cut: 14.4, dark: 15.2 } as const;
 /** When the last creature has you: until when it screams in your face, and the end. */
 export const FACE = { gone: 1.2, end: 1.7 };
 /** Being caught, story by story. */
@@ -752,6 +752,8 @@ const doorReal = ({ story, stage, door }: Game): boolean => stage !== 'calm' && 
 export const onTheClock = ({ story, stage }: Game): boolean => story.time > 0 && stage === (story.goal === 'party' ? 'locked' : 'danger');
 /** Whether the building looks as if nothing were wrong. */
 export const seemsFine = ({ stage, fright }: Game): boolean => stage === 'calm' || (fright?.kind === 'fine' && !fright.shown);
+/** How long it has been since the last easy job, in s, while you are on your way home, or null. */
+export const goingHome = (game: Game): number | null => (game.story.goal === 'rush' && game.stage === 'calm' && itemsLeft(game) === 0 ? SONG.dark - game.timer : null);
 /** Whether there is no light at all. */
 export const lightsOut = ({ fright }: Game): boolean => (fright?.kind === 'dark' && !fright.shown) || (fright?.kind === 'blink' && fright.shown);
 /** 0..1: how much is a little bit wrong with the last building before it all goes wrong. */
@@ -1169,8 +1171,7 @@ function stepStage(game: Game, dt: number): GameEvent[] {
     return him.opens ? ['danger', 'opens'] : ['danger'];
   };
   if (game.stage === 'calm') {
-    const over = game.timer <= 0 || (story.goal === 'rush' && distance(game.door, player) < NEARLY_HOME);
-    return over && (story.goal !== 'rush' || itemsLeft(game) === 0) ? arrive() : [];
+    return game.timer <= 0 && (story.goal !== 'rush' || itemsLeft(game) === 0) ? arrive() : [];
   }
   if (story.goal === 'party' && game.stage === 'danger' && doorOpen(game) && distance(game.door, player) < DOOR_AT) {
     // It shuts behind you, and he is on the other side of it.
@@ -1235,7 +1236,7 @@ function stepJobs(game: Game, dt: number): GameEvent[] {
     // After the last one there is only the run for the door, and nothing jumps then.
     if (game.stage === 'danger' && game.random() < MACHINE_BITES) Object.assign(game, { untilFright: 0.5, jobDone: itemsLeft(game) > 0 });
     if (game.stage === 'calm' && itemsLeft(game) === 0) {
-      game.timer = GOING_HOME;
+      game.timer = SONG.dark;
       return ['home'];
     }
     if (game.stage === 'calm' && !game.fright) {
