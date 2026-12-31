@@ -106,6 +106,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
+          jq -r '"This deploy runs as " + .client_email' "$GOOGLE_APPLICATION_CREDENTIALS"
           npx firebase deploy --only database --dry-run --non-interactive || {
             grep -ohE 'HTTP Error.*|\[status\] .* [45][0-9]{2}$' firebase-debug*.log
             exit 1

@@ -1,5 +1,5 @@
 /**
- * Fighter Heroes — what the eight fighters look like and how they move. The body, face and joints are
+ * Fighter Heroes — what the ten fighters look like and how they move. The body, face and joints are
  * Movie Animator's cartoon figure, and the dragon is its Dragon star; this file gives each fighter an outfit, a head of flame, wave,
  * stone or stars, and a pose for every state a fight can put them in.
  *
@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { HEAD_R, OUTFITS, lined, makeFigure, mesh, partsFor, setJoints, toon, type Outfit, type Pose3d } from '../movie-animator/movieCast3d';
-import { CARRY_TIME, FIGHTERS, MOVES, SPECIALS, type Fighter, type FighterId } from './fightRules';
+import { CARRY_TIME, FIGHTERS, MOVES, NOVA_DELAY, SCARE_DELAY, SPECIALS, type Fighter, type FighterId } from './fightRules';
 
 /** The bright colour of each fighter: their buttons, bars, sparks and specials. */
 export const COLORS: Record<FighterId, number> = {
@@ -19,9 +19,11 @@ export const COLORS: Record<FighterId, number> = {
   zombie: 0xc6e81f,
   dragon: 0x2fd6a0,
   kungfu: 0xffd23f,
+  ghost: 0xb9d4ff,
+  blackhole: 0xff2d6f,
 };
 
-export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02 };
+export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02, ghost: 1.05, blackhole: 1.12 };
 
 const LOOKS: Record<FighterId, Outfit> = {
   fire: { skin: 0xffa45c, shirt: 0xd9301a, trim: 0xffd23f, pants: 0x5a1414, shoes: 0xffb020, hair: 0xc02a10, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
@@ -32,6 +34,8 @@ const LOOKS: Record<FighterId, Outfit> = {
   zombie: { skin: 0x93b86a, shirt: 0x6a4c93, trim: 0x4a3b2f, pants: 0x4d5a75, shoes: 0x3a3230, hair: 0x2c2a33, wide: 1.1, deep: 1, limb: 1.05, tall: 1 },
   dragon: { ...OUTFITS.dragon, claws: true },
   kungfu: { skin: 0xe8b48c, shirt: 0xfaf6ea, trim: 0x1b1b22, pants: 0xfaf6ea, shoes: 0x1b1b22, hair: 0x16121a, wide: 1.05, deep: 0.95, limb: 1.05, tall: 1.02 },
+  ghost: { skin: 0xf4f8ff, shirt: 0xe3ecff, trim: 0xb9d4ff, pants: 0xe3ecff, shoes: 0xb9d4ff, hair: 0x6a7fb5, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
+  blackhole: { skin: 0x2a1238, shirt: 0x0b0612, trim: 0xff2d6f, pants: 0x0b0612, shoes: 0xff2d6f, hair: 0xffb35c, wide: 1.2, deep: 1.1, limb: 1.15, tall: 1.03 },
 };
 
 /** A part that keeps moving by itself: `flicker` stretches up and down, `orbit` turns, `flap` beats to one side. */
@@ -51,6 +55,25 @@ function flame(height: number, live: Live[], phase: number): THREE.Group {
   g.add(new THREE.Mesh(inner, new THREE.MeshBasicMaterial({ color: 0xffe066 })));
   live.push({ part: g, flicker: phase });
   return g;
+}
+
+/** The glowing rings of matter that fall into a black hole, with sparks riding round them. */
+function whirl(r: number, live: Live[]): THREE.Group {
+  const turning = new THREE.Group();
+  for (const [far, thick, color] of [[1, 0.09, 0xff2d6f], [1.18, 0.05, 0xffb35c], [0.86, 0.035, 0xfff1d6]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * far, r * thick, 6, 44).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color }));
+    ring.scale.y = 0.4;
+    turning.add(ring);
+  }
+  for (let i = 0; i < 6; i++) {
+    const spark = new THREE.Mesh(new THREE.OctahedronGeometry(r * (i % 2 ? 0.08 : 0.12)), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfff1d6 : 0xffb35c }));
+    spark.position.set(Math.cos(i * 1.05) * r * 1.3, 0, Math.sin(i * 1.05) * r * 1.3);
+    turning.add(spark);
+  }
+  live.push({ part: turning, orbit: 2.4 });
+  const tilted = new THREE.Group();
+  tilted.add(turning);
+  return tilted;
 }
 
 const rock = (r: number, color: number): THREE.Mesh => lined(mesh(new THREE.DodecahedronGeometry(r), toon(color)));
@@ -178,6 +201,27 @@ function hairFor(id: FighterId, live: Live[]): THREE.Object3D[] {
       });
       return [cap, band, ...tails];
     }
+    case 'ghost': {
+      // A smooth sheet of a head that ends in a curl, and cool shadows round the eyes.
+      const curl = [[0, 0.3, -0.04, 0.17], [0.03, 0.43, -0.08, 0.12], [0.1, 0.52, -0.1, 0.08], [0.17, 0.53, -0.1, 0.05]].map(([x, y, z, size]) =>
+        mesh(new THREE.SphereGeometry(size, 14, 10), toon(LOOKS.ghost.skin), x, y, z),
+      );
+      const rings = [-1, 1].map((side) => {
+        const ring = mesh(new THREE.SphereGeometry(0.14, 16, 10), toon(0x9db4e6), side * 0.14, 0.035, r * 0.78);
+        ring.scale.set(1, 1.15, 0.5);
+        return ring;
+      });
+      return [...curl, ...rings];
+    }
+    case 'blackhole': {
+      // The rings turn round the head, and light bends over the top of it.
+      const disc = whirl(r * 1.5, live);
+      disc.rotation.set(0.3, 0, -0.25);
+      disc.position.y = r * 0.35;
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(r * 1.2, 0.03, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffb35c }));
+      halo.position.set(0, r * 0.1, -0.12);
+      return [disc, halo];
+    }
   }
 }
 
@@ -226,6 +270,12 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       if (side === 'L') joint('elbowL').add(mesh(new THREE.CylinderGeometry(0.108, 0.104, 0.12, 12), toon(0xe6dfc8), 0, -0.22, 0));
     } else if (id === 'dragon') {
       live.push({ part: joint(`wing${side}`), flap: side === 'L' ? -1 : 1 });
+    } else if (id === 'ghost') {
+      joint(`leg${side}`).visible = false;
+    } else if (id === 'blackhole') {
+      const ring = whirl(0.2, live);
+      ring.position.y = fist;
+      joint(`elbow${side}`).add(ring);
     } else {
       const wrap = mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.13, 12), toon(0xe23d4a), 0, -0.2, 0);
       joint(`elbow${side}`).add(wrap);
@@ -246,6 +296,17 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       rip.rotation.z = turn;
       joint('upper').add(rip);
     }
+  } else if (id === 'ghost') {
+    // No legs: the sheet trails off into a wisp.
+    for (const [y, z, size] of [[-0.02, 0, 0.33], [-0.2, -0.03, 0.29], [-0.36, -0.1, 0.23], [-0.49, -0.2, 0.17], [-0.58, -0.32, 0.11], [-0.61, -0.43, 0.06]]) {
+      joint('upper').add(lined(mesh(new THREE.SphereGeometry(size, 18, 12), toon(LOOKS.ghost.shirt), 0, y, z)));
+    }
+  } else if (id === 'blackhole') {
+    // A small hole in the chest, with its own ring.
+    const hole = whirl(0.16, live);
+    hole.position.set(0, 0.44, 0.31);
+    hole.rotation.x = Math.PI / 2;
+    joint('upper').add(hole);
   } else if (id === 'kungfu') {
     // The two edges of the jacket crossing, and the ends of the black belt.
     for (const side of [-1, 1]) {
@@ -365,6 +426,7 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
     case 'stand': {
       if (f.y > 0) return { ...GUARD, legL: { fwd: 1.2, bend: 1.7 }, legR: { fwd: 0.5, bend: 1.9 }, armL: { out: 1.1, bend: 0.8 }, armR: { out: 1.1, bend: 0.8 } };
       const guard = f.id === 'zombie' ? SHAMBLE : GUARD;
+      if (f.id === 'ghost') return { ...GUARD, yaw: 0, lift: 0.12 + Math.sin(time * 3) * 0.07, pitch: walking ? 0.25 : 0.05 };
       if (!walking) return { ...guard, lift: -0.05 + bounce * 0.018 };
       const s = Math.sin(f.walked * 3.4) * 0.55;
       const step = Math.cos(f.walked * 3.4);
@@ -407,6 +469,16 @@ function specialPose(f: Fighter, time: number): Pose3d {
       return ready
         ? { ...GUARD, armL: { out: 1.3, bend: 0.8 }, armR: { out: 1.3, bend: 0.8 }, yaw: 0, pitch: -0.35, headNod: -0.3 }
         : { ...GUARD, armL: { fwd: -0.7, out: 0.5, bend: 0.5 }, armR: { fwd: -0.7, out: 0.5, bend: 0.5 }, yaw: 0, pitch: 0.4, headNod: -0.35 };
+    case 'ghost':
+      // Looms up behind them, then BOO.
+      return f.t < cast + SCARE_DELAY
+        ? { armL: { out: 2.3, bend: 0.5 }, armR: { out: 2.3, bend: 0.5 }, lift: 0.35, pitch: -0.25, headNod: -0.1 }
+        : { armL: { fwd: 1.7, out: 0.5 }, armR: { fwd: 1.7, out: 0.5 }, lift: 0.3, pitch: 0.55, headNod: -0.4 };
+    case 'blackhole':
+      // Holds it overhead, then slams it down.
+      return f.t < cast + NOVA_DELAY
+        ? { ...GUARD, armL: { fwd: 2.9, out: 0.35 }, armR: { fwd: 2.9, out: 0.35 }, yaw: 0, pitch: -0.12, lift: 0.1 + Math.sin(time * 30) * 0.02 }
+        : { ...GUARD, armL: { out: 1.5 }, armR: { out: 1.5 }, legL: { fwd: 0.5, out: 0.3, bend: 0.8 }, legR: { fwd: 0.5, out: 0.3, bend: 0.8 }, yaw: 0, pitch: 0.25, lift: -0.15 };
     case 'kungfu': {
       if (f.landed >= 6) return { ...GUARD, legL: { fwd: -0.1, bend: 0.2 }, legR: { fwd: 1.9 }, pitch: -0.5, yaw: -0.5 };
       const arm = f.side === 1 ? 'armR' : 'armL';

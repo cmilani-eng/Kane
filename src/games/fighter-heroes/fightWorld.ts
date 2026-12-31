@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { COLORS, SIZE, fightPose, makeActor, moveActor, type Actor } from './fightCast';
-import { ARENA_R, BREATH_LEN, CLOUD_R, EARTH_DELAY, HOLE_R, PARRY_WINDOW, RING_SPEED, SPECIALS, gap, type Blast, type Fighter, type FighterId, type Match } from './fightRules';
+import { ARENA_R, BREATH_LEN, CLOUD_R, EARTH_DELAY, HOLE_R, NOVA_DELAY, NOVA_R, PARRY_WINDOW, RING_SPEED, SPECIALS, gap, vanished, type Blast, type Fighter, type FighterId, type Match } from './fightRules';
 
 interface Home {
   readonly top: number;
@@ -20,6 +20,9 @@ interface Home {
   readonly floats?: boolean;
 }
 
+/** The homes with a starry night over them. */
+const STARRY: readonly FighterId[] = ['nebula', 'zombie', 'ghost', 'blackhole'];
+
 const HOMES: Record<FighterId, Home> = {
   fire: { top: 0x3a0d12, bottom: 0xff7a2b, floor: 0x5a2f2a, prop: 0x3b1b1b, shape: 'spike' },
   water: { top: 0x1b6fd0, bottom: 0xbdf1ff, floor: 0x5f9fc4, prop: 0xd8f6ff, shape: 'spike' },
@@ -29,6 +32,8 @@ const HOMES: Record<FighterId, Home> = {
   zombie: { top: 0x0d1626, bottom: 0x5f7d5a, floor: 0x4c5a45, prop: 0x98a0a8, shape: 'grave' },
   dragon: { top: 0x1f6f9e, bottom: 0xffd9a0, floor: 0x4f8f7a, prop: 0x5d8a78, shape: 'boulder', floats: true },
   kungfu: { top: 0xff9a5a, bottom: 0xffe9b8, floor: 0xc98a4b, prop: 0xc4303a, shape: 'pillar' },
+  ghost: { top: 0x15103a, bottom: 0x8f86c9, floor: 0x55557d, prop: 0xa9b4d6, shape: 'pillar' },
+  blackhole: { top: 0x020104, bottom: 0x4a0d2a, floor: 0x24141f, prop: 0x6b2c45, shape: 'boulder', floats: true },
 };
 
 const SPARKS = 160;
@@ -105,7 +110,7 @@ function makeProp(home: Home, i: number): THREE.Object3D {
     add(new THREE.SphereGeometry(1, 10, 6).scale(1.2, 0.25, 1.6), 0x3e4a38, 0).position.z = -1.3;
     g.rotation.z = Math.sin(i * 5) * 0.14;
   } else {
-    // A red gate: two posts and two beams.
+    // A gate: two posts and two beams.
     for (const x of [-1.1, 1.1]) add(new THREE.CylinderGeometry(0.16, 0.18, 3.6, 10), home.prop, 1.6).position.x = x;
     add(new THREE.BoxGeometry(3.4, 0.28, 0.4), home.prop, 3.4);
     add(new THREE.BoxGeometry(2.6, 0.2, 0.26), home.prop, 2.7);
@@ -165,6 +170,14 @@ function makeBlast(kind: Blast['kind']): THREE.Group {
     }
     g.add(puffs);
     add(new THREE.RingGeometry(CLOUD_R - 0.1, CLOUD_R, 40).rotateX(-Math.PI / 2), glow(0xc6e81f, 0.7), 0, 0.03);
+  } else if (kind === 'blackhole') {
+    // It opens overhead; the ring on the floor shows how far the burst will go.
+    add(new THREE.SphereGeometry(0.36, 24, 18), glow(0x05020c), 0, 3.15).name = 'hole';
+    add(new THREE.TorusGeometry(0.6, 0.06, 8, 40).rotateX(1.2), glow(0xff2d6f), 0, 3.15).name = 'spin';
+    add(new THREE.TorusGeometry(0.85, 0.04, 8, 40).rotateX(1.45), glow(0xffb35c, 0.9), 0, 3.15).name = 'spin';
+    add(new THREE.RingGeometry(NOVA_R - 0.16, NOVA_R, 48).rotateX(-Math.PI / 2), glow(0xff2d6f, 0.8), 0, 0.03).name = 'mark';
+    add(new THREE.SphereGeometry(NOVA_R, 28, 18), glow(0xff2d6f, 0.35)).name = 'nova';
+    add(new THREE.SphereGeometry(NOVA_R * 0.7, 28, 18), glow(0xfff1d6, 0.5)).name = 'nova';
   } else if (kind === 'dragon') {
     // A flame from the mouth, wider the further it goes.
     for (let i = 0; i < 9; i++) {
@@ -190,11 +203,20 @@ function showBlast(b: Blast, g: THREE.Group): void {
   const fade = Math.min(1, b.t * 7, (lasts - b.t) * 6);
   if (b.kind === 'giant') g.scale.set(0.3 + b.t * RING_SPEED, 1, 0.3 + b.t * RING_SPEED);
   else if (b.kind === 'dragon') g.scale.z = Math.max(0.01, fade);
+  else if (b.kind === 'blackhole') g.scale.setScalar(Math.max(0.01, Math.min(1, b.t * 7)));
   else if (b.kind !== 'earth') g.scale.setScalar(Math.max(0.01, fade));
+  const due = b.kind === 'blackhole' ? NOVA_DELAY : EARTH_DELAY;
   for (const [i, part] of g.children.entries()) {
     if (part.name === 'spin') part.rotation.y = b.t * 9;
     if (part.name === 'puff') part.scale.setScalar(1 + Math.sin(b.t * 28 - i) * 0.18);
-    if (part.name === 'mark') part.visible = b.t < EARTH_DELAY;
+    if (part.name === 'mark') part.visible = b.t < due;
+    // The hole swells as it feeds, and is gone in the burst.
+    if (part.name === 'hole') part.scale.setScalar(1 + b.t * 0.3);
+    if (b.kind === 'blackhole' && (part.name === 'hole' || part.name === 'spin')) part.visible = b.t < due;
+    if (part.name === 'nova') {
+      part.visible = b.t >= due;
+      part.scale.setScalar(Math.min(1, 0.2 + (b.t - due) * 5));
+    }
     if (part.name === 'rocks') {
       const up = Math.min(1, Math.max(0, (b.t - EARTH_DELAY) * 12), Math.max(0, (lasts - b.t) * 5));
       part.position.y = -2.6 * (1 - up);
@@ -292,7 +314,7 @@ export class FightWorld {
   private buildHome(id: FighterId): void {
     const home = HOMES[id];
     const g = new THREE.Group();
-    this.scene.background = skyTexture(home, id === 'nebula' || id === 'zombie');
+    this.scene.background = skyTexture(home, STARRY.includes(id));
     this.scene.fog = new THREE.Fog(home.bottom, 26, 60);
     const stage = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_R + 0.9, ARENA_R + 0.3, 0.8, 56), new THREE.MeshStandardMaterial({ color: home.floor, roughness: 0.9 }));
     stage.position.y = -0.4;
@@ -382,6 +404,9 @@ export class FightWorld {
       } else {
         group.rotation.y = f.face;
       }
+      const gone = vanished(f);
+      if (group.visible === gone) this.burstAt(f, COLORS[f.id], 30);
+      group.visible = shown.ring.visible = !gone;
       shown.ring.position.set(f.x, 0.02, f.z);
       shown.shield.visible = f.state === 'parry' && f.t < PARRY_WINDOW;
       shown.shield.position.set(f.x, 1.1 * SIZE[f.id], f.z);
