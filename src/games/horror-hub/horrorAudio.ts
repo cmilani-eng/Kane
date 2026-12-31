@@ -1,5 +1,5 @@
 /**
- * Horror Hub — the sound of being scared, made in the browser with no sound files: a sour hum for
+ * Horror Hub — the sound of being scared, made in the browser but for one real scream: a sour hum for
  * each building, his breathing and his footsteps from the side he is on, a heartbeat that follows
  * the scare meter, and a shock when he turns up. While all is well there is a cheerful tune, and
  * afterwards the same tune, slow and far too low. Short clicks use the shared playSfx.
@@ -10,6 +10,7 @@
 import { getLocale, type LocaleId } from '../../i18n';
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
 import { CLOWN, FACE, SCREEN, SONG, STAB, type Noise, type StoryId } from './horrorRules';
+import shoutUrl from './unknown/shout.mp3';
 
 interface Voice {
   /** Two notes close enough together to grate. */
@@ -111,28 +112,6 @@ function shriek(ac: BaseAudioContext, seconds: number): AudioBuffer {
     }
     const torn = 0.35 + 0.65 * Math.abs(Math.sin(Math.PI * 71 * t + Math.sin(t * 19)));
     out[i] = Math.tanh((voice * 0.8 + air * 0.8) * torn * 2.6) * Math.min(1, t / 0.004) * Math.min(1, (seconds - t) / 0.03);
-  }
-  return made;
-}
-
-/** A man screams "AAAAH" with all he has: one wide open mouth, and a throat so strained that every second push of it is weaker. */
-function aaah(ac: BaseAudioContext, seconds: number): AudioBuffer {
-  const rate = ac.sampleRate;
-  const made = ac.createBuffer(1, Math.ceil(seconds * rate), rate);
-  const out = made.getChannelData(0);
-  const throat = mouth(rate, [[950, 0.989, 1], [1400, 0.989, 1.3], [2550, 0.98, 0.2], [3450, 0.97, 0.14]]);
-  let [turn, shake, last, push] = [0, 0, 0, 1];
-  for (let i = 0; i < out.length; i++) {
-    const t = i / rate;
-    shake += (Math.random() * 2 - 1 - shake) * 0.004;
-    const pitch = (200 + 130 * Math.min(1, t / 0.068) - 81 * Math.max(0, t / seconds - 0.6)) * (1 + 0.41 * shake);
-    turn += pitch / rate;
-    if (turn >= 1) [turn, push] = [turn - 1, push === 1 ? 0.55 : 1];
-    const torn = 0.85 + 0.15 * Math.abs(Math.sin(Math.PI * 38 * t + Math.sin(t * 23)));
-    const source = (1 - turn * 2) * push + (Math.random() * 2 - 1) * 0.4;
-    // Without the low part of the voice, or it is a car horn.
-    out[i] = Math.tanh(throat((source - 0.98 * last) * 0.05) * torn * 10.8) * Math.min(1, t / 0.006) * Math.min(1, (seconds - t) / 0.05);
-    last = source;
   }
   return made;
 }
@@ -379,9 +358,10 @@ export class HorrorAudio {
   /** What the last creature whispers, and what it whispers after the second easy job. */
   private whispering: AudioBuffer | null = null;
   private sleepless: AudioBuffer | null = null;
-  /** And what it sings after the last one, and how it screams. */
+  /** And what it sings after the last one. */
   private song: AudioBuffer | null = null;
-  private aaah: AudioBuffer | null = null;
+  /** A real man who screams "AAAAH", as no made voice can: freesound.org/s/764370, which is anybody's (CC0). */
+  private shout: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -401,7 +381,13 @@ export class HorrorAudio {
       this.whispering ??= whisper(ac, NEVER_SAFE[getLocale()]);
       this.sleepless ??= whisper(ac, NEVER_SLEEP[getLocale()]);
       this.song ??= lullaby(ac, LULLABY[getLocale()]);
-      this.aaah ??= aaah(ac, FACE.gone);
+      // Until it is here, or if it never comes, it screams as the others do.
+      if (!this.shout)
+        void fetch(shoutUrl)
+          .then((file) => file.arrayBuffer())
+          .then((file) => ac.decodeAudioData(file))
+          .then((made) => (this.shout = made))
+          .catch(() => {});
     }
     this.untilCroak = 2;
     const out = (this.out = ac.createGain());
@@ -555,8 +541,8 @@ export class HorrorAudio {
   /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. */
   attack(delay: number, hold: number, loud = 0.3): void {
     const { ac, limit } = this;
-    const scream = this.voice === VOICE.unknown ? this.aaah : this.scream;
-    if (!ac || !limit || !scream) return;
+    const real = this.voice === VOICE.unknown ? this.shout : null;
+    if (!ac || !limit || !this.scream) return;
     this.untilShock = SHOCK_EVERY;
     this.hush(delay + hold + 0.5);
     const at = ac.currentTime + delay;
@@ -568,11 +554,12 @@ export class HorrorAudio {
     mouth.frequency.setValueAtTime(15000, at + hold);
     mouth.frequency.exponentialRampToValueAtTime(110, at + hold + 0.16);
     const level = ac.createGain();
-    level.gain.value = loud;
+    // A real one is not as dense, so it takes more to be as loud.
+    level.gain.value = real ? loud * 2.2 : loud;
     mouth.connect(level).connect(limit);
     const cry = ac.createBufferSource();
-    cry.buffer = scream;
-    cry.playbackRate.value = this.voice.deep;
+    cry.buffer = real ?? this.scream;
+    cry.playbackRate.value = real ? 1 : this.voice.deep;
     // Out of breath, it screams again.
     cry.loop = true;
     cry.connect(mouth);
