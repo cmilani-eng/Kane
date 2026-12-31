@@ -14,6 +14,7 @@ import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentatio
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
 import { pressedClick } from '../../presentation/ui/pressedClick';
 import { reportPlay } from '../../scoreboard/scoreboard';
+import { isOwner } from '../../social/ownerState';
 import { aiInput, createBrain, type Brain } from './fightAi';
 import { COLORS } from './fightCast';
 import {
@@ -133,6 +134,8 @@ export class FighterHeroesScene extends Phaser.Scene {
   private me: FighterId = 'fire';
   private level: LevelId = 'easy';
   private progress: Progress = { points: 0, bought: [] };
+  /** Whether the menu on the screen was made for the site's owner. */
+  private forOwner = false;
   /** The part of the menu's height left free for the fighter, as shares from the top. */
   private stage = { top: 0.2, bottom: 0.8 };
   /** Until when "too heavy" shows, after a try at picking up the Giant. */
@@ -221,6 +224,11 @@ export class FighterHeroesScene extends Phaser.Scene {
       .setResolution(Math.min(window.devicePixelRatio || 1, 2));
   }
 
+  /** What may be played: the site's owner has every fighter, to test them. Never saved, so it goes when they sign out. */
+  private get mine(): Progress {
+    return isOwner() ? { ...this.progress, bought: FIGHTER_IDS } : this.progress;
+  }
+
   private letGo(): void {
     this.pad = null;
     this.held.clear();
@@ -295,6 +303,7 @@ export class FighterHeroesScene extends Phaser.Scene {
   private buildMenu(): void {
     this.menu?.destroy();
     this.menu = this.add.container(0, 0).setDepth(10);
+    this.forOwner = isOwner();
     this.g?.clear();
     for (const text of [this.big, this.small, this.hint, this.pauseKey, ...this.names, ...this.padLabels, ...this.actionLabels]) {
       text?.setVisible(false);
@@ -328,7 +337,7 @@ export class FighterHeroesScene extends Phaser.Scene {
       const row = Math.floor(i / cols);
       const x = vw / 2 + (col - (cols - 1) / 2) * (tileW + gapPx);
       const y = bottom - tileH / 2 - (rows - 1 - row) * (tileH + gapPx);
-      const label = `${owns(this.progress, id) ? ICONS[id] : `🔒\u00a0${num(priceOf(id), !wide)}`}\n${t(NAMES[id])}`;
+      const label = `${owns(this.mine, id) ? ICONS[id] : `🔒\u00a0${num(priceOf(id), !wide)}`}\n${t(NAMES[id])}`;
       this.key(x, y, tileW, tileH, label, id === this.me ? 0x2b4a74 : 0x12253c, id === this.me ? 0xffffff : RANKS[FIGHTERS[id].rank].color, () => this.pick(id));
     }
 
@@ -350,7 +359,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.stage = { top: (above.y + above.height) / vh, bottom: tilesTop / vh };
 
     // The three levels start the fight; a fighter not yet bought has a price there instead.
-    if (!owns(this.progress, this.me)) {
+    if (!owns(this.mine, this.me)) {
       const w = wide ? infoW : vw - 32;
       const x = wide ? vw - 16 - w / 2 : vw / 2;
       const price = priceOf(this.me);
@@ -451,12 +460,12 @@ export class FighterHeroesScene extends Phaser.Scene {
   // ---------------------------------------------------------------- a fight
 
   private startFight(level: LevelId): void {
-    if (!owns(this.progress, this.me)) return;
+    if (!owns(this.mine, this.me)) return;
     this.closePanel();
     this.menu?.destroy();
     this.menu = null;
     this.level = level;
-    const foe = pickFoe(this.me, this.progress, Math.random);
+    const foe = pickFoe(this.me, this.mine, Math.random);
     this.match = createMatch(this.me, foe);
     this.brain = createBrain();
     this.world?.cast([this.me, foe], foe);
@@ -475,6 +484,8 @@ export class FighterHeroesScene extends Phaser.Scene {
     const dt = Math.min(delta, 100) / 1000;
     const m = this.match;
     if (!m) {
+      // The site hears who is signed in a moment after the menu is up.
+      if (this.phase === 'menu' && this.forOwner !== isOwner()) this.buildMenu();
       world.showcase(this.me, dt, this.stage);
       return;
     }
@@ -615,7 +626,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.drawFight();
     this.big?.setVisible(false);
     // Said once, by the fight that brings in the last of the price.
-    const canBuy = FIGHTER_IDS.find((id) => !owns(this.progress, id) && points >= priceOf(id) && before < priceOf(id));
+    const canBuy = FIGHTER_IDS.find((id) => !owns(this.mine, id) && points >= priceOf(id) && before < priceOf(id));
     this.openPanel({
       pill: t(LEVEL_NAMES[this.level]),
       title: t(won ? 'fighter.won' : 'fighter.lost'),
