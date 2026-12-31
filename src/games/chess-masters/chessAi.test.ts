@@ -1,6 +1,6 @@
 /** The computer: only legal actions in every mode, sensible choices, and it answers in time. */
 import { describe, expect, it } from 'vitest';
-import { QUEEN, emptyInventory, emptyStock, parseFen, typeOf } from './chessCore';
+import { QUEEN, emptyInventory, emptyStock, parseFen, typeOf, type Position } from './chessCore';
 import { chooseAction, powerCandidatesFor, type AiInput, type AiSettings } from './chessAi';
 import { evaluate, pieceValues } from './chessEval';
 import { MODES, createMatch, playAction, type Match } from './chessMatch';
@@ -25,7 +25,7 @@ describe('only ever legal', () => {
       for (const level of LEVELS) {
         const everything = maskOf(UPGRADE_IDS);
         // The random side brings Workshop power-ups, as a player would against the computer.
-        const brought = { sniper: 3, recruit: 3, turncoat: 3, knighthood: 3 };
+        const brought = { shield: 3, freeze: 3, double: 3, teleport: 3, sniper: 3, recruit: 3, turncoat: 3, knighthood: 3 };
         let match = createMatch({ mode, upgrades: [everything, everything], powers: [emptyStock(), brought], seed: 8 });
         if (mode === 'powerup') {
           const stocked = { ...emptyInventory(), shield: 1, freeze: 1, double: 1 };
@@ -33,7 +33,7 @@ describe('only ever legal', () => {
         }
         for (let ply = 0; ply < 40 && !match.outcome; ply++) {
           let action;
-          if (ply % 2 === 0 || match.pos.second) {
+          if (match.pos.turn === 0) {
             const reply = chooseAction(inputOf(match), { level, seed: ply, timeMs: 60, maxDepth: 2 });
             expect(reply).not.toBeNull();
             action = reply!.action;
@@ -163,6 +163,10 @@ describe('judging a position', () => {
     const plain = [pieceValues(0), pieceValues(0)];
     const start = parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
     expect(evaluate(start, plain)).toBe(0);
+    // A stock of Workshop power-ups must not make the computer think it is losing.
+    const stocked: Position = { ...start, held: [{ ...emptyInventory(), double: 9 }, emptyInventory()] };
+    expect(evaluate(stocked, plain, false)).toBe(0);
+    expect(evaluate(stocked, plain)).toBeGreaterThan(0);
     const richer = [pieceValues(maskOf(['amazon'])), pieceValues(0)];
     expect(evaluate(start, richer)).toBeGreaterThan(150);
     expect(typeOf(start.board[sq('d1')]!)).toBe(QUEEN);

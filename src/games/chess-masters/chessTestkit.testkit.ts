@@ -13,7 +13,7 @@ import {
   type Position,
   type PowerKind,
 } from './chessCore';
-import { legalActions, legalMoves } from './chessRules';
+import { FREEZE_TURNS, legalActions, legalMoves } from './chessRules';
 import { maskOf, type UpgradeId } from './chessUpgrades';
 
 export const sq = parseSquare;
@@ -25,6 +25,7 @@ export interface SetUp {
   held?: [Partial<Inventory>, Partial<Inventory>];
   /** Squares whose piece has a fresh shield. */
   shielded?: string[];
+  /** Squares whose piece has just been frozen. */
   frozen?: string[];
   pickups?: Record<string, PowerKind>;
 }
@@ -33,7 +34,7 @@ export function position(fen: string, setUp: SetUp = {}): Position {
   const [white, black] = setUp.upgrades ?? [[], []];
   const pos = parseFen(fen, [maskOf(white), maskOf(black)]);
   for (const name of setUp.shielded ?? []) pos.board[sq(name)] = setShield(pos.board[sq(name)]!, 2);
-  for (const name of setUp.frozen ?? []) pos.board[sq(name)] = setFrozen(pos.board[sq(name)]!, true);
+  for (const name of setUp.frozen ?? []) pos.board[sq(name)] = setFrozen(pos.board[sq(name)]!, FREEZE_TURNS);
   const [w, b] = setUp.held ?? [{}, {}];
   const pickups: Pickups = Object.fromEntries(Object.entries(setUp.pickups ?? {}).map(([n, k]) => [sq(n), k]));
   return { ...pos, held: [{ ...emptyInventory(), ...w }, { ...emptyInventory(), ...b }], pickups };

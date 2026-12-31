@@ -11,7 +11,7 @@ import {
   SHOP_POWERS,
   WHITE,
   colorOf,
-  isFrozen,
+  frozenTurns,
   shieldTurns,
   squareName,
   typeOf,
@@ -94,7 +94,7 @@ export function describeSquare(pos: Position, square: number): string {
       lines.push(`${upgradeName(id)}: ${upgradeHelp(id)}`);
     }
     if (shieldTurns(piece)) lines.push(t('chess.info.shield', { n: shieldTurns(piece) }));
-    if (isFrozen(piece)) lines.push(t('chess.info.frozen'));
+    if (frozenTurns(piece)) lines.push(t('chess.info.frozen', { n: frozenTurns(piece) }));
   }
   return lines.join('\n');
 }

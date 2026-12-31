@@ -135,7 +135,7 @@ export function pickUpgrade(
 }
 
 /** What one of each Workshop power-up costs. It is there again in the next game. */
-export const POWER_PRICES: Stock = { sniper: 2, recruit: 2, turncoat: 5, knighthood: 3 };
+export const POWER_PRICES: Stock = { shield: 2, freeze: 3, double: 4, teleport: 3, sniper: 2, recruit: 2, turncoat: 5, knighthood: 3 };
 
 export const stockCost = (stock: Stock): number => SHOP_POWERS.reduce((sum, kind) => sum + stock[kind] * POWER_PRICES[kind], 0);
 
