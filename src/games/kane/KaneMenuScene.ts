@@ -30,6 +30,7 @@ import {
   type SkirmishMapId,
 } from '../../data/skirmishMaps';
 import type { SpeciesId } from '../../data/speciesStub';
+import { getLobbySession } from '../../networking/lobbySingleton';
 import type { PvpLaunch } from '../../networking/matchStart';
 import {
   difficultyCopy,
@@ -53,6 +54,7 @@ import { showAuthPanel } from '../../presentation/ui/authPanel';
 import { showCosmeticsCard } from '../../presentation/ui/cosmeticsCard';
 import { accountChipName, showDashboardPanel } from '../../presentation/ui/dashboardPanel';
 import { flags } from '../../config/flags';
+import { clearSearchParam } from '../../presentation/scenes/pickerUrl';
 import { showLobbyCard } from '../../presentation/ui/lobbyCard';
 import { forceCloseAllMenuOverlays } from '../../presentation/ui/menuOverlays';
 import { isPhoneSizedScreen } from '../../presentation/ui/screenSize';
@@ -117,6 +119,14 @@ export class KaneMenuScene extends Phaser.Scene {
       hideMenuGamesLink();
       hideMenuBannerStub();
     });
+    // Invited (`?join=<code>`), or the host: the picker's invite sheet has opened the lobby already.
+    const lobby = getLobbySession();
+    const code = new URLSearchParams(window.location.search).get('join');
+    if (code) {
+      clearSearchParam('join');
+      void lobby.join(code);
+    }
+    if (code || lobby.peek().code) this.openLobby();
     if (wantsStatsPanel()) {
       this.openStats(wantsAdminPanel());
     }
