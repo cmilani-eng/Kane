@@ -12,7 +12,8 @@
  */
 
 export const ELEMENT_IDS = ['fire', 'water', 'giant', 'earth', 'nebula'] as const;
-export const FIGHTER_IDS = [...ELEMENT_IDS, 'kungfu'] as const;
+/** The elements, then the ones to buy, cheapest first. */
+export const FIGHTER_IDS = [...ELEMENT_IDS, 'zombie', 'dragon', 'kungfu'] as const;
 export type FighterId = (typeof FIGHTER_IDS)[number];
 
 export interface FighterSpec {
@@ -30,14 +31,16 @@ export interface FighterSpec {
   readonly heavy?: boolean;
 }
 
-/** Kung-Fu is the prize: ahead of every element in every number but reach (see the test). */
+/** Kung-Fu is the last prize: the quickest and strongest of all, with the strongest special (see the test). */
 export const FIGHTERS: Record<FighterId, FighterSpec> = {
   fire: { health: 100, power: 1.08, speed: 1.05, reach: 1, special: 26, jumps: false },
   water: { health: 100, power: 1, speed: 1.08, reach: 1, special: 20, jumps: false },
-  giant: { health: 100, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false, heavy: true },
+  giant: { health: 150, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false, heavy: true },
   earth: { health: 100, power: 1.1, speed: 0.96, reach: 1.05, special: 28, jumps: false },
   nebula: { health: 100, power: 0.96, speed: 1.12, reach: 1.05, special: 25, jumps: false },
-  kungfu: { health: 110, power: 1.3, speed: 1.25, reach: 1.05, special: 36, jumps: true },
+  zombie: { health: 125, power: 1.2, speed: 0.92, reach: 1.05, special: 30, jumps: false },
+  dragon: { health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false },
+  kungfu: { health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
 };
 
 export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump';
@@ -158,6 +161,8 @@ export const SPECIALS: Record<FighterId, { readonly cast: number; readonly len: 
   giant: { cast: 0.45, len: 0.9, lasts: 0.55 },
   earth: { cast: 0.25, len: 0.7, lasts: 1.2 },
   nebula: { cast: 0.3, len: 0.6, lasts: 2 },
+  zombie: { cast: 0.4, len: 0.8, lasts: 3.2 },
+  dragon: { cast: 0.35, len: 1.4, lasts: 1 },
   kungfu: { cast: 0.15, len: 1.3, lasts: 0 },
 };
 /** Seconds between the ground cracking and the rocks coming up: the time to step away. */
@@ -166,6 +171,14 @@ export const RING_SPEED = 9;
 export const HOLE_R = 1.7;
 const HOLE_PULL = 2.2;
 const HOLE_TICKS = 5;
+/** The dragon's breath: how far it goes, how far to each side, and how often it hits. */
+export const BREATH_LEN = 5.2;
+const BREATH_WIDE = 1;
+const BREATH_TICKS = 5;
+/** The zombie's cloud: slower than anyone walks, so it can be outrun. */
+export const CLOUD_R = 1.3;
+const CLOUD_SPEED = 2.4;
+const CLOUD_TICKS = 6;
 const RUSH_HITS = 6;
 
 export type Phase = 'ready' | 'fight' | 'over' | 'done';
@@ -283,7 +296,7 @@ function strike(m: Match, by: 0 | 1, blow: Blow, events: FightEvent[]): void {
   }
 }
 
-/** Damage that hurts without knocking anyone about: burning, and the pull of the black hole. */
+/** Damage that hurts without knocking anyone about: burning, the black hole and the zombie's cloud. */
 function drain(f: Fighter, damage: number): void {
   f.hp = Math.max(0, f.hp - damage);
 }
@@ -425,6 +438,11 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
   const dz = foe.z - b.z;
   const d = Math.hypot(dx, dz);
   const can = b.hits === 0 && open(foe);
+  /** One of `ticks` even beats of a blast that hurts bit by bit; a beat they were out of is gone. */
+  const beat = (ticks: number): boolean => {
+    const every = SPECIALS[b.kind].lasts / (ticks + 1);
+    return b.hits < ticks && Math.floor(b.t / every) > Math.floor((b.t - dt) / every);
+  };
   if (b.kind === 'fire') {
     fly(11);
     if (can && d < 0.95) {
@@ -452,6 +470,25 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
       b.hits = 1;
       strike(m, b.owner, { damage, push: 2, floor: true }, events);
     }
+  } else if (b.kind === 'dragon') {
+    // The flame goes where the dragon faced when it began, so a step aside is a step out of it.
+    const along = dx * b.dx + dz * b.dz;
+    const across = Math.abs(dx * b.dz - dz * b.dx);
+    if (open(foe) && along > 0 && along < BREATH_LEN && across < BREATH_WIDE && beat(BREATH_TICKS)) {
+      b.hits++;
+      strike(m, b.owner, { damage: damage / BREATH_TICKS, stun: 0.3, push: 1.2, floor: b.hits === BREATH_TICKS, flurry: true }, events);
+    }
+  } else if (b.kind === 'zombie') {
+    // The cloud creeps after them, and half of what it takes goes to the zombie.
+    const step = Math.min(d, CLOUD_SPEED * dt) / Math.max(d, 0.001);
+    b.x += dx * step;
+    b.z += dz * step;
+    if (open(foe) && d < CLOUD_R && beat(CLOUD_TICKS)) {
+      b.hits++;
+      drain(foe, damage / CLOUD_TICKS);
+      owner.hp = Math.min(FIGHTERS[owner.id].health, owner.hp + damage / CLOUD_TICKS / 2);
+      events.push({ kind: 'hit', who: other(b.owner) });
+    }
   } else {
     // The black hole drags them in and wears them down while they are near it.
     if (!open(foe)) return;
@@ -459,7 +496,7 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
       foe.x -= (dx / d) * HOLE_PULL * dt;
       foe.z -= (dz / d) * HOLE_PULL * dt;
     }
-    if (d < HOLE_R && b.hits < HOLE_TICKS && b.t > ((b.hits + 1) * SPECIALS.nebula.lasts) / (HOLE_TICKS + 1)) {
+    if (d < HOLE_R && beat(HOLE_TICKS)) {
       b.hits++;
       drain(foe, damage / HOLE_TICKS);
       events.push({ kind: 'hit', who: other(b.owner) });
@@ -642,15 +679,30 @@ export function stepMatch(m: Match, inputs: readonly [Input, Input], dt: number)
 export const LEVEL_IDS = ['easy', 'medium', 'hard'] as const;
 export type LevelId = (typeof LEVEL_IDS)[number];
 
-/** What a win is worth. Losing still earns a little, so everyone gets to Kung-Fu in the end. */
+/** What a win is worth. Losing still earns a little, so everyone can buy them all in the end. */
 export const WIN_POINTS: Record<LevelId, number> = { easy: 100, medium: 150, hard: 200 };
 export const LOSS_POINTS = 25;
-export const UNLOCK_POINTS = 1000;
+/** What a fighter costs in points; the ones not here are free. */
+const PRICES: Partial<Record<FighterId, number>> = { zombie: 8000, dragon: 9000, kungfu: 10000 };
+export const priceOf = (id: FighterId): number => PRICES[id] ?? 0;
 
-export const isUnlocked = (id: FighterId, points: number): boolean => id !== 'kungfu' || points >= UNLOCK_POINTS;
+export interface Progress {
+  /** Points won and not yet spent. */
+  readonly points: number;
+  /** Fighters bought. The free ones are not listed. */
+  readonly bought: readonly FighterId[];
+}
 
-/** Someone else to fight: any other fighter the player has met, so never a Kung-Fu still locked. */
-export function pickFoe(me: FighterId, points: number, rng: () => number): FighterId {
-  const foes = FIGHTER_IDS.filter((id) => id !== me && isUnlocked(id, points));
+export const owns = (progress: Progress, id: FighterId): boolean => priceOf(id) === 0 || progress.bought.includes(id);
+
+/** Pays for a fighter. Nothing changes if they are already owned or cost more than there is. */
+export function buy(progress: Progress, id: FighterId): Progress {
+  if (owns(progress, id) || progress.points < priceOf(id)) return progress;
+  return { points: progress.points - priceOf(id), bought: [...progress.bought, id] };
+}
+
+/** Someone else to fight: any other fighter the player owns, so never one still locked. */
+export function pickFoe(me: FighterId, progress: Progress, rng: () => number): FighterId {
+  const foes = FIGHTER_IDS.filter((id) => id !== me && owns(progress, id));
   return foes[Math.floor(rng() * foes.length)];
 }

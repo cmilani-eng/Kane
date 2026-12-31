@@ -82,7 +82,7 @@ export const SCORES = {
   'movie-animator': { kind: 'none', why: 'board.why.movie' },
   // A story is escaped or not.
   'horror-hub': { kind: 'none', why: 'board.why.horror' },
-  // Points only unlock Kung-Fu and grow with every fight: time spent, not skill.
+  // Points only buy fighters and grow with every fight: time spent, not skill.
   'fighter-heroes': { kind: 'none', why: 'board.why.fighter' },
 } as const satisfies Record<string, GameScore>;
 
