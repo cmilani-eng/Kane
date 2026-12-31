@@ -9,6 +9,7 @@ The picker's header has **Profile** and **Suggestions** for everybody, and **Adm
 | `friends/<me>/<them>` | `asked`, `yes` or `no` | only `<me>` reads; a `no` stops them asking again |
 | `online/<uid>/<page>` | `true` while that player has a page of the site open | the player and the friends they accepted read; you write your own; anybody may clear an entry |
 | `bans/<uid>` | `on`, and when | only the owner writes; the player reads their own |
+| `freeFighters/<uid>` | `true` for a player who has every Fighter Heroes fighter free; switched in **Admin**, and gone when it is taken back | only the owner writes; the player reads their own |
 | `ideas/<id>` | a suggestion and its sender | anyone signed in and not banned sends; only the owner reads and deletes |
 | `movieOwners/<uid>` | `true` for the site's owner; the [movie board](movie-board.md) uses the same list | nobody, from the site: set it by hand, as below |
 | `matches/<code>/walk/<uid>` | where a character is heading in the lobby | the lobby's two players, each their own |
