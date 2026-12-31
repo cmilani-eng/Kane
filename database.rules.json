@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "497f7f5bd4a3dd0a": {
+      "624ae988a65d2663": {
         ".read": true
       }
     },
@@ -269,6 +269,14 @@
         "updatedAt": {
           ".validate": "newData.isNumber() && newData.val() <= now"
         }
+      }
+    },
+    "freeFighters": {
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+        ".validate": "newData.val() === true"
       }
     },
     "bans": {

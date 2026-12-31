@@ -194,14 +194,16 @@ export function watchOwner(uid: string, onChange: (owner: boolean) => void): () 
 export interface AdminData {
   players: Record<string, Player>;
   bans: Record<string, Ban>;
+  /** Who has every Fighter Heroes fighter free. */
+  freeFighters: Record<string, true>;
   ideas: Idea[];
 }
 
 /** shortcut: reads every profile at once; page it when there are more than a few thousand players. */
 export function watchAdminData(onChange: (data: AdminData) => void, onError: () => void): () => void {
-  const data: AdminData = { players: {}, bans: {}, ideas: [] };
+  const data: AdminData = { players: {}, bans: {}, freeFighters: {}, ideas: [] };
   const waiting = new Set(['players', 'bans', 'ideas']);
-  const watch = (path: string, take: (value: Record<string, unknown>) => void): (() => void) =>
+  const watch = (path: string, take: (value: Record<string, unknown>) => void, failed = onError): (() => void) =>
     onValue(
       at(path),
       (snap) => {
@@ -209,7 +211,7 @@ export function watchAdminData(onChange: (data: AdminData) => void, onError: () 
         waiting.delete(path);
         if (waiting.size === 0) onChange(data);
       },
-      onError,
+      failed,
     );
   const stops = [
     watch('players', (all) => {
@@ -221,6 +223,10 @@ export function watchAdminData(onChange: (data: AdminData) => void, onError: () 
     watch('bans', (all) => {
       data.bans = all as Record<string, Ban>;
     }),
+    // Not waited for: until the rules that know this list are published it is refused, and the rest must still show.
+    watch('freeFighters', (all) => {
+      data.freeFighters = all as Record<string, true>;
+    }, () => undefined),
     watch('ideas', (all) => {
       data.ideas = Object.entries(all)
         .map(([id, idea]) => ({ id, ...(idea as Omit<Idea, 'id'>) }))
@@ -235,8 +241,18 @@ export function setBan(uid: string, on: boolean): Promise<void> {
   return set(at(`bans/${uid}`), { on, at: serverTimestamp() });
 }
 
+/** Gives a player every Fighter Heroes fighter free, or takes that back. */
+export function giveFighters(uid: string, on: boolean): Promise<void> {
+  return set(at(`freeFighters/${uid}`), on || null);
+}
+
 export function removeIdea(id: string): Promise<void> {
   return remove(at(`ideas/${id}`));
+}
+
+/** Whether the owner gave this player every Fighter Heroes fighter free. */
+export function watchFreeFighters(uid: string, onChange: (free: boolean) => void): () => void {
+  return onValue(at(`freeFighters/${uid}`), (snap) => onChange(snap.val() === true), () => onChange(false));
 }
 
 // ---------------------------------------------------------------- my own ban

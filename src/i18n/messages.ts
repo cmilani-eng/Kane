@@ -1734,6 +1734,8 @@ export const enGB = {
   'admin.ban': 'Ban',
   'admin.unban': 'Let back in',
   'admin.confirmBan': 'Ban {name}? They cannot play until you let them back in.',
+  'admin.giveFighters': '🥊 Grant access to free characters on Fighter Heroes',
+  'admin.takeFighters': '🥊 Take back the free characters on Fighter Heroes',
   'admin.ideas': 'Suggestions ({n})',
   'admin.noIdeas': 'No suggestions yet.',
   'admin.from': 'From {name}',

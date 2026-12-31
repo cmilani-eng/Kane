@@ -1,8 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { onValue, ref } from 'firebase/database';
+import { describe, expect, it, vi } from 'vitest';
 import rules from '../../database.rules.json';
 import { newLobbyCode } from '../networking/lobbyStore';
 import { DEFAULT_AVATAR } from './avatar';
-import { cleanName, IDEA_MAX, NAME_MAX, readPlayer } from './social';
+import { cleanName, IDEA_MAX, NAME_MAX, readPlayer, watchAdminData } from './social';
+
+vi.mock('firebase/database', () => ({ onValue: vi.fn(), ref: vi.fn((_db: unknown, path: string) => path) }));
+vi.mock('../networking/matchDatabase', () => ({ getMatchDatabase: () => ({}) }));
+
+describe("the owner's data", () => {
+  it('still shows while the live rules refuse the list of free fighters', () => {
+    vi.mocked(onValue).mockImplementation(((path: string, take: (snap: unknown) => void, refused: () => void) => {
+      if (path === 'freeFighters') refused();
+      else take({ val: () => (path === 'bans' ? { ben: { on: true, at: 1 } } : null) });
+      return () => undefined;
+    }) as unknown as typeof onValue);
+    const onChange = vi.fn();
+    const onError = vi.fn();
+    watchAdminData(onChange, onError);
+    expect(ref).toHaveBeenCalledWith({}, 'freeFighters');
+    expect(onError).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenLastCalledWith({ players: {}, bans: { ben: { on: true, at: 1 } }, freeFighters: {}, ideas: [] });
+  });
+});
 
 describe('names other players see', () => {
   it('trims a name and refuses an empty, rude or contact one', () => {
