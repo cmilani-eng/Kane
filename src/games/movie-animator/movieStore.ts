@@ -7,7 +7,6 @@
  */
 import { deviceStorage, loadJson, type StorageLike } from '../../storage/deviceJsonStore';
 import {
-  BODY_TYPES,
   EFFECT_IDS,
   MAX_CUES,
   MAX_CUTS,
@@ -17,7 +16,7 @@ import {
   POSES,
   SCENE_IDS,
   SPEECH_IDS,
-  STICK_COLORS,
+  characterVariantFor,
   type Actor,
   type Cue,
   type Cut,
@@ -97,11 +96,7 @@ function cleanActor(raw: unknown, mode: MovieMode): Actor | null {
   if (!id || !kind) return null;
   let variant = typeof a.variant === 'string' ? a.variant : '';
   if (kind === 'character') {
-    if (mode === '2d') {
-      if (!(STICK_COLORS as readonly string[]).includes(variant)) variant = 'ink';
-    } else if (!(BODY_TYPES as readonly string[]).includes(variant)) {
-      variant = 'normal';
-    }
+    variant = characterVariantFor(mode, variant);
   } else if (!(OBJECT_KINDS as readonly string[]).includes(variant)) {
     variant = 'ball';
   }

@@ -50,6 +50,7 @@ import {
   SPEECH_MUTE,
   SPEECH_RECORD,
   SPEECH_TYPE,
+  STAR_CAST,
   STICK_COLORS,
   movieCues,
   movieCuts,
@@ -137,9 +138,12 @@ export class MovieHud {
       case 'scene':
         return SCENE_IDS.map((id) => ({ id, icon: SCENE_ICONS[id], label: t(`movie.scene.${id}`) }));
       case 'cast':
-        return mode === '2d'
-          ? STICK_COLORS.map((id) => ({ id, icon: stickCellIcon(id), label: t(`movie.stick.${id}`) }))
-          : BODY_TYPES.map((id) => ({ id, icon: bodyCellIcon(id), label: t(`movie.body.${id}`) }));
+        return [
+          ...(mode === '2d'
+            ? STICK_COLORS.map((id) => ({ id, icon: stickCellIcon(id), label: t(`movie.stick.${id}`) }))
+            : BODY_TYPES.map((id) => ({ id, icon: bodyCellIcon(id), label: t(`movie.body.${id}`) }))),
+          ...STAR_CAST.map((id) => ({ id, icon: stickCellIcon(id), label: t(`movie.star.${id}`) })),
+        ];
       case 'prop':
         return OBJECT_KINDS.map((id) => ({ id, icon: OBJECT_ICONS[id], label: t(`movie.object.${id}`) }));
       case 'pose':

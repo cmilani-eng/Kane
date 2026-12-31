@@ -15,6 +15,10 @@ export type StickColor = (typeof STICK_COLORS)[number];
 export const BODY_TYPES = ['strong', 'fat', 'normal', 'skinny', 'kid', 'robot', 'ninja', 'royal'] as const;
 export type BodyType = (typeof BODY_TYPES)[number];
 
+/** Characters that both casts have. Not in STICK_COLORS: that list is also what a profile avatar may be. */
+export const STAR_CAST = ['owner', 'superhero', 'dragon', 'sloth', 'tall'] as const;
+export type StarId = (typeof STAR_CAST)[number];
+
 export const OBJECT_KINDS = [
   'ball', 'crate', 'tree', 'car', 'star', 'bench',
   'house', 'rocket', 'cake', 'balloon', 'guitar', 'dog',
@@ -169,7 +173,7 @@ export interface Keyframe {
 export interface Actor {
   readonly id: string;
   readonly kind: ActorKind;
-  /** Stick color, body type, or object kind. */
+  /** Stick color, body type, star of either cast, or object kind. */
   readonly variant: string;
   readonly keys: readonly Keyframe[];
 }
@@ -259,6 +263,10 @@ export function isBodyType(value: string): value is BodyType {
   return (BODY_TYPES as readonly string[]).includes(value);
 }
 
+export function isStar(value: string): value is StarId {
+  return (STAR_CAST as readonly string[]).includes(value);
+}
+
 export function isObjectKind(value: string): value is ObjectKind {
   return (OBJECT_KINDS as readonly string[]).includes(value);
 }
@@ -284,6 +292,7 @@ export function isEffectId(value: string): value is EffectId {
 }
 
 export function characterVariantFor(mode: MovieMode, variant: string): string {
+  if (isStar(variant)) return variant;
   if (mode === '2d') return isStickColor(variant) ? variant : 'ink';
   return isBodyType(variant) ? variant : 'normal';
 }

@@ -5,9 +5,10 @@
  * Called by: MovieAnimatorScene.ts
  */
 import * as THREE from 'three';
-import type { ActorSample, BodyType, ObjectKind, SceneId } from './movieRules';
+import type { ActorSample, BodyType, ObjectKind, SceneId, StarId } from './movieRules';
 import { nightScene, sceneColors } from './movieArt';
 import { animateProp, applyPose, makeCharacter, makeObject } from './movieCast3d';
+import { figureTall } from './movieFigure';
 import { paintGroundTile, paintSkyWall } from './movieStageArt';
 
 export interface MovieWorld3d {
@@ -272,7 +273,7 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
             clearGroup(group);
           }
           group = (sample.kind === 'character'
-            ? makeCharacter(sample.variant as BodyType)
+            ? makeCharacter(sample.variant as BodyType | StarId)
             : makeObject(sample.variant as ObjectKind)) as PropGroup;
           group.userData = { actorId: sample.id, kind: sample.kind, variant: sample.variant };
           byId.set(sample.id, group);
@@ -319,7 +320,7 @@ export function createMovieWorld3d(parent: HTMLElement): MovieWorld3d {
       let bestId: string | null = null;
       let best = 0.17;
       for (const [id, group] of byId) {
-        const tall = group.userData.kind === 'character' ? 1.1 : 0.45;
+        const tall = group.userData.kind === 'character' ? 1.1 * figureTall(group.userData.variant) : 0.45;
         probe.set(group.position.x, tall, group.position.z).project(camera);
         const dx = ((probe.x + 1) / 2 - nx) * aspect;
         const dy = (1 - probe.y) / 2 - ny;

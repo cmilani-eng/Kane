@@ -8,7 +8,7 @@
  */
 import { actorScale, nightScene, sceneColors } from './movieArt';
 import { effectShapes, stageShake } from './movieEffects';
-import { figureShapes, objectShapes } from './movieFigure';
+import { figureShapes, figureTall, objectShapes } from './movieFigure';
 import { poseRig } from './moviePose';
 import {
   activeCues,
@@ -215,7 +215,7 @@ export function paintMovieFrame(
     const line = spokenLine(sample, speechText);
     if (!line) continue;
     const head = world ? (opts.headAt?.(sample.id) ?? null) : null;
-    const lift = movie.mode === '3d' ? 1.15 : 1;
+    const lift = (movie.mode === '3d' ? 1.15 : 1) * figureTall(sample.variant);
     const bx = (head?.x ?? sample.x) * w;
     const by = head ? head.y * h : speechAnchor(sample.y * h, scale * lift);
     paintSpeechBubble(ctx, bx, by, line, Math.max(0.85, scale / 70), frame);
