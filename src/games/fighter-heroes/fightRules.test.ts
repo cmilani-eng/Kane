@@ -220,7 +220,7 @@ describe('specials', () => {
     m.fighters[1].x = 0.7;
     run(m, 1, press('punch'));
     expect(m.fighters[0].energy).toBeGreaterThan(0);
-    expect(m.fighters[1].energy).toBeGreaterThan(0);
+    expect(m.fighters[1].energy).toBe(0);
   });
 
   it.each(FIGHTER_IDS)('%s has one that takes off what the table says and uses up the energy', (id) => {

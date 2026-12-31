@@ -9,7 +9,7 @@
  */
 import { getLocale, type LocaleId } from '../../i18n';
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
-import { CLOWN, FACE, SCREEN, STAB, type Noise, type StoryId } from './horrorRules';
+import { CLOWN, FACE, SCREEN, SONG, STAB, type Noise, type StoryId } from './horrorRules';
 
 interface Voice {
   /** Two notes close enough together to grate. */
@@ -115,6 +115,28 @@ function shriek(ac: BaseAudioContext, seconds: number): AudioBuffer {
   return made;
 }
 
+/** A man screams "AAAAH" with all he has: one wide open mouth, and a throat so strained that every second push of it is weaker. */
+function aaah(ac: BaseAudioContext, seconds: number): AudioBuffer {
+  const rate = ac.sampleRate;
+  const made = ac.createBuffer(1, Math.ceil(seconds * rate), rate);
+  const out = made.getChannelData(0);
+  const throat = mouth(rate, [[950, 0.989, 1], [1400, 0.989, 1.3], [2550, 0.98, 0.2], [3450, 0.97, 0.14]]);
+  let [turn, shake, last, push] = [0, 0, 0, 1];
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    shake += (Math.random() * 2 - 1 - shake) * 0.004;
+    const pitch = (200 + 130 * Math.min(1, t / 0.068) - 81 * Math.max(0, t / seconds - 0.6)) * (1 + 0.41 * shake);
+    turn += pitch / rate;
+    if (turn >= 1) [turn, push] = [turn - 1, push === 1 ? 0.55 : 1];
+    const torn = 0.85 + 0.15 * Math.abs(Math.sin(Math.PI * 38 * t + Math.sin(t * 23)));
+    const source = (1 - turn * 2) * push + (Math.random() * 2 - 1) * 0.4;
+    // Without the low part of the voice, or it is a car horn.
+    out[i] = Math.tanh(throat((source - 0.98 * last) * 0.05) * torn * 10.8) * Math.min(1, t / 0.006) * Math.min(1, (seconds - t) / 0.05);
+    last = source;
+  }
+  return made;
+}
+
 /** A mouth: hollows for a sound to ring in, each with its pitch, how much of the last sample it keeps, and how loud it is. */
 function mouth(rate: number, shape: readonly (readonly [number, number, number])[]): (source: number) => number {
   const hollows = shape.map(([freq, keep, loud]) => ({ one: 2 * keep * Math.cos((2 * Math.PI * freq) / rate), two: -keep * keep, loud, a: 0, b: 0 }));
@@ -183,10 +205,11 @@ function laugh(ac: BaseAudioContext, seconds: number, pitch: number): AudioBuffe
  */
 const SOUNDS: Readonly<Record<string, readonly [number, number, number, number, number, number, number]>> = {
   a: [800, 1350, 2550, 0.16, 1, 0, 0],
-  b: [300, 850, 2300, 0.07, 0.25, 0, 0],
-  d: [300, 1700, 2600, 0.07, 0.3, 0, 0],
+  b: [300, 850, 2300, 0.08, 0.25, 900, 0.5],
+  d: [300, 1700, 2600, 0.08, 0.3, 3800, 0.5],
   e: [500, 2000, 2650, 0.14, 1, 0, 0],
   f: [330, 1000, 2300, 0.2, 0, 7500, 0.3],
+  g: [280, 1600, 2100, 0.09, 0.2, 1700, 0.8],
   i: [330, 2250, 3000, 0.12, 0.8, 0, 0],
   j: [300, 2250, 3000, 0.07, 0.5, 0, 0],
   k: [330, 1500, 2300, 0.09, 0, 1700, 0.9],
@@ -197,9 +220,15 @@ const SOUNDS: Readonly<Record<string, readonly [number, number, number, number, 
   p: [330, 850, 2300, 0.1, 0, 900, 0.7],
   r: [450, 1400, 2300, 0.06, 0.45, 0, 0],
   s: [320, 1700, 2600, 0.17, 0, 6200, 0.8],
-  t: [330, 1800, 2650, 0.08, 0, 4500, 0.9],
+  t: [330, 1800, 2650, 0.1, 0, 4500, 1],
   u: [360, 850, 2350, 0.12, 0.9, 0, 0],
   v: [330, 1150, 2300, 0.08, 0.3, 5200, 0.12],
+  w: [320, 700, 2200, 0.08, 0.5, 0, 0],
+  z: [320, 1700, 2600, 0.12, 0.35, 6200, 0.35],
+  // As in "watch", and in "measure", and the vowel of "am".
+  S: [320, 1750, 2500, 0.13, 0, 3000, 0.7],
+  Z: [320, 1750, 2500, 0.11, 0.35, 3000, 0.3],
+  '&': [720, 1700, 2500, 0.15, 1, 0, 0],
   // As in "your", "never" and the end of "never".
   O: [520, 900, 2550, 0.2, 1, 0, 0],
   E: [640, 1850, 2550, 0.15, 1, 0, 0],
@@ -211,11 +240,76 @@ const NEVER_SAFE: Record<LocaleId, string> = { 'en-GB': 'jO nEv@ seif', 'pt-BR':
 /** "Never sleep". */
 const NEVER_SLEEP: Record<LocaleId, string> = { 'en-GB': 'nEv@ sliip', 'pt-BR': 'nunka durma', es: 'nunka duermas' };
 
-/** Breath with no voice in it, through a mouth that moves from one sound to the next. */
-function whisper(ac: BaseAudioContext, words: string): AudioBuffer {
-  const rate = ac.sampleRate;
-  const said = [...words].map((letter) => ({ sound: SOUNDS[letter]!, stop: 'kpt'.includes(letter) }));
-  const made = ac.createBuffer(1, Math.ceil((said.reduce((sum, { sound }) => sum + sound[3], 0) + 0.25) * rate), rate);
+/** Its lullaby, sound by sound: as many syllables as there are notes. "Go to sleep, close your eyes, I am watching, all is well. Were you naughty? I can tell. So be good now, or I'll" */
+export const LULLABY: Record<LocaleId, string> = {
+  'en-GB': 'gou tu sliip klouz jO aiz ai &m wOt Sin Ol iz wEl w@ ju nO ti ai k&n tEl sou bi gud nau O ail',
+  'pt-BR': 'dOr mi Za meu be be eu tSi ve Zu tu du bein feis mau da dZeu sei tan bein si kon pOr tSi ou eu',
+  es: 'duEr me ja sin jo rar jo te mi ro to do bien as men ti do lo se bien por ta te bien o jo',
+};
+/** Brahms's, which is nobody's any more: each note in steps of a piano key from the lowest C, and how many beats it lasts. It breaks off one note before the end. */
+export const NOTES: readonly (readonly [number, number])[] = [
+  ...([[4, 0.5], [4, 0.5], [7, 1.5], [4, 0.5], [4, 1], [7, 2]] as const),
+  ...([[4, 0.5], [7, 0.5], [12, 1], [11, 1.5], [9, 0.5], [9, 1], [7, 1]] as const),
+  ...([[2, 0.5], [4, 0.5], [5, 1], [2, 1], [2, 0.5], [4, 0.5], [5, 2]] as const),
+  ...([[2, 0.5], [5, 0.5], [11, 0.5], [9, 0.5], [7, 1], [11, 0.8]] as const),
+];
+const BEAT = 0.55;
+const VOWELS = 'aeiouOE@&';
+
+/** One sound for its mouth to make, and for how long, in s. */
+interface Said {
+  readonly sound: (typeof SOUNDS)[string];
+  readonly stop: boolean;
+  readonly long: number;
+}
+const say = (letter: string, long = SOUNDS[letter]![3]): Said => ({ sound: SOUNDS[letter]!, stop: 'kptbdg'.includes(letter), long });
+
+const whisper = (ac: BaseAudioContext, words: string): AudioBuffer => speak(ac, [...words].map((letter) => say(letter)), ac.sampleRate, 0.25);
+
+/** A soft voice sings, with a music box, and stops in the middle of a word. */
+function lullaby(ac: BaseAudioContext, words: string): AudioBuffer {
+  // Half the work, and nobody misses the top of so soft a voice.
+  const rate = 24000;
+  const said = words.split(' ').flatMap((syllable, n) => {
+    const long = NOTES[n]![1] * BEAT;
+    // It takes a breath after a long note.
+    const letters = [...syllable, ...(NOTES[n]![1] === 2 ? '  ' : '')];
+    const short = letters.filter((letter) => !VOWELS.includes(letter)).reduce((sum, letter) => sum + SOUNDS[letter]![3], 0);
+    const squeeze = Math.min(1, (long * 0.55) / short);
+    const sung = letters.filter((letter) => VOWELS.includes(letter)).length;
+    const left = long - short * squeeze;
+    // The first vowel is the one it holds.
+    const glide = sung > 1 ? Math.min(0.12, left / (sung + 1)) : 0;
+    let first = true;
+    return letters.map((letter) => {
+      if (!VOWELS.includes(letter)) return say(letter, SOUNDS[letter]![3] * squeeze);
+      const held = first ? left - glide * (sung - 1) : glide;
+      first = false;
+      return say(letter, held);
+    });
+  });
+  let [turn, pitch, note, since] = [0, 0, 0, 0];
+  const made = speak(ac, said, rate, 0, () => {
+    since += 1 / rate;
+    if (since > NOTES[note]![1] * BEAT && note < NOTES.length - 1) [note, since] = [note + 1, 0];
+    const aim = 130.8 * 2 ** (NOTES[note]![0] / 12);
+    pitch += (aim - pitch) * (pitch ? 1 / (rate * 0.025) : 1);
+    turn = (turn + (pitch * (1 + 0.012 * Math.min(1, since * 2) * Math.sin(since * 33))) / rate) % 1;
+    return (1 - turn * 2) * 0.9 + (Math.random() * 2 - 1) * 0.12;
+  });
+  const out = made.getChannelData(0);
+  let from = 0;
+  for (const [step, beats] of NOTES) {
+    const turns = (2 * Math.PI * 523.3 * 2 ** (step / 12)) / rate;
+    for (let k = 0; k < rate * 1.4 && from + k < out.length; k++) out[from + k] = out[from + k]! * (k < beats * BEAT * rate ? 0.8 : 1) + 0.13 * Math.exp((-k / rate) * 3.4) * Math.min(1, k / 60) * (Math.sin(k * turns) + 0.3 * Math.sin(k * turns * 3.01));
+    from += Math.round(beats * BEAT * rate);
+  }
+  return made;
+}
+
+/** Breath, or the voice that `sung` gives sample by sample, through a mouth that moves from one sound to the next. */
+function speak(ac: BaseAudioContext, said: readonly Said[], rate: number, after: number, sung?: () => number): AudioBuffer {
+  const made = ac.createBuffer(1, Math.ceil((said.reduce((sum, { long }) => sum + long, 0) + after) * rate), rate);
   const out = made.getChannelData(0);
   const hollow = (loud: number, wide: number): { loud: number; wide: number; one: number; two: number; gain: number; a: number; b: number } => ({ loud, wide, one: 0, two: 0, gain: 0, a: 0, b: 0 });
   const throat = [hollow(0.55, 130), hollow(-1, 170), hollow(0.75, 240)];
@@ -226,8 +320,8 @@ function whisper(ac: BaseAudioContext, words: string): AudioBuffer {
     // As loud at any pitch.
     Object.assign(one, { one: 2 * keep * Math.cos(turn), two: -keep * keep, gain: Math.sqrt((1 - keep) * (1 - 2 * keep * Math.cos(2 * turn) + keep * keep)) });
   };
-  const ring = (one: typeof teeth, breath: number): number => {
-    const rings = (Math.random() * 2 - 1) * one.gain * breath + one.one * one.a + one.two * one.b;
+  const ring = (one: typeof teeth, breath: number, voice = Math.random() * 2 - 1): number => {
+    const rings = voice * one.gain * breath + one.one * one.a + one.two * one.b;
     [one.b, one.a] = [one.a, rings];
     return rings * one.loud;
   };
@@ -236,18 +330,19 @@ function whisper(ac: BaseAudioContext, words: string): AudioBuffer {
   const EVERY = 16;
   let i = 0;
   let top = 0;
-  for (const { sound, stop } of said) {
-    const long = Math.floor(sound[3] * rate);
+  for (const { sound, stop, long: seconds } of said) {
+    const long = Math.floor(seconds * rate);
     for (let k = 0; k < long; k++, i++) {
       if (k % EVERY === 0) {
-        // A "k", a "p" or a "t" is shut first, and then goes off.
+        // A "k" or a "b" is shut first, and then goes off.
         const open = Number(!stop || k > long * 0.55);
-        const aim = [sound[0], sound[1], sound[2], sound[4] * open, sound[6] * open];
+        const aim = [sound[0], sound[1], sound[2], sound[4], sound[6] * open];
         aim.forEach((value, n) => (now[n]! += (value - now[n]!) * (1 - Math.exp(-EVERY / (rate * (n < 3 ? 0.018 : stop ? 0.003 : 0.014))))));
         throat.forEach((one, n) => tune(one, now[n]!));
         if (sound[5]) tune(Object.assign(teeth, { wide: sound[5] > 5000 ? 2600 : 900 }), sound[5]);
       }
-      out[i] = throat.reduce((sum, one) => sum + ring(one, now[3]!), 0) + ring(teeth, now[4]!);
+      const voice = sung?.();
+      out[i] = throat.reduce((sum, one) => sum + ring(one, now[3]!, voice), 0) + ring(teeth, now[4]!);
       top = Math.max(top, Math.abs(out[i]!));
     }
   }
@@ -284,6 +379,9 @@ export class HorrorAudio {
   /** What the last creature whispers, and what it whispers after the second easy job. */
   private whispering: AudioBuffer | null = null;
   private sleepless: AudioBuffer | null = null;
+  /** And what it sings after the last one, and how it screams. */
+  private song: AudioBuffer | null = null;
+  private aaah: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -302,6 +400,8 @@ export class HorrorAudio {
     if (id === 'unknown') {
       this.whispering ??= whisper(ac, NEVER_SAFE[getLocale()]);
       this.sleepless ??= whisper(ac, NEVER_SLEEP[getLocale()]);
+      this.song ??= lullaby(ac, LULLABY[getLocale()]);
+      this.aaah ??= aaah(ac, FACE.gone);
     }
     this.untilCroak = 2;
     const out = (this.out = ac.createGain());
@@ -452,9 +552,10 @@ export class HorrorAudio {
     this.hushed = Math.max(this.hushed, (this.ac?.currentTime ?? 0) + seconds);
   }
 
-  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. `throats` is how fast each of his voices is played, and `loud` how loud each is. */
-  attack(delay: number, hold: number, throats: readonly number[] = [this.voice.deep], loud = 0.5): void {
-    const { ac, limit, scream } = this;
+  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. */
+  attack(delay: number, hold: number, loud = 0.3): void {
+    const { ac, limit } = this;
+    const scream = this.voice === VOICE.unknown ? this.aaah : this.scream;
     if (!ac || !limit || !scream) return;
     this.untilShock = SHOCK_EVERY;
     this.hush(delay + hold + 0.5);
@@ -462,21 +563,21 @@ export class HorrorAudio {
     // His mouth closing.
     const mouth = ac.createBiquadFilter();
     mouth.type = 'lowpass';
+    // Wide open until then: a filter that is told nothing starts at 350.
+    mouth.frequency.value = 15000;
     mouth.frequency.setValueAtTime(15000, at + hold);
     mouth.frequency.exponentialRampToValueAtTime(110, at + hold + 0.16);
     const level = ac.createGain();
     level.gain.value = loud;
     mouth.connect(level).connect(limit);
-    for (const rate of throats) {
-      const cry = ac.createBufferSource();
-      cry.buffer = scream;
-      cry.playbackRate.value = rate;
-      // Out of breath, it screams again.
-      cry.loop = true;
-      cry.connect(mouth);
-      cry.start(at);
-      cry.stop(at + hold + 0.3);
-    }
+    const cry = ac.createBufferSource();
+    cry.buffer = scream;
+    cry.playbackRate.value = this.voice.deep;
+    // Out of breath, it screams again.
+    cry.loop = true;
+    cry.connect(mouth);
+    cry.start(at);
+    cry.stop(at + hold + 0.3);
     this.tone('sine', 120, 29, 0.5, 0.7, 0, delay);
     this.tone('sine', 74, 24, 0.5, 0.45, 0, delay + hold + 0.08);
   }
@@ -499,6 +600,21 @@ export class HorrorAudio {
     this.hush(2.2);
     this.throat(said, side, 0.85, 0.94, 0.15, 14000);
     this.throat(said, -side, 0.16, 0.66, 0.75, 5000);
+  }
+
+  /** It sings you home, and nothing else makes a sound. `since` is how long ago, in s, you finished the last easy job. */
+  sing(since: number): void {
+    const { ac, limit, song } = this;
+    if (!ac || !limit || !song || since > SONG.cut) return;
+    this.hush(SONG.dark - since);
+    const voice = ac.createBufferSource();
+    voice.buffer = song;
+    const level = ac.createGain();
+    level.gain.value = 0.7;
+    voice.connect(level).connect(limit);
+    const late = SONG.lines[0] - since;
+    voice.start(ac.currentTime + Math.max(0, late), Math.max(0, -late));
+    this.playing.push(voice);
   }
 
   /** The door of a closet. An old hinge sticks and slips just as his throat does, only faster. */
@@ -605,11 +721,11 @@ export class HorrorAudio {
     this.attack(first, last - first);
   }
 
-  /** No warning: three throats scream at once, one of them as big as the room. */
+  /** No warning: it screams with all it has. */
   private byFace(): void {
     this.slam();
     this.hush(FACE.end);
-    this.attack(0, FACE.gone, [this.voice.deep, 0.5, 1.3], 0.64);
+    this.attack(0, FACE.gone, 0.5);
   }
 
   /** In the dark, somebody comes up behind you, from one side and then from the other. */
