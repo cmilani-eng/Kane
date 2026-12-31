@@ -274,7 +274,7 @@ describe('check detection agrees with move generation', () => {
       const type = PIECES[Math.floor(random() * PIECES.length)]!;
       if (type === 1 && (square < 8 || square > 55)) continue;
       const piece = makePiece(random() < 0.5 ? 0 : 1, type);
-      pos.board[square] = setFrozen(piece, random() < 0.15);
+      pos.board[square] = setFrozen(piece, random() < 0.15 ? 1 + Math.floor(random() * 5) : 0);
     }
     const mask = (): number => maskOf(UPGRADE_IDS.filter(() => random() < 0.5));
     pos.upgrades = [mask(), mask()];

@@ -17,7 +17,7 @@ import {
   WHITE,
   colorOf,
   fileOf,
-  isFrozen,
+  frozenTurns,
   rankOf,
   typeOf,
   type Color,
@@ -29,7 +29,7 @@ import { ABILITY, UPGRADES } from './chessUpgrades';
 /** Indexed by piece type. The king is never taken, so it has no material value. */
 export const PIECE_VALUE: readonly number[] = [0, 100, 320, 330, 500, 900, 0];
 
-/** What a power-up in hand is worth, so it is only spent for something better. The computer never gets Workshop ones. */
+/** What a power-up in hand is worth, so it is only spent for something better. Only for Power-Up games: see `evaluate`. */
 const HELD_VALUE: Readonly<Record<OrbPower, number>> = { shield: 45, freeze: 60, double: 160, teleport: 90 };
 
 const PASSED_BONUS: readonly number[] = [0, 5, 10, 20, 40, 70, 110, 0];
@@ -79,7 +79,11 @@ const FILE_PAWNS = [new Array<number>(8).fill(0), new Array<number>(8).fill(0)];
 const PAWN_SQUARES: [number[], number[]] = [[], []];
 const COLORS: readonly Color[] = [0, 1];
 
-export function evaluate(pos: Position, values: readonly number[][]): number {
+/**
+ * `countHeld` is off in Upgrades games: only the player holds power-ups there, and counting a big
+ * stock would make a winning computer think it is losing and settle for a draw.
+ */
+export function evaluate(pos: Position, values: readonly number[][], countHeld = true): number {
   const score = SCORE;
   const material = MATERIAL;
   const bishops = BISHOPS;
@@ -107,7 +111,7 @@ export function evaluate(pos: Position, values: readonly number[][]): number {
       phase += PIECE_VALUE[type]!;
     }
     if (type === BISHOP) bishops[color]!++;
-    if (isFrozen(piece)) score[color]! -= 15;
+    score[color]! -= 15 * frozenTurns(piece);
   }
 
   const lateness = 1 - Math.min(1, phase / FULL_PHASE);
@@ -134,7 +138,7 @@ export function evaluate(pos: Position, values: readonly number[][]): number {
       });
       if (passed) score[color]! += PASSED_BONUS[color === WHITE ? rankOf(square) : 7 - rankOf(square)]!;
     }
-    for (const kind of ORB_POWERS) {
+    if (countHeld) for (const kind of ORB_POWERS) {
       score[color]! += pos.held[color][kind] * HELD_VALUE[kind];
     }
   }

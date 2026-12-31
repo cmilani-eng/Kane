@@ -22,7 +22,7 @@ export const PROMOTION_TYPES: readonly PieceType[] = [QUEEN, ROOK, BISHOP, KNIGH
 
 /*
  * A piece is one integer, so its status moves with it:
- * bits 0-2 type, bit 3 colour, bits 4-5 shield turns left, bit 6 frozen. 0 is an empty square.
+ * bits 0-2 type, bit 3 colour, bits 4-5 shield turns left, bits 6-8 frozen turns left. 0 is an empty square.
  */
 export const EMPTY = 0;
 export const makePiece = (color: Color, type: PieceType): number => type | (color << 3);
@@ -30,8 +30,10 @@ export const typeOf = (piece: number): PieceType => (piece & 7) as PieceType;
 export const colorOf = (piece: number): Color => ((piece >> 3) & 1) as Color;
 export const shieldTurns = (piece: number): number => (piece >> 4) & 3;
 export const setShield = (piece: number, turns: number): number => (piece & ~48) | (turns << 4);
-export const isFrozen = (piece: number): boolean => (piece & 64) !== 0;
-export const setFrozen = (piece: number, frozen: boolean): number => (frozen ? piece | 64 : piece & ~64);
+export const FROZEN_BITS = 7 << 6;
+export const isFrozen = (piece: number): boolean => (piece & FROZEN_BITS) !== 0;
+export const frozenTurns = (piece: number): number => (piece & FROZEN_BITS) >> 6;
+export const setFrozen = (piece: number, turns: number): number => (piece & ~FROZEN_BITS) | (turns << 6);
 
 /** Squares are 0..63: a1 is 0, h1 is 7, a8 is 56. */
 export const fileOf = (square: number): number => square & 7;
@@ -56,19 +58,22 @@ export const CASTLE_BQ = 8;
 /** Power-ups that appear on the board in Power-Up games. */
 export const ORB_POWERS = ['shield', 'freeze', 'double', 'teleport'] as const;
 export type OrbPower = (typeof ORB_POWERS)[number];
-/** Power-ups bought in the Workshop for Upgrades games, as many as the points allow. */
-export const SHOP_POWERS = ['sniper', 'recruit', 'turncoat', 'knighthood'] as const;
+/**
+ * Power-ups bought in the Workshop for Upgrades games, as many as the points allow. The Workshop shows
+ * four to a tab, so the order also keeps the long descriptions apart.
+ */
+export const SHOP_POWERS = ['freeze', 'shield', 'sniper', 'recruit', 'double', 'teleport', 'turncoat', 'knighthood'] as const;
 export type ShopPower = (typeof SHOP_POWERS)[number];
-export const POWER_KINDS = [...ORB_POWERS, ...SHOP_POWERS] as const;
-export type PowerKind = OrbPower | ShopPower;
+export const POWER_KINDS = SHOP_POWERS;
+export type PowerKind = ShopPower;
 /** The ones played by pointing at a single square. */
-export const AIMED_POWERS = ['shield', 'freeze', ...SHOP_POWERS] as const;
+export const AIMED_POWERS = ['shield', 'freeze', 'sniper', 'recruit', 'turncoat', 'knighthood'] as const;
 export type AimedPower = (typeof AIMED_POWERS)[number];
 
 export type Stock = Readonly<Record<ShopPower, number>>;
-export const emptyStock = (): Stock => ({ sniper: 0, recruit: 0, turncoat: 0, knighthood: 0 });
-export type Inventory = Readonly<Record<PowerKind, number>>;
-export const emptyInventory = (): Inventory => ({ shield: 0, freeze: 0, double: 0, teleport: 0, ...emptyStock() });
+export const emptyStock = (): Stock => ({ shield: 0, freeze: 0, double: 0, teleport: 0, sniper: 0, recruit: 0, turncoat: 0, knighthood: 0 });
+export type Inventory = Stock;
+export const emptyInventory = emptyStock;
 
 /** Collectables lying on the board: square → kind. They never block a piece. */
 export type Pickups = Readonly<Record<number, PowerKind>>;
