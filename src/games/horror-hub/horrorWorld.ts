@@ -730,9 +730,10 @@ export class HorrorWorld {
     // At the party he is a clown until he is after you.
     const bare = held || locked || (party && him.after > 0);
     const walking = caught === null && him.walking && !fright;
-    b.him.animate(time, { walking, brain, rage: held ? 0.1 : this.mood, dark: held ? grip.light === 0 : black || this.peers > 0.5, to: this.camera.getWorldPosition(this.eyes), sunk, open: mouth, bare, peers: this.peers, strike: grip?.strike, apart, picture: grip ? grip.picture : leap ? 1 + leap.near * 0.3 : undefined });
+    b.him.animate(time, { walking, brain, rage: held ? (b.factory ? 1 : 0.1) : this.mood, dark: held ? grip.light === 0 : black || this.peers > 0.5, to: this.camera.getWorldPosition(this.eyes), sunk, open: mouth, bare, peers: this.peers, strike: grip?.strike, apart, picture: grip ? grip.picture : leap ? 1 + leap.near * 0.3 : undefined });
     if (leap) this.bring(b, leap, calm, story.id);
-    if (held) this.holdFace(b, grip.away, grip.aside ?? 0, grip.roll ?? 0);
+    // The last one's face is wider than an upright screen.
+    if (held) this.holdFace(b, grip.away + (b.factory ? 0.3 * (1 - apart) : 0), grip.aside ?? 0, grip.roll ?? 0);
     const looksIn = locked && caught === null && !fright;
     if (looksIn) this.lookIn(b, game);
     // From low down in front of him, so the shadows on his face run the wrong way.
@@ -755,6 +756,8 @@ export class HorrorWorld {
       b.him.group.visible = grip.away > 0;
       b.himLight.position.copy(this.eyes).addScaledVector(this.camera.getWorldDirection(this.spot.position), 0.12).y -= 0.34;
       b.himLight.intensity = grip.light!;
+      // Nothing but its face: the light does not get as far as its legs, or the walls.
+      if (b.factory) b.himLight.distance = 0.9;
     }
     if (looksIn) b.himLight.position.set(him.x + CELL / 2 + 0.25, HATCH.y - 0.35, him.z);
     // A pale light in his mouth: in his own red it would look like blood.
@@ -992,7 +995,7 @@ export class HorrorWorld {
     group.updateMatrixWorld(true);
     const head = b.him.face('hunter').getWorldPosition(new THREE.Vector3());
     // The middle of his face, with his mouth as well as his eyes in the picture.
-    const to = this.camera.localToWorld(new THREE.Vector3(aside, 0.045 * Math.cos(roll), -away));
+    const to = this.camera.localToWorld(new THREE.Vector3(aside, b.factory ? -0.015 : 0.045 * Math.cos(roll), -away));
     group.position.add(to.sub(head));
     group.updateMatrixWorld(true);
   }

@@ -6,7 +6,7 @@
  * Called by: ./horrorCast.ts, ./horrorWorld.ts
  */
 import { MathUtils } from 'three';
-import { BITE, CLOWN, EATEN, SCREEN, STAB, type Goal } from './horrorRules';
+import { CLOWN, FACE, SCREEN, STAB, type Goal } from './horrorRules';
 
 export interface Grip {
   /** How far his face is from yours, in m. 0 when he cannot be seen at all. */
@@ -90,36 +90,21 @@ function byClown(caught: number, time: number, calm: boolean): Grip {
   return { away: lerp(0.55, calm ? 0.5 : 0.31 - since * 0.05, near), roll: Math.sin(time * 31) * 0.2 * hit, open: 1 + since * (calm ? 0.1 : 0.3), shut: smoothstep(caught, has - 0.12, has), light: lerp(1.3, 2, near), hit, wide: calm ? 0 : 24 * near };
 }
 
-/**
- * The last creature. In the dark its eyes open, all of them on you. It comes closer, with its teeth
- * working, and takes its time. Then it bites, lets go to look at you, throws you to the other side and
- * bites again, and the last time it swallows.
- */
-function byTeeth(caught: number, time: number, calm: boolean): Grip {
-  const { dark, eyes, bites, gone } = EATEN;
-  if (caught < dark || caught >= gone) return { away: 0, light: 0, shut: caught < gone ? 0 : 1 };
-  if (caught < bites) {
-    const u = smoothstep(caught, eyes, bites);
-    return { away: lerp(0.66, 0.4, u), light: 1.1 * smoothstep(caught, eyes, eyes + 0.45), open: 0.22 * u * (1 + 0.5 * Math.sin(time * 15)), roll: 0.35 * u + 0.05 * Math.sin(time * 1.7) };
-  }
-  const since = caught - bites;
-  const down = smoothstep(caught, gone - 0.25, gone);
-  if (calm) return { away: lerp(0.4, 0.85, Math.min(1, since / 0.6)), light: 1.3 * (1 - down), open: Math.min(1, since / 0.6), shut: down };
-  const [bite, part] = [Math.floor(since / BITE), (since % BITE) / BITE];
-  const last = since + BITE > gone - bites;
-  const near = smoothstep(part, 0, 0.16) * (last ? 1 : 1 - smoothstep(part, 0.5, 0.8));
-  const snap = last ? 0 : smoothstep(part, 0.2, 0.4) * (1 - smoothstep(part, 0.5, 0.7));
-  const thrown = (bite % 2 ? 1 : -1) * Math.sin(smoothstep(part, 0.4, 1) * Math.PI) * Number(!last);
+/** The last creature gives no warning at all. There is nothing, and then there is its face, all of it, screaming and shaking, and nearer all the time. */
+function byFace(caught: number, time: number, calm: boolean): Grip {
+  if (caught >= FACE.gone) return { away: 0, light: 0, shut: 1 };
+  if (calm) return { away: 0.42, light: 2.4 * smoothstep(caught, 0, 0.5), open: 0.4 };
+  const hit = 0.6 + blow(caught, 4);
   return {
-    away: lerp(bite ? 0.52 : 0.4, 0.2, near) - 0.06 * snap - 0.16 * down,
-    aside: 0.12 * thrown,
-    roll: 0.35 + 0.7 * thrown,
-    open: 1 - 0.8 * snap,
-    light: 1.6 * (1 - down),
-    hit: 0.7 + near,
-    wide: 26 * near,
-    shut: Math.max(down, 0.8 * snap),
+    away: lerp(0.5, 0.36, Math.min(1, caught / 0.1)) - 0.035 * caught,
+    light: 2.4,
+    // Its mouth snaps at you as it screams. Any wider, and the lips would hide its eyes.
+    open: 0.2 + 0.35 * Math.sin(time * 38),
+    aside: 0.012 * hit * Math.sin(time * 53),
+    roll: 0.14 * hit * Math.sin(time * 31),
+    hit,
+    wide: 8 * Math.min(1, caught / 0.1),
   };
 }
 
-export const GRIPS: Record<Goal, (caught: number, time: number, calm: boolean) => Grip> = { escape: byStatic, chores: byClaws, party: byClown, rush: byTeeth };
+export const GRIPS: Record<Goal, (caught: number, time: number, calm: boolean) => Grip> = { escape: byStatic, chores: byClaws, party: byClown, rush: byFace };
