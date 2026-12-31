@@ -5,7 +5,7 @@
  * add a cape, wings, a tail or claws.
  * A pose is a small table of joint angles, applied fresh every frame.
  *
- * Called by: movieWorld3d.ts
+ * Called by: movieWorld3d.ts, ../fighter-heroes/fightCast.ts (the figure and its joints)
  * Tested by: movieCast3d.test.ts
  */
 import * as THREE from 'three';
@@ -24,8 +24,10 @@ const THIGH = 0.38;
 const SHIN = 0.36;
 /** How much bigger than life the head is. */
 const HEAD_SIZE = 1.3;
+/** The head's radius before `HEAD_SIZE`: hair is built to fit it. */
+export const HEAD_R = 0.33;
 
-interface Outfit {
+export interface Outfit {
   readonly skin: number;
   readonly shirt: number;
   readonly trim: number;
@@ -43,6 +45,8 @@ interface Outfit {
   readonly head?: number;
   /** How far the nose and mouth stand out from the face, on a snout. */
   readonly muzzle?: number;
+  /** Three long claws on each hand. */
+  readonly claws?: boolean;
 }
 
 const OUTFITS: Record<BodyType | StarId, Outfit> = {
@@ -57,7 +61,7 @@ const OUTFITS: Record<BodyType | StarId, Outfit> = {
   owner: { skin: 0xffe6ab, shirt: 0xffc02e, trim: 0xffd84a, pants: 0xb88a1c, shoes: 0x7b2fd0, hair: 0x5b2a86, wide: 1.1, deep: 1.1, limb: 1.05, tall: 1.02 },
   superhero: { skin: 0xf0c39a, shirt: 0x3b3fd1, trim: 0xffd23f, pants: 0x3b3fd1, shoes: 0xff3b4e, hair: 0x1b2233, wide: 1.2, deep: 1.1, limb: 1.15, tall: 1.04 },
   dragon: { skin: 0x3fb562, shirt: 0x2f9e4f, trim: 0x23783b, pants: 0x2f9e4f, shoes: 0x23783b, hair: 0x1d5f30, wide: 1.15, deep: 1.15, limb: 1.1, tall: 1, muzzle: 0.17 },
-  sloth: { skin: 0x9a7b57, shirt: 0x9a7b57, trim: 0x7d6245, pants: 0x9a7b57, shoes: 0x7d6245, hair: 0x7d6245, wide: 1.15, deep: 1.2, limb: 1.1, tall: 0.95 },
+  sloth: { skin: 0x9a7b57, shirt: 0x9a7b57, trim: 0x7d6245, pants: 0x9a7b57, shoes: 0x7d6245, hair: 0x7d6245, wide: 1.15, deep: 1.2, limb: 1.1, tall: 0.95, claws: true },
   tall: { skin: 0xf0c39a, shirt: 0x14a3a8, trim: 0xffd23f, pants: 0xd9c08a, shoes: 0xe23d4a, hair: 0xc4622d, wide: 0.82, deep: 0.85, limb: 0.82, tall: 1.15, size: 1.3, head: 1.05 },
 };
 
@@ -73,11 +77,11 @@ function toonBands(): THREE.DataTexture {
   return bands;
 }
 
-function toon(color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}): THREE.MeshToonMaterial {
+export function toon(color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonBands(), ...extra });
 }
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const made = new THREE.Mesh(geometry, material);
   made.position.set(x, y, z);
   made.castShadow = true;
@@ -100,7 +104,7 @@ function ink(): THREE.MeshBasicMaterial {
 }
 
 /** Gives a body part its outline. Only the big parts get one, to keep the phone's work down. */
-function lined<T extends THREE.Mesh>(part: T): T {
+export function lined<T extends THREE.Mesh>(part: T): T {
   part.add(new THREE.Mesh(part.geometry, ink()));
   return part;
 }
@@ -362,6 +366,7 @@ function faceParts(look: Outfit, r: number): THREE.Object3D[] {
     const glint = mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), side * 0.13 + 0.02, 0.055, r * 0.86 + 0.078);
     const brow = mesh(new THREE.BoxGeometry(0.13, 0.03, 0.03), toon(look.hair), side * 0.135, 0.21, r * 0.88);
     brow.rotation.z = side * -0.2;
+    brow.name = 'brow';
     const cheek = mesh(new THREE.SphereGeometry(0.06, 8, 8), toon(0xff8fa3), side * 0.21, -0.07, r * 0.84);
     cheek.scale.set(1, 0.7, 0.4);
     out.push(eye, pupil, glint, brow, cheek);
@@ -378,6 +383,13 @@ function faceParts(look: Outfit, r: number): THREE.Object3D[] {
 
 export function makeCharacter(type: BodyType | StarId): THREE.Group {
   const look = OUTFITS[type] ?? OUTFITS.normal;
+  const group = makeFigure(look, hairFor(type, look, HEAD_R), costumeFor(type, look, (SHOULDER - HIP) * look.tall));
+  group.userData.bodyType = type;
+  return group;
+}
+
+/** A cartoon person in this outfit, with `hair` on the head and `costume` on the upper body. `setJoints` moves it. */
+export function makeFigure(look: Outfit, hair: THREE.Object3D[], costume: THREE.Object3D[] = []): THREE.Group {
   const group = new THREE.Group();
   const skin = toon(look.skin);
   const shirt = toon(look.shirt);
@@ -415,15 +427,15 @@ export function makeCharacter(type: BodyType | StarId): THREE.Group {
   const shoulderY = (SHOULDER - HIP) * look.tall;
   upper.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 12), skin, 0, shoulderY + 0.13, 0));
   // A big cartoon head: everything on it is built at one size and grown together.
-  const r = 0.33;
+  const r = HEAD_R;
   const headSize = look.head ?? HEAD_SIZE;
   const head = pivot('head', 0, shoulderY + 0.56 - (HEAD_SIZE - headSize) * r, 0);
   head.scale.setScalar(headSize);
   const skull = lined(mesh(new THREE.SphereGeometry(r, 32, 24), skin));
   skull.scale.set(1.04, 0.96, 1);
   head.add(skull);
-  head.add(...faceParts(look, r), ...hairFor(type, look, r));
-  upper.add(head, ...costumeFor(type, look, shoulderY));
+  head.add(...faceParts(look, r), ...hair);
+  upper.add(head, ...costume);
 
   const armR = 0.085 * look.limb;
   for (const side of [-1, 1] as const) {
@@ -439,7 +451,7 @@ export function makeCharacter(type: BodyType | StarId): THREE.Group {
     const hand = lined(mesh(new THREE.SphereGeometry(armR * 1.5, 16, 12), skin, 0, -FOREARM - armR * 0.6, 0));
     hand.scale.set(0.8, 1.15, 1);
     elbow.add(hand, mesh(new THREE.SphereGeometry(armR * 0.6, 10, 8), skin, 0, -FOREARM - armR * 0.3, armR * 1.25));
-    if (type === 'sloth') {
+    if (look.claws) {
       for (const x of [-0.05, 0, 0.05]) {
         const claw = mesh(new THREE.ConeGeometry(0.025, 0.2, 6), toon(0xfff1d6), x, -FOREARM - armR * 2.6, 0.02);
         claw.rotation.x = Math.PI;
@@ -466,7 +478,6 @@ export function makeCharacter(type: BodyType | StarId): THREE.Group {
     inner.add(leg);
   }
 
-  group.userData.bodyType = type;
   return group;
 }
 
@@ -482,7 +493,7 @@ interface Leg {
   /** The bend at the knee; the shin folds back. */
   bend?: number;
 }
-interface Pose3d {
+export interface Pose3d {
   armL?: Arm;
   armR?: Arm;
   legL?: Leg;
@@ -710,6 +721,17 @@ function pose3d(pose: PoseId, phase: number): Pose3d {
 export function applyPose(group: THREE.Group, sample: ActorSample): void {
   const p = pose3d(sample.pose, sample.phase);
   const facing = sample.facing ?? 1;
+  // A moonwalker faces away from the way they slide; a flier's head leads.
+  const turn = sample.pose === 'moonwalk' ? -facing : facing;
+  const yaw = (p.yaw ?? 0) + (p.directional || sample.turned ? turn * 0.7 : 0);
+  setJoints(group, { ...p, yaw, spinZ: (p.spinZ ?? 0) * facing });
+  const flap = Math.sin(sample.phase * Math.PI * 2) * 0.3;
+  group.getObjectByName('wingL')?.rotation.set(0, -0.2 - flap, 0);
+  group.getObjectByName('wingR')?.rotation.set(0, 0.2 + flap, 0);
+}
+
+/** Bends a figure into a pose. `directional` is the caller's to turn into a `yaw`. */
+export function setJoints(group: THREE.Group, p: Pose3d): void {
   const part = (name: string): THREE.Object3D | undefined => group.getObjectByName(name);
 
   for (const side of ['L', 'R'] as const) {
@@ -721,18 +743,12 @@ export function applyPose(group: THREE.Group, sample: ActorSample): void {
     part(`leg${side}`)?.rotation.set(-(leg.fwd ?? 0), 0, sign * (leg.out ?? 0.04));
     part(`knee${side}`)?.rotation.set(leg.bend ?? 0, 0, 0);
   }
-  const flap = Math.sin(sample.phase * Math.PI * 2) * 0.3;
-  part('wingL')?.rotation.set(0, -0.2 - flap, 0);
-  part('wingR')?.rotation.set(0, 0.2 + flap, 0);
   part('upper')?.rotation.set(p.pitch ?? 0, 0, p.roll ?? 0);
   part('head')?.rotation.set(p.headNod ?? 0, 0, p.headTilt ?? 0);
 
   const rig = part('rig');
   if (!rig) return;
-  // A moonwalker faces away from the way they slide; a flier's head leads.
-  const turn = sample.pose === 'moonwalk' ? -facing : facing;
-  const yaw = (p.yaw ?? 0) + (p.directional || sample.turned ? turn * 0.7 : 0);
-  rig.rotation.set(p.spinX ?? 0, yaw, (p.spinZ ?? 0) * facing);
+  rig.rotation.set(p.spinX ?? 0, p.yaw ?? 0, p.spinZ ?? 0);
   rig.position.y = CORE + (p.lift ?? 0);
 }
 

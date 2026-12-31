@@ -1,0 +1,628 @@
+/**
+ * Fighter Heroes — the Phaser scene of the 3D fighting game. The rules are in fightRules.ts, the
+ * computer's fighter in fightAi.ts, the points in fightStore.ts and the 3D picture in fightWorld.ts,
+ * on a canvas behind this one. This file draws the menu, the health bars and the on-screen buttons,
+ * reads the keys and touches, and steps the rules at a fixed 60 Hz.
+ *
+ * Called by: src/games/fighter-heroes/index.ts (registry)
+ */
+import Phaser from 'phaser';
+import { t, type MessageKey } from '../../i18n';
+import { playEndFanfare, playSfx, type SfxKey } from '../../presentation/audio/sfx';
+import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
+import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
+import { pressedClick } from '../../presentation/ui/pressedClick';
+import { reportPlay } from '../../scoreboard/scoreboard';
+import { aiInput, createBrain, type Brain } from './fightAi';
+import { COLORS } from './fightCast';
+import {
+  FIGHTERS,
+  FIGHTER_IDS,
+  FULL_ENERGY,
+  LEVEL_IDS,
+  LOSS_POINTS,
+  READY_TIME,
+  UNLOCK_POINTS,
+  WINS_NEEDED,
+  WIN_POINTS,
+  createMatch,
+  isUnlocked,
+  pickFoe,
+  stepMatch,
+  type Action,
+  type FightEvent,
+  type FighterId,
+  type Input,
+  type LevelId,
+  type Match,
+} from './fightRules';
+import { loadPoints, savePoints } from './fightStore';
+import { FightWorld } from './fightWorld';
+
+const TICK = 1 / 60;
+/** After a long stall (a background tab), catch up at most this many steps instead of spiralling. */
+const MAX_STEPS_PER_FRAME = 6;
+
+/** By letter, not by place on the keyboard: A must be A on a French keyboard too. */
+const KEYS: Record<string, Action> = { p: 'punch', k: 'kick', c: 'carry', a: 'parry', s: 'special', j: 'jump' };
+
+const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', kungfu: '🥋' };
+
+/** The touch buttons, in two rows of three from the bottom left. Jump is Kung-Fu's alone. */
+const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = [
+  { action: 'punch', icon: '👊', label: 'fighter.act.punch' },
+  { action: 'kick', icon: '🦶', label: 'fighter.act.kick' },
+  { action: 'carry', icon: '💪', label: 'fighter.act.carry' },
+  { action: 'parry', icon: '✋', label: 'fighter.act.parry' },
+  { action: 'special', icon: '⭐', label: 'fighter.act.special' },
+  { action: 'jump', icon: '⏫', label: 'fighter.act.jump' },
+];
+const ARROWS = [
+  { x: -1, y: 0, icon: '◀' },
+  { x: 1, y: 0, icon: '▶' },
+  { x: 0, y: 1, icon: '▲' },
+  { x: 0, y: -1, icon: '▼' },
+] as const;
+
+const NAMES: Record<FighterId, MessageKey> = {
+  fire: 'fighter.name.fire',
+  water: 'fighter.name.water',
+  giant: 'fighter.name.giant',
+  earth: 'fighter.name.earth',
+  nebula: 'fighter.name.nebula',
+  kungfu: 'fighter.name.kungfu',
+};
+const ABOUT: Record<FighterId, MessageKey> = {
+  fire: 'fighter.about.fire',
+  water: 'fighter.about.water',
+  giant: 'fighter.about.giant',
+  earth: 'fighter.about.earth',
+  nebula: 'fighter.about.nebula',
+  kungfu: 'fighter.about.kungfu',
+};
+const LEVEL_NAMES: Record<LevelId, MessageKey> = {
+  easy: 'skate.level.easy',
+  medium: 'skate.level.medium',
+  hard: 'skate.level.hard',
+};
+
+const SOUNDS: Partial<Record<FightEvent['kind'], SfxKey>> = {
+  swing: 'gather',
+  hit: 'attack',
+  parry: 'build',
+  grab: 'select',
+  free: 'select',
+  special: 'ability',
+  jump: 'ui',
+  ko: 'alert',
+  fight: 'hero',
+};
+
+type Phase = 'menu' | 'playing' | 'paused' | 'over';
+type Text = Phaser.GameObjects.Text;
+
+const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+const nameOf = (id: FighterId): string => `${ICONS[id]} ${t(NAMES[id])}`;
+
+export class FighterHeroesScene extends Phaser.Scene {
+  private phase: Phase = 'menu';
+  private world: FightWorld | null = null;
+  private me: FighterId = 'fire';
+  private level: LevelId = 'easy';
+  private points = 0;
+  private match: Match | null = null;
+  private brain: Brain = createBrain();
+  /** Time not yet spent on fixed steps, in seconds. */
+  private acc = 0;
+  /** Actions pressed since the last step. */
+  private presses: Action[] = [];
+  private touch = false;
+  /** The finger on the arrow buttons, and which way it points. */
+  private pad: { id: number; x: number; y: number } | null = null;
+  /** Fingers on action buttons, so the picture can show them pressed. */
+  private readonly held = new Map<number, Action>();
+  /** Where the touch buttons are: their size, the middle of the arrows and of each action. */
+  private spots = { r: 30, padX: 0, padY: 0, actions: [] as { action: Action; x: number; y: number }[] };
+
+  private arrows: Phaser.Input.Keyboard.Key[] = [];
+  private g: Phaser.GameObjects.Graphics | null = null;
+  private menu: Phaser.GameObjects.Container | null = null;
+  private big: Text | null = null;
+  private small: Text | null = null;
+  private hint: Text | null = null;
+  private pauseKey: Text | null = null;
+  private names: Text[] = [];
+  private padLabels: Text[] = [];
+  private actionLabels: Text[] = [];
+  private panel: GamePanel | null = null;
+  private unbindBlur: (() => void) | null = null;
+
+  constructor() {
+    super('FighterHeroes');
+  }
+
+  create(): void {
+    this.phase = 'menu';
+    this.match = null;
+    this.points = loadPoints();
+    this.touch = window.matchMedia('(pointer: coarse)').matches;
+    createBackPill(this, `← ${t('hub.title')}`, () => this.scene.start('GamePicker'));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
+
+    try {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.world = new FightWorld(this.game.canvas.parentElement ?? document.body, calm);
+    } catch (error) {
+      // No WebGL. Left to throw, it would freeze the whole hub, not just this game.
+      console.error('Fighter Heroes could not start WebGL:', error);
+      this.openPanel({
+        pill: t('fighter.pill'),
+        title: t('hub.fighter.title'),
+        copy: t('hub.loadError'),
+        buttons: [{ label: `← ${t('hub.title')}`, primary: true, onClick: () => this.scene.start('GamePicker') }],
+      });
+      return;
+    }
+
+    this.g = this.add.graphics().setDepth(5);
+    this.big = this.text(56, HUB_INK).setOrigin(0.5);
+    this.small = this.text(16, HUB_GOLD).setOrigin(0.5, 0);
+    this.hint = this.text(13, '#dbe9f7').setOrigin(0.5, 1).setText(t('fighter.controls'));
+    this.names = [this.text(14, HUB_INK).setOrigin(0, 0), this.text(14, HUB_INK).setOrigin(1, 0)];
+    this.padLabels = ARROWS.map(({ icon }) => this.text(20, HUB_INK).setOrigin(0.5).setText(icon));
+    this.actionLabels = BUTTONS.map(({ icon, label }) => this.text(11, HUB_INK).setOrigin(0.5).setText(`${icon}\n${t(label)}`));
+    this.pauseKey = this.text(22, HUB_INK).setOrigin(1, 0).setText('❚❚').setPadding(12, 6, 12, 10);
+    this.pauseKey.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.pause());
+
+    this.input.on('pointerdown', this.onPointerDown, this);
+    this.input.on('pointermove', this.onPointerMove, this);
+    this.input.on('pointerup', this.onPointerUp, this);
+    this.input.on('pointerupoutside', this.onPointerUp, this);
+    const keyboard = this.input.keyboard;
+    keyboard?.on('keydown', this.onKeyDown, this);
+    this.arrows = keyboard ? ['LEFT', 'RIGHT', 'UP', 'DOWN'].map((key) => keyboard.addKey(key)) : [];
+    this.unbindBlur = bindClearKeysOnBlur(this.game, () => this.arrows, () => this.letGo());
+    this.scale.on('resize', this.layout, this);
+
+    this.showMenu();
+  }
+
+  private text(size: number, color: string): Text {
+    return this.add
+      .text(0, 0, '', { fontFamily: HUB_FONT, fontSize: `${size}px`, fontStyle: '800', color, align: 'center', stroke: '#0b1225', strokeThickness: 4 })
+      .setDepth(6)
+      .setResolution(Math.min(window.devicePixelRatio || 1, 2));
+  }
+
+  private letGo(): void {
+    this.pad = null;
+    this.held.clear();
+    this.presses = [];
+  }
+
+  // ---------------------------------------------------------------- places on the screen
+
+  private readonly layout = (): void => {
+    const { width: vw, height: vh } = this.scale;
+    if (vw < 1 || vh < 1) return;
+    this.world?.setSize(vw, vh);
+    const r = Math.max(26, Math.min(44, vw * 0.075, vh * 0.09));
+    const step = r * 2.2;
+    this.spots = {
+      r,
+      padX: 14 + r * 2.4,
+      padY: vh - 14 - r * 2.4,
+      actions: BUTTONS.map(({ action }, i) => ({
+        action,
+        x: vw - 12 - r - (2 - (i % 3)) * step,
+        y: vh - 14 - r - Math.floor(i / 3) * step,
+      })),
+    };
+    for (const [i, label] of this.padLabels.entries()) {
+      label.setPosition(this.spots.padX + ARROWS[i].x * r * 1.4, this.spots.padY - ARROWS[i].y * r * 1.4);
+    }
+    for (const [i, label] of this.actionLabels.entries()) {
+      label.setFontSize(Math.max(10, r * 0.34)).setPosition(this.spots.actions[i].x, this.spots.actions[i].y);
+    }
+    this.big?.setPosition(vw / 2, vh * 0.34).setFontSize(Math.max(38, Math.min(84, vw * 0.11)));
+    this.small?.setPosition(vw / 2, 112);
+    this.hint?.setPosition(vw / 2, vh - 12).setWordWrapWidth(vw - 24);
+    this.pauseKey?.setPosition(vw - 4, 4);
+    this.names[0]?.setPosition(12, 78);
+    this.names[1]?.setPosition(vw - 12, 78);
+    if (this.phase === 'menu') this.buildMenu();
+    else this.drawFight();
+  };
+
+  // ---------------------------------------------------------------- the menu
+
+  private showMenu(): void {
+    this.closePanel();
+    this.phase = 'menu';
+    this.match = null;
+    this.world?.cast([this.me], this.me);
+    this.layout();
+  }
+
+  private pick(id: FighterId): void {
+    if (id === this.me) return;
+    this.me = id;
+    playSfx('select');
+    this.world?.cast([id], id);
+    this.buildMenu();
+  }
+
+  /** One key of the menu, centred on (x, y). */
+  private key(x: number, y: number, w: number, h: number, label: string, fill: number, edge: number, onClick: () => void): void {
+    const face = this.add.graphics();
+    face.fillStyle(fill, 0.92).fillRoundedRect(x - w / 2, y - h / 2, w, h, 14);
+    face.lineStyle(3, edge, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 14);
+    const text = this.text(15, HUB_INK).setOrigin(0.5).setPosition(x, y).setText(label);
+    if (text.width > w - 10) text.setScale((w - 10) / text.width);
+    const hit = this.add.rectangle(x, y, w, h, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+    const click = pressedClick(onClick);
+    hit.on('pointerdown', click.down).on('pointerout', click.out).on('pointerup', click.up);
+    this.menu?.add([face, text, hit]);
+  }
+
+  private buildMenu(): void {
+    this.menu?.destroy();
+    this.menu = this.add.container(0, 0).setDepth(10);
+    this.g?.clear();
+    for (const text of [this.big, this.small, this.hint, this.pauseKey, ...this.names, ...this.padLabels, ...this.actionLabels]) {
+      text?.setVisible(false);
+    }
+
+    const { width: vw, height: vh } = this.scale;
+    const wide = vw > vh * 1.1;
+    const words = (size: number, color: string, content: string, x: number, y: number, wrap: number): Text => {
+      const made = this.text(size, color).setOrigin(0.5, 0).setWordWrapWidth(wrap).setText(content).setPosition(x, y);
+      this.menu?.add(made);
+      return made;
+    };
+
+    // Beside the "← Games" pill when there is room, below it when there is not.
+    const title = words(Math.max(24, Math.min(46, vw * 0.06)), HUB_INK, t('hub.fighter.title').toLocaleUpperCase(), vw / 2, wide ? 6 : 42, vw);
+    const unlocked = isUnlocked('kungfu', this.points);
+    const progress = unlocked ? t('fighter.points', { points: this.points }) : t('fighter.toUnlock', { points: this.points, goal: UNLOCK_POINTS });
+    const score = words(14, HUB_GOLD, progress, vw / 2, title.y + title.height, vw - 24);
+
+    // The six fighters along the bottom: one row, or two on a tall screen.
+    const cols = wide ? 6 : 3;
+    const gapPx = 8;
+    const tileW = Math.min(150, (vw - 24 - (cols - 1) * gapPx) / cols);
+    const tileH = Math.max(48, Math.min(62, vh * 0.12));
+    const levelH = 50;
+    const rows = FIGHTER_IDS.length / cols;
+    const bottom = vh - 14 - (wide ? 0 : levelH + 14);
+    for (const [i, id] of FIGHTER_IDS.entries()) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = vw / 2 + (col - (cols - 1) / 2) * (tileW + gapPx);
+      const y = bottom - tileH / 2 - (rows - 1 - row) * (tileH + gapPx);
+      const label = isUnlocked(id, this.points) ? nameOf(id) : `🔒 ${t(NAMES[id])}`;
+      this.key(x, y, tileW, tileH, label, id === this.me ? 0x2b4a74 : 0x12253c, id === this.me ? 0xffffff : COLORS[id], () => this.pick(id));
+    }
+
+    // Who this is: at the left on a wide screen, under the title on a tall one.
+    const middle = (score.y + score.height + (bottom - tileH)) / 2;
+    const infoW = wide ? vw * 0.27 : vw - 32;
+    const infoX = wide ? 16 + infoW / 2 : vw / 2;
+    const name = words(26, css(COLORS[this.me]), t(NAMES[this.me]).toLocaleUpperCase(), infoX, 0, infoW);
+    const about = words(14, HUB_INK, t(ABOUT[this.me]), infoX, 0, infoW);
+    name.setY(wide ? middle - (name.height + about.height) / 2 : score.y + score.height + 8);
+    about.setY(name.y + name.height);
+
+    // The three levels start the fight; for a fighter still locked, what it takes instead.
+    if (!isUnlocked(this.me, this.points)) {
+      const w = wide ? infoW : vw - 32;
+      const lock = words(16, HUB_GOLD, `🔒 ${t('fighter.locked', { goal: UNLOCK_POINTS })}`, wide ? vw - 16 - w / 2 : vw / 2, 0, w);
+      lock.setY(wide ? middle - lock.height / 2 : vh - 14 - levelH / 2 - lock.height / 2);
+      return;
+    }
+    const levelW = wide ? Math.max(130, Math.min(210, vw * 0.22)) : (vw - 24 - 2 * gapPx) / 3;
+    for (const [i, level] of LEVEL_IDS.entries()) {
+      const x = wide ? vw - 16 - levelW / 2 : vw / 2 + (i - 1) * (levelW + gapPx);
+      const y = wide ? middle + (i - 1) * (levelH + 10) : vh - 14 - levelH / 2;
+      this.key(x, y, levelW, levelH, `${t(LEVEL_NAMES[level])}  ★ ${WIN_POINTS[level]}`, 0x1c7a4d, 0x4dedc4, () => this.startFight(level));
+    }
+  }
+
+  // ---------------------------------------------------------------- input
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.phase === 'menu') {
+      const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+      if (step) this.pick(FIGHTER_IDS[(FIGHTER_IDS.indexOf(this.me) + step + FIGHTER_IDS.length) % FIGHTER_IDS.length]);
+      const level = LEVEL_IDS[Number(event.key) - 1] ?? (event.key === 'Enter' ? this.level : undefined);
+      if (level) this.startFight(level);
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (this.phase === 'playing') this.pause();
+      else if (this.phase === 'paused') this.resume();
+      return;
+    }
+    const action = KEYS[event.key.toLowerCase()];
+    if (this.phase === 'playing' && action) this.presses.push(action);
+  };
+
+  private readonly onPointerDown = (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void => {
+    if (pointer.wasTouch) this.touch = true;
+    // A press on a real button (the "← Games" pill, pause, a panel key) is that button's.
+    if (this.phase !== 'playing' || !this.touch || over.length > 0) return;
+    const { r, padX, padY, actions } = this.spots;
+    if (Math.hypot(pointer.x - padX, pointer.y - padY) < r * 3) {
+      this.pad = { id: pointer.id, x: 0, y: 0 };
+      this.onPointerMove(pointer);
+      return;
+    }
+    const spot = actions.find(({ action, x, y }) => Math.hypot(pointer.x - x, pointer.y - y) < r * 1.1 && this.has(action));
+    if (!spot) return;
+    this.held.set(pointer.id, spot.action);
+    this.presses.push(spot.action);
+  };
+
+  /** The finger may slide from one arrow to the next; between two it goes diagonally. */
+  private readonly onPointerMove = (pointer: Phaser.Input.Pointer): void => {
+    if (this.pad?.id !== pointer.id) return;
+    const dx = pointer.x - this.spots.padX;
+    const dy = this.spots.padY - pointer.y;
+    const far = Math.hypot(dx, dy);
+    const along = (d: number): number => (far < this.spots.r * 0.4 || Math.abs(d) < far * 0.38 ? 0 : Math.sign(d));
+    this.pad.x = along(dx);
+    this.pad.y = along(dy);
+  };
+
+  private readonly onPointerUp = (pointer: Phaser.Input.Pointer): void => {
+    if (this.pad?.id === pointer.id) this.pad = null;
+    this.held.delete(pointer.id);
+  };
+
+  private has(action: Action): boolean {
+    return action !== 'jump' || FIGHTERS[this.me].jumps;
+  }
+
+  /** The arrows as seen on the screen, turned into a way across the arena floor. */
+  private readInput(): Input {
+    const down = (i: number): number => (this.arrows[i]?.isDown ? 1 : 0);
+    const right = down(1) - down(0) || (this.pad?.x ?? 0);
+    const away = down(2) - down(3) || (this.pad?.y ?? 0);
+    const turn = this.world?.turn ?? Math.PI;
+    return {
+      x: -Math.cos(turn) * right + Math.sin(turn) * away,
+      z: Math.sin(turn) * right + Math.cos(turn) * away,
+      press: this.presses,
+    };
+  }
+
+  // ---------------------------------------------------------------- a fight
+
+  private startFight(level: LevelId): void {
+    if (!isUnlocked(this.me, this.points)) return;
+    this.closePanel();
+    this.menu?.destroy();
+    this.menu = null;
+    this.level = level;
+    const foe = pickFoe(this.me, this.points, Math.random);
+    this.match = createMatch(this.me, foe);
+    this.brain = createBrain();
+    this.world?.cast([this.me, foe], foe);
+    this.names[0]?.setText(nameOf(this.me));
+    this.names[1]?.setText(nameOf(foe));
+    this.acc = 0;
+    this.letGo();
+    this.phase = 'playing';
+    reportPlay('fighter-heroes');
+    this.layout();
+  }
+
+  update(_time: number, delta: number): void {
+    const world = this.world;
+    if (!world) return;
+    const dt = Math.min(delta, 100) / 1000;
+    const m = this.match;
+    if (!m) {
+      world.showcase(this.me, dt);
+      return;
+    }
+    if (this.phase !== 'playing') {
+      world.show(m, this.phase === 'over' ? dt : 0);
+      return;
+    }
+
+    // The knock-out blow plays slowly.
+    const pace = m.phase === 'over' && m.t < 0.45 ? 0.35 : 1;
+    // Fixed 1/60 s steps, as many as the elapsed time asks for, so every screen plays at one speed.
+    this.acc += dt * pace;
+    let done = 0;
+    while (this.acc >= TICK && done < MAX_STEPS_PER_FRAME) {
+      this.acc -= TICK;
+      done++;
+      const mine = this.readInput();
+      this.presses = [];
+      const theirs = aiInput(m, 1, this.level, this.brain, TICK, Math.random);
+      for (const event of stepMatch(m, [mine, theirs], TICK)) this.react(m, event);
+    }
+    if (done === MAX_STEPS_PER_FRAME) this.acc = 0;
+    world.show(m, dt * pace);
+    this.drawFight();
+    if (m.phase === 'done') this.endFight(m);
+  }
+
+  private react(m: Match, event: FightEvent): void {
+    const sound = SOUNDS[event.kind];
+    if (sound) playSfx(sound);
+    if (!('who' in event)) return;
+    const f = m.fighters[event.who];
+    const foe = m.fighters[1 - event.who];
+    if (event.kind === 'hit') {
+      this.world?.burstAt(f, COLORS[foe.id], event.big ? 26 : 9);
+      this.world?.jolt(event.big ? 0.32 : 0.07);
+    } else if (event.kind === 'parry') {
+      this.world?.burstAt(f, 0xffffff, 16);
+    } else if (event.kind === 'special') {
+      this.world?.burstAt(f, COLORS[f.id], 24);
+    } else if (event.kind === 'ko') {
+      this.world?.burstAt(f, 0xffd23f, 40);
+      this.world?.jolt(0.4);
+    }
+  }
+
+  private drawFight(): void {
+    const { g, match: m } = this;
+    if (!g || !m) return;
+    const { width: vw } = this.scale;
+    g.clear();
+    const barW = Math.min(430, vw / 2 - 22);
+    for (const i of [0, 1] as const) {
+      const f = m.fighters[i];
+      const left = i === 0 ? 12 : vw - 12 - barW;
+      // Both bars empty towards the edge of the screen.
+      const bar = (y: number, h: number, share: number, color: number): void => {
+        g.fillStyle(0x0b1225, 0.75).fillRoundedRect(left - 2, y - 2, barW + 4, h + 4, 5);
+        const w = barW * Math.max(0, Math.min(1, share));
+        if (w > 0) g.fillStyle(color).fillRect(i === 0 ? left : left + barW - w, y, w, h);
+      };
+      const health = f.hp / FIGHTERS[f.id].health;
+      bar(46, 16, health, health > 0.5 ? 0x4ddb6a : health > 0.25 ? 0xffc21a : 0xff4d4d);
+      bar(66, 7, f.energy / FULL_ENERGY, f.energy >= FULL_ENERGY ? 0xffffff : COLORS[f.id]);
+      for (let win = 0; win < WINS_NEEDED; win++) {
+        const x = i === 0 ? left + barW - 9 - win * 20 : left + 9 + win * 20;
+        g.fillStyle(0x0b1225, 0.75).fillCircle(x, 88, 8);
+        if (win < m.wins[i]) g.fillStyle(0xffd23f).fillCircle(x, 88, 5.5);
+      }
+    }
+
+    const { big, small } = this;
+    const words =
+      m.phase === 'ready'
+        ? m.t < READY_TIME * 0.75
+          ? t('fighter.round', { n: m.round })
+          : t('fighter.ready')
+        : m.phase === 'fight'
+          ? m.t < 0.7
+            ? t('fighter.fight')
+            : ''
+          : m.winner === null
+            ? t('fighter.draw')
+            : t('fighter.ko');
+    big?.setVisible(words !== '').setText(words);
+    const me = m.fighters[0];
+    const tip = m.phase !== 'fight' ? '' : me.state === 'held' ? t('fighter.breakFree') : me.energy >= FULL_ENERGY ? t('fighter.special') : '';
+    small?.setVisible(tip !== '').setText(tip);
+    for (const text of this.names) text.setVisible(true);
+    this.pauseKey?.setVisible(this.phase === 'playing');
+    this.hint?.setVisible(!this.touch);
+    this.drawButtons(g, me.energy >= FULL_ENERGY);
+  }
+
+  private drawButtons(g: Phaser.GameObjects.Graphics, ready: boolean): void {
+    const { r, padX, padY, actions } = this.spots;
+    for (const label of this.padLabels) label.setVisible(this.touch);
+    for (const [i, label] of this.actionLabels.entries()) label.setVisible(this.touch && this.has(BUTTONS[i].action));
+    if (!this.touch) return;
+    for (const { x, y } of ARROWS) {
+      const on = this.pad !== null && ((x !== 0 && this.pad.x === x) || (y !== 0 && this.pad.y === y));
+      g.fillStyle(on ? 0x7be0ff : 0x12253c, on ? 0.8 : 0.6).fillCircle(padX + x * r * 1.4, padY - y * r * 1.4, r * 0.95);
+      g.lineStyle(2, 0x7be0ff, 0.6).strokeCircle(padX + x * r * 1.4, padY - y * r * 1.4, r * 0.95);
+    }
+    const down = new Set(this.held.values());
+    for (const { action, x, y } of actions) {
+      if (!this.has(action)) continue;
+      const lit = down.has(action);
+      const special = action === 'special';
+      const edge = special ? (ready ? 0xffd23f : 0x6d7b90) : 0x7be0ff;
+      g.fillStyle(lit ? edge : special && ready ? 0xa8791a : 0x12253c, lit ? 0.85 : 0.68).fillCircle(x, y, r);
+      g.lineStyle(special && ready ? 4 : 2, edge, 0.9).strokeCircle(x, y, r);
+    }
+  }
+
+  private endFight(m: Match): void {
+    const won = m.winner === 0;
+    const earned = won ? WIN_POINTS[this.level] : LOSS_POINTS;
+    const before = this.points;
+    this.points = before + earned;
+    savePoints(this.points);
+    playEndFanfare(won);
+    this.phase = 'over';
+    this.letGo();
+    this.drawFight();
+    this.big?.setVisible(false);
+    const unlocked = isUnlocked('kungfu', this.points);
+    this.openPanel({
+      pill: t(LEVEL_NAMES[this.level]),
+      title: t(won ? 'fighter.won' : 'fighter.lost'),
+      copy: t('fighter.earned', { n: earned }),
+      result:
+        unlocked && !isUnlocked('kungfu', before)
+          ? `🥋 ${t('fighter.unlocked')}`
+          : unlocked
+            ? t('fighter.points', { points: this.points })
+            : t('fighter.toUnlock', { points: this.points, goal: UNLOCK_POINTS }),
+      buttons: [
+        { label: t('fighter.again'), primary: true, onClick: () => this.startFight(this.level) },
+        { label: t('fighter.change'), onClick: () => this.showMenu() },
+      ],
+    });
+  }
+
+  private pause(): void {
+    if (this.phase !== 'playing') return;
+    this.phase = 'paused';
+    this.letGo();
+    this.drawFight();
+    this.openPanel({
+      pill: t('run.pause.pill'),
+      title: t('hub.fighter.title'),
+      copy: t('fighter.how'),
+      note: this.touch ? undefined : t('fighter.controls'),
+      buttons: [
+        { label: t('run.pause.resume'), primary: true, onClick: () => this.resume() },
+        { label: t('fighter.change'), onClick: () => this.showMenu() },
+      ],
+    });
+  }
+
+  private resume(): void {
+    if (this.phase !== 'paused') return;
+    this.closePanel();
+    this.phase = 'playing';
+    this.acc = 0;
+  }
+
+  private openPanel(spec: GamePanelSpec): void {
+    this.closePanel();
+    this.panel = new GamePanel(this, spec);
+  }
+
+  private closePanel(): void {
+    this.panel?.destroy();
+    this.panel = null;
+  }
+
+  private onShutdown = (): void => {
+    this.scale.off('resize', this.layout, this);
+    this.input.off('pointerdown', this.onPointerDown, this);
+    this.input.off('pointermove', this.onPointerMove, this);
+    this.input.off('pointerup', this.onPointerUp, this);
+    this.input.off('pointerupoutside', this.onPointerUp, this);
+    this.input.keyboard?.off('keydown', this.onKeyDown, this);
+    this.unbindBlur?.();
+    this.unbindBlur = null;
+    this.closePanel();
+    this.letGo();
+    this.world?.dispose();
+    this.world = null;
+    this.match = null;
+    this.menu = null;
+    this.g = null;
+    this.big = this.small = this.hint = this.pauseKey = null;
+    this.names = [];
+    this.padLabels = [];
+    this.actionLabels = [];
+    this.arrows = [];
+  };
+}

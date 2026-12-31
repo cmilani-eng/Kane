@@ -103,7 +103,9 @@
         { "source": "/movie-animator", "destination": "/?game=movie-animator", "type": 302 },
         { "source": "/movie-animator/", "destination": "/?game=movie-animator", "type": 302 },
         { "source": "/horror-hub", "destination": "/?game=horror-hub", "type": 302 },
-        { "source": "/horror-hub/", "destination": "/?game=horror-hub", "type": 302 }
+        { "source": "/horror-hub/", "destination": "/?game=horror-hub", "type": 302 },
+        { "source": "/fighter-heroes", "destination": "/?game=fighter-heroes", "type": 302 },
+        { "source": "/fighter-heroes/", "destination": "/?game=fighter-heroes", "type": 302 }
       ],
       "rewrites": [
         { "source": "/privacy", "destination": "/games/privacy.html" },
