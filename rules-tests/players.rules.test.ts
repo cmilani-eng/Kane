@@ -7,7 +7,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
-// Profiles, friends, bans, suggestions and walking in a lobby. Paths: docs/players.md.
+// Profiles, friends, who is online, invites, bans, suggestions and walking in a lobby. Paths: docs/players.md.
 
 let env: RulesTestEnvironment;
 const NOW = { '.sv': 'timestamp' };
@@ -149,6 +149,54 @@ describe('who is online', () => {
     await assertSucceeds(write('ann', `online/ann/${PAGE}`, true));
     await assertFails(signedOut().ref('online/ann').remove());
     await assertSucceeds(signedOut().ref(`online/ann/${PAGE}`).remove());
+  });
+});
+
+describe('invites', () => {
+  const befriend = (state: string) =>
+    env.withSecurityRulesDisabled((admin) => admin.database().ref('friends').set({ ben: { ann: state } }));
+  const chess = { game: 'chess-masters' };
+
+  it('come only from a friend the player accepted, in their own name', async () => {
+    await assertFails(write('ann', 'invites/ben/ann', chess));
+    for (const state of ['asked', 'no']) {
+      await befriend(state);
+      await assertFails(write('ann', 'invites/ben/ann', chess));
+    }
+    await befriend('yes');
+    await assertSucceeds(write('ann', 'invites/ben/ann', chess));
+    await assertSucceeds(write('ann', 'invites/ben/ann', { game: 'kane', code: 'ABC234' }));
+    await assertFails(write('boss', 'invites/ben/ann', chess));
+    await assertFails(write('ben', 'invites/ben/ann', chess));
+    await assertFails(signedOut().ref('invites/ben/ann').set(chess));
+    await ban('ann');
+    await assertFails(write('ann', 'invites/ben/ann', chess));
+  });
+
+  it('hold a game and a lobby code, nothing else', async () => {
+    await befriend('yes');
+    for (const value of [
+      'chess-masters',
+      { code: 'ABC234' },
+      { game: 'Come to my house' },
+      { game: 'kane', code: '0OI1' },
+      { ...chess, text: 'hello' },
+    ]) {
+      await assertFails(write('ann', 'invites/ben/ann', value));
+    }
+  });
+
+  it('are read by the invited player only, and cleared by either of the two', async () => {
+    await befriend('yes');
+    await assertSucceeds(write('ann', 'invites/ben/ann', chess));
+    await assertSucceeds(read('ben', 'invites/ben'));
+    await assertFails(read('ann', 'invites/ben'));
+    await assertFails(read('boss', 'invites/ben'));
+    await assertFails(read('boss', 'invites'));
+    await assertFails(write('boss', 'invites/ben/ann', null));
+    await assertSucceeds(write('ben', 'invites/ben/ann', null));
+    await assertSucceeds(write('ann', 'invites/ben/ann', chess));
+    await assertSucceeds(write('ann', 'invites/ben/ann', null));
   });
 });
 

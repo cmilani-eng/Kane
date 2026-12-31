@@ -3,6 +3,7 @@
 ## How a match is connected
 
 1. **Lobby** — host and guest meet on a code in the Realtime Database (`lobbies/$code`).
+   The guest types the code, or answers an invite that carries it ([players.md](players.md#inviting-a-friend)).
 2. **Direct link** — each browser opens a WebRTC data channel to the other. The offer,
    answer and ICE candidates travel through the database (`matches/$code/signal`); the
    orders themselves then go browser to browser.

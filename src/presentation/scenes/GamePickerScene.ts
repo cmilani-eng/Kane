@@ -4,7 +4,8 @@
  * Layout comes from the real canvas size and is rebuilt on resize and on locale change
  * (the canvas can be 0x0 when the scene is created). Tab / arrows move focus, Enter opens.
  * The header's buttons open sheets over the cards; only the site's owner gets the Admin one.
- * Under them are the pictures of the player and their friends, with who is online.
+ * Under them are the pictures of the player and their friends, with who is online. The row opens
+ * the invite sheet.
  *
  * Called by: src/main.ts (first scene). Reads: GAME_REGISTRY. Sizes: ./pickerLayout.
  */
@@ -21,7 +22,7 @@ import {
   subscribeLocale,
   t,
 } from '../../i18n';
-import { clearGameSearchParam } from './pickerUrl';
+import { clearSearchParam } from './pickerUrl';
 import { playSfx } from '../audio/sfx';
 import {
   CARD_ART_PAD,
@@ -47,6 +48,7 @@ import {
   paintTitle,
 } from '../ui/hubCardArt';
 import type { HubSheet, HubSheetOptions } from '../ui/hubSheet';
+import { INVITE_NOTICE_ID } from '../ui/hubSheet';
 import { showScoreboardPanel } from '../ui/scoreboardPanel';
 import { isPhoneSizedScreen } from '../ui/screenSize';
 import { takeAutoStartGameId } from './pickerAutoStart';
@@ -56,6 +58,7 @@ import {
   clampScroll,
   coverHeight,
   FACE_H,
+  FACE_W,
   facesFit,
   headerFit,
   maxScroll,
@@ -143,6 +146,7 @@ export class GamePickerScene extends Phaser.Scene {
   /** Where the profile pictures go, how many fit, and what is drawn there now. */
   private facesAt = { x: 0, y: 0, count: 1 };
   private facesDrawn: { of: ReturnType<typeof getFaces>; image: Phaser.GameObjects.Image } | null = null;
+  private facesRing: Phaser.GameObjects.Graphics | null = null;
   private coverRebuildPending = false;
   private dpr = 1;
   private resizeTimer: Phaser.Time.TimerEvent | null = null;
@@ -186,7 +190,7 @@ export class GamePickerScene extends Phaser.Scene {
     applyPickerDocumentChrome();
     this.rebuild();
     this.autoStartFromUrl();
-    clearGameSearchParam();
+    clearSearchParam('game');
   }
 
   private onShutdown(): void {
@@ -276,6 +280,7 @@ export class GamePickerScene extends Phaser.Scene {
     this.page?.destroy(true);
     this.page = null;
     this.facesDrawn = null;
+    this.facesRing = null;
     for (const obj of this.backdrop) obj.destroy();
     this.backdrop = [];
     for (const key of this.textureKeys) this.textures.remove(key);
@@ -402,6 +407,9 @@ export class GamePickerScene extends Phaser.Scene {
     if (getFaces().length > 0) {
       const { beside, count } = facesFit(m.contentW, Math.max(title.width, subtitle.width));
       this.facesAt = { x: left - 9, y, count }; // the first tile lines up with the buttons
+      this.facesRing = this.add.graphics().setVisible(this.focusIndex === GAME_REGISTRY.length + this.header.length);
+      page.add(this.facesRing);
+      this.header.push({ button: this.inviteButton(null), ring: this.facesRing });
       this.drawFaces();
       if (!beside) y += FACE_H + chrome.afterHeader;
     }
@@ -441,15 +449,38 @@ export class GamePickerScene extends Phaser.Scene {
     for (const ref of this.cards) this.refreshCard(ref, false);
   }
 
+  /** The key at the end of the pictures. Pressing a friend's picture opens the same sheet, with them picked. */
+  private inviteButton(friend: string | null): HeaderButton {
+    return {
+      label: t('invite.button'),
+      load: async () => {
+        const { showInvitePanel } = await import('../ui/invitePanel');
+        return (options) => showInvitePanel(options, friend, (game) => void this.startGame(game));
+      },
+    };
+  }
+
   /** Draws the profile pictures again when they have changed. */
   private drawFaces(): void {
     const faces = getFaces();
     if (!this.page || faces.length === 0 || this.facesDrawn?.of === faces) return;
     const { x, y, count } = this.facesAt;
-    const row = paintFaces(faces, count, this.dpr, { online: t('social.online'), noName: t('social.noName') });
+    const row = paintFaces(faces, count, this.dpr, {
+      online: t('social.online'),
+      noName: t('social.noName'),
+      invite: t('invite.button'),
+    });
     const old = this.facesDrawn?.image;
     const image = this.addArt(row.canvas, row.width, row.height, x, y).setOrigin(0, 0);
+    image.setInteractive({ useHandCursor: true });
+    image.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.getDistance() > DRAG_PX) return;
+      const place = Math.floor((pointer.x - x) / FACE_W);
+      const pressed = place < row.width / FACE_W - 1 ? faces[place] : undefined; // the last place is the key
+      void this.openSheet(this.inviteButton(pressed && !pressed.me ? pressed.uid : null));
+    });
     this.page.add(image);
+    this.facesRing?.clear().lineStyle(3, hexNumber(HUB_ACCENT), 1).strokeRoundedRect(x - 2, y - 6, row.width + 4, row.height + 8, 16);
     this.facesDrawn = { of: faces, image };
     if (!old) return;
     const key = old.texture.key;
@@ -809,6 +840,8 @@ export class GamePickerScene extends Phaser.Scene {
     if (this.starting || this.sheetOpen) return;
     if (event.key === 'Tab') {
       event.preventDefault();
+      const invite = document.querySelector<HTMLElement>(`#${INVITE_NOTICE_ID} button:not(:disabled)`);
+      if (invite) return invite.focus(); // a friend's invite is waiting, and Tab goes no further than Phaser
       this.moveFocus(event.shiftKey ? -1 : 1);
     } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
       this.moveFocus(1);

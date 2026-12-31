@@ -1,6 +1,6 @@
 # Profiles, friends, bans and suggestions
 
-The picker's header has **Profile** and **Suggestions** for everybody, and **Admin** for the site's owner. All of it lives in the Realtime Database; [`database.rules.json`](../database.rules.json) is what enforces it, and the screens only follow. The code is `src/social/` plus the sheets in `src/presentation/ui/` (`profilePanel`, `ideasPanel`, `adminPanel`, `lobbyRoom`, `banNotice`).
+The picker's header has **Profile** and **Suggestions** for everybody, and **Admin** for the site's owner. All of it lives in the Realtime Database; [`database.rules.json`](../database.rules.json) is what enforces it, and the screens only follow. The code is `src/social/` plus the sheets in `src/presentation/ui/` (`profilePanel`, `invitePanel`, `inviteNotice`, `ideasPanel`, `adminPanel`, `lobbyRoom`, `banNotice`).
 
 | Path | Holds | Who |
 |------|-------|-----|
@@ -8,6 +8,7 @@ The picker's header has **Profile** and **Suggestions** for everybody, and **Adm
 | `friendCodes/<code>` | whose code it is | claimed once per player, never changed |
 | `friends/<me>/<them>` | `asked`, `yes` or `no` | only `<me>` reads; a `no` stops them asking again |
 | `online/<uid>/<page>` | `true` while that player has a page of the site open | the player and the friends they accepted read; you write your own; anybody may clear an entry |
+| `invites/<to>/<from>` | a game's id, and the code of the lobby to meet in when it has one | only `<to>` reads; a friend `<to>` accepted writes their own; either clears it |
 | `bans/<uid>` | `on`, and when | only the owner writes; the player reads their own |
 | `ideas/<id>` | a suggestion and its sender | anyone signed in and not banned sends; only the owner reads and deletes |
 | `movieOwners/<uid>` | `true` for the site's owner; the [movie board](movie-board.md) uses the same list | nobody, from the site: set it by hand, as below |
@@ -17,9 +18,17 @@ An avatar is one of the Movie Animator's cartoon people, stored as `<hair>-<colo
 
 ## Who is online
 
-The top of the picker shows the player's own picture and their friends', with **Online** in green under whoever has the site open. Friends who are online come first; when they do not all fit, the last place says how many more there are.
+The top of the picker shows the player's own picture and their friends', with **Online** in green under whoever has the site open. Friends who are online come first. The last place is the **Invite** key; when the pictures do not all fit, it says how many more there are.
 
 Each open page writes one entry under `online/<uid>`, and the database removes it when that page's connection ends. A connection that drops without a goodbye, such as a phone losing signal, is noticed after about a minute. Clearing an entry needs no sign-in because the database checks the rules again when it does that, and by then the player may have logged out: refused, it would show them online for good. The entry's name is random, and only the player and their friends can read it.
+
+## Inviting a friend
+
+**Invite**, or a friend's picture, opens a sheet to pick a friend who is online and a game. The friend gets a bar with **Play** and **Not now** wherever they are on the site. **Play** loads `/?game=<id>`, which ends the game they were in.
+
+A game marked `friendLobby` in `src/games/registry.ts` (only Kane so far) is played together: the sheet opens a lobby first, the invite carries its code, and **Play** adds `&join=<code>`, which the game's first scene reads. Kane's lobby has the same invite buttons. See [multiplayer.md](multiplayer.md).
+
+There is one invite at a time from each friend. The database removes it when it is answered or when the sender's page closes, and it is not shown while the sender is offline.
 
 ## Making an account the owner
 

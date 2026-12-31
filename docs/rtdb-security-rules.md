@@ -21,7 +21,7 @@ Single-player vs AI stays local. Friend lobby + Kane PvP talk to RTDB when Fireb
 | `stats/daily/$day` | Daily rollup — **client read OK, client write denied** (Function/Admin SDK later) |
 | `moderation/events/$id` | Admin moderation log — **client write denied** |
 | `profiles/$uid` | Own profile only (display name, age-gate flag) |
-| `players`, `friendCodes`, `friends`, `online`, `bans`, `ideas`, `matches/$code/walk` | Profiles, friends, who is online, bans and suggestions ([players.md](players.md)): own entries only; friends read who is online; bans and suggestions are for the accounts in `movieOwners` to read |
+| `players`, `friendCodes`, `friends`, `online`, `invites`, `bans`, `ideas`, `matches/$code/walk` | Profiles, friends, who is online, bans and suggestions ([players.md](players.md)): own entries only; friends read who is online and may invite each other to a game; bans and suggestions are for the accounts in `movieOwners` to read |
 | `rulesStamp/<stamp>` | Always empty: **anyone may read**, nobody may write. It answers only while the rules in git are the live ones ([scoreboard.md](./scoreboard.md#when-the-live-rules-are-out-of-date)) |
 | `scoreboard` | Site totals: **anyone may read**; without sign-in a counter may only go up by one and a Skate Rush top score may only rise, up to a limit. Numbers only ([scoreboard.md](./scoreboard.md)) |
 

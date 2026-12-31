@@ -8,7 +8,8 @@
 import { paintShapes } from '../../games/movie-animator/movieShapes';
 import { t } from '../../i18n';
 import { avatarShapes, DEFAULT_AVATAR } from '../../social/avatar';
-import { askFriend, joinRoom, watchFriends, watchPlayer, type FriendState, type Player, type Spot } from '../../social/social';
+import { getFaces } from '../../social/faces';
+import { askFriend, joinRoom, sendInvite, watchFriends, watchPlayer, type FriendState, type Player, type Spot } from '../../social/social';
 import { el, SHEET_NOTE, SHEET_PLAIN, sheetButton, type HubSheet } from './hubSheet';
 import { showProfilePanel } from './profilePanel';
 
@@ -76,6 +77,7 @@ export function openLobbyRoom(code: string, uid: string, host: boolean): LobbyRo
 
   const walkers = new Map<string, Walker>();
   let friends: Record<string, FriendState> = {};
+  let faces = getFaces();
   let profile: HubSheet | null = null;
   const held = new Set<string>();
   let sendAt = 0;
@@ -91,8 +93,12 @@ export function openLobbyRoom(code: string, uid: string, host: boolean): LobbyRo
     return walker;
   };
 
-  /** Make a character first; then the friend button, once the other player has a profile too. */
+  /**
+   * Make a character first. Then the host, alone, can invite the friends who are online; and once
+   * the other player is here and has a profile, there is the friend button.
+   */
   function showSocial(): void {
+    faces = getFaces();
     const buttons: HTMLElement[] = [];
     if (!me.player) {
       buttons.push(
@@ -101,6 +107,18 @@ export function openLobbyRoom(code: string, uid: string, host: boolean): LobbyRo
         }),
       );
     } else {
+      for (const face of host && walkers.size === 1 ? faces : []) {
+        if (face.me || !face.online) continue;
+        const name = face.name || t('social.noName');
+        buttons.push(
+          sheetButton(t('lobby.invite', { name }), SHEET_PLAIN, async () => {
+            status.textContent = await sendInvite(uid, face.uid, { game: 'kane', code }).then(
+              () => t('invite.sent', { name }),
+              () => t('social.failed'),
+            );
+          }),
+        );
+      }
       for (const [id, { player }] of walkers) {
         if (id === uid || !player || friends[id] === 'yes') continue;
         const name = player.name || t('social.noName');
@@ -164,6 +182,7 @@ export function openLobbyRoom(code: string, uid: string, host: boolean): LobbyRo
   let last = performance.now();
   let frame = requestAnimationFrame(function draw(now) {
     frame = requestAnimationFrame(draw);
+    if (faces !== getFaces()) showSocial(); // a friend came online or left
     const reach = SPEED * Math.min(0.1, (now - last) / 1000);
     last = now;
     if (held.size > 0) {
