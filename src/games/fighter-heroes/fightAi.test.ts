@@ -111,7 +111,7 @@ describe('the computer', () => {
   it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
     for (const foe of FIGHTER_IDS) {
       let won = 0;
-      // The two top ranks are too much for a free fighter, and are met only once they are owned: Kung-Fu takes them on.
+      // The two top ranks are too much for a free fighter, and turn up unasked only once they are owned: Kung-Fu takes them on.
       const mine = foe === 'ghost' || foe === 'blackhole' ? (['kungfu'] as const) : ELEMENT_IDS;
       for (const me of mine) {
         for (let seed = 1; seed <= 20; seed++) if (play(me, foe, masher, computer('easy'), seed * 97).won) won++;

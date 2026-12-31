@@ -25,9 +25,9 @@ Each open page writes one entry under `online/<uid>`, and the database removes i
 
 ## Inviting a friend
 
-**Invite**, or a friend's picture, opens a sheet to pick a friend who is online and a game. The friend gets a bar with **Play** and **Not now** wherever they are on the site. **Play** loads `/?game=<id>`, which ends the game they were in.
+**Invite**, or a friend's picture, opens a sheet to pick a friend who is online and a game. The friend gets a bar with **Join** and **Not now** wherever they are on the site. **Join** loads `/?game=<id>`, which ends the game they were in.
 
-A game marked `friendLobby` in `src/games/registry.ts` (only Kane so far) is played together: the sheet opens a lobby first, the invite carries its code, and **Play** adds `&join=<code>`, which the game's first scene reads. Kane's lobby has the same invite buttons. See [multiplayer.md](multiplayer.md).
+A game marked `friendLobby` in `src/games/registry.ts` (only Kane so far) is played together: the sheet opens a lobby first, the invite carries its code, and **Join** adds `&join=<code>`, which the game's first scene reads. Kane's lobby has the same invite buttons. See [multiplayer.md](multiplayer.md).
 
 There is one invite at a time from each friend. The database removes it when it is answered or when the sender's page closes, and it is not shown while the sender is offline.
 

@@ -2155,6 +2155,8 @@ export const ptBR = {
   'fighter.how':
     'A defesa para socos e chutes. Carregar levanta quem está se defendendo, menos o Gigante: aperte de novo para arremessar. Os golpes enchem sua barra de energia. Quando ela estiver cheia, use seu especial!',
   'fighter.points': '★ {points} pontos',
+  'fighter.choose': 'Escolha seu rival',
+  'fighter.random': 'ALEATÓRIO',
   'fighter.buy': 'COMPRAR  ★\u00a0{price}',
   'fighter.short': 'Vença lutas! Com mais {n} pontos você pode comprar {name}.',
   'fighter.canBuy': 'Você já tem pontos para comprar {name}!',

@@ -2159,6 +2159,8 @@ export const es = {
   'fighter.how':
     'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
   'fighter.points': '★ {points} puntos',
+  'fighter.choose': 'Elige a tu rival',
+  'fighter.random': 'AL AZAR',
   'fighter.buy': 'COMPRAR  ★\u00a0{price}',
   'fighter.short': '¡Gana peleas! Con {n} puntos más podrás comprar a {name}.',
   'fighter.canBuy': '¡Ya tienes puntos para comprar a {name}!',

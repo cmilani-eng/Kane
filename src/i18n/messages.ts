@@ -2159,6 +2159,8 @@ export const enGB = {
   'fighter.how':
     'A parry stops punches and kicks. A carry picks up anyone who is parrying, except the Giant: press again to throw. Hits fill your energy bar. When it is full, use your special!',
   'fighter.points': '★ {points} points',
+  'fighter.choose': 'Choose your opponent',
+  'fighter.random': 'RANDOM',
   'fighter.buy': 'BUY  ★\u00a0{price}',
   'fighter.short': 'Win fights! {n} more points and you can buy {name}.',
   'fighter.canBuy': 'You have enough points to buy {name}!',

@@ -24,7 +24,7 @@ interface Skill {
 }
 
 export const LEVELS: Record<LevelId, Skill> = {
-  easy: { think: 0.5, attack: 0.4, parry: 0.06, dodge: 0.1, special: 0.2, carry: 0.1, struggle: 2 },
+  easy: { think: 0.5, attack: 0.4, parry: 0.06, dodge: 0.1, special: 0.1, carry: 0.1, struggle: 2 },
   medium: { think: 0.32, attack: 0.62, parry: 0.22, dodge: 0.4, special: 0.45, carry: 0.2, struggle: 4 },
   hard: { think: 0.18, attack: 0.8, parry: 0.45, dodge: 0.75, special: 0.8, carry: 0.28, struggle: 7 },
 };
