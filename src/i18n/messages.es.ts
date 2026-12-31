@@ -1905,6 +1905,8 @@ export const es = {
   'zombie.weapon.popper': 'Ráfaga Rápida',
   'zombie.weapon.revolver': 'Revólver',
   'zombie.weapon.cannon': 'Cañón Bum',
+  'zombie.weapon.crossbow': 'Ballesta',
+  'zombie.weapon.soaker': 'Súper Chorro',
   'zombie.hud.reloading': 'RECARGANDO…',
   'zombie.hud.practice': 'CAMPO DE PRÁCTICAS',
   'zombie.hud.wave': 'OLEADA {n}',
