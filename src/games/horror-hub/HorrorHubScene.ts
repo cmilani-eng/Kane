@@ -39,10 +39,12 @@ import {
   look,
   lunge,
   MAX_SCARE,
+  goingHome,
   nextTarget,
   NOISES,
   onTheClock,
   seemsFine,
+  SONG,
   STORIES,
   stepGame,
   workTime,
@@ -355,6 +357,9 @@ export class HorrorHubScene extends Phaser.Scene {
     }
     this.phase = 'playing';
     this.audio?.start(this.run.story.id);
+    // It goes on from the same word.
+    const home = goingHome(this.run);
+    if (home !== null) this.audio?.sing(home);
     this.lockMouse();
   }
 
@@ -843,6 +848,12 @@ export class HorrorHubScene extends Phaser.Scene {
     const second = Math.ceil(run.timer);
     if (party && onTheClock(run) && !doorOpen(run) && second !== this.lastTick) audio?.tick(second <= TICKS_LOUD, second % 2 === 0);
     this.lastTick = second;
+    // The words of its lullaby, as it sings them.
+    const home = goingHome(run);
+    const now = (at: number): boolean => home !== null && home >= at && home - dt < at;
+    const line = SONG.lines.findIndex(now);
+    if (line >= 0) this.say(t(`horror.unknown.song${(line + 1) as 1 | 2 | 3 | 4}`));
+    if (now(SONG.cut)) this.messageUntil = 0;
     for (const event of events) {
       switch (event) {
         case 'item':
@@ -881,6 +892,7 @@ export class HorrorHubScene extends Phaser.Scene {
         case 'home':
           playSfx('ability');
           this.say(t('horror.unknown.home'));
+          audio?.sing(0);
           break;
         case 'omen':
           if (run.fright?.kind === 'fine') {

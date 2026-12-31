@@ -19,6 +19,7 @@ import {
   doorOpen,
   dread,
   FRIGHTS,
+  goingHome,
   heightAt,
   hidden,
   isFloor,
@@ -36,6 +37,7 @@ import {
   rage,
   RUN_SPEED,
   seemsFine,
+  SONG,
   STORIES,
   stepGame,
   walkLength,
@@ -698,8 +700,12 @@ describe('???: the rush', () => {
     expect(nextTarget(game)).toBe(game.door);
     expect(seemsFine(game)).toBe(true);
     game.fright = null;
+    // It sings you home, and nothing happens before it breaks off, not even at the door.
     Object.assign(game.player, { x: game.door.x - 2, z: game.door.z });
-    expect(run(game, 0.05)).toEqual(['danger']);
+    expect(run(game, SONG.cut - goingHome(game)!)).toEqual([]);
+    expect(goingHome(game)).toBeCloseTo(SONG.cut, 1);
+    expect(run(game, SONG.dark - SONG.cut + 0.05)).toEqual(['danger']);
+    expect(goingHome(game)).toBeNull();
     expect(itemsLeft(game)).toBe(5);
     expect(nextTarget(game)).toBeNull();
 
