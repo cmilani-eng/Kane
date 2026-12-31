@@ -7,12 +7,20 @@ The picker's header has **Profile** and **Suggestions** for everybody, and **Adm
 | `players/<uid>` | name, avatar, friend code, last saved | anyone signed in reads one; the owner reads all; you write your own |
 | `friendCodes/<code>` | whose code it is | claimed once per player, never changed |
 | `friends/<me>/<them>` | `asked`, `yes` or `no` | only `<me>` reads; a `no` stops them asking again |
+| `online/<uid>/<page>` | `true` while that player has a page of the site open | the player and the friends they accepted read; you write your own; anybody may clear an entry |
 | `bans/<uid>` | `on`, and when | only the owner writes; the player reads their own |
+| `freeFighters/<uid>` | `true` for a player who has every Fighter Heroes fighter free; switched in **Admin**, and gone when it is taken back | only the owner writes; the player reads their own |
 | `ideas/<id>` | a suggestion and its sender | anyone signed in and not banned sends; only the owner reads and deletes |
 | `movieOwners/<uid>` | `true` for the site's owner; the [movie board](movie-board.md) uses the same list | nobody, from the site: set it by hand, as below |
 | `matches/<code>/walk/<uid>` | where a character is heading in the lobby | the lobby's two players, each their own |
 
 An avatar is one of the Movie Animator's cartoon people, stored as `<hair>-<colour>`. Nothing is uploaded, so there is no picture to moderate. `owner` is the crowned one, which the rules refuse to everybody else.
+
+## Who is online
+
+The top of the picker shows the player's own picture and their friends', with **Online** in green under whoever has the site open. Friends who are online come first; when they do not all fit, the last place says how many more there are.
+
+Each open page writes one entry under `online/<uid>`, and the database removes it when that page's connection ends. A connection that drops without a goodbye, such as a phone losing signal, is noticed after about a minute. Clearing an entry needs no sign-in because the database checks the rules again when it does that, and by then the player may have logged out: refused, it would show them online for good. The entry's name is random, and only the player and their friends can read it.
 
 ## Making an account the owner
 

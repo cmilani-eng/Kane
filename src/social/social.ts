@@ -6,7 +6,18 @@
  * Called by: accountWatch.ts, ../presentation/ui/{profilePanel,ideasPanel,adminPanel,lobbyRoom}.ts
  * Tested by: social.test.ts, rules-tests/players.rules.test.ts
  */
-import { get, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update } from 'firebase/database';
+import {
+  get,
+  onDisconnect,
+  onValue,
+  push,
+  ref,
+  remove,
+  serverTimestamp,
+  set,
+  update,
+  type DatabaseReference,
+} from 'firebase/database';
 import { getFirebaseAuth, isFirebaseSdkReady } from '../firebase/app';
 import { signInAsGuest } from '../firebase/auth';
 import { cleanLine } from '../games/movie-animator/movieWords';
@@ -134,6 +145,32 @@ export function removeFriend(me: string, them: string): Promise<void> {
   return update(at('friends'), { [`${me}/${them}`]: null, [`${them}/${me}`]: null });
 }
 
+// ---------------------------------------------------------------- who is online
+
+/**
+ * Shows this player as online to their friends until the page closes. Every page, and every
+ * reconnection, has an entry of its own: closing one of two tabs leaves the player online, and a
+ * dropped connection the database notices late cannot clear the entry of the new one.
+ */
+export function goOnline(uid: string): () => void {
+  let mine: DatabaseReference | null = null;
+  const stop = onValue(at('.info/connected'), (snap) => {
+    if (snap.val() !== true) return;
+    mine = push(at(`online/${uid}`));
+    onDisconnect(mine).remove().catch(() => undefined);
+    set(mine, true).catch((error: unknown) => console.warn('[KANE] could not show as online', error));
+  });
+  return () => {
+    stop();
+    if (mine) remove(mine).catch(() => undefined);
+  };
+}
+
+/** Only the player and their friends may read this. */
+export function watchOnline(uid: string, onChange: (online: boolean) => void): () => void {
+  return onValue(at(`online/${uid}`), (snap) => onChange(snap.exists()), () => onChange(false));
+}
+
 // ---------------------------------------------------------------- suggestions
 
 /**
@@ -157,14 +194,16 @@ export function watchOwner(uid: string, onChange: (owner: boolean) => void): () 
 export interface AdminData {
   players: Record<string, Player>;
   bans: Record<string, Ban>;
+  /** Who has every Fighter Heroes fighter free. */
+  freeFighters: Record<string, true>;
   ideas: Idea[];
 }
 
 /** shortcut: reads every profile at once; page it when there are more than a few thousand players. */
 export function watchAdminData(onChange: (data: AdminData) => void, onError: () => void): () => void {
-  const data: AdminData = { players: {}, bans: {}, ideas: [] };
+  const data: AdminData = { players: {}, bans: {}, freeFighters: {}, ideas: [] };
   const waiting = new Set(['players', 'bans', 'ideas']);
-  const watch = (path: string, take: (value: Record<string, unknown>) => void): (() => void) =>
+  const watch = (path: string, take: (value: Record<string, unknown>) => void, failed = onError): (() => void) =>
     onValue(
       at(path),
       (snap) => {
@@ -172,7 +211,7 @@ export function watchAdminData(onChange: (data: AdminData) => void, onError: () 
         waiting.delete(path);
         if (waiting.size === 0) onChange(data);
       },
-      onError,
+      failed,
     );
   const stops = [
     watch('players', (all) => {
@@ -184,6 +223,10 @@ export function watchAdminData(onChange: (data: AdminData) => void, onError: () 
     watch('bans', (all) => {
       data.bans = all as Record<string, Ban>;
     }),
+    // Not waited for: until the rules that know this list are published it is refused, and the rest must still show.
+    watch('freeFighters', (all) => {
+      data.freeFighters = all as Record<string, true>;
+    }, () => undefined),
     watch('ideas', (all) => {
       data.ideas = Object.entries(all)
         .map(([id, idea]) => ({ id, ...(idea as Omit<Idea, 'id'>) }))
@@ -198,8 +241,18 @@ export function setBan(uid: string, on: boolean): Promise<void> {
   return set(at(`bans/${uid}`), { on, at: serverTimestamp() });
 }
 
+/** Gives a player every Fighter Heroes fighter free, or takes that back. */
+export function giveFighters(uid: string, on: boolean): Promise<void> {
+  return set(at(`freeFighters/${uid}`), on || null);
+}
+
 export function removeIdea(id: string): Promise<void> {
   return remove(at(`ideas/${id}`));
+}
+
+/** Whether the owner gave this player every Fighter Heroes fighter free. */
+export function watchFreeFighters(uid: string, onChange: (free: boolean) => void): () => void {
+  return onValue(at(`freeFighters/${uid}`), (snap) => onChange(snap.val() === true), () => onChange(false));
 }
 
 // ---------------------------------------------------------------- my own ban

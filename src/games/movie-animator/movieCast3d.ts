@@ -1,15 +1,17 @@
 /**
  * Movie Animator — the 3D cast and props. A character is a cel-shaded cartoon person with skin,
  * a face, a hairdo, an outfit, hands and trainers; its arms swing from the shoulder and bend at
- * the elbow, its legs from the hip and the knee. Each of the four builds has a look of its own.
+ * the elbow, its legs from the hip and the knee. Each build has a look of its own, and the stars
+ * add a cape, wings, a tail or claws.
  * A pose is a small table of joint angles, applied fresh every frame.
  *
- * Called by: movieWorld3d.ts
+ * Called by: movieWorld3d.ts, ../fighter-heroes/fightCast.ts (the figure and its joints)
+ * Tested by: movieCast3d.test.ts
  */
 import * as THREE from 'three';
-import { objectShapes } from './movieFigure';
+import { DRAGON_WING, objectShapes, starPoints } from './movieFigure';
 import { propMotion } from './moviePose';
-import type { ActorSample, BodyType, ObjectKind, PoseId } from './movieRules';
+import type { ActorSample, BodyType, ObjectKind, PoseId, StarId } from './movieRules';
 import { paintShapes } from './movieShapes';
 
 /** The height of a character's middle; flips and spins turn about it. */
@@ -22,8 +24,10 @@ const THIGH = 0.38;
 const SHIN = 0.36;
 /** How much bigger than life the head is. */
 const HEAD_SIZE = 1.3;
+/** The head's radius before `HEAD_SIZE`: hair is built to fit it. */
+export const HEAD_R = 0.33;
 
-interface Outfit {
+export interface Outfit {
   readonly skin: number;
   readonly shirt: number;
   readonly trim: number;
@@ -37,9 +41,15 @@ interface Outfit {
   readonly tall: number;
   /** The whole figure against a grown-up's size. */
   readonly size?: number;
+  /** The size of the head, when it is not HEAD_SIZE. */
+  readonly head?: number;
+  /** How far the nose and mouth stand out from the face, on a snout. */
+  readonly muzzle?: number;
+  /** Three long claws on each hand. */
+  readonly claws?: boolean;
 }
 
-const OUTFITS: Record<BodyType, Outfit> = {
+export const OUTFITS: Record<BodyType | StarId, Outfit> = {
   strong: { skin: 0xc98a5a, shirt: 0xff5a3c, trim: 0xffd23f, pants: 0x2a3a78, shoes: 0xf4f6fb, hair: 0x2b1a12, wide: 1.3, deep: 1.15, limb: 1.3, tall: 1.02 },
   fat: { skin: 0xf2c9a0, shirt: 0xffc21f, trim: 0xff5d9e, pants: 0x2f9e5b, shoes: 0xe23d4a, hair: 0x8e44d6, wide: 1.55, deep: 1.7, limb: 1.15, tall: 0.92 },
   normal: { skin: 0xe8b48c, shirt: 0x3aa0ff, trim: 0xffffff, pants: 0x33415c, shoes: 0xffd23f, hair: 0x6b3d1e, wide: 1, deep: 1, limb: 1, tall: 1 },
@@ -48,6 +58,11 @@ const OUTFITS: Record<BodyType, Outfit> = {
   ninja: { skin: 0xe8b48c, shirt: 0x232a3d, trim: 0xe23d4a, pants: 0x1a2030, shoes: 0x10141f, hair: 0x232a3d, wide: 0.95, deep: 0.95, limb: 0.95, tall: 1 },
   royal: { skin: 0xd9a070, shirt: 0x8e44d6, trim: 0xffd23f, pants: 0x4a2a80, shoes: 0xffd23f, hair: 0x3a2412, wide: 1.1, deep: 1.1, limb: 1.05, tall: 1.02 },
   skinny: { skin: 0x8d5a3b, shirt: 0xc77dff, trim: 0x7be0ff, pants: 0x1f2a44, shoes: 0x35e0d0, hair: 0x1a1210, wide: 0.72, deep: 0.8, limb: 0.78, tall: 1.06 },
+  owner: { skin: 0xffe6ab, shirt: 0xffc02e, trim: 0xffd84a, pants: 0xb88a1c, shoes: 0x7b2fd0, hair: 0x5b2a86, wide: 1.1, deep: 1.1, limb: 1.05, tall: 1.02 },
+  superhero: { skin: 0xf0c39a, shirt: 0x3b3fd1, trim: 0xffd23f, pants: 0x3b3fd1, shoes: 0xff3b4e, hair: 0x1b2233, wide: 1.2, deep: 1.1, limb: 1.15, tall: 1.04 },
+  dragon: { skin: 0x3fb562, shirt: 0x2f9e4f, trim: 0x23783b, pants: 0x2f9e4f, shoes: 0x23783b, hair: 0x1d5f30, wide: 1.15, deep: 1.15, limb: 1.1, tall: 1, muzzle: 0.17 },
+  sloth: { skin: 0x9a7b57, shirt: 0x9a7b57, trim: 0x7d6245, pants: 0x9a7b57, shoes: 0x7d6245, hair: 0x7d6245, wide: 1.15, deep: 1.2, limb: 1.1, tall: 0.95, claws: true },
+  tall: { skin: 0xf0c39a, shirt: 0x14a3a8, trim: 0xffd23f, pants: 0xd9c08a, shoes: 0xe23d4a, hair: 0xc4622d, wide: 0.82, deep: 0.85, limb: 0.82, tall: 1.15, size: 1.3, head: 1.05 },
 };
 
 /** Three flat bands of light, so the cast is shaded like a cartoon. */
@@ -62,11 +77,11 @@ function toonBands(): THREE.DataTexture {
   return bands;
 }
 
-function toon(color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}): THREE.MeshToonMaterial {
+export function toon(color: number, extra: Partial<THREE.MeshToonMaterialParameters> = {}): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonBands(), ...extra });
 }
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const made = new THREE.Mesh(geometry, material);
   made.position.set(x, y, z);
   made.castShadow = true;
@@ -89,7 +104,7 @@ function ink(): THREE.MeshBasicMaterial {
 }
 
 /** Gives a body part its outline. Only the big parts get one, to keep the phone's work down. */
-function lined<T extends THREE.Mesh>(part: T): T {
+export function lined<T extends THREE.Mesh>(part: T): T {
   part.add(new THREE.Mesh(part.geometry, ink()));
   return part;
 }
@@ -108,7 +123,70 @@ function pivot(name: string, x: number, y: number, z = 0): THREE.Group {
   return group;
 }
 
-function hairFor(type: BodyType, look: Outfit, r: number): THREE.Object3D[] {
+/** A flat cut-out of points from the 2D stage (x, y pairs, y down), grown by `scale` and a little thick. */
+function cutout(points: readonly number[], scale: number, color: number): THREE.Mesh {
+  const corners: THREE.Vector2[] = [];
+  for (let i = 0; i < points.length; i += 2) corners.push(new THREE.Vector2(points[i]! * scale, -points[i + 1]! * scale));
+  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(corners), { depth: 0.04, bevelEnabled: false });
+  return lined(mesh(geometry, toon(color)));
+}
+
+/** What a star wears or grows on the upper body: a cape, an emblem, wings, a tail, a pale belly. */
+function costumeFor(type: BodyType | StarId, look: Outfit, shoulderY: number): THREE.Object3D[] {
+  const belly = (color: number): THREE.Mesh => {
+    const made = mesh(new THREE.SphereGeometry(0.24, 20, 14), toon(color), 0, 0.36, 0.13 * look.deep);
+    made.scale.set(1.15, 1.6, 1.1);
+    return made;
+  };
+  const cape = (color: number): THREE.Mesh => {
+    // The back half of a cone, open at the front: narrow at the neck, wide at the knees.
+    const cloth = new THREE.CylinderGeometry(0.3, 0.62, 1.15, 20, 1, true, Math.PI * 0.6, Math.PI * 0.8);
+    const made = mesh(cloth, toon(color, { side: THREE.DoubleSide }), 0, shoulderY - 0.44, -0.06);
+    made.scale.set(look.wide, 1, look.deep);
+    return made;
+  };
+  switch (type) {
+    case 'owner':
+      return [cape(0x7b2fd0)];
+    case 'superhero': {
+      const emblem = cutout(starPoints(0, 0, 0.15, 0.07), 1, look.trim);
+      emblem.position.set(0, shoulderY - 0.16, 0.3 * look.deep);
+      return [cape(0xff3b4e), emblem];
+    }
+    case 'dragon': {
+      const out: THREE.Object3D[] = [belly(0xffe08a)];
+      for (const side of [-1, 1] as const) {
+        // Built from the shoulder out, so turning the pivot flaps the wing.
+        const wing = pivot(side < 0 ? 'wingL' : 'wingR', side * 0.08, shoulderY - 0.1, -0.34);
+        const at = (i: number, dy = 0): number[] => [DRAGON_WING[i]![0] * side, DRAGON_WING[i]![1] + 0.12 + dy];
+        wing.add(cutout(DRAGON_WING.flatMap((_, i) => at(i)), 2.9, 0xff9d3c));
+        // A bone out to each tip.
+        for (const tip of [1, 2, 4]) {
+          const bone = cutout([...at(0), ...at(tip), ...at(0, 0.03)], 2.9, 0xd9701f);
+          bone.position.z = 0.03;
+          wing.add(bone);
+        }
+        out.push(wing);
+      }
+      const bend = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.05, -0.2),
+        new THREE.Vector3(-0.3, -0.4, -0.5),
+        new THREE.Vector3(-0.75, -0.55, -0.45),
+        new THREE.Vector3(-1, -0.2, -0.35),
+      ]);
+      const tip = lined(mesh(new THREE.ConeGeometry(0.16, 0.3, 4), toon(0xff9d3c), -1.03, -0.08, -0.34));
+      tip.rotation.z = 0.35;
+      out.push(lined(mesh(new THREE.TubeGeometry(bend, 20, 0.1, 10), toon(look.shirt))), tip);
+      return out;
+    }
+    case 'sloth':
+      return [belly(0xc9ab80)];
+    default:
+      return [];
+  }
+}
+
+function hairFor(type: BodyType | StarId, look: Outfit, r: number): THREE.Object3D[] {
   const hair = toon(look.hair);
   switch (type) {
     case 'strong': {
@@ -192,6 +270,7 @@ function hairFor(type: BodyType, look: Outfit, r: number): THREE.Object3D[] {
       }
       return out;
     }
+    case 'owner':
     case 'royal': {
       // A gold crown with jewels, on neat dark hair.
       const gold = toon(look.trim, { emissive: 0x8a6400, emissiveIntensity: 0.3 });
@@ -205,6 +284,60 @@ function hairFor(type: BodyType, look: Outfit, r: number): THREE.Object3D[] {
         out.push(mesh(new THREE.SphereGeometry(0.035, 8, 6), toon(i % 2 ? 0xe23d4a : 0x35e0ff), Math.sin(a) * r * 0.8, r * 0.95, Math.cos(a) * r * 0.8));
       }
       return out;
+    }
+    case 'superhero': {
+      // The quiff again, and a mask round the eyes.
+      const mask = mesh(new THREE.SphereGeometry(r * 1.04, 28, 8, 0, Math.PI * 2, Math.PI * 0.37, Math.PI * 0.2), toon(0xff3b4e));
+      mask.scale.x = 1.04;
+      return [...hairFor('normal', look, r), mask];
+    }
+    case 'dragon': {
+      // Horns, a row of spikes down the back of the head, and a snout with two nostrils.
+      const cream = toon(0xfff1d6);
+      const spike = toon(0xff9d3c);
+      const out: THREE.Object3D[] = [];
+      for (const side of [-1, 1]) {
+        const horn = mesh(new THREE.ConeGeometry(0.075, 0.34, 10), cream, side * r * 0.6, r * 1.2, 0);
+        horn.rotation.z = side * -0.35;
+        out.push(horn, mesh(new THREE.SphereGeometry(0.022, 8, 6), toon(0x16202f), side * 0.06, 0, r * 1.27));
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = 0.15 + i * 0.5;
+        const made = mesh(new THREE.ConeGeometry(0.07, 0.2, 6), spike, 0, Math.cos(a) * (r + 0.06), -Math.sin(a) * (r + 0.06));
+        made.rotation.x = -a;
+        out.push(made);
+      }
+      const snout = lined(mesh(new THREE.SphereGeometry(0.19, 20, 14), toon(0x72cf8b), 0, -0.09, r * 0.82));
+      snout.scale.set(1.1, 0.72, 1);
+      return [...out, snout];
+    }
+    case 'sloth': {
+      // A pale face, dark patches that droop from the eyes, a wide nose and a shaggy tuft.
+      const face = mesh(new THREE.SphereGeometry(r * 1.03, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.33), toon(0xf0dcb8));
+      face.rotation.x = Math.PI / 2;
+      face.scale.x = 1.04;
+      const out: THREE.Object3D[] = [face];
+      for (const side of [-1, 1]) {
+        const patch = mesh(new THREE.SphereGeometry(0.1, 14, 10), toon(0x6b4a33), side * 0.175, 0.01, r * 0.82);
+        patch.scale.set(1.5, 1, 0.5);
+        patch.rotation.set(0, side * 0.5, side * -0.6);
+        out.push(patch);
+      }
+      const nose = mesh(new THREE.SphereGeometry(0.06, 12, 8), toon(0x4a3326), 0, -0.04, r * 1.02);
+      nose.scale.set(1.3, 0.8, 0.7);
+      out.push(nose);
+      for (const x of [-0.08, 0, 0.08]) {
+        const tuft = mesh(new THREE.ConeGeometry(0.05, 0.2, 6), hair, x, r * 1.08, 0.02);
+        tuft.rotation.z = x * -4;
+        out.push(tuft);
+      }
+      return out;
+    }
+    case 'tall': {
+      // A flat-top.
+      const cap = mesh(new THREE.SphereGeometry(r * 1.05, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), hair, 0, r * 0.06, -r * 0.04);
+      const top = mesh(new THREE.CylinderGeometry(r * 0.96, r * 0.96, 0.24, 24), hair, 0, r * 0.92, -r * 0.04);
+      return [cap, top];
     }
     case 'normal':
     default: {
@@ -220,6 +353,7 @@ function hairFor(type: BodyType, look: Outfit, r: number): THREE.Object3D[] {
 }
 
 function faceParts(look: Outfit, r: number): THREE.Object3D[] {
+  const muzzle = look.muzzle ?? 0;
   const white = toon(0xffffff);
   const ink = toon(0x16202f);
   const out: THREE.Object3D[] = [];
@@ -232,22 +366,36 @@ function faceParts(look: Outfit, r: number): THREE.Object3D[] {
     const glint = mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), side * 0.13 + 0.02, 0.055, r * 0.86 + 0.078);
     const brow = mesh(new THREE.BoxGeometry(0.13, 0.03, 0.03), toon(look.hair), side * 0.135, 0.21, r * 0.88);
     brow.rotation.z = side * -0.2;
+    brow.name = 'brow';
     const cheek = mesh(new THREE.SphereGeometry(0.06, 8, 8), toon(0xff8fa3), side * 0.21, -0.07, r * 0.84);
     cheek.scale.set(1, 0.7, 0.4);
     out.push(eye, pupil, glint, brow, cheek);
   }
   // A smile: the lower half of a ring.
-  const smile = mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 16, Math.PI), toon(0x7a1f2b), 0, -0.1, r * 0.9);
+  const smile = mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 16, Math.PI), toon(0x7a1f2b), 0, -0.1, r * 0.9 + muzzle);
   smile.rotation.z = Math.PI;
   out.push(smile);
-  const nose = mesh(new THREE.SphereGeometry(0.04, 8, 8), toon(look.skin), 0, -0.03, r * 0.98);
+  const nose = mesh(new THREE.SphereGeometry(0.04, 8, 8), toon(look.skin), 0, -0.03, r * 0.98 + muzzle * 0.5);
   out.push(nose);
   for (const side of [-1, 1]) out.push(mesh(new THREE.SphereGeometry(0.07, 8, 8), toon(look.skin), side * r * 0.98, 0, 0));
   return out;
 }
 
-export function makeCharacter(type: BodyType): THREE.Group {
+/** The hair and the costume of one of the cast, for `makeFigure`. */
+export const partsFor = (type: BodyType | StarId, look: Outfit): [THREE.Object3D[], THREE.Object3D[]] => [
+  hairFor(type, look, HEAD_R),
+  costumeFor(type, look, (SHOULDER - HIP) * look.tall),
+];
+
+export function makeCharacter(type: BodyType | StarId): THREE.Group {
   const look = OUTFITS[type] ?? OUTFITS.normal;
+  const group = makeFigure(look, ...partsFor(type, look));
+  group.userData.bodyType = type;
+  return group;
+}
+
+/** A cartoon person in this outfit, with `hair` on the head and `costume` on the upper body. `setJoints` moves it. */
+export function makeFigure(look: Outfit, hair: THREE.Object3D[], costume: THREE.Object3D[] = []): THREE.Group {
   const group = new THREE.Group();
   const skin = toon(look.skin);
   const shirt = toon(look.shirt);
@@ -285,14 +433,15 @@ export function makeCharacter(type: BodyType): THREE.Group {
   const shoulderY = (SHOULDER - HIP) * look.tall;
   upper.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 12), skin, 0, shoulderY + 0.13, 0));
   // A big cartoon head: everything on it is built at one size and grown together.
-  const head = pivot('head', 0, shoulderY + 0.56, 0);
-  head.scale.setScalar(HEAD_SIZE);
-  const r = 0.33;
+  const r = HEAD_R;
+  const headSize = look.head ?? HEAD_SIZE;
+  const head = pivot('head', 0, shoulderY + 0.56 - (HEAD_SIZE - headSize) * r, 0);
+  head.scale.setScalar(headSize);
   const skull = lined(mesh(new THREE.SphereGeometry(r, 32, 24), skin));
   skull.scale.set(1.04, 0.96, 1);
   head.add(skull);
-  head.add(...faceParts(look, r), ...hairFor(type, look, r));
-  upper.add(head);
+  head.add(...faceParts(look, r), ...hair);
+  upper.add(head, ...costume);
 
   const armR = 0.085 * look.limb;
   for (const side of [-1, 1] as const) {
@@ -308,6 +457,13 @@ export function makeCharacter(type: BodyType): THREE.Group {
     const hand = lined(mesh(new THREE.SphereGeometry(armR * 1.5, 16, 12), skin, 0, -FOREARM - armR * 0.6, 0));
     hand.scale.set(0.8, 1.15, 1);
     elbow.add(hand, mesh(new THREE.SphereGeometry(armR * 0.6, 10, 8), skin, 0, -FOREARM - armR * 0.3, armR * 1.25));
+    if (look.claws) {
+      for (const x of [-0.05, 0, 0.05]) {
+        const claw = mesh(new THREE.ConeGeometry(0.025, 0.2, 6), toon(0xfff1d6), x, -FOREARM - armR * 2.6, 0.02);
+        claw.rotation.x = Math.PI;
+        elbow.add(claw);
+      }
+    }
     arm.add(elbow);
     upper.add(arm);
 
@@ -328,7 +484,6 @@ export function makeCharacter(type: BodyType): THREE.Group {
     inner.add(leg);
   }
 
-  group.userData.bodyType = type;
   return group;
 }
 
@@ -344,7 +499,7 @@ interface Leg {
   /** The bend at the knee; the shin folds back. */
   bend?: number;
 }
-interface Pose3d {
+export interface Pose3d {
   armL?: Arm;
   armR?: Arm;
   legL?: Leg;
@@ -572,6 +727,17 @@ function pose3d(pose: PoseId, phase: number): Pose3d {
 export function applyPose(group: THREE.Group, sample: ActorSample): void {
   const p = pose3d(sample.pose, sample.phase);
   const facing = sample.facing ?? 1;
+  // A moonwalker faces away from the way they slide; a flier's head leads.
+  const turn = sample.pose === 'moonwalk' ? -facing : facing;
+  const yaw = (p.yaw ?? 0) + (p.directional || sample.turned ? turn * 0.7 : 0);
+  setJoints(group, { ...p, yaw, spinZ: (p.spinZ ?? 0) * facing });
+  const flap = Math.sin(sample.phase * Math.PI * 2) * 0.3;
+  group.getObjectByName('wingL')?.rotation.set(0, -0.2 - flap, 0);
+  group.getObjectByName('wingR')?.rotation.set(0, 0.2 + flap, 0);
+}
+
+/** Bends a figure into a pose. `directional` is the caller's to turn into a `yaw`. */
+export function setJoints(group: THREE.Group, p: Pose3d): void {
   const part = (name: string): THREE.Object3D | undefined => group.getObjectByName(name);
 
   for (const side of ['L', 'R'] as const) {
@@ -588,10 +754,7 @@ export function applyPose(group: THREE.Group, sample: ActorSample): void {
 
   const rig = part('rig');
   if (!rig) return;
-  // A moonwalker faces away from the way they slide; a flier's head leads.
-  const turn = sample.pose === 'moonwalk' ? -facing : facing;
-  const yaw = (p.yaw ?? 0) + (p.directional || sample.turned ? turn * 0.7 : 0);
-  rig.rotation.set(p.spinX ?? 0, yaw, (p.spinZ ?? 0) * facing);
+  rig.rotation.set(p.spinX ?? 0, p.yaw ?? 0, p.spinZ ?? 0);
   rig.position.y = CORE + (p.lift ?? 0);
 }
 

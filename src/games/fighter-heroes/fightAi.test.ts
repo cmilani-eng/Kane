@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import { LEVELS, aiInput, createBrain, type Brain } from './fightAi';
+import { ELEMENT_IDS, FIGHTER_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
+
+const DT = 1 / 60;
+
+/** A repeatable stand-in for Math.random. */
+function seeded(seed: number): () => number {
+  let s = seed;
+  return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+}
+
+type Player = (m: Match, i: 0 | 1, rng: () => number) => Input;
+
+const computer = (level: LevelId): Player => {
+  const brain: Brain = createBrain();
+  return (m, i, rng) => aiInput(m, i, level, brain, DT, rng);
+};
+
+/** A young player: walks in, and hits punch and kick about four times a second. */
+const masher: Player = (m, i, rng) => {
+  const me = m.fighters[i];
+  const foe = m.fighters[i === 0 ? 1 : 0];
+  const d = Math.max(0.01, gap(me, foe));
+  const near = d < 1.75;
+  return {
+    x: near ? 0 : (foe.x - me.x) / d,
+    z: near ? 0 : (foe.z - me.z) / d,
+    press: rng() < 4 * DT ? [rng() < 0.55 ? 'punch' : rng() < 0.7 ? 'kick' : 'special'] : [],
+  };
+};
+
+/** Plays a whole match; returns the winner and how many seconds it took. */
+function play(a: FighterId, b: FighterId, left: Player, right: Player, seed: number): { won: boolean; seconds: number } {
+  const m = createMatch(a, b);
+  const rng = seeded(seed);
+  let ticks = 0;
+  while (m.phase !== 'done' && ticks < 60 * 600) {
+    stepMatch(m, [left(m, 0, rng), right(m, 1, rng)], DT);
+    ticks++;
+  }
+  expect(m.phase, `${a} against ${b} never ended`).toBe('done');
+  return { won: m.winner === 0, seconds: ticks * DT };
+}
+
+/** The share of matches won by `left`, over every pair of elements. */
+function winRate(left: () => Player, right: () => Player): number {
+  let won = 0;
+  let played = 0;
+  for (const a of ELEMENT_IDS) {
+    for (const b of ELEMENT_IDS) {
+      for (let seed = 1; seed <= 4; seed++) {
+        if (play(a, b, left(), right(), seed * 97).won) won++;
+        played++;
+      }
+    }
+  }
+  return won / played;
+}
+
+describe('the computer', () => {
+  it('gets better in every way from Easy to Hard', () => {
+    const { easy, medium, hard } = LEVELS;
+    expect(easy.think).toBeGreaterThan(medium.think);
+    expect(medium.think).toBeGreaterThan(hard.think);
+    for (const key of ['attack', 'parry', 'dodge', 'special', 'carry', 'struggle'] as const) {
+      expect(easy[key]).toBeLessThan(medium[key]);
+      expect(medium[key]).toBeLessThan(hard[key]);
+    }
+  });
+
+  it('lets a child who mashes buttons win on Easy, and makes Hard hard', () => {
+    const easy = winRate(() => masher, () => computer('easy'));
+    const medium = winRate(() => masher, () => computer('medium'));
+    const hard = winRate(() => masher, () => computer('hard'));
+    expect(easy).toBeGreaterThan(0.7);
+    expect(medium).toBeLessThan(easy);
+    expect(hard).toBeLessThan(0.35);
+  });
+
+  it('gives no element a hopeless or an unbeatable fighter', () => {
+    // The Giant's 150 health puts it above the other four on purpose; the next test is about that.
+    const even = ELEMENT_IDS.filter((id) => id !== 'giant');
+    for (const id of even) {
+      let won = 0;
+      let played = 0;
+      for (const foe of even) {
+        if (foe === id) continue;
+        for (let seed = 1; seed <= 12; seed++) {
+          if (play(id, foe, computer('medium'), computer('medium'), seed * 31).won) won++;
+          played++;
+        }
+      }
+      expect(won / played, id).toBeGreaterThan(0.25);
+      expect(won / played, id).toBeLessThan(0.75);
+    }
+  });
+
+  it('makes every rank clearly stronger than the one below it', () => {
+    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['blackhole', 'ghost']] as const) {
+      // Many matches, half from each side: a small sample hides who is ahead.
+      let won = 0;
+      for (let seed = 1; seed <= 150; seed++) {
+        if (play(better, worse, computer('medium'), computer('medium'), seed * 97).won) won++;
+        if (!play(worse, better, computer('medium'), computer('medium'), seed * 97).won) won++;
+      }
+      expect(won / 300, `${better} against ${worse}`).toBeGreaterThan(0.6);
+    }
+  }, 30_000);
+
+  it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
+    for (const foe of FIGHTER_IDS) {
+      let won = 0;
+      // The two top ranks are too much for a free fighter, and are met only once they are owned: Kung-Fu takes them on.
+      const mine = foe === 'ghost' || foe === 'blackhole' ? (['kungfu'] as const) : ELEMENT_IDS;
+      for (const me of mine) {
+        for (let seed = 1; seed <= 20; seed++) if (play(me, foe, masher, computer('easy'), seed * 97).won) won++;
+      }
+      expect(won / (20 * mine.length), foe).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('knows the Giant cannot be picked up, and still gets through a parry held over and over', () => {
+    const parrier: Player = () => ({ x: 0, z: 0, press: ['parry'] });
+    const m = createMatch('giant', 'fire');
+    const rng = seeded(7);
+    const foe = computer('medium');
+    const kinds = new Set<string>();
+    for (let i = 0; i < 180 * 60 && m.phase !== 'done'; i++) {
+      for (const event of stepMatch(m, [parrier(m, 0, rng), foe(m, 1, rng)], DT)) kinds.add(event.kind);
+    }
+    expect(kinds).not.toContain('heavy');
+    expect(m.phase).toBe('done');
+    expect(m.winner).toBe(1);
+  });
+
+  it('makes matches that last between half a minute and five', () => {
+    for (const id of FIGHTER_IDS) {
+      const { seconds } = play(id, 'water', computer('medium'), computer('medium'), 5);
+      expect(seconds).toBeGreaterThan(20);
+      expect(seconds).toBeLessThan(300);
+    }
+  });
+});

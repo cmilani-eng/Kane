@@ -112,7 +112,7 @@ function tick(search: Search): void {
 /** Follow captures until things calm down, so a half-finished exchange is not misjudged. */
 function quiesce(pos: Position, alpha: number, beta: number, depth: number, search: Search): number {
   tick(search);
-  const stand = evaluate(pos, search.values);
+  const stand = evaluate(pos, search.values, search.powerUps);
   if (stand >= beta) return stand;
   if (depth <= 0) return stand;
   let best = stand;
@@ -252,7 +252,7 @@ function doubleOptions(pos: Position, search: Search): Option[] {
         const next = applyAction(from, move);
         const capture = from.board[move.to] ? PIECE_VALUE[typeOf(from.board[move.to]!)]! * 4 : 0;
         const pickup = from.pickups[move.to] ? 120 : 0;
-        return { move, next, score: capture + pickup - evaluate(next, search.values) };
+        return { move, next, score: capture + pickup - evaluate(next, search.values, search.powerUps) };
       })
       .sort((a, b) => b.score - a.score)
       .slice(0, count);

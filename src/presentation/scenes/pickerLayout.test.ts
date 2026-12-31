@@ -5,6 +5,7 @@ import {
   clampScroll,
   coverHeight,
   estimatePageHeight,
+  facesFit,
   headerFit,
   maxScroll,
   nextFocus,
@@ -170,6 +171,14 @@ describe('scrolling', () => {
     expect(clampScroll(60, 150)).toBe(60);
     expect(clampScroll(999, 150)).toBe(150);
     expect(clampScroll(30, 0)).toBe(0);
+  });
+});
+
+describe('facesFit', () => {
+  it('puts the profile pictures beside the title on a laptop and on their own row on a phone', () => {
+    expect(facesFit(1208, 240)).toEqual({ beside: true, count: 7 });
+    expect(facesFit(350, 240)).toEqual({ beside: false, count: 5 });
+    expect(facesFit(40, 240)).toEqual({ beside: false, count: 1 });
   });
 });
 

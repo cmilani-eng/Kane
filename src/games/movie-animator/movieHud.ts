@@ -7,7 +7,7 @@
  */
 import Phaser from 'phaser';
 import { t } from '../../i18n';
-import { HUB_FONT } from '../../presentation/ui/hubCardArt';
+import { HUB_FONT, HUB_INK_DARK, HUB_MUTED } from '../../presentation/ui/hubCardArt';
 import {
   OBJECT_ICONS,
   SCENE_ICONS,
@@ -50,6 +50,7 @@ import {
   SPEECH_MUTE,
   SPEECH_RECORD,
   SPEECH_TYPE,
+  STAR_CAST,
   STICK_COLORS,
   movieCues,
   movieCuts,
@@ -101,8 +102,10 @@ const FACE_ON: FaceLook = { fill: '#2d6ea8', fillTo: '#1f4f80', edge: '#7be0ff',
 const FACE_OFF: FaceLook = { fill: '#101c2e', fillTo: '#0c1726', edge: '#23344d' };
 const FACE_GO: FaceLook = { fill: '#1f7a4d', fillTo: '#14583a', edge: '#5fe0a0', edgeWidth: 2, glow: 'rgba(95,224,160,0.45)' };
 
-const TAB_ON: FaceLook = { fill: '#27527f', fillTo: '#1b3c61', edge: '#7be0ff', edgeWidth: 1.5, radius: 9 };
-const TAB_OFF: FaceLook = { fill: '#121f33', fillTo: '#0d1829', edge: '#24364f', radius: 9 };
+// The look of Zombie Run's index tabs: flat, no edge, the open one yellow.
+const TAB_ON: FaceLook = { fill: '#ffd23f', edge: 'transparent', edgeWidth: 0, radius: 9 };
+const TAB_OFF: FaceLook = { ...TAB_ON, fill: 'rgba(255,255,255,0.1)' };
+const TAB_HOVER: FaceLook = { ...TAB_ON, fill: 'rgba(255,255,255,0.18)' };
 
 const dpr = (): number => Math.min(window.devicePixelRatio || 1, 2);
 
@@ -135,9 +138,12 @@ export class MovieHud {
       case 'scene':
         return SCENE_IDS.map((id) => ({ id, icon: SCENE_ICONS[id], label: t(`movie.scene.${id}`) }));
       case 'cast':
-        return mode === '2d'
-          ? STICK_COLORS.map((id) => ({ id, icon: stickCellIcon(id), label: t(`movie.stick.${id}`) }))
-          : BODY_TYPES.map((id) => ({ id, icon: bodyCellIcon(id), label: t(`movie.body.${id}`) }));
+        return [
+          ...(mode === '2d'
+            ? STICK_COLORS.map((id) => ({ id, icon: stickCellIcon(id), label: t(`movie.stick.${id}`) }))
+            : BODY_TYPES.map((id) => ({ id, icon: bodyCellIcon(id), label: t(`movie.body.${id}`) }))),
+          ...STAR_CAST.map((id) => ({ id, icon: stickCellIcon(id), label: t(`movie.star.${id}`) })),
+        ];
       case 'prop':
         return OBJECT_KINDS.map((id) => ({ id, icon: OBJECT_ICONS[id], label: t(`movie.object.${id}`) }));
       case 'pose':
@@ -273,6 +279,7 @@ export class MovieHud {
 
     DOCK_TABS.forEach((tab, i) => {
       const key = this.key(layout.tabs[i]!, () => this.handlers.onTab(tab), layout.narrow ? 10 : 11);
+      key.label.setFontStyle('900');
       this.tabKeys.set(tab, key);
     });
 
@@ -304,23 +311,19 @@ export class MovieHud {
     const drawn = `${on}|${key.hover}`;
     if (key.drawn === drawn) return;
     key.drawn = drawn;
-    this.paintFace(key, on ? TAB_ON : key.hover ? FACE_HOVER : TAB_OFF);
+    this.paintFace(key, on ? TAB_ON : key.hover ? TAB_HOVER : TAB_OFF);
     const { x, y, w, h } = key.box;
-    key.label.setColor(on ? '#eaf6ff' : '#9fb3cd');
-    // A roomy tab shows both; a phone-width one shows the word, and a tab too thin for a word
-    // falls back to its picture.
-    const roomy = w >= 92;
+    key.label.setColor(on ? HUB_INK_DARK : HUB_MUTED);
+    // A tab shows its word; one too thin for a word falls back to its picture.
     const tiny = w < 50;
     key.icon
       .setTexture(iconTexture(this.scene, `tab-${tab}`, TAB_ICONS[tab]))
-      .setDisplaySize(tiny ? 22 : 16, tiny ? 22 : 16)
-      .setPosition(tiny ? x + w / 2 : x + 14, y + h / 2)
-      .setAlpha(roomy || tiny ? (on ? 1 : 0.72) : 0);
-    this.fit(key.label, t(`movie.tab.${tab}`), w - (roomy ? 34 : 12));
-    key.label.setVisible(!tiny);
-    const left = roomy ? x + 26 : x + 6;
-    const span = roomy ? w - 32 : w - 12;
-    key.label.setPosition(left + span / 2 - key.label.displayWidth / 2, y + h / 2);
+      .setDisplaySize(22, 22)
+      .setPosition(x + w / 2, y + h / 2)
+      .setAlpha(on ? 1 : 0.72)
+      .setVisible(tiny);
+    this.fit(key.label, t(`movie.tab.${tab}`).toLocaleUpperCase(), w - 12);
+    key.label.setPosition(x + w / 2, y + h / 2).setVisible(!tiny);
   }
 
   private drawCell(id: string, key: Key, state: HudState, label: string): void {

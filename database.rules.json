@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "ef07bdbee954a894": {
+      "624ae988a65d2663": {
         ".read": true
       }
     },
@@ -19,7 +19,7 @@
       "plays": {
         "$game": {
           ".write": "newData.exists()",
-          ".validate": "$game.matches(/^(kane|blob-evolution|skate-rush|sats-quest|chess-masters|ragdoll-physics|zombie-run|on-the-run|movie-animator|horror-hub)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
+          ".validate": "$game.matches(/^(kane|blob-evolution|skate-rush|sats-quest|chess-masters|ragdoll-physics|zombie-run|on-the-run|movie-animator|horror-hub|fighter-heroes)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
           "$child": {
             ".validate": false
           }
@@ -271,6 +271,14 @@
         }
       }
     },
+    "freeFighters": {
+      ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
+        ".validate": "newData.val() === true"
+      }
+    },
     "bans": {
       ".read": "auth != null && root.child('movieOwners').child(auth.uid).val() === true",
       "$uid": {
@@ -324,6 +332,15 @@
         "$them": {
           ".write": "auth != null && ((auth.uid === $me && (!newData.exists() || newData.val() === 'no' || (newData.val() === 'yes' && data.val() === 'asked'))) || (auth.uid === $them && ((newData.val() === 'asked' && !data.exists()) || (newData.val() === 'yes' && root.child('friends').child($them).child($me).val() === 'asked') || (!newData.exists() && data.val() !== 'no'))))",
           ".validate": "newData.isString() && newData.val().matches(/^(asked|yes|no)$/) && $me !== $them && root.child('players').child($me).exists() && root.child('players').child($them).exists() && root.child('bans').child(auth.uid).child('on').val() !== true"
+        }
+      }
+    },
+    "online": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('friends').child($uid).child(auth.uid).val() === 'yes')",
+        "$page": {
+          ".write": "!newData.exists() || (auth != null && auth.uid === $uid)",
+          ".validate": "$page.matches(/^[-_A-Za-z0-9]{20}$/) && newData.val() === true && root.child('players').child($uid).exists() && root.child('bans').child($uid).child('on').val() !== true"
         }
       }
     },

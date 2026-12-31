@@ -27,6 +27,7 @@ Counted: only the live site (`kane.games`, `kane-rts-game.web.app`, `kane-rts-ga
 | Zombie Run | A wave run that starts. The practice range does not count. | None | The furthest wave and best score are kept on the device. A site-wide top score would need new rules. |
 | On the Run | A run that starts, in any of the three getaways. | None | The best score for each getaway is kept on the device. A site-wide top score would need new rules. |
 | Horror Hub | A story that starts, and each new try. | None | A story is escaped or not: there is no score. |
+| Fighter Heroes | A fight that starts, at any level, including "Fight again". | None | Points buy the other fighters and grow with every fight. They are kept on the device. |
 | Movie Animator | Starting the studio once per visit to the game. | None | Free creation. Posted movies go to the shared board: see [movie-board.md](movie-board.md). |
 
 Measures that could be added later, if the owner wants them (each needs new code and a rules change): fastest KANE victory for each difficulty, fastest Angel on each Blob map, fewest moves to checkmate the Hard computer.
@@ -138,7 +139,7 @@ Then open the live site and the Scoreboard: it should show numbers. No new secre
 
 ## When the live rules are out of date
 
-After each merge to `dev`, once the site is deployed, the deploy workflow's **Publish database rules and check they are live** job publishes `database.rules.json` when the live rules differ from it, then checks that they match. The site is live either way. If the job is red the rules were not published, most likely because the deploy service account may not write database rules: give it the **Firebase Realtime Database Admin** role in Google Cloud IAM and re-run the job, or publish by hand with `npm run rules:deploy`. To check from your machine:
+After each merge to `dev`, once the site is deployed, the deploy workflow's **Publish database rules and check they are live** job publishes `database.rules.json` when the live rules differ from it, then checks that they match. The site is live either way. If the job is red the rules were not published, most likely because the deploy service account may not write database rules: give it the **Firebase Realtime Database Admin** role in Google Cloud IAM and re-run the job, or publish by hand with `npm run rules:deploy`. The job's **Show whether this account may publish the rules** step prints Google's reason; it only tries, so it never publishes or turns the deploy red. To check from your machine:
 
 ```bash
 npm run check:rules

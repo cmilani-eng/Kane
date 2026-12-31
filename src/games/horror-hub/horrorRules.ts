@@ -73,9 +73,8 @@ const FORGOTTEN = 1.2;
 /** How long the clown waits before he goes for the guests, and then for you. */
 const TURNS_ON = 2;
 /**
- * The surprises of the party and of the last story: the seconds before he shows himself, and how long he then stays. He
- * cannot hurt you until it is over.
- *  - blink:  while all is still well the lights go out, and he is at the other end of the room;
+ * The surprises: the seconds before he shows himself, and how long he then stays. He cannot hurt you until it is over.
+ *  - blink:  the lights go out, and he is at the other end of the room;
  *  - rumble: something goes by under the floor, and nothing happens;
  *  - burst:  something goes by under the floor, and comes up through it;
  *  - drop:   he hangs down from the ceiling, with no warning at all;
@@ -99,8 +98,6 @@ export const FRIGHTS = {
 export type Fright = keyof typeof FRIGHTS;
 /** He shows himself, and this many seconds later he goes for your face. */
 const LUNGES_AT: Record<Fright, number> = { blink: 1.2, rumble: 0, burst: 0.32, drop: 0.2, dark: 0.65, fine: 0.25, door: 0.45, stare: 0, gone: 0 };
-/** The same when he has really caught you, and for how long he then has you. */
-const CAUGHT_LUNGE = { at: 0.45, hold: 1.1 };
 /** His mouth takes this long to close round you, at the end. */
 export const SWALLOW = 0.22;
 /** After a fright that ends with him running at you, he waits this long, so that you can see where to go. */
@@ -108,8 +105,14 @@ const LETS_YOU_SEE = 0.45;
 /** The ones that can come at any time, shuffled for each game, and the seconds between them: at least, and how much longer it may be. */
 const DECKS: Partial<Record<Goal, { deck: readonly Fright[]; quiet: number; extra: number }>> = {
   rush: { deck: ['rumble', 'burst', 'burst', 'drop', 'drop', 'dark', 'dark', 'fine'], quiet: 7, extra: 8 },
-  party: { deck: ['gone', 'drop', 'dark', 'drop', 'dark'], quiet: 9, extra: 8 },
+  party: { deck: ['gone', 'drop', 'dark', 'drop', 'dark'], quiet: 6, extra: 7 },
+  escape: { deck: ['blink', 'dark', 'drop', 'blink', 'dark'], quiet: 9, extra: 10 },
+  chores: { deck: ['blink', 'drop', 'dark', 'drop'], quiet: 9, extra: 12 },
 };
+/** In the house they come while the lights are on and you think he has gone, and this long before he is back at the latest. */
+const LAST_FRIGHT = 7.5;
+/** How often he beats on the doors of the closet you are in before he goes away. */
+const BEATS_ON_DOORS = 0.6;
 /** The party: how long until everybody stares, each time, and not in the last seconds of it. */
 const STARES_EVERY = 5;
 const STARES_BEFORE = 4;
@@ -194,11 +197,17 @@ const LOOKS_IN = 0.3;
  */
 export const CLOWN = { dark: 0.3, looks: 1.2, has: 2.4, end: 3 };
 /**
- * When the man in the house has caught you, in s from that moment: until when his hands come up
- * beside his face, until when he draws them back, until when the nails are in you and it is
- * black, and the end.
+ * When the man in the house has caught you, in s from that moment: until when he only comes to your
+ * face, until when he shows you his claws, until when he draws them back, when the first hand goes
+ * in, when the second one does and it is black, and the end.
  */
-export const STAB = { claws: 0.4, back: 1, black: 1.14, end: 2.1 };
+export const STAB = { comes: 0.35, shows: 0.8, drawn: 1.25, first: 1.55, last: 2.1, end: 3 };
+/** When the man made of static has you: until when he only looks at you, until when his picture is off, until when he screams, and the end. */
+export const SCREEN = { off: 1, back: 1.55, gone: 2.6, end: 3.1 };
+/** When the last creature has you: until when it screams in your face, and the end. */
+export const FACE = { gone: 1.2, end: 1.7 };
+/** Being caught, story by story. */
+export const CAUGHT: Record<Goal, { readonly end: number }> = { escape: SCREEN, chores: STAB, party: CLOWN, rush: FACE };
 /** How many easy jobs there are before the rush. */
 const EASY_JOBS = 3;
 /** What the easy jobs are, as numbers of house chores. */
@@ -430,9 +439,10 @@ export type GameEvent =
   | 'home'
   | 'omen'
   | 'boo'
-  /** He goes for your face, and he whispers in your ear. */
+  /** He goes for your face, and he whispers in your ear: something else after the second easy job. */
   | 'lunge'
   | 'whisper'
+  | 'sleep'
   | 'trap'
   /** The door has shut behind you, there was no note in there, that was not the code, and he is at the window. */
   | 'locked'
@@ -807,7 +817,7 @@ export function atComputer(game: Game): boolean {
 /** How worked up he is, 0..1: how close a statue is, whether a hunter is after you. */
 export function rage(game: Game): number {
   const { him, player } = game;
-  if (game.outcome === 'lost' || (game.fright?.shown && game.stage !== 'calm')) return 1;
+  if (game.outcome === 'lost' || (game.fright?.shown && !['blink', 'stare'].includes(game.fright.kind))) return 1;
   if (game.stage === 'locked') return LOOKS_IN;
   if (him.wait > 0 || game.stage === 'calm') return 0;
   switch (brainOf(game)) {
@@ -964,12 +974,8 @@ function startFright(game: Game, kind: Fright): GameEvent[] {
   return kind === 'blink' ? [] : ['omen'];
 }
 
-/**
- * His jump at your face, now or when he has caught you (`caught` seconds ago): how long ago he
- * began it, below 0 while he is still about to, and how long he has you before his mouth closes.
- */
-export function lunge({ story, fright }: Game, caught: number | null): { since: number; hold: number } | null {
-  if (caught !== null) return story.goal === 'party' ? { since: caught - CLOWN.looks, hold: CLOWN.has - CLOWN.looks - SWALLOW } : { since: caught - CAUGHT_LUNGE.at, hold: CAUGHT_LUNGE.hold };
+/** His jump at your face: how long ago he began it, below 0 while he is still about to, and how long he has you before his mouth closes. */
+export function lunge({ fright }: Game): { since: number; hold: number } | null {
   if (!fright?.shown || fright.kind === 'stare') return null;
   const [before, stays] = FRIGHTS[fright.kind];
   const at = LUNGES_AT[fright.kind];
@@ -985,7 +991,8 @@ function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   if (!fright) {
     if (party && game.stage === 'calm') return game.timer > STARES_BEFORE && (game.untilFright -= dt) <= 0 ? startFright(game, 'stare') : [];
     // Nothing comes between you and the last run for the door, and at the party not while he is after the others.
-    if (game.stage !== 'danger' || him.wait > 0 || (party && !him.after) || (doorOpen(game) && nextTarget(game)) || (game.untilFright -= dt) > 0) return [];
+    const busy = game.stage !== 'danger' || him.wait > 0 || (party && !him.after) || (story.goal !== 'escape' && doorOpen(game) && nextTarget(game));
+    if ((story.goal === 'chores' ? game.stage !== 'calm' || game.timer < LAST_FRIGHT || hidden(game) : busy) || (game.untilFright -= dt) > 0) return [];
     const kind = game.deck.shift()!;
     game.deck.push(kind);
     return startFright(game, kind);
@@ -1009,7 +1016,7 @@ function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   if (fright.shown && fright.kind !== 'stare' && fright.for < before + TURNS_YOU && Math.abs(bearing(player, him)) > halfView * 0.3) look(game, -bearing(player, him) * Math.min(1, dt * 14), -player.pitch * Math.min(1, dt * 14));
   if (fright.for < before + stays) {
     const at = before + LUNGES_AT[fright.kind];
-    return lunge(game, null) && fright.for >= at && fright.for - dt < at ? ['lunge'] : [];
+    return lunge(game) && fright.for >= at && fright.for - dt < at ? ['lunge'] : [];
   }
   game.fright = null;
   game.untilFright = fright.kind === 'stare' ? STARES_EVERY : surprises.quiet + game.random() * surprises.extra;
@@ -1020,7 +1027,7 @@ function stepFright(game: Game, halfView: number, dt: number): GameEvent[] {
   }
   him.here = game.stage === 'danger' || party;
   // Only now, with his mouth off you, is there anything to hear.
-  const whispers: GameEvent[] = fright.job && fright.shown ? ['whisper'] : [];
+  const whispers: GameEvent[] = fright.job && fright.shown ? [game.stage === 'calm' && itemsLeft(game) < EASY_JOBS - 1 ? 'sleep' : 'whisper'] : [];
   if (game.stage === 'calm') return whispers;
   if (fright.kind === 'fine' || fright.kind === 'door') {
     Object.assign(him, { memory: MEMORY + LETS_YOU_SEE, wait: LETS_YOU_SEE, goal: null });
@@ -1092,6 +1099,7 @@ function stepHim(game: Game, looking: boolean, sees: boolean, dt: number): GameE
         if (doors) him.yaw = Math.atan2(middleOf(doors).x - him.x, middleOf(doors).z - him.z);
         break;
       }
+      if (closet && sameCell(cellOf(him), closet) && game.random() < BEATS_ON_DOORS) events.push('knock');
       Object.assign(him, { goal: null, heard: false, stay: 0 });
       break;
     }

@@ -46,8 +46,6 @@ import {
   type MoveInput,
   type Noise,
   type StoryId,
-  CLOWN,
-  STAB,
 } from './horrorRules';
 
 const DT = 1 / 60;
@@ -212,11 +210,32 @@ describe("He's Inside: chores", () => {
     expect(run(game, 1)).toEqual(['won']);
   });
 
-  it('ends a catch with his nails: up, back, in, and it is black before the end; the clown is quick about it too', () => {
-    expect([STAB.claws, STAB.back, STAB.black, STAB.end]).toEqual([STAB.claws, STAB.back, STAB.black, STAB.end].sort((a, b) => a - b));
-    expect(STAB.end - STAB.black).toBeGreaterThan(0.5);
-    expect(CLOWN.looks).toBeLessThan(1.5);
-    expect(CLOWN.end).toBeLessThanOrEqual(3);
+  it('jumps out of nowhere only while the lights are on, never into a closet, and is gone before the lights go', () => {
+    const game = atHome(5);
+    const seen = new Set<string>();
+    let from = 0;
+    for (let t = 0; t < 240; t += DT) {
+      // Out of his hands in the dark: it is the surprises that are on trial.
+      if (game.stage === 'danger') Object.assign(game.him, { wait: 1, memory: 0 });
+      const before = game.stage;
+      const events = stepGame(game, STILL, DT);
+      expect(game.outcome).toBe('playing');
+      if (game.fright) {
+        seen.add(game.fright.kind);
+        expect(game.stage).toBe('calm');
+      }
+      if (events.includes('lunge')) from = t;
+      if (before === 'calm' && game.stage === 'danger') expect(t - from).toBeGreaterThan(1);
+      game.scare = 0;
+    }
+    expect([...seen].sort()).toEqual(['blink', 'dark', 'drop']);
+
+    const safe = atHome(5);
+    before(safe, safe.closets[0]!);
+    press(safe);
+    safe.untilFright = 0;
+    run(safe, 3);
+    expect([hidden(safe), safe.fright]).toEqual([true, null]);
   });
 
   it('has no chores: there is only the night to last, and it is 20 minutes long', () => {
@@ -245,7 +264,7 @@ describe("He's Inside: chores", () => {
 
   it('gets you into a closet and out again at the press of a button, and only there', () => {
     const game = atHome();
-    game.timer = 1000;
+    Object.assign(game, { timer: 1000, untilFright: Infinity });
     for (const closet of game.closets) {
       before(game, closet);
       // Walking does not get you in.
@@ -373,7 +392,8 @@ describe("He's Inside: chores", () => {
       const game = atTheDoor(n);
       run(game, 4);
       expect(game.scare).toBeGreaterThan(30);
-      expect(run(game, 90)).toEqual([]);
+      // He may well beat on the doors, but he does not open them.
+      expect(run(game, 90).filter((event) => event !== 'knock')).toEqual([]);
     }
     // Eleven minutes of the game: more than the usual 5 s on a busy machine.
   }, 20000);
@@ -513,6 +533,20 @@ describe("He's Watching: what is wrong with him", () => {
       game.scare = 0;
     }
     expect([...seen].sort()).toEqual(['dark', 'drop', 'gone']);
+  });
+
+  it('is as sudden in the maze: he is there in front of you, and then round some corner', () => {
+    const game = newGame('static');
+    const seen = new Set<string>();
+    for (let t = 0; t < 150; t += DT) {
+      if (!game.fright && distance(game.him, game.player) < 3) game.him.stare = 1;
+      const events = stepGame(game, STILL, DT);
+      expect(game.outcome).toBe('playing');
+      if (game.fright) seen.add(game.fright.kind);
+      if (events.includes('boo')) expect(Math.abs(bearing(game.player, game.him))).toBeLessThan(1);
+      game.scare = 0;
+    }
+    expect([...seen].sort()).toEqual(['blink', 'dark', 'drop']);
   });
 
   it('has the balloons come after you, until you look round', () => {
@@ -752,7 +786,7 @@ describe('???: the surprises', () => {
       for (let t = 0; t < before + stays + 0.1; t += DT) {
         const events = stepGame(game, STILL, DT);
         jumps += events.filter((event) => event === 'lunge').length;
-        const now = lunge(game, null);
+        const now = lunge(game);
         if (events.includes('lunge')) expect(now!.hold, kind).toBeGreaterThan(0.4);
         if (now && now.since > now.hold + 0.15) closed = true;
         expect(game.outcome, kind).toBe('playing');
@@ -760,11 +794,6 @@ describe('???: the surprises', () => {
       expect([jumps, closed], kind).toEqual([1, true]);
       expect(game.him.wait, kind).toBeGreaterThan(0.3);
     }
-    // And when he has really caught you: a moment in the dark first.
-    const lost = newGame('unknown');
-    expect(lunge(lost, null)).toBeNull();
-    expect(lunge(lost, 0)!.since).toBeLessThan(0);
-    expect(lunge(lost, 1)!.since).toBeGreaterThan(0);
   });
 
   it('make you look, even with your nose to a wall', () => {
@@ -969,6 +998,14 @@ describe('the creature of ???', () => {
     const [job] = jobs(calm);
     Object.assign(calm.player, { x: job!.x, z: job!.z });
     expect(run(calm, 6)).toEqual(['item', 'boo', 'lunge', 'whisper']);
+    // It says something else after the second of them, and nothing after the last.
+    const next = (): GameEvent[] => {
+      const { x, z } = jobs(calm).find((one) => !one.got)!;
+      Object.assign(calm.player, { x, z });
+      return run(calm, 6);
+    };
+    expect(next()).toEqual(['item', 'boo', 'lunge', 'sleep']);
+    expect(next()).toEqual(['home']);
   });
 });
 

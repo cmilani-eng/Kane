@@ -7,9 +7,9 @@
  * Tested by: movieIcons.test.ts
  */
 import { effectShapes } from './movieEffects';
-import { figureShapes, objectShapes } from './movieFigure';
+import { figureShapes, figureTall, objectShapes } from './movieFigure';
 import { poseRig } from './moviePose';
-import type { BodyType, EffectId, MusicId, ObjectKind, PoseId, SceneId, SpeechId, StickColor } from './movieRules';
+import type { BodyType, EffectId, MusicId, ObjectKind, PoseId, SceneId, SpeechId, StarId, StickColor } from './movieRules';
 import { paintShapes, type Frame } from './movieShapes';
 import { SPEECH_MUTE } from './movieRules';
 import { paintSpeechBubble } from './movieSpeech';
@@ -188,19 +188,19 @@ export const SCENE_ICONS: Record<SceneId, Painter> = {
 };
 
 /** A cast member in a pose, drawn at icon scale. */
-function stickIcon(ctx: CanvasRenderingContext2D, variant: StickColor, pose: PoseId, phase = 0.25): void {
+function stickIcon(ctx: CanvasRenderingContext2D, variant: StickColor | StarId, pose: PoseId, phase = 0.25): void {
   // Poses that leave the ground or lie down are nudged back into the middle of the cell.
   const lift = poseRig(pose, phase).lift;
   paintShapes(
     ctx,
-    figureShapes(0, 1 - lift * 14, 34, { variant, pose, phase, outline: 0x05101d, noShadow: true }),
+    figureShapes(0, 1 - lift * 14, 34 / figureTall(variant), { variant, pose, phase, outline: 0x05101d, noShadow: true }),
   );
 }
 
-export function stickCellIcon(color: StickColor): Painter {
+export function stickCellIcon(variant: StickColor | StarId): Painter {
   return (ctx) => {
     disc(ctx, 0, 15, 11, 'rgba(0,0,0,0.22)');
-    stickIcon(ctx, color, 'idle');
+    stickIcon(ctx, variant, 'idle');
   };
 }
 
@@ -574,7 +574,8 @@ export const TAB_ICONS = {
   music: (ctx: CanvasRenderingContext2D) => {
     ctx.save();
     ctx.scale(1.25, 1.25);
-    quavers(ctx, '#ffd23f');
+    // Not yellow: the open tab behind it is.
+    quavers(ctx, '#ff6b9d');
     ctx.restore();
   },
   length: lengthCellIcon(8),

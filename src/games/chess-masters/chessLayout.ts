@@ -35,14 +35,16 @@ export interface ChessLayout {
 /** Room at the top for the "← Games" pill. */
 const TOP_BAR = 50;
 const GAP = 8;
+/** Power-up buttons side by side; more than this take a second row. */
+export const TRAY_COLUMNS = 4;
 
-export function chessLayout(width: number, height: number, hasTray: boolean, hasChat = false): ChessLayout {
+export function chessLayout(width: number, height: number, powers: number, hasChat = false): ChessLayout {
   return width >= 560 && width >= height * 1.15
-    ? wideLayout(width, height, hasTray, hasChat)
-    : tallLayout(width, height, hasTray, hasChat);
+    ? wideLayout(width, height, powers, hasChat)
+    : tallLayout(width, height, powers, hasChat);
 }
 
-function wideLayout(width: number, height: number, hasTray: boolean, hasChat: boolean): ChessLayout {
+function wideLayout(width: number, height: number, powers: number, hasChat: boolean): ChessLayout {
   const margin = width < 900 ? 10 : 20;
   const short = height < 520;
   const top = short ? 10 : TOP_BAR;
@@ -57,13 +59,14 @@ function wideLayout(width: number, height: number, hasTray: boolean, hasChat: bo
   const x = left + side + margin;
   const card = side < 380 ? 42 : 58;
   const statusH = side < 380 ? 36 : 58;
-  const trayH = hasTray ? (side < 380 ? 44 : Math.min(112, Math.round(side * 0.16))) : 0;
+  const oneRow = side < 380 ? 44 : Math.min(112, Math.round(side * 0.16));
+  const trayH = powers > TRAY_COLUMNS ? Math.max(side < 380 ? 70 : 78, oneRow) : oneRow;
   const buttonsH = side < 380 ? 34 : 42;
   const chatH = hasChat ? (side < 380 ? 36 : 42) : 0;
 
   // The strips normally span the board's height. On a narrow or short screen the board is smaller
   // than they need, so they take the whole height instead of running into each other.
-  const strips = [card, statusH, ...(hasTray ? [trayH] : []), buttonsH, ...(hasChat ? [chatH] : []), card];
+  const strips = [card, statusH, ...(powers ? [trayH] : []), buttonsH, ...(hasChat ? [chatH] : []), card];
   const needed = strips.reduce((sum, h) => sum + h, 0) + GAP * (strips.length - 1);
   const stretch = needed > side;
   const colY = stretch ? top : boardY;
@@ -77,7 +80,7 @@ function wideLayout(width: number, height: number, hasTray: boolean, hasChat: bo
   };
   const far = take(card);
   const status = take(statusH);
-  const tray = hasTray ? take(trayH) : null;
+  const tray = powers ? take(trayH) : null;
   const chatReserve = hasChat ? chatH + GAP : 0;
   const buttons = { x, y: colY + colH - card - GAP - buttonsH - chatReserve, w: sideW, h: buttonsH };
   const near = { x, y: colY + colH - card, w: sideW, h: card };
@@ -86,7 +89,7 @@ function wideLayout(width: number, height: number, hasTray: boolean, hasChat: bo
   return { wide: true, board, far, near, status, tray, buttons, info, chat };
 }
 
-function tallLayout(width: number, height: number, hasTray: boolean, hasChat: boolean): ChessLayout {
+function tallLayout(width: number, height: number, powers: number, hasChat: boolean): ChessLayout {
   const margin = 6;
   // A short phone trims the strips so the board stays big and the note below still shows.
   const short = height < 740;
@@ -94,12 +97,12 @@ function tallLayout(width: number, height: number, hasTray: boolean, hasChat: bo
   const gap = short ? 6 : GAP;
   const card = short ? 34 : 40;
   const statusH = short ? 34 : 40;
-  const trayH = hasTray ? (short ? 46 : 50) : 0;
+  const trayH = powers > TRAY_COLUMNS ? 78 : short ? 46 : 50;
   const buttonsH = short ? 36 : 40;
   const chatH = hasChat ? (short ? 38 : 42) : 0;
   /** Room kept for the note about the tapped piece or power-up. */
   const infoH = hasChat ? 28 : 46;
-  const fixed = topBar + card * 2 + statusH + (hasTray ? trayH + gap : 0) + buttonsH + (hasChat ? chatH + gap : 0) + gap * 2 + 8;
+  const fixed = topBar + card * 2 + statusH + (powers ? trayH + gap : 0) + buttonsH + (hasChat ? chatH + gap : 0) + gap * 2 + 8;
   const side = Math.max(160, Math.floor(Math.min(width - margin * 2, height - fixed - infoH - margin, 640)));
   const x = Math.round((width - side) / 2);
 
@@ -113,7 +116,7 @@ function tallLayout(width: number, height: number, hasTray: boolean, hasChat: bo
   const board = take(side, 4);
   const near = take(card);
   const status = take(statusH, 2);
-  const tray = hasTray ? take(trayH) : null;
+  const tray = powers ? take(trayH) : null;
   const buttons = take(buttonsH);
   const chat = hasChat ? take(chatH) : null;
   const info = { x, y, w: side, h: Math.max(0, height - margin - y) };
