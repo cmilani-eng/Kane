@@ -234,6 +234,17 @@ export function powerCandidatesFor(pos: Position): Action[] {
     }
     for (const { action } of found.sort((a, b) => b.score - a.score).slice(0, 10)) actions.push(action);
   }
+  // What these do shows on the board at once, so judge the position each use leaves (the enemy is to move: lowest is best).
+  const values = pos.upgrades.map((upgrades) => pieceValues(upgrades));
+  for (const kind of ['bomb', 'clone', 'shrink', 'swap'] as const) {
+    if (held[kind] === 0) continue;
+    const uses = squares
+      .filter((target) => isPowerTarget(pos, kind, target))
+      .map((target): Action => ({ type: kind, target }))
+      .filter((action) => isSafeUse(pos, action))
+      .map((action) => ({ action, score: evaluate(applyAction(pos, action), values) }));
+    for (const { action } of uses.sort((a, b) => a.score - b.score).slice(0, 3)) actions.push(action);
+  }
   return actions.filter((action) => isSafeUse(pos, action));
 }
 

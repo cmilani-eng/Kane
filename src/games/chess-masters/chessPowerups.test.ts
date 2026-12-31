@@ -1,9 +1,9 @@
 /** The power-up rules, one promise at a time, then a fuzz test of the ones that must never break. */
 import { describe, expect, it } from 'vitest';
-import { KING, POWER_KINDS, colorOf, emptyInventory, frozenTurns, isFrozen, otherColor, shieldTurns, typeOf, type Position } from './chessCore';
+import { KING, KNIGHT, ORB_POWERS, POWER_KINDS, colorOf, emptyInventory, frozenTurns, isFrozen, makePiece, otherColor, shieldTurns, typeOf, type Position } from './chessCore';
 import { createMatch, playAction, type Match } from './chessMatch';
 import { seededRandom } from './chessRandom';
-import { applyAction, findLegalAction, heldCount, isInCheck, legalActions, legalMoves, positionStatus } from './chessRules';
+import { applyAction, findLegalAction, heldCount, isDeadMaterial, isInCheck, legalActions, legalMoves, positionStatus } from './chessRules';
 import { actionNames, destinations, freeze, move, position, shield, sq, teleport } from './chessTestkit.testkit';
 import type { Action } from './chessCore';
 
@@ -307,6 +307,23 @@ describe('collecting', () => {
   });
 });
 
+describe('Clone and the orbs', () => {
+  it('collects the one its copy lands on', () => {
+    const pos = position('4k3/8/8/3N4/8/8/8/4K3 w - - 0 1', { held: [{ clone: 1 }, {}], pickups: { d4: 'freeze', a4: 'bomb' } });
+    const { match, report } = playAction(matchAt(pos), { type: 'clone', target: sq('d5') })!;
+    expect(match.pos.board[sq('d4')]).toBe(makePiece(0, KNIGHT));
+    expect(match.pos.held[0]).toEqual({ ...emptyInventory(), freeze: 1 });
+    expect(report.collected).toBe('freeze');
+    expect(match.pos.pickups).toEqual({ [sq('a4')]: 'bomb' });
+  });
+
+  it('keeps a lone knight playing while one can still be collected', () => {
+    const fen = '4k3/8/8/3N4/8/8/8/4K3 w - - 0 1';
+    expect(isDeadMaterial(position(fen, { pickups: { a4: 'swap' } }), true)).toBe(true);
+    expect(isDeadMaterial(position(fen, { pickups: { a4: 'clone' } }), true)).toBe(false);
+  });
+});
+
 describe('random power-up games never break the rules', () => {
   it('keeps both kings, and never leaves the side that just moved in check', () => {
     const random = seededRandom(2024);
@@ -314,8 +331,8 @@ describe('random power-up games never break the rules', () => {
     for (let game = 0; game < 60; game++) {
       let match = createMatch({ mode: 'powerup', seed: game + 1 });
       // Hand out power-ups so the unusual rules come up often.
-      const stocked = { ...emptyInventory(), shield: 1, freeze: 1, double: 1 };
-      match = { ...match, pos: { ...match.pos, held: [stocked, { ...stocked, teleport: 1 }] } };
+      const stocked = { ...emptyInventory(), ...Object.fromEntries(ORB_POWERS.map((kind) => [kind, 1])) };
+      match = { ...match, pos: { ...match.pos, held: [{ ...stocked, teleport: 0 }, stocked] } };
       for (let ply = 0; ply < 90 && !match.outcome; ply++) {
         const actions = legalActions(match.pos);
         expect(actions.length).toBeGreaterThan(0);
@@ -326,6 +343,7 @@ describe('random power-up games never break the rules', () => {
         const result = playAction(match, pool[Math.floor(random() * pool.length)]!);
         expect(result).not.toBeNull();
         match = result!.match;
+        expect(Object.keys(match.pos.pickups).filter((square) => match.pos.board[Number(square)])).toEqual([]);
         const kings = match.pos.board.filter((p) => p && typeOf(p) === KING);
         expect(kings.map(colorOf).sort()).toEqual([0, 1]);
         for (const color of [0, 1] as const) {

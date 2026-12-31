@@ -39,7 +39,7 @@ import { chessLayout, squareFromPoint, type ChessLayout } from './chessLayout';
 import { createMatch, flagFall, playAction, resign, type Match, type TurnReport } from './chessMatch';
 import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
 import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
-import { isInCheck, legalActions } from './chessRules';
+import { MAX_HELD, isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
 import { claimPoints, emptyProgress, finishGame, loadProgress, saveProgress, type Progress } from './chessStore';
 import {
@@ -770,15 +770,16 @@ export class ChessMastersScene extends Phaser.Scene {
     };
   }
 
-  /** The power-up buttons for this game. Workshop ones that either side brought stay for the whole game. */
+  /** The power-up buttons for this game: Workshop ones that either side brought, for the whole game. */
   private trayKinds(): readonly PowerKind[] {
-    if (this.setup.mode === 'powerup') return ORB_POWERS;
     return SHOP_POWERS.filter((kind) => this.setup.powers?.some((stock) => stock[kind] > 0));
   }
 
   private trayView(match: Match): TrayView[] {
     const side = this.setup.vsComputer ? this.setup.human : match.pos.turn;
-    return this.trayKinds().map((kind) => ({
+    // Collected ones show while held: always showing every kind would take room from the board.
+    const kinds = match.mode === 'powerup' ? ORB_POWERS.filter((kind) => match.pos.held[side][kind] > 0) : this.trayKinds();
+    return kinds.map((kind) => ({
       kind,
       label: powerName(kind),
       count: match.pos.held[side][kind],
@@ -869,7 +870,8 @@ export class ChessMastersScene extends Phaser.Scene {
       placeInviteKey();
       return;
     }
-    this.board = chessLayout(width, height, this.trayKinds().length, this.setup.vsComputer);
+    const powers = this.setup.mode === 'powerup' ? MAX_HELD : this.trayKinds().length;
+    this.board = chessLayout(width, height, powers, this.setup.vsComputer);
     placeInviteKey(this.board.board.y < 40 ? { left: 12, top: 47 } : undefined); // under the pill when the board is beside it
     const { x, y, w } = this.board.board;
     const pixels = Math.round(w * dprOf());
