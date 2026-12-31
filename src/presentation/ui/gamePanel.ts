@@ -6,7 +6,8 @@
  * Called by: src/games/blob-evolution/BlobEvolutionScene.ts, src/games/skate-rush/SkateRushScene.ts,
  * src/games/chess-masters/ChessMastersScene.ts, src/games/ragdoll-physics/RagdollPhysicsScene.ts,
  * src/games/zombie-run/ZombieRunScene.ts, src/games/on-the-run/OnTheRunScene.ts,
- * src/games/horror-hub/HorrorHubScene.ts, src/games/fighter-heroes/FighterHeroesScene.ts
+ * src/games/horror-hub/HorrorHubScene.ts, src/games/fighter-heroes/FighterHeroesScene.ts,
+ * src/games/squad-showdown/ShowdownScene.ts
  */
 import Phaser from 'phaser';
 import {

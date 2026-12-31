@@ -84,6 +84,8 @@ export const SCORES = {
   'horror-hub': { kind: 'none', why: 'board.why.horror' },
   // Points only buy fighters and grow with every fight: time spent, not skill.
   'fighter-heroes': { kind: 'none', why: 'board.why.fighter' },
+  // A match is won or lost between friends, or against practice bots.
+  'squad-showdown': { kind: 'none', why: 'board.why.showdown' },
 } as const satisfies Record<string, GameScore>;
 
 export type ScoreGameId = keyof typeof SCORES;

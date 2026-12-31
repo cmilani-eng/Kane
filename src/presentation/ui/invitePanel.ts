@@ -96,10 +96,11 @@ export function showInvitePanel(
       say(t('invite.who'));
       return;
     }
-    const lobby = game.friendLobby ? getLobbySession() : null;
+    // A game with a room of its own opens that; the others that are played together meet in Kane's lobby.
+    const lobby = game.friendLobby && !game.hostRoom ? getLobbySession() : null;
     try {
       await lobby?.host();
-      const code = lobby?.peek().code;
+      const code = game.hostRoom ? await game.hostRoom() : lobby?.peek().code;
       if (lobby && !code) throw new Error('no lobby');
       if (!sheet.root.isConnected) return void lobby?.leave(); // closed meanwhile
       await sendInvite(me.uid, friend.uid, { game: game.id, ...(code ? { code } : {}) });
@@ -110,7 +111,7 @@ export function showInvitePanel(
       return;
     }
     say(t('invite.sent', { name: friend.name || t('social.noName') }));
-    if (!lobby) return;
+    if (!game.friendLobby) return;
     sheet.close();
     play(game);
   }
