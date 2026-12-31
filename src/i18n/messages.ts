@@ -2157,7 +2157,7 @@ export const enGB = {
   'fighter.act.pull': 'HOLE',
   'fighter.controls': 'Arrows move · P punch · K kick · C carry, then throw · A parry · S special · J jump (Kung-Fu only) · H black hole (Black Hole only) · Esc pause',
   'fighter.how':
-    'A parry stops punches and kicks. A carry picks up anyone who is parrying, except the Giant: press again to throw. Hits fill your energy bar. When it is full, use your special!',
+    'A parry stops punches and kicks. A carry picks up anyone who is parrying, except the Giant: press again to throw. Hitting them fills your energy bar. When it is full, use your special!',
   'fighter.points': '★ {points} points',
   'fighter.choose': 'Choose your opponent',
   'fighter.random': 'RANDOM',

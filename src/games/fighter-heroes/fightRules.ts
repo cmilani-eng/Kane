@@ -4,8 +4,8 @@
  * on by one tick. A fight is the first to two rounds.
  *
  * Each move beats another: a punch or kick stops a carry, a parry stops a punch or kick, and a
- * carry picks up someone who is parrying, unless it is the Giant. A special needs full energy, which comes from giving and
- * taking hits; it cannot be parried, but all of them can be dodged.
+ * carry picks up someone who is parrying, unless it is the Giant. A special needs full energy, which comes from
+ * landing hits and from parrying, never from being hit; it cannot be parried, but all of them can be dodged.
  *
  * Called by: ./FighterHeroesScene.ts, ./fightWorld.ts, ./fightAi.ts
  * Tested by: ./fightRules.test.ts
@@ -302,7 +302,6 @@ function strike(m: Match, by: 0 | 1, blow: Blow, events: FightEvent[]): void {
   const to = m.fighters[other(by)];
   to.hp = Math.max(0, to.hp - blow.damage);
   from.energy = Math.min(FULL_ENERGY, from.energy + blow.damage * 1.4);
-  to.energy = Math.min(FULL_ENERGY, to.energy + blow.damage);
   events.push({ kind: 'hit', who: other(by), big: blow.floor ?? false });
   // Nothing interrupts a special once it has begun.
   if (to.state === 'special') return;
