@@ -4,8 +4,7 @@
  *  - the white dummy with the red headband hoists it overhead and throws it across the room;
  *  - the rainbow boss lifts it to its mouth and swallows it (a strong one it must wear down first);
  *  - the zombie turns plain dummies into zombies;
- *  - the wrestler, a hero, carries others along on its shoulder: it throws the hostile ones, and
- *    sets the normal ones down again;
+ *  - the wrestler, a hero, carries the hostile ones along on its shoulder, then throws them;
  *  - the fighters in STRIKES hit the other side: some from afar, some all around them at once;
  *  - the medic patches up whoever is worn down, and gets the fallen back up, but not the hostile ones;
  *  - the clown ties balloons on others, but not on heroes, until they float away;
@@ -80,6 +79,8 @@ const WIND_UP_MS = 700;
 /** Half a plain dummy's width, and how much further than touching an arm reaches. */
 const HALF_WIDE = 23;
 const ARM = 20;
+/** The white dummy reaches further, to get hold of a hero before the hero hits it. */
+const GRASP = 55;
 /** Too fast to catch. */
 const CATCH_SPEED = 5;
 export const THROW = {
@@ -123,7 +124,7 @@ export const STRIKES: Partial<Record<Role, Strike>> = {
 };
 /** The scientist: how far its cure carries, and the health it gives. */
 export const CURE = { reach: 150, health: 25 };
-/** The boss can swallow, and the white dummy lift, only those with no more health than this. */
+/** The boss can swallow only those with no more health than this. */
 export const WORN_DOWN = 100;
 /** The health a medic gives back at a time. */
 export const HEAL = 40;
@@ -166,6 +167,11 @@ interface Job {
   jabMs: number;
   /** How long the boss has been winding up. */
   windMs: number;
+  /**
+   * The white dummy has thrown a strong hero, and takes on no other until it has been knocked over:
+   * otherwise they would never get a blow in.
+   */
+  winded: boolean;
 }
 
 export class Characters {
@@ -230,7 +236,7 @@ export class Characters {
       if (role === 'plain' || role === 'dj') continue;
       let job = this.jobs.get(figure.id);
       if (!job) {
-        job = { rest: REST_MS[role] / 2, victim: null, ms: 0, dir: 1, turn: 0, jabMs: 0, windMs: 0 };
+        job = { rest: REST_MS[role] / 2, victim: null, ms: 0, dir: 1, turn: 0, jabMs: 0, windMs: 0, winded: false };
         this.jobs.set(figure.id, job);
       }
       this.work(figure, role, job, dtMs);
@@ -275,6 +281,7 @@ export class Characters {
     if (isDead(figure) || balance.stance(figure.id) !== 'up' || this.holds(figure.id)) {
       this.drop(job);
       job.jabMs = 0;
+      job.winded = false;
       job.rest = Math.max(job.rest, REST_MS[role] / 2);
       return;
     }
@@ -296,7 +303,7 @@ export class Characters {
     const { x } = target.kind === 'thing' ? target.body.position : target.rig.parts.chest.position;
     const wide = target.kind === 'thing' ? THING_SPECS[target.item].w / 2 : HALF_WIDE * target.rig.size;
     const away = x - figure.rig.parts.chest.position.x;
-    const reach = role === 'scientist' ? CURE.reach : (STRIKES[role]?.reach ?? ARM);
+    const reach = role === 'scientist' ? CURE.reach : role === 'thrower' ? GRASP : (STRIKES[role]?.reach ?? ARM);
     if (Math.abs(away) > HALF_WIDE * figure.rig.size + wide + reach) {
       const way = Math.sign(away);
       // The white dummy gets its breath back between throws; the others keep coming.
@@ -350,10 +357,8 @@ export class Characters {
     if (role === 'medic' || role === 'scientist') return !isHostile(other.skin) && other.health < other.full;
     if (isDead(other)) return false;
     if (role === 'clown') return !isHero(other.skin) && theirs !== 'boss' && theirs !== 'clown' && this.balloonsOn(other) < BALLOONS;
-    // The white dummy throws its own kind too, but nobody too strong for it.
-    if (role === 'thrower') return theirs === 'thrower' || (!isHostile(other.skin) && other.full <= WORN_DOWN);
-    // The wrestler gives a normal dummy a ride, once that is back on its feet.
-    if (role === 'wrestler' && !isHostile(other.skin)) return !isHero(other.skin) && this.room.balance.stance(other.id) === 'up';
+    // The white dummy throws its own kind too, and any hero, however strong: but see `winded`.
+    if (role === 'thrower') return theirs === 'thrower' || !isHostile(other.skin);
     // Everyone else takes on the other side.
     return isHostile(other.skin) !== HOSTILE_ROLES.has(role);
   }
@@ -361,18 +366,18 @@ export class Characters {
   /** The nearest dummy it wants that is within reach upwards and not already flying or in a hand. */
   private nearest(figure: FigureEntity, role: Role): FigureEntity | null {
     const from = figure.rig.parts.chest.position;
+    const winded = this.jobs.get(figure.id)?.winded;
     let best: FigureEntity | null = null;
     let near = Infinity;
     for (const other of this.room.figures.values()) {
       if (other === figure || !this.wants(role, other) || this.passing.has(other.id) || this.room.isHeld(other)) continue;
+      if (winded && isHero(other.skin) && other.full > WORN_DOWN) continue;
       const at = other.rig.parts.chest.position;
       // How high its chest is over the soles of this one.
       const high = from.y + 77 * figure.rig.size - at.y;
       if (high < -20 || high > 95 + 77 * Math.max(figure.rig.size, other.rig.size)) continue;
-      // The wrestler sees to the hostile ones first.
-      const far = Math.abs(at.x - from.x) + (role === 'wrestler' && !isHostile(other.skin) ? this.room.width : 0);
-      if (far >= near || length(velocityOf(this.room.M, other)) > CATCH_SPEED) continue;
-      near = far;
+      if (Math.abs(at.x - from.x) >= near || length(velocityOf(this.room.M, other)) > CATCH_SPEED) continue;
+      near = Math.abs(at.x - from.x);
       best = other;
     }
     return best;
@@ -514,10 +519,6 @@ export class Characters {
     if (role === 'boss') victim.swallowed = clamp((job.ms / LIFT_MS - 0.5) * 2, 0, 1);
     if (job.ms >= (role === 'wrestler' ? CARRY_MS : LIFT_MS)) {
       if (role === 'boss') this.swallow(figure, job, victim);
-      else if (role === 'wrestler' && !isHostile(victim.skin)) {
-        this.drop(job);
-        job.rest = REST_MS.wrestler;
-      }
       else this.hurl(figure, job, victim);
       return;
     }
@@ -555,6 +556,7 @@ export class Characters {
     for (const body of victim.rig.list) this.room.M.Body.setVelocity(body, { x: job.dir * speed, y: -up });
     this.drop(job);
     job.rest = REST_MS.thrower;
+    if (isHero(victim.skin) && victim.full > WORN_DOWN) job.winded = true;
     this.room.emit({ type: 'hurled', at, thrower: figure.id, target: victim.id });
     if (roleOf(figure.skin) === 'wrestler') this.room.hurt(victim, STRIKES.wrestler!.damage);
   }

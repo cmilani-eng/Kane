@@ -1619,7 +1619,7 @@ export const es = {
   'ragdoll.toast.firefighter': 'El bombero aparta a los villanos con la manguera.',
   'ragdoll.toast.scientist': 'El científico cura a la vez a todos los que están cerca.',
   'ragdoll.toast.cowboy': 'El vaquero atrapa a los villanos con un lazo y tira de ellos.',
-  'ragdoll.toast.wrestler': 'El luchador lleva a los muñecos al hombro, ¡y lanza a los villanos!',
+  'ragdoll.toast.wrestler': 'El luchador lleva a los villanos al hombro, ¡y luego los lanza!',
   'ragdoll.toast.butcher': '¡El Carnicero tiene un hacha enorme, el doble de vida que el jefe arcoíris y cinco veces su fuerza!',
   'ragdoll.boss.pill': 'Aviso',
   'ragdoll.boss.title': 'Muñeco gran jefe',
