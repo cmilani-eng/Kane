@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest';
+import {
+  KILLS_TO_WIN,
+  MODE_IDS,
+  RESPAWN_TIME,
+  WEAPONS,
+  WEAPON_IDS,
+  applyFire,
+  botInput,
+  createBot,
+  createWorld,
+  packFire,
+  packState,
+  pickTeam,
+  practiceSeats,
+  readRoom,
+  scoreOf,
+  stepWorld,
+  teamSizes,
+  teamsFit,
+  unpackFire,
+  unpackState,
+  winnerOf,
+  type Input,
+  type Seat,
+  type ShowdownEvent,
+  type World,
+} from './showdownRules';
+
+const TICK = 1 / 60;
+const still: Input = { x: 0, y: 0, aim: 0, fire: false };
+const duel = (a: Seat['weapon'], b: Seat['weapon'] = 'sword'): World =>
+  createWorld([
+    { id: 'a', team: 0, weapon: a },
+    { id: 'b', team: 1, weapon: b },
+  ]);
+const all = (world: World): Set<string> => new Set(world.fighters.map((fighter) => fighter.id));
+/** Steps until `done`, for at most `seconds`; returns the seconds it took. */
+function run(world: World, seconds: number, inputs: (id: string) => Input | undefined, done: () => boolean, owned = all(world)): number {
+  for (let step = 0; step < seconds / TICK; step++) {
+    if (done()) return step * TICK;
+    const now = new Map(world.fighters.flatMap(({ id }) => (inputs(id) ? [[id, inputs(id)!] as const] : [])));
+    stepWorld(world, TICK, now, owned, () => 0.5);
+  }
+  return Infinity;
+}
+
+describe('the five weapons', () => {
+  it('each has a strength and a weakness of its own', () => {
+    const best = (pick: (id: (typeof WEAPON_IDS)[number]) => number): string =>
+      [...WEAPON_IDS].sort((a, b) => pick(b) - pick(a))[0]!;
+    expect(best((id) => WEAPONS[id].move)).toBe('sword'); // fastest on its feet
+    expect(best((id) => -WEAPONS[id].range)).toBe('sword'); // shortest reach
+    expect(best((id) => WEAPONS[id].range)).toBe('sniper');
+    expect(best((id) => WEAPONS[id].damage)).toBe('sniper');
+    expect(best((id) => WEAPONS[id].bounces)).toBe('slingshot');
+    expect(best((id) => WEAPONS[id].blast)).toBe('rpg');
+    expect(best((id) => WEAPONS[id].cooldown)).toBe('rpg'); // slowest to reload
+    expect(best((id) => WEAPONS[id].damage / WEAPONS[id].cooldown)).toBe('minigun'); // most damage a second
+    expect(best((id) => -WEAPONS[id].move)).toBe('minigun'); // heaviest
+  });
+
+  it.each(WEAPON_IDS)('%s knocks out an enemy who stands in front of it', (weapon) => {
+    const world = duel(weapon);
+    const [a, b] = world.fighters as [World['fighters'][0], World['fighters'][0]];
+    Object.assign(a, { x: 700, y: 200, safe: 0 });
+    Object.assign(b, { x: 700 + (weapon === 'sword' ? 60 : 300), y: 200, safe: 0 });
+    const took = run(world, 12, (id) => (id === 'a' ? { ...still, fire: true } : still), () => b.deaths > 0);
+    expect(took).toBeLessThan(12);
+    expect(scoreOf(world, 0)).toBe(1);
+  });
+
+  it('a sword does not reach across the arena, and a wall stops a bullet', () => {
+    const sword = duel('sword');
+    run(sword, 2, (id) => (id === 'a' ? { ...still, fire: true } : still), () => false);
+    expect(sword.fighters[1]!.hp).toBe(sword.fighters[1]!.maxHp);
+
+    // The middle wall stands between the two ends at half height.
+    const sniper = duel('sniper');
+    for (const fighter of sniper.fighters) fighter.safe = 0;
+    run(sniper, 4, (id) => (id === 'a' ? { ...still, fire: true } : still), () => false);
+    expect(sniper.fighters[1]!.hp).toBe(sniper.fighters[1]!.maxHp);
+  });
+
+  it('a slingshot stone bounces off a wall', () => {
+    const world = duel('slingshot');
+    Object.assign(world.fighters[0]!, { x: 100, y: 60 });
+    stepWorld(world, TICK, new Map([['a', { ...still, aim: -Math.PI / 2, fire: true }]]), all(world), () => 0.5);
+    run(world, 0.3, () => undefined, () => false);
+    expect(world.shots).toHaveLength(1);
+    expect(world.shots[0]!.vy).toBeGreaterThan(0); // it went up, and now comes down
+  });
+
+  it('a rocket hurts the one who fires it into a wall beside them', () => {
+    const world = duel('rpg');
+    const a = world.fighters[0]!;
+    Object.assign(a, { x: 60, y: 500, safe: 0 });
+    run(world, 1, (id) => (id === 'a' ? { ...still, aim: Math.PI, fire: true } : still), () => a.hp < a.maxHp);
+    expect(a.hp).toBe(a.maxHp - WEAPONS.rpg.damage);
+  });
+});
+
+describe('a match', () => {
+  it('a knocked-out fighter comes back at its own end, and cannot be hurt at once', () => {
+    const world = duel('sword');
+    const [a, b] = world.fighters as [World['fighters'][0], World['fighters'][0]];
+    Object.assign(a, { x: 700, y: 200, safe: 0 });
+    Object.assign(b, { x: 760, y: 200, safe: 0 });
+    run(world, 3, (id) => (id === 'a' ? { ...still, fire: true } : still), () => b.hp <= 0);
+    expect(b.respawn).toBeCloseTo(RESPAWN_TIME, 1);
+    run(world, RESPAWN_TIME + 0.1, () => still, () => b.hp > 0);
+    expect(b).toMatchObject({ ...b.home, hp: b.maxHp });
+    expect(b.safe).toBeGreaterThan(0);
+  });
+
+  it(`is won at ${KILLS_TO_WIN} knock-outs, or when the other team has left`, () => {
+    const world = duel('sword');
+    expect(winnerOf(world)).toBeNull();
+    world.fighters[1]!.deaths = KILLS_TO_WIN;
+    expect(winnerOf(world)).toBe(0);
+    world.fighters[1]!.deaths = 0;
+    world.fighters[0]!.gone = true;
+    expect(winnerOf(world)).toBe(1);
+  });
+
+  it('only the browser that owns a fighter takes its health off', () => {
+    const world = duel('sword');
+    const [a, b] = world.fighters as [World['fighters'][0], World['fighters'][0]];
+    Object.assign(a, { x: 700, y: 200 });
+    Object.assign(b, { x: 760, y: 200, safe: 0 });
+    const events: ShowdownEvent[] = [];
+    applyFire(world, { by: 'a', weapon: 'sword', x: 700, y: 200, a: 0 }, new Set(['a']), events);
+    expect(b.hp).toBe(b.maxHp);
+    expect(events).toEqual([{ kind: 'hit', x: 760, y: 200 }]); // still shown
+    applyFire(world, { by: 'a', weapon: 'sword', x: 700, y: 200, a: 0 }, new Set(['b']), events);
+    expect(b.hp).toBe(b.maxHp - WEAPONS.sword.damage);
+  });
+
+  it('gives the smaller team the health of the bigger one', () => {
+    const world = createWorld(practiceSeats('5v1', 'sword', () => 0));
+    expect(world.fighters.filter((f) => f.team === 0).map((f) => f.maxHp)).toEqual([100, 100, 100, 100, 100]);
+    expect(world.fighters.filter((f) => f.team === 1).map((f) => f.maxHp)).toEqual([500]);
+  });
+});
+
+describe('teams', () => {
+  it.each(MODE_IDS)('%s: practice fills both teams with bots', (mode) => {
+    const seats = practiceSeats(mode, 'rpg', Math.random);
+    expect(seats[0]).toEqual({ id: 'me', team: 0, weapon: 'rpg' });
+    expect(teamsFit(mode, seats.map((seat) => seat.team))).toBe(true);
+    expect(seats).toHaveLength(teamSizes(mode)[0] + teamSizes(mode)[1]);
+  });
+
+  it('with friends, a match needs exactly the players the mode names', () => {
+    expect(teamsFit('2v1', [0, 0, 1])).toBe(true);
+    expect(teamsFit('2v1', [0, 1])).toBe(false);
+    expect(teamsFit('2v1', [0, 1, 1])).toBe(false);
+    expect(teamsFit('5v5', [0, 0, 0, 0, 0, 1, 1, 1, 1])).toBe(false);
+  });
+
+  it('a newcomer takes the first free seat', () => {
+    expect(pickTeam('3v1', [])).toBe(0);
+    expect(pickTeam('3v1', [0, 0, 0])).toBe(1);
+    expect(pickTeam('1v1', [0])).toBe(1);
+    expect(pickTeam('1v1', [0, 1, 0])).toBe(1); // over-full: the emptier team
+  });
+});
+
+describe('practice bots', () => {
+  // Every weapon against itself from both ends, and full teams with any weapons: nobody is left stuck behind a wall.
+  const fights: [string, Seat[]][] = [
+    ...WEAPON_IDS.map((weapon): [string, Seat[]] => [weapon, [{ id: 'a', team: 0, weapon }, { id: 'b', team: 1, weapon }]]),
+    ...(['5v5', '3v1', '5v3'] as const).map((mode): [string, Seat[]] => [mode, practiceSeats(mode, 'sniper', () => 0.99)]),
+  ];
+  it.each(fights)('%s: they fight until one team has won', (_name, seats) => {
+    let seed = 7;
+    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const world = createWorld(seats);
+    const bots = new Map(world.fighters.map(({ id }) => [id, createBot(random)]));
+    let steps = 0;
+    while (winnerOf(world) === null && steps++ < 60 * 600) {
+      const inputs = new Map(world.fighters.filter((f) => f.hp > 0).map((f) => [f.id, botInput(world, f, bots.get(f.id)!, TICK, random)]));
+      stepWorld(world, TICK, inputs, all(world), random);
+    }
+    expect(winnerOf(world)).not.toBeNull();
+  });
+});
+
+describe('what is sent between browsers', () => {
+  it('a place and a shot survive the trip', () => {
+    const world = duel('minigun');
+    const fighter = Object.assign(world.fighters[0]!, { x: 120.4, y: 500, aim: -1.57, hp: 93, deaths: 2 });
+    expect(unpackState(packState(fighter, 3))).toEqual({ x: 120, y: 500, aim: -1.57, hp: 93, deaths: 2, round: 3 });
+    const fire = { by: 'a', weapon: 'rpg', x: 120, y: 500, a: -1.57 } as const;
+    expect(unpackFire('a', packFire(fire))).toEqual(fire);
+  });
+
+  it.each([null, 7, '', '1,2,3', '9999,0,0,100,0,1', '10,10,0,-5,0,1', '1,2,3,4,5,x', '1.5,2,3,4,5,6'])('a place of %j is refused', (text) => {
+    expect(unpackState(text)).toBeNull();
+  });
+
+  it.each([null, '7,10,10,0', '1,9999,10,0', '1,10,10', 'rpg,1,1,1'])('a shot of %j is refused', (text) => {
+    expect(unpackFire('a', text)).toBeNull();
+  });
+
+  it('a room is read with only the seats that make sense', () => {
+    const meta = { host: 'a', mode: '2v1', state: 'play', round: 2 };
+    expect(readRoom(meta, { a: { n: 'Ann', t: 0, w: 'sword' }, b: { n: 5, t: 1, w: 'rpg' }, c: { n: 'x', t: 2, w: 'rpg' }, d: { n: 'x', t: 0, w: 'laser' } })).toEqual({
+      ...meta,
+      p: { a: { n: 'Ann', t: 0, w: 'sword' }, b: { n: '', t: 1, w: 'rpg' } },
+    });
+    expect(readRoom(null, null)).toBeNull();
+    expect(readRoom({ ...meta, mode: '9v9' }, {})).toBeNull();
+  });
+});

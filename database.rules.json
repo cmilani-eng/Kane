@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "6f5b8dffead0f34b": {
+      "907e48f157375b8c": {
         ".read": true
       }
     },
@@ -19,7 +19,7 @@
       "plays": {
         "$game": {
           ".write": "newData.exists()",
-          ".validate": "$game.matches(/^(kane|blob-evolution|skate-rush|sats-quest|chess-masters|ragdoll-physics|zombie-run|on-the-run|movie-animator|horror-hub|fighter-heroes)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
+          ".validate": "$game.matches(/^(kane|blob-evolution|skate-rush|sats-quest|chess-masters|ragdoll-physics|zombie-run|on-the-run|movie-animator|horror-hub|fighter-heroes|squad-showdown)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
           "$child": {
             ".validate": false
           }
@@ -224,6 +224,73 @@
               ".validate": false
             }
           }
+        }
+      }
+    },
+    "showdown": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (data.child('meta').child('host').val() === auth.uid || (!data.exists() && newData.child('meta').child('host').val() === auth.uid))",
+        ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{6}$/)",
+        "meta": {
+          ".validate": "newData.hasChildren(['host', 'mode', 'state', 'round']) && root.child('bans').child(auth.uid).child('on').val() !== true",
+          "host": {
+            ".validate": "newData.val() === auth.uid"
+          },
+          "mode": {
+            ".validate": "newData.isString() && newData.val().matches(/^(1v1|2v2|3v3|5v5|2v1|5v3|3v1|5v1)$/)"
+          },
+          "state": {
+            ".validate": "newData.isString() && newData.val().matches(/^(lobby|play)$/)"
+          },
+          "round": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "p": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && root.child('showdown').child($code).child('meta').exists()",
+            ".validate": "newData.hasChildren(['n', 't', 'w']) && root.child('bans').child(auth.uid).child('on').val() !== true",
+            "n": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "t": {
+              ".validate": "newData.val() === 0 || newData.val() === 1"
+            },
+            "w": {
+              ".validate": "newData.isString() && newData.val().matches(/^(sword|sniper|slingshot|rpg|minigun)$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "s": {
+          "$uid": {
+            ".write": "$uid === auth.uid && auth != null && root.child('showdown').child($code).child('p').child(auth.uid).exists()",
+            ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]{1,5}(,-?[0-9]{1,5}){5}$/)"
+          }
+        },
+        "shots": {
+          "$id": {
+            ".write": "!data.exists() && auth != null && root.child('showdown').child($code).child('p').child(auth.uid).exists()",
+            ".validate": "newData.hasChildren(['u', 'd'])",
+            "u": {
+              ".validate": "newData.val() === auth.uid"
+            },
+            "d": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9](,-?[0-9]{1,5}){3}$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
