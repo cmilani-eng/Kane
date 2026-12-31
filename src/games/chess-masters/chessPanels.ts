@@ -44,8 +44,13 @@ import { DRAFT_BUDGET, LEVELS, POWER_PRICES, abilitiesOfPiece, maskOf, upgradesF
 const GAME_TITLE = 'Chess Masters';
 /** The pieces the Workshop sells moves for. */
 export const SHOP_PIECES: readonly PieceType[] = [PAWN, KNIGHT, BISHOP, ROOK, QUEEN];
-/** Two tabs of power-ups, because all of them at once are too small to read on a phone. */
-const POWER_TABS = { powers: SHOP_POWERS.slice(0, 4), morePowers: SHOP_POWERS.slice(4) } as const;
+/** Three power-ups to a tab, because all of them at once are too small to read on a phone. */
+const POWER_TABS = {
+  powers: SHOP_POWERS.slice(0, 3),
+  powers2: SHOP_POWERS.slice(3, 6),
+  powers3: SHOP_POWERS.slice(6, 9),
+  powers4: SHOP_POWERS.slice(9),
+} as const;
 type PowerTab = keyof typeof POWER_TABS;
 /** What the Workshop shows at one time: a piece's upgrades, or some of the power-ups. */
 export type ShopTab = PieceType | PowerTab;
@@ -168,12 +173,12 @@ function upgradeOffers(piece: PieceType, picks: readonly UpgradeId[], onBuy: Sho
   };
 }
 
-function powerTabs(showing: ShopTab, powers: Stock, onTab: ShopActions['onTab']): GamePanelButton[] {
-  return (['powers', 'morePowers'] as const).map((tab, i) => {
-    const count = POWER_TABS[tab].reduce((sum, kind) => sum + powers[kind], 0);
-    const label = `${tab === showing ? '▸ ' : ''}${t('chess.shop.powers')} ${i + 1}${count ? ` (${count})` : ''}`;
-    return { label, onClick: () => onTab(tab) };
-  });
+/** Short labels, so two fit on a row of a phone: the copy says how many of each you have. */
+function powerTabs(showing: ShopTab, onTab: ShopActions['onTab']): GamePanelButton[] {
+  return (Object.keys(POWER_TABS) as PowerTab[]).map((tab, i) => ({
+    label: `${tab === showing ? '▸ ' : ''}${t('chess.shop.powers')} ${i + 1}`,
+    onClick: () => onTab(tab),
+  }));
 }
 
 /** Tabs for the five pieces and the power-ups, then what the open one sells. */
@@ -189,7 +194,7 @@ export function shopPanel(state: ShopState, actions: ShopActions): GamePanelSpec
     note: state.note,
     buttons: [
       ...pieceTabs(tab, picks, actions.onTab),
-      ...powerTabs(tab, powers, actions.onTab),
+      ...powerTabs(tab, actions.onTab),
       ...buttons,
       { label: actions.clear.label, newRow: true, onClick: actions.clear.onClick },
       // Enter closes the shop; it never buys.
