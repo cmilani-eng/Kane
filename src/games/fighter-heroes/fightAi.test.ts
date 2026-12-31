@@ -79,10 +79,12 @@ describe('the computer', () => {
   });
 
   it('gives no element a hopeless or an unbeatable fighter', () => {
-    for (const id of ELEMENT_IDS) {
+    // The Giant's 150 health puts it above the other four on purpose; the next test is about that.
+    const even = ELEMENT_IDS.filter((id) => id !== 'giant');
+    for (const id of even) {
       let won = 0;
       let played = 0;
-      for (const foe of ELEMENT_IDS) {
+      for (const foe of even) {
         if (foe === id) continue;
         for (let seed = 1; seed <= 12; seed++) {
           if (play(id, foe, computer('medium'), computer('medium'), seed * 31).won) won++;
@@ -94,16 +96,25 @@ describe('the computer', () => {
     }
   });
 
+  it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
+    for (const foe of FIGHTER_IDS) {
+      let won = 0;
+      for (let seed = 1; seed <= 12; seed++) if (play('fire', foe, masher, computer('easy'), seed * 97).won) won++;
+      expect(won / 12, foe).toBeGreaterThan(0.5);
+    }
+  });
+
   it('knows the Giant cannot be picked up, and still gets through a parry held over and over', () => {
     const parrier: Player = () => ({ x: 0, z: 0, press: ['parry'] });
     const m = createMatch('giant', 'fire');
     const rng = seeded(7);
     const foe = computer('medium');
     const kinds = new Set<string>();
-    for (let i = 0; i < 60 * 60 && m.phase !== 'done'; i++) {
+    for (let i = 0; i < 180 * 60 && m.phase !== 'done'; i++) {
       for (const event of stepMatch(m, [parrier(m, 0, rng), foe(m, 1, rng)], DT)) kinds.add(event.kind);
     }
     expect(kinds).not.toContain('heavy');
+    expect(m.phase).toBe('done');
     expect(m.winner).toBe(1);
   });
 
