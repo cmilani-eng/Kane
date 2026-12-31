@@ -3,7 +3,7 @@
  * database.rules.json decides who may do what; nothing here is trusted to. docs/players.md has
  * the paths. This file loads the Firebase SDK, so the picker only imports it on demand.
  *
- * Called by: accountWatch.ts, ../presentation/ui/{profilePanel,ideasPanel,adminPanel,lobbyRoom}.ts
+ * Called by: accountWatch.ts, ../presentation/ui/{profilePanel,invitePanel,ideasPanel,adminPanel,lobbyRoom}.ts
  * Tested by: social.test.ts, rules-tests/players.rules.test.ts
  */
 import {
@@ -169,6 +169,35 @@ export function goOnline(uid: string): () => void {
 /** Only the player and their friends may read this. */
 export function watchOnline(uid: string, onChange: (online: boolean) => void): () => void {
   return onValue(at(`online/${uid}`), (snap) => onChange(snap.exists()), () => onChange(false));
+}
+
+// ---------------------------------------------------------------- invites to games
+// invites/A/B is the game B invites A to, so a friend has one invite open at a time.
+
+export interface Invite {
+  /** A game's id in GAME_REGISTRY. */
+  game: string;
+  /** The lobby to meet in, for a game two players share. */
+  code?: string;
+}
+
+/** Rejects unless they are friends. The invite goes when it is answered, or when this page closes. */
+export async function sendInvite(me: string, them: string, invite: Invite): Promise<void> {
+  const theirs = at(`invites/${them}/${me}`);
+  await set(theirs, invite);
+  onDisconnect(theirs).remove().catch(() => undefined);
+}
+
+export function watchInvites(uid: string, onChange: (invites: Record<string, Invite>) => void): () => void {
+  return onValue(
+    at(`invites/${uid}`),
+    (snap) => onChange((snap.val() as Record<string, Invite> | null) ?? {}),
+    () => undefined,
+  );
+}
+
+export function removeInvite(me: string, from: string): Promise<void> {
+  return remove(at(`invites/${me}/${from}`));
 }
 
 // ---------------------------------------------------------------- suggestions

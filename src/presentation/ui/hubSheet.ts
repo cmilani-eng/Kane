@@ -30,6 +30,9 @@ export const SHEET_INPUT = [
 export const SHEET_HEADING = 'mt-5 mb-2 text-base font-black text-[#ffe28a]';
 export const SHEET_NOTE = 'my-2 text-[13px]/snug text-[#bdcce0]';
 
+/** The bar in inviteNotice.ts: the picker sends Tab there. */
+export const INVITE_NOTICE_ID = 'kane-invite';
+
 /** The events Phaser also listens for on the whole window. */
 const PHASER_WINDOW_EVENTS = ['mousedown', 'mouseup', 'touchstart', 'touchend', 'touchcancel', 'wheel'] as const;
 

@@ -207,16 +207,17 @@ export function paintTitle(
 
 /**
  * The profile pictures in a row: a tile with the character, the name under it and, for whoever is
- * online, the word for that in green. When they do not all fit, the last place says how many more.
+ * online, the word for that in green. The last place is the key that invites a friend; when the
+ * pictures do not all fit, it says how many more there are.
  */
 export function paintFaces(
   faces: readonly Face[],
   places: number,
   dpr: number,
-  words: { online: string; noName: string },
+  words: { online: string; noName: string; invite: string },
 ): { canvas: HTMLCanvasElement; width: number; height: number } {
-  const shown = faces.length > places ? faces.slice(0, places - 1) : faces;
-  const width = FACE_W * Math.min(faces.length, places);
+  const shown = faces.slice(0, places - 1);
+  const width = FACE_W * (shown.length + 1);
   const [canvas, ctx] = makeCanvas(width, FACE_H, dpr);
   ctx.scale(dpr, dpr);
   ctx.textAlign = 'center';
@@ -227,12 +228,15 @@ export function paintFaces(
     while (letters.length > 1 && ctx.measureText(`${letters.join('')}…`).width > FACE_W - 4) letters.pop();
     return `${letters.join('').trimEnd()}…`;
   };
-  shown.forEach((face, i) => {
-    const x = i * FACE_W + FACE_W / 2;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  const tile = (x: number, fill: string): void => {
+    ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.roundRect(x - 23, 0, 46, 46, 12);
     ctx.fill();
+  };
+  shown.forEach((face, i) => {
+    const x = i * FACE_W + FACE_W / 2;
+    tile(x, 'rgba(255, 255, 255, 0.1)');
     ctx.drawImage(face.picture, x - 22, 1, 44, 44);
     ctx.font = `700 11px ${HUB_FONT}`;
     ctx.fillStyle = HUB_INK;
@@ -242,10 +246,13 @@ export function paintFaces(
     ctx.fillStyle = HUB_GREEN;
     ctx.fillText(fitted(words.online), x, 69);
   });
-  if (shown.length < faces.length) {
-    ctx.font = `800 15px ${HUB_FONT}`;
-    ctx.fillStyle = HUB_MUTED;
-    ctx.fillText(`+${faces.length - shown.length}`, shown.length * FACE_W + FACE_W / 2, 23);
-  }
+  const x = shown.length * FACE_W + FACE_W / 2;
+  const more = faces.length - shown.length;
+  tile(x, 'rgba(255, 226, 138, 0.18)');
+  ctx.fillStyle = HUB_GOLD;
+  ctx.font = `800 ${more > 0 ? 15 : 24}px ${HUB_FONT}`;
+  ctx.fillText(more > 0 ? `+${more}` : '+', x, 23);
+  ctx.font = `800 11px ${HUB_FONT}`;
+  ctx.fillText(fitted(words.invite), x, 55);
   return { canvas, width, height: FACE_H };
 }

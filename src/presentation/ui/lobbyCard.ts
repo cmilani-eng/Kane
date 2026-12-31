@@ -154,6 +154,13 @@ export function showLobbyCard(
       room = openLobbyRoom(st.code, uid, st.status !== 'joined');
       status.after(room.root);
     }
+    // In a friend's lobby, by a typed code or an invite: the match opens when the host starts it.
+    if (st.status !== 'joined') {
+      stopGuestWatch?.();
+      stopGuestWatch = null;
+    } else if (!stopGuestWatch && st.code && st.peerUid && uid) {
+      stopGuestWatch = joinAsGuest(st.code, st.peerUid, uid, launchMatch);
+    }
   };
 
   let done = false;
@@ -220,13 +227,7 @@ export function showLobbyCard(
     playSfx('ui');
     joinRow.style.display = 'none';
     codeInput.value = '';
-    void lobby.join(raw).then(() => {
-      const st = lobby.peek();
-      const uid = getCurrentAuthUser()?.uid;
-      if (st.status !== 'joined' || !st.code || !st.peerUid || !uid) return;
-      stopGuestWatch?.();
-      stopGuestWatch = joinAsGuest(st.code, st.peerUid, uid, launchMatch);
-    });
+    void lobby.join(raw);
   };
   join.addEventListener('click', () => {
     playSfx('ui');
