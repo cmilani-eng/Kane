@@ -2160,7 +2160,7 @@ export const es = {
   'fighter.controls':
     'Flechas: moverse · P puño · K patada · C cargar y lanzar · A bloqueo · S especial · J salto (solo Kung-Fu) · H agujero negro (solo Agujero Negro) · Esc pausa',
   'fighter.how':
-    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
+    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes que das llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
   'fighter.points': '★ {points} puntos',
   'fighter.choose': 'Elige a tu rival',
   'fighter.random': 'AL AZAR',
