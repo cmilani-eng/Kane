@@ -60,18 +60,23 @@ export const ORB_POWERS = ['shield', 'freeze', 'double', 'teleport'] as const;
 export type OrbPower = (typeof ORB_POWERS)[number];
 /**
  * Power-ups bought in the Workshop for Upgrades games, as many as the points allow. The Workshop shows
- * four to a tab, so the order also keeps the long descriptions apart.
+ * three to a tab, so the order also keeps the long descriptions apart.
  */
-export const SHOP_POWERS = ['freeze', 'shield', 'sniper', 'recruit', 'double', 'teleport', 'turncoat', 'knighthood'] as const;
+export const SHOP_POWERS = [
+  'freeze', 'shield', 'sniper',
+  'recruit', 'double', 'teleport',
+  'turncoat', 'knighthood', 'bomb',
+  'clone', 'shrink', 'swap',
+] as const;
 export type ShopPower = (typeof SHOP_POWERS)[number];
 export const POWER_KINDS = SHOP_POWERS;
 export type PowerKind = ShopPower;
 /** The ones played by pointing at a single square. */
-export const AIMED_POWERS = ['shield', 'freeze', 'sniper', 'recruit', 'turncoat', 'knighthood'] as const;
+export const AIMED_POWERS = ['shield', 'freeze', 'sniper', 'recruit', 'turncoat', 'knighthood', 'bomb', 'clone', 'shrink', 'swap'] as const;
 export type AimedPower = (typeof AIMED_POWERS)[number];
 
 export type Stock = Readonly<Record<ShopPower, number>>;
-export const emptyStock = (): Stock => ({ shield: 0, freeze: 0, double: 0, teleport: 0, sniper: 0, recruit: 0, turncoat: 0, knighthood: 0 });
+export const emptyStock = (): Stock => Object.fromEntries(SHOP_POWERS.map((kind) => [kind, 0])) as Stock;
 export type Inventory = Stock;
 export const emptyInventory = emptyStock;
 

@@ -51,6 +51,10 @@ export const POWER_COLORS: Readonly<Record<PowerKind, string>> = {
   recruit: '#2fae66',
   turncoat: '#e8702a',
   knighthood: '#4a6cf0',
+  bomb: '#343a48',
+  clone: '#12a09a',
+  shrink: '#b39a10',
+  swap: '#9a5f38',
 };
 
 const PIECE_PAINT = [
@@ -298,6 +302,38 @@ export function drawPowerSign(ctx: Ctx, kind: PowerKind, cx: number, cy: number,
     ctx.scale(0.22, 0.22);
     ctx.translate(-50, -46);
     ctx.fill(new Path2D(PIECE_SHAPES[KNIGHT].parts[0]));
+  } else if (kind === 'bomb') {
+    ctx.beginPath();
+    ctx.arc(-1.5, 2.5, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(2.5, -2);
+    ctx.quadraticCurveTo(4, -7.5, 8.5, -7.5);
+    ctx.stroke();
+  } else if (kind === 'clone') {
+    // One card in front of another.
+    ctx.strokeRect(-8, -8, 10, 10);
+    ctx.fillRect(-2.5, -2.5, 11, 11);
+  } else if (kind === 'shrink') {
+    // Two arrows pressing inwards.
+    for (const turn of [0, Math.PI]) {
+      ctx.save();
+      ctx.rotate(turn);
+      ctx.beginPath();
+      ctx.moveTo(-8.5, -8.5);
+      ctx.lineTo(-2.2, -2.2);
+      ctx.moveTo(-8, -2.2);
+      ctx.lineTo(-2.2, -2.2);
+      ctx.lineTo(-2.2, -8);
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (kind === 'swap') {
+    // A crown.
+    ctx.beginPath();
+    for (const [x, y] of [[-8, 6.5], [-8.5, -4.5], [-3.8, 0], [0, -7.5], [3.8, 0], [8.5, -4.5], [8, 6.5]] as const) ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fill();
   } else {
     // Two arrows chasing each other round a circle.
     for (const turn of [0, Math.PI]) {

@@ -59,7 +59,7 @@ describe('menus', () => {
 
   it('never buys with Enter in the Workshop', () => {
     const buy = vi.fn();
-    for (const tab of [...SHOP_PIECES, 'powers' as const, 'morePowers' as const]) {
+    for (const tab of [...SHOP_PIECES, 'powers' as const, 'powers2' as const, 'powers3' as const, 'powers4' as const]) {
       const spec = shopPanel(
         { title: 'WORKSHOP', picks: [], powers: emptyStock(), points: 20, tab, message: '' },
         { onTab: nothing, onBuy: buy, onBuyPower: buy, clear: { label: 'REFUND ALL', onClick: nothing }, done: { label: 'DONE', onClick: nothing } },
@@ -71,7 +71,7 @@ describe('menus', () => {
 
   it('sells every upgrade and power-up, a tab at a time, and marks what is owned', () => {
     const offered: string[] = [];
-    for (const tab of [...SHOP_PIECES, 'powers' as const, 'morePowers' as const]) {
+    for (const tab of [...SHOP_PIECES, 'powers' as const, 'powers2' as const, 'powers3' as const, 'powers4' as const]) {
       const spec = shopPanel(
         { title: 'T', picks: ['amazon'], powers: emptyStock(), points: 0, tab, message: '' },
         {
