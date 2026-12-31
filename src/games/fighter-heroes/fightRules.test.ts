@@ -78,6 +78,34 @@ describe('the fighters', () => {
     for (const id of FIGHTER_IDS) if (id !== 'giant' && id !== 'blackhole') expect(FIGHTERS[id].health).toBeLessThan(150);
   });
 
+  it('lets only Black Hole suck the other one in, right up to it and without hurting', () => {
+    for (const id of FIGHTER_IDS) {
+      const m = facing(id, 'fire', 9);
+      // Fire runs away the whole time, and it does not help.
+      const events = [...run(m, 0.1, press('pull')), ...run(m, 1.7, STILL, { x: 1, z: 0, press: [] }, true)];
+      expect(kinds(events)).toEqual(id === 'blackhole' ? ['pull'] : []);
+      expect(m.fighters[1].hp).toBe(FIGHTERS.fire.health);
+      const apart = Math.hypot(m.fighters[0].x - m.fighters[1].x, m.fighters[0].z - m.fighters[1].z);
+      if (id !== 'blackhole') expect(apart).toBeGreaterThan(9);
+    }
+    const m = facing('blackhole', 'giant', 9);
+    run(m, 1.2, press('pull'));
+    expect(m.fighters[1].x - m.fighters[0].x).toBeLessThan(1.5);
+    // Free to hit them as soon as they are there.
+    expect(m.fighters[0].state).toBe('stand');
+  });
+
+  it('lets a jump or a hit get out of the pull', () => {
+    const m = facing('blackhole', 'kungfu', 6);
+    run(m, 0.25, press('pull'), press('jump'));
+    const from = m.fighters[1].x;
+    run(m, 0.2);
+    expect(m.fighters[1].x).toBeCloseTo(from);
+    const hit = facing('blackhole', 'fire', 1.4);
+    run(hit, 0.15, press('pull'), press('punch'));
+    expect(hit.fighters[0].state).toBe('hurt');
+  });
+
   it('lets only Kung-Fu jump', () => {
     for (const id of FIGHTER_IDS) {
       const m = facing(id, 'fire', 4);
