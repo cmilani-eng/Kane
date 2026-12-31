@@ -100,5 +100,16 @@ jobs:
         # Skipped when the live rules already match, so most merges change nothing.
         run: npm run check:rules || npm run rules:deploy -- --non-interactive
 
+      - name: Show whether this account may publish the rules
+        # A trial run that changes nothing, on every deploy, so a refusal shows before a rules change needs it.
+        # The tool only says "see firebase-debug.log": print its error lines alone, since these logs are public.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          npx firebase deploy --only database --dry-run --non-interactive || {
+            grep -ohE 'HTTP Error.*|\[status\] .* [45][0-9]{2}$' firebase-debug*.log
+            exit 1
+          }
+
       - name: Check live database rules
         run: npm run check:rules
