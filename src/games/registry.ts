@@ -33,6 +33,11 @@ export interface GameManifest {
   readonly bigScreenOnly?: boolean;
   /** True when two players meet in this game's lobby. Its first scene must open the lobby for a `?join=<code>`. */
   readonly friendLobby?: boolean;
+  /**
+   * For a `friendLobby` game with a room of its own instead of Kane's two-player lobby: opens the
+   * room and returns its code, for the invite to carry. The game's first scene then opens that room.
+   */
+  readonly hostRoom?: () => Promise<string>;
   /** Card picture: a file under `public/`, relative to the site root (e.g. `covers/kane.webp`). */
   readonly cover?: string;
   /** Phaser scene key to start (the game's first scene). */
@@ -180,6 +185,20 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     cover: 'covers/fighter-heroes.webp',
     sceneKey: 'FighterHeroes',
     dynamicImport: () => import('./fighter-heroes/index.ts'),
+  },
+  {
+    id: 'squad-showdown',
+    title: 'hub.showdown.title',
+    tagline: 'hub.showdown.tagline',
+    blurb: 'hub.showdown.blurb',
+    accent: '#7be0ff',
+    edge: '#2a7f9c',
+    status: 'experimental',
+    friendLobby: true,
+    hostRoom: () => import('./squad-showdown/showdownNet.ts').then((net) => net.hostRoom()),
+    cover: 'covers/squad-showdown.svg',
+    sceneKey: 'SquadShowdown',
+    dynamicImport: () => import('./squad-showdown/index.ts'),
   },
 ] as const;
 
