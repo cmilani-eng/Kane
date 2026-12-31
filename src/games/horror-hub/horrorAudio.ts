@@ -9,7 +9,7 @@
  */
 import { getLocale, type LocaleId } from '../../i18n';
 import { effectiveMasterGain, getAudioContext, onMuteChange, onVolumeChange } from '../../presentation/audio/audioContext';
-import { BITE, CLOWN, EATEN, SCREEN, STAB, type Noise, type StoryId } from './horrorRules';
+import { CLOWN, FACE, SCREEN, STAB, type Noise, type StoryId } from './horrorRules';
 
 interface Voice {
   /** Two notes close enough together to grate. */
@@ -442,27 +442,31 @@ export class HorrorAudio {
     this.hushed = Math.max(this.hushed, (this.ac?.currentTime ?? 0) + seconds);
   }
 
-  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. */
-  attack(delay: number, hold: number): void {
-    const { deep } = this.voice;
+  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. `throats` is how fast each of his voices is played. */
+  attack(delay: number, hold: number, throats: readonly number[] = [this.voice.deep]): void {
     const { ac, limit, scream } = this;
     if (!ac || !limit || !scream) return;
     this.untilShock = SHOCK_EVERY;
     this.hush(delay + hold + 0.5);
     const at = ac.currentTime + delay;
-    const cry = ac.createBufferSource();
-    cry.buffer = scream;
-    cry.playbackRate.value = deep;
     // His mouth closing.
     const mouth = ac.createBiquadFilter();
     mouth.type = 'lowpass';
     mouth.frequency.setValueAtTime(15000, at + hold);
     mouth.frequency.exponentialRampToValueAtTime(110, at + hold + 0.16);
     const level = ac.createGain();
-    level.gain.value = 0.5;
-    cry.connect(mouth).connect(level).connect(limit);
-    cry.start(at);
-    cry.stop(at + hold + 0.3);
+    level.gain.value = 0.5 / Math.sqrt(throats.length);
+    mouth.connect(level).connect(limit);
+    for (const rate of throats) {
+      const cry = ac.createBufferSource();
+      cry.buffer = scream;
+      cry.playbackRate.value = rate;
+      // Out of breath, it screams again.
+      cry.loop = true;
+      cry.connect(mouth);
+      cry.start(at);
+      cry.stop(at + hold + 0.3);
+    }
     this.tone('sine', 120, 29, 0.5, 0.7, 0, delay);
     this.tone('sine', 74, 24, 0.5, 0.45, 0, delay + hold + 0.08);
   }
@@ -550,7 +554,7 @@ export class HorrorAudio {
   caught(id: StoryId): void {
     this.breath?.gain.setTargetAtTime(0, this.ac?.currentTime ?? 0, 0.1);
     if (id === 'watching') this.byClown();
-    else if (id === 'unknown') this.byTeeth();
+    else if (id === 'unknown') this.byFace();
     else if (id === 'inside') this.byClaws();
     else this.byStatic();
   }
@@ -590,20 +594,11 @@ export class HorrorAudio {
     this.attack(first, last - first);
   }
 
-  /** Teeth on teeth in the dark, nearer and faster. Then it bites, and bites, and swallows. */
-  private byTeeth(): void {
-    const { dark, eyes, bites, gone, end } = EATEN;
+  /** No warning: three throats scream at once, one of them as big as the room. */
+  private byFace(): void {
     this.slam();
-    this.hush(end);
-    this.gust(0, 0.5, bites - dark, 260, dark);
-    for (let at = eyes, i = 0; at < bites - 0.12; at += 0.13 - 0.007 * i++) this.tone('square', 420 - i * 9, 90, 0.12 + i * 0.012, 0.035, i % 2 ? 0.5 : -0.5, at);
-    this.attack(bites, gone - bites - 0.25);
-    for (let at = bites; at < gone - 0.2; at += BITE) {
-      this.thud(58, 0.9, 0, at + 0.04);
-      this.gust(0, 1.1, 0.14, 900, at + 0.02);
-    }
-    // And down.
-    this.tone('sine', 130, 26, 0.8, 0.6, 0, gone - 0.05);
+    this.hush(FACE.end);
+    this.attack(0, FACE.gone, [this.voice.deep, 0.5, 1.3]);
   }
 
   /** In the dark, somebody comes up behind you, from one side and then from the other. */

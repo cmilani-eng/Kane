@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRIPS } from './horrorCaught';
-import { CAUGHT, EATEN, STAB, type Goal } from './horrorRules';
+import { CAUGHT, FACE, STAB, type Goal } from './horrorRules';
 
 describe('being caught', () => {
   it('brings him near, ends in the dark before the panel opens, and shakes nobody who asked for less movement', () => {
@@ -29,15 +29,10 @@ describe('being caught', () => {
     expect([GRIPS.chores(STAB.last - 0.05, 0, false).shut! < 0.5, GRIPS.chores(STAB.last, 0, false).shut]).toEqual([true, 1]);
   });
 
-  it('has the last creature look at you with its mouth all but closed, and then bite more than once', () => {
-    expect(GRIPS.rush(EATEN.eyes + 0.2, 0, false).open).toBeLessThan(0.3);
-    let bites = 0;
-    let shut = false;
-    for (let t = EATEN.bites; t < EATEN.gone; t += 1 / 60) {
-      const now = GRIPS.rush(t, t, false).open! < 0.5;
-      if (now && !shut) bites++;
-      shut = now;
+  it('shows the face of the last creature without any warning, screaming until it is dark', () => {
+    for (let t = 0; t < FACE.gone; t += 1 / 60) {
+      const { away, light, shut } = GRIPS.rush(t, t, false);
+      expect([away > 0.2, light! > 1, shut ?? 0], `${t}`).toEqual([true, true, 0]);
     }
-    expect(bites).toBeGreaterThan(1);
   });
 });
