@@ -2090,6 +2090,7 @@ export const es = {
   'horror.chore.9': 'Meciendo la cuna',
   'horror.inside.dark': 'Sigue la flecha hasta un armario. ¡Cuanto más ruido hagas, antes te encontrará!',
   'horror.unknown.whisper': 'Nunca estás a salvo…',
+  'horror.unknown.sleep': 'Nunca duermas…',
   'horror.chase.run': '¡CORRE! Desliza o usa las flechas: izquierda, derecha y arriba para saltar.',
   'horror.chase.hit': '¡Te están alcanzando!',
   'horror.chase.left': 'Puerta: {n} m',

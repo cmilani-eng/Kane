@@ -184,14 +184,18 @@ function laugh(ac: BaseAudioContext, seconds: number, pitch: number): AudioBuffe
 const SOUNDS: Readonly<Record<string, readonly [number, number, number, number, number, number, number]>> = {
   a: [800, 1350, 2550, 0.16, 1, 0, 0],
   b: [300, 850, 2300, 0.07, 0.25, 0, 0],
+  d: [300, 1700, 2600, 0.07, 0.3, 0, 0],
   e: [500, 2000, 2650, 0.14, 1, 0, 0],
   f: [330, 1000, 2300, 0.2, 0, 7500, 0.3],
   i: [330, 2250, 3000, 0.12, 0.8, 0, 0],
   j: [300, 2250, 3000, 0.07, 0.5, 0, 0],
   k: [330, 1500, 2300, 0.09, 0, 1700, 0.9],
   l: [380, 1250, 2700, 0.08, 0.6, 0, 0],
+  m: [280, 1000, 2200, 0.1, 0.32, 0, 0],
   n: [300, 1550, 2500, 0.09, 0.32, 0, 0],
   o: [500, 950, 2500, 0.15, 1, 0, 0],
+  p: [330, 850, 2300, 0.1, 0, 900, 0.7],
+  r: [450, 1400, 2300, 0.06, 0.45, 0, 0],
   s: [320, 1700, 2600, 0.17, 0, 6200, 0.8],
   t: [330, 1800, 2650, 0.08, 0, 4500, 0.9],
   u: [360, 850, 2350, 0.12, 0.9, 0, 0],
@@ -204,11 +208,13 @@ const SOUNDS: Readonly<Record<string, readonly [number, number, number, number, 
 };
 /** "You're never safe", sound by sound. */
 const NEVER_SAFE: Record<LocaleId, string> = { 'en-GB': 'jO nEv@ seif', 'pt-BR': 'vose nunka esta a salvu', es: 'nunka estas a salbo' };
+/** "Never sleep". */
+const NEVER_SLEEP: Record<LocaleId, string> = { 'en-GB': 'nEv@ sliip', 'pt-BR': 'nunka durma', es: 'nunka duermas' };
 
 /** Breath with no voice in it, through a mouth that moves from one sound to the next. */
 function whisper(ac: BaseAudioContext, words: string): AudioBuffer {
   const rate = ac.sampleRate;
-  const said = [...words].map((letter) => ({ sound: SOUNDS[letter]!, stop: 'kt'.includes(letter) }));
+  const said = [...words].map((letter) => ({ sound: SOUNDS[letter]!, stop: 'kpt'.includes(letter) }));
   const made = ac.createBuffer(1, Math.ceil((said.reduce((sum, { sound }) => sum + sound[3], 0) + 0.25) * rate), rate);
   const out = made.getChannelData(0);
   const hollow = (loud: number, wide: number): { loud: number; wide: number; one: number; two: number; gain: number; a: number; b: number } => ({ loud, wide, one: 0, two: 0, gain: 0, a: 0, b: 0 });
@@ -234,7 +240,7 @@ function whisper(ac: BaseAudioContext, words: string): AudioBuffer {
     const long = Math.floor(sound[3] * rate);
     for (let k = 0; k < long; k++, i++) {
       if (k % EVERY === 0) {
-        // A "k" or a "t" is shut first, and then goes off.
+        // A "k", a "p" or a "t" is shut first, and then goes off.
         const open = Number(!stop || k > long * 0.55);
         const aim = [sound[0], sound[1], sound[2], sound[4] * open, sound[6] * open];
         aim.forEach((value, n) => (now[n]! += (value - now[n]!) * (1 - Math.exp(-EVERY / (rate * (n < 3 ? 0.018 : stop ? 0.003 : 0.014))))));
@@ -275,8 +281,9 @@ export class HorrorAudio {
   private laughter: AudioBuffer | null = null;
   /** And the noise the man in the house makes. */
   private croaking: AudioBuffer | null = null;
-  /** What the last creature whispers. */
+  /** What the last creature whispers, and what it whispers after the second easy job. */
   private whispering: AudioBuffer | null = null;
+  private sleepless: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
 
@@ -292,7 +299,10 @@ export class HorrorAudio {
     this.scream ??= shriek(ac, 1.6);
     if (id === 'watching') this.laughter ??= laugh(ac, 2.4, 390);
     if (id === 'inside') this.croaking ??= croak(ac, 2.6);
-    if (id === 'unknown') this.whispering ??= whisper(ac, NEVER_SAFE[getLocale()]);
+    if (id === 'unknown') {
+      this.whispering ??= whisper(ac, NEVER_SAFE[getLocale()]);
+      this.sleepless ??= whisper(ac, NEVER_SLEEP[getLocale()]);
+    }
     this.untilCroak = 2;
     const out = (this.out = ac.createGain());
     out.gain.value = effectiveMasterGain();
@@ -442,8 +452,8 @@ export class HorrorAudio {
     this.hushed = Math.max(this.hushed, (this.ac?.currentTime ?? 0) + seconds);
   }
 
-  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. `throats` is how fast each of his voices is played. */
-  attack(delay: number, hold: number, throats: readonly number[] = [this.voice.deep]): void {
+  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. `throats` is how fast each of his voices is played, and `loud` how loud each is. */
+  attack(delay: number, hold: number, throats: readonly number[] = [this.voice.deep], loud = 0.5): void {
     const { ac, limit, scream } = this;
     if (!ac || !limit || !scream) return;
     this.untilShock = SHOCK_EVERY;
@@ -455,7 +465,7 @@ export class HorrorAudio {
     mouth.frequency.setValueAtTime(15000, at + hold);
     mouth.frequency.exponentialRampToValueAtTime(110, at + hold + 0.16);
     const level = ac.createGain();
-    level.gain.value = 0.5 / Math.sqrt(throats.length);
+    level.gain.value = loud;
     mouth.connect(level).connect(limit);
     for (const rate of throats) {
       const cry = ac.createBufferSource();
@@ -482,12 +492,13 @@ export class HorrorAudio {
     this.throat(this.croaking, side, volume, 0.86 + Math.random() * 0.2, 0, 420 + near * 6000);
   }
 
-  /** "You're never safe", in your ear, and again from the other side of you, lower down. */
-  whisper(): void {
+  /** "You're never safe", or "Never sleep", in your ear, and again from the other side of you, lower down. */
+  whisper(sleep = false): void {
+    const said = sleep ? this.sleepless : this.whispering;
     const side = Math.random() < 0.5 ? -0.7 : 0.7;
     this.hush(2.2);
-    this.throat(this.whispering, side, 0.85, 0.94, 0.15, 14000);
-    this.throat(this.whispering, -side, 0.16, 0.66, 0.75, 5000);
+    this.throat(said, side, 0.85, 0.94, 0.15, 14000);
+    this.throat(said, -side, 0.16, 0.66, 0.75, 5000);
   }
 
   /** The door of a closet. An old hinge sticks and slips just as his throat does, only faster. */
@@ -598,7 +609,7 @@ export class HorrorAudio {
   private byFace(): void {
     this.slam();
     this.hush(FACE.end);
-    this.attack(0, FACE.gone, [this.voice.deep, 0.5, 1.3]);
+    this.attack(0, FACE.gone, [this.voice.deep, 0.5, 1.3], 0.64);
   }
 
   /** In the dark, somebody comes up behind you, from one side and then from the other. */

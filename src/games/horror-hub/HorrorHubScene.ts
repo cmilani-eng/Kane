@@ -948,6 +948,10 @@ export class HorrorHubScene extends Phaser.Scene {
           audio?.whisper();
           this.say(t('horror.unknown.whisper'));
           break;
+        case 'sleep':
+          audio?.whisper(true);
+          this.say(t('horror.unknown.sleep'));
+          break;
         case 'spotted':
           audio?.shock(0.9);
           audio?.croak(side, 0.7, 1);

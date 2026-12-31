@@ -2091,6 +2091,7 @@ export const enGB = {
   'horror.chore.9': 'Rocking the cradle',
   'horror.inside.dark': 'Follow the arrow to a closet. The louder you are, the sooner he finds you!',
   'horror.unknown.whisper': 'You’re never safe…',
+  'horror.unknown.sleep': 'Never sleep…',
   'horror.chase.run': 'RUN! Swipe or use the arrows: left, right, and up to jump.',
   'horror.chase.hit': 'They are catching up!',
   'horror.chase.left': 'Door: {n} m',
