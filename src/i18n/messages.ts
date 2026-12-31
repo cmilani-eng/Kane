@@ -1623,7 +1623,7 @@ export const enGB = {
   'ragdoll.toast.firefighter': 'The firefighter washes hostile dummies away with a hose.',
   'ragdoll.toast.scientist': 'The scientist cures everyone nearby at once.',
   'ragdoll.toast.cowboy': 'The cowboy catches hostile dummies with a lasso and pulls them over.',
-  'ragdoll.toast.wrestler': 'The wrestler carries dummies on its shoulder, and throws the hostile ones!',
+  'ragdoll.toast.wrestler': 'The wrestler carries hostile dummies off on its shoulder, then throws them!',
   'ragdoll.toast.butcher': 'The Butcher has a big axe, twice the health of the rainbow boss and five times its strength!',
   'ragdoll.boss.pill': 'Warning',
   'ragdoll.boss.title': 'Big boss dummy',

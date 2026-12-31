@@ -36,7 +36,7 @@ import {
 } from './ragdollEntities';
 import { Eruption } from './ragdollEruption';
 import { Storm } from './ragdollStorm';
-import { fullHealth, isHero, roleOf, sizeOf } from './ragdollDummies';
+import { fullHealth, roleOf, sizeOf } from './ragdollDummies';
 import { CATEGORY, FIGURE_BOTTOM, FIGURE_TOP, buildFigure, tendJoints } from './ragdollFigure';
 import { ROCKET, applyFields } from './ragdollForces';
 import { fling, follow, newGrab, steer, type Grab } from './ragdollGrab';
@@ -292,9 +292,6 @@ export class RagdollWorld implements Room {
     const size = Math.max(1, Math.min(sizeOf(skin), (this.height - 16) / (FIGURE_TOP + FIGURE_BOTTOM)));
     const at = this.fit({ x, y }, 22 * size, 22 * size, 44 * size, 78 * size);
     const rig = buildFigure(this.M, at.x, at.y, size);
-    // Heroes walk past bystanders to get to where they are needed, so dummies do not collide with them.
-    const passes = isHero(skin);
-    if (passes) for (const body of rig.list) body.collisionFilter.mask &= ~CATEGORY.figure;
     const mass = rig.list.reduce((sum, body) => sum + body.mass, 0);
     const figure: FigureEntity = {
       kind: 'figure',
@@ -304,7 +301,6 @@ export class RagdollWorld implements Room {
       mass,
       health: fullHealth(role),
       full: fullHealth(role),
-      passes,
       swallowed: 0,
       hurtAt: -HEALTH.againMs,
       blow: 0,
