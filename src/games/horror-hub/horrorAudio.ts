@@ -115,22 +115,23 @@ function shriek(ac: BaseAudioContext, seconds: number): AudioBuffer {
   return made;
 }
 
-/** Somebody screams "AAAAH" with all they have: one wide open mouth, up there at once, and it shakes and tears. */
+/** A man screams "AAAAH" with all he has: one wide open mouth, and a throat so strained that every second push of it is weaker. */
 function aaah(ac: BaseAudioContext, seconds: number): AudioBuffer {
   const rate = ac.sampleRate;
   const made = ac.createBuffer(1, Math.ceil(seconds * rate), rate);
   const out = made.getChannelData(0);
-  const throat = mouth(rate, [[910, 0.985, 1], [1480, 0.985, 1], [2570, 0.975, 0.6], [3570, 0.965, 0.4]]);
-  let [turn, shake, last] = [0, 0, 0];
+  const throat = mouth(rate, [[950, 0.989, 1], [1400, 0.989, 1.3], [2550, 0.98, 0.2], [3450, 0.97, 0.14]]);
+  let [turn, shake, last, push] = [0, 0, 0, 1];
   for (let i = 0; i < out.length; i++) {
     const t = i / rate;
     shake += (Math.random() * 2 - 1 - shake) * 0.004;
-    const pitch = (636 + 179 * Math.min(1, t / 0.08) - 299 * Math.max(0, t / seconds - 0.6)) * (1 + 0.012 * Math.sin(t * 38) + 0.37 * shake);
-    turn = (turn + pitch / rate) % 1;
-    const torn = 0.4 + 0.6 * Math.abs(Math.sin(Math.PI * 79 * t + Math.sin(t * 23)));
+    const pitch = (200 + 130 * Math.min(1, t / 0.068) - 81 * Math.max(0, t / seconds - 0.6)) * (1 + 0.41 * shake);
+    turn += pitch / rate;
+    if (turn >= 1) [turn, push] = [turn - 1, push === 1 ? 0.55 : 1];
+    const torn = 0.85 + 0.15 * Math.abs(Math.sin(Math.PI * 38 * t + Math.sin(t * 23)));
+    const source = (1 - turn * 2) * push + (Math.random() * 2 - 1) * 0.4;
     // Without the low part of the voice, or it is a car horn.
-    const source = 1 - turn * 2;
-    out[i] = Math.tanh(throat((source - 0.98 * last) * 0.05) * torn * 8.6) * Math.min(1, t / 0.006) * Math.min(1, (seconds - t) / 0.05);
+    out[i] = Math.tanh(throat((source - 0.98 * last) * 0.05) * torn * 10.8) * Math.min(1, t / 0.006) * Math.min(1, (seconds - t) / 0.05);
     last = source;
   }
   return made;
@@ -551,8 +552,8 @@ export class HorrorAudio {
     this.hushed = Math.max(this.hushed, (this.ac?.currentTime ?? 0) + seconds);
   }
 
-  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. `throat` is how fast his voice is played. */
-  attack(delay: number, hold: number, throat = this.voice.deep, loud = 0.3): void {
+  /** He screams in your face, `delay` seconds from now and for `hold` seconds. Then his mouth closes on you, and it is quiet. */
+  attack(delay: number, hold: number, loud = 0.3): void {
     const { ac, limit } = this;
     const scream = this.voice === VOICE.unknown ? this.aaah : this.scream;
     if (!ac || !limit || !scream) return;
@@ -571,7 +572,7 @@ export class HorrorAudio {
     mouth.connect(level).connect(limit);
     const cry = ac.createBufferSource();
     cry.buffer = scream;
-    cry.playbackRate.value = throat;
+    cry.playbackRate.value = this.voice.deep;
     // Out of breath, it screams again.
     cry.loop = true;
     cry.connect(mouth);
@@ -724,7 +725,7 @@ export class HorrorAudio {
   private byFace(): void {
     this.slam();
     this.hush(FACE.end);
-    this.attack(0, FACE.gone, 1, 0.5);
+    this.attack(0, FACE.gone, 0.5);
   }
 
   /** In the dark, somebody comes up behind you, from one side and then from the other. */
