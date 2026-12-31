@@ -30,7 +30,16 @@ import { ABILITY, UPGRADES } from './chessUpgrades';
 export const PIECE_VALUE: readonly number[] = [0, 100, 320, 330, 500, 900, 0];
 
 /** What a power-up in hand is worth, so it is only spent for something better. Only for Power-Up games: see `evaluate`. */
-const HELD_VALUE: Readonly<Record<OrbPower, number>> = { shield: 45, freeze: 60, double: 160, teleport: 90 };
+const HELD_VALUE: Readonly<Record<OrbPower, number>> = {
+  shield: 45,
+  freeze: 60,
+  double: 160,
+  teleport: 90,
+  bomb: 120,
+  clone: 200,
+  shrink: 250,
+  swap: 40,
+};
 
 const PASSED_BONUS: readonly number[] = [0, 5, 10, 20, 40, 70, 110, 0];
 const ADVANCE_BONUS: readonly number[] = [0, 0, 4, 10, 18, 32, 55, 0];

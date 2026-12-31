@@ -519,6 +519,7 @@ export function applyAction(pos: Position, action: Action): Position {
     }
     next.halfmove = 0;
     changeHeld(next, side, kind, -1);
+    if (kind === 'clone') collect(next, cloneSquare(pos, target), side);
   }
   return endTurn(next);
 }
@@ -672,8 +673,8 @@ export function isDeadMaterial(pos: Position, powerUps = false): boolean {
     if (pos.upgrades[colorOf(piece)] & (ATTACK_UPGRADES[type] ?? 0)) return false;
     minors.push({ type, shade: (fileOf(square) + rankOf(square)) % 2 });
   }
-  // A Clone turns one knight or bishop into two.
-  const clones = pos.held[0].clone + pos.held[1].clone > 0;
+  // A Clone, held or still to be collected, turns one knight or bishop into two.
+  const clones = pos.held[0].clone + pos.held[1].clone > 0 || Object.values(pos.pickups).includes('clone');
   if (minors.length === 0 || (minors.length === 1 && !clones)) return true;
   // A Teleport can move a bishop to the other square colour, so keep playing with power-ups.
   if (powerUps || clones || pos.held[0].teleport > 0 || pos.held[1].teleport > 0) return false;
