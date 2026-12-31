@@ -5,10 +5,13 @@
  * Tested by: faces.test.ts
  */
 export interface Face {
+  uid: string;
   me: boolean;
   /** Empty when there is no name fit to show. */
   name: string;
   online: boolean;
+  avatar: string;
+  /** The avatar, drawn already: the picker does not load the code that draws one. */
   picture: HTMLCanvasElement;
 }
 

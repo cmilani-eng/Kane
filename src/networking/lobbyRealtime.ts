@@ -18,7 +18,7 @@ import {
 
 export type JoinResult =
   | { ok: true; lobby: LobbyRecord }
-  | { ok: false; reason: JoinReject | 'failed' };
+  | { ok: false; reason: JoinReject | 'gone' | 'failed' };
 
 export function createRealtimeLobbies(db: Database) {
   const at = (code: string) => ref(db, `lobbies/${code}`);
@@ -43,7 +43,9 @@ export function createRealtimeLobbies(db: Database) {
         // An empty local cache is not proof the lobby is gone. Writing null lets the
         // server answer with the real value and retry; a real miss commits null.
         return current === null ? null : undefined;
-      });
+      }).catch((error: unknown) => error as Error);
+      // The rules show a closed or full lobby to its own players only, so it is a refusal, not a record.
+      if (result instanceof Error) return { ok: false, reason: /permission/i.test(result.message) ? 'gone' : 'failed' };
       if (result.committed) {
         const lobby = result.snapshot.val() as LobbyRecord | null;
         return lobby ? { ok: true, lobby } : { ok: false, reason: 'missing' };

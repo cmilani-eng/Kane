@@ -31,6 +31,8 @@ export interface GameManifest {
   readonly status: 'live' | 'experimental';
   /** True when the game needs a tablet or computer; its card cannot start on a phone. */
   readonly bigScreenOnly?: boolean;
+  /** True when two players meet in this game's lobby. Its first scene must open the lobby for a `?join=<code>`. */
+  readonly friendLobby?: boolean;
   /** Card picture: a file under `public/`, relative to the site root (e.g. `covers/kane.webp`). */
   readonly cover?: string;
   /** Phaser scene key to start (the game's first scene). */
@@ -53,6 +55,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     edge: '#a8791a',
     status: 'live',
     bigScreenOnly: true,
+    friendLobby: true,
     cover: 'covers/kane.webp',
     sceneKey: 'KaneBoot',
     dynamicImport: () => import('./kane/index.ts'),

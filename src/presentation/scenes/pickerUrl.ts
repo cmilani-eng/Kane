@@ -1,10 +1,11 @@
 /**
- * Keep the address bar honest after the picker has consumed `?game=`.
- * First load still auto-starts; refresh after ← Games no longer re-enters.
+ * Keep the address bar honest after `?game=` (the picker) or `?join=` (Kane's menu) has been used.
+ * First load still acts on it; a refresh later does not do it again.
  */
 
-/** Drop the `game` query param without reloading. Hash and other params stay. */
-export function clearGameSearchParam(
+/** Drop one query param without reloading. Hash and other params stay. */
+export function clearSearchParam(
+  name: string,
   href: string = typeof window === 'undefined' ? 'http://local/' : window.location.href,
   replace: (url: string) => void = (url) => {
     if (typeof history !== 'undefined' && typeof window !== 'undefined') {
@@ -13,8 +14,8 @@ export function clearGameSearchParam(
   },
 ): string {
   const url = new URL(href, 'http://local/');
-  if (!url.searchParams.has('game')) return url.pathname + url.search + url.hash;
-  url.searchParams.delete('game');
+  if (!url.searchParams.has(name)) return url.pathname + url.search + url.hash;
+  url.searchParams.delete(name);
   const next = `${url.pathname}${url.search}${url.hash}`;
   replace(next);
   return next;
