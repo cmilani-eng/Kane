@@ -20,19 +20,23 @@ import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
 import { pressedClick } from '../../presentation/ui/pressedClick';
 import { reportPlay } from '../../scoreboard/scoreboard';
-import { WEAPON_ICONS, WEAPON_NAMES, openLobby, shownName, type Lobby } from './showdownLobby';
+import { MAP_ICONS, MAP_NAMES, MAP_PERKS, SIDE_ICONS, WEAPON_ICONS, WEAPON_NAMES, openLobby, shownName, sideLabel, type Lobby } from './showdownLobby';
 import { hostRoom, joinRoom, takePendingRoom, type RoomSession } from './showdownNet';
 import {
   ARENA,
   BODY,
   KILLS_TO_WIN,
   MODE_IDS,
-  WALLS,
+  MAPS,
+  MAP_IDS,
+  SIDE_IDS,
+  sees,
+  type MapId,
+  type SideId,
   WEAPONS,
   WEAPON_IDS,
   applyFire,
   botInput,
-  clearLine,
   heardFrom,
   createBot,
   createWorld,
@@ -58,6 +62,8 @@ import { playBoom, playShot } from './showdownSounds';
 import { BOOM_TIME, FX_TIME, NAME_HEIGHT, ShowdownWorld3d, TEAM_COLORS, type Fx } from './showdownWorld3d';
 
 const TICK = 1 / 60;
+/** S let go sooner than this was a tap: a slide. Held longer, it was a run. */
+const SLIDE_TAP_MS = 220;
 /** After a long stall (a background tab), catch up at most this many steps instead of spiralling. */
 const MAX_STEPS_PER_FRAME = 6;
 /** How often this player's place is sent to the others, in seconds. */
@@ -84,6 +90,8 @@ export class ShowdownScene extends Phaser.Scene {
   private phase: Phase = 'menu';
   private weapon: WeaponId = 'sword';
   private mode: ModeId = '1v1';
+  private map: MapId = 'arena';
+  private side: SideId = 'grenade';
   private world: World | null = null;
   private world3d: ShowdownWorld3d | null = null;
   private myId = 'me';
@@ -107,6 +115,10 @@ export class ShowdownScene extends Phaser.Scene {
   private lastShotSound = 0;
   private aim = 0;
   private firing = false;
+  /** Asked for since the last step: a tap of S or of the thumb's buttons. */
+  private slideAsked = false;
+  private tossAsked = false;
+  private jumpAsked = false;
   /** The sniper's scope: asked for (right mouse button held, or the thumb's scope button), and in use right now. */
   private scoped = false;
   private zoomed = false;
@@ -173,7 +185,15 @@ export class ShowdownScene extends Phaser.Scene {
     this.input.manager.events.on('pointerlockchange', this.onLockChange, this);
     const keyboard = this.input.keyboard;
     keyboard?.on('keydown', this.onKeyDown, this);
-    this.keys = keyboard ? ['A', 'D', 'W', 'S', 'LEFT', 'RIGHT', 'UP', 'DOWN', 'SPACE', 'SHIFT'].map((key) => keyboard.addKey(key)) : [];
+    this.keys = keyboard ? ['A', 'D', 'W', 'S', 'LEFT', 'RIGHT', 'UP', 'DOWN', 'SPACE', 'SHIFT', 'J', 'F'].map((key) => keyboard.addKey(key)) : [];
+    // S held is running; S tapped is a slide.
+    // One press, one throw: a key held down would empty the pocket.
+    this.keys[11]?.on('down', () => {
+      if (this.phase === 'playing') this.tossAsked = true;
+    });
+    this.keys[3]?.on('up', (key: Phaser.Input.Keyboard.Key) => {
+      if (key.duration < SLIDE_TAP_MS && this.phase === 'playing') this.slideAsked = true;
+    });
     this.unbindBlur = bindClearKeysOnBlur(this.game, () => this.keys, () => this.letGo());
     this.scale.on('resize', this.layout, this);
 
@@ -207,7 +227,7 @@ export class ShowdownScene extends Phaser.Scene {
 
   private letGo(): void {
     this.moveStick = this.look = null;
-    this.firing = this.scoped = false;
+    this.firing = this.scoped = this.slideAsked = this.jumpAsked = this.tossAsked = false;
   }
 
   private readonly layout = (): void => {
@@ -265,7 +285,7 @@ export class ShowdownScene extends Phaser.Scene {
     const { width: vw, height: vh } = this.scale;
     const wide = vw >= 620;
     const width = Math.min(vw - 20, 760);
-    const h = Math.max(30, Math.min(50, vh / (wide ? 10 : 13.5)));
+    const h = Math.max(30, Math.min(50, vh / (wide ? 12 : 16)));
     const gap = 8;
     const line = (size: number, color: string, y: number, words: string): Text => {
       const text = this.text(size, color).setOrigin(0.5, 0).setPosition(vw / 2, y).setWordWrapWidth(width).setText(words);
@@ -285,7 +305,13 @@ export class ShowdownScene extends Phaser.Scene {
     keys(y, WEAPON_IDS.map((id) => `${WEAPON_ICONS[id]}\n${t(WEAPON_NAMES[id])}`), WEAPON_IDS.indexOf(this.weapon), (i) => this.pick(WEAPON_IDS[i]!));
     y += h / 2 + 6;
     y += line(13, '#baf7c0', y, `👍 ${t(GOOD[this.weapon])}`).height;
-    y += line(13, '#ffc2c7', y, `👎 ${t(BAD[this.weapon])}`).height + h / 2 + 8;
+    y += line(13, '#ffc2c7', y, `👎 ${t(BAD[this.weapon])}`).height + h / 2 + 6;
+    // What to throw with the other hand.
+    keys(y, SIDE_IDS.map((id) => sideLabel(id, wide ? ' ' : '\n')), SIDE_IDS.indexOf(this.side), (i) => {
+      this.side = SIDE_IDS[i]!;
+      this.buildMenu();
+    });
+    y += h + gap;
     const pickMode = (from: number) => (i: number): void => {
       this.mode = MODE_IDS[from + i]!;
       this.buildMenu();
@@ -298,7 +324,13 @@ export class ShowdownScene extends Phaser.Scene {
       y += h + gap;
       keys(y, MODE_IDS.slice(4), at - 4, pickMode(4));
     }
-    y += h + gap + 4;
+    y += h + gap;
+    keys(y, MAP_IDS.map((id) => `${MAP_ICONS[id]}\n${t(MAP_NAMES[id])}`), MAP_IDS.indexOf(this.map), (i) => {
+      this.map = MAP_IDS[i]!;
+      this.buildMenu();
+    });
+    y += h / 2 + 4;
+    y += line(12, '#ffe28a', y, `✨ ${t(MAP_PERKS[this.map])}`).height + h / 2 + 6;
     const actions: readonly [string, () => void][] = [
       [`🤖 ${t('showdown.practice')}`, () => this.startPractice()],
       [`👥 ${t('showdown.friends')}`, () => void this.enter(null)],
@@ -337,14 +369,15 @@ export class ShowdownScene extends Phaser.Scene {
     let latest: Room | null | undefined;
     try {
       if (!code) {
-        code = await hostRoom(this.mode);
+        code = await hostRoom(this.mode, this.map);
         takePendingRoom(); // it is opened right here
       }
+      const side = this.side;
       const session = await joinRoom(code, this.weapon, {
         room: (room) => (this.session ? this.onRoom(room) : void (latest = room)),
         state: (uid, text) => this.onState(uid, text),
         fire: (uid, text) => this.onFire(uid, text),
-      });
+      }, side);
       if (typeof session === 'string') return this.sorry(t(`lobby.reason.${session}`));
       if (run !== this.run) return session.leave(); // the game was closed meanwhile
       this.session = session;
@@ -400,7 +433,7 @@ export class ShowdownScene extends Phaser.Scene {
     }
     this.room = room;
     const mine = room.p[session.uid];
-    if (mine) this.weapon = mine.w;
+    if (mine) [this.weapon, this.side] = [mine.w, mine.s];
     if (this.world) {
       for (const fighter of this.world.fighters) {
         if (room.p[fighter.id] || fighter.gone) continue;
@@ -414,7 +447,7 @@ export class ShowdownScene extends Phaser.Scene {
       // By id, so every browser puts the same fighter in the same place.
       const seats = Object.entries(room.p).sort(([a], [b]) => (a < b ? -1 : 1));
       for (const [uid, seat] of seats) this.names.set(uid, shownName(seat.n));
-      this.startMatch(seats.map(([id, seat]): Seat => ({ id, team: seat.t, weapon: seat.w })), session.uid, [session.uid]);
+      this.startMatch(seats.map(([id, seat]): Seat => ({ id, team: seat.t, weapon: seat.w, side: seat.s })), session.uid, [session.uid], room.map);
     } else if (room.state === 'lobby' && this.phase !== 'lobby') {
       this.openRoom();
     }
@@ -429,6 +462,7 @@ export class ShowdownScene extends Phaser.Scene {
     if (fighter.hp <= 0 && state.hp > 0) Object.assign(fighter, { x: state.x, y: state.y });
     this.targets.set(uid, state);
     fighter.aim = state.aim;
+    fighter.z = state.z;
     fighter.hp = Math.min(state.hp, fighter.maxHp);
     fighter.deaths = Math.max(fighter.deaths, state.deaths);
   }
@@ -437,7 +471,7 @@ export class ShowdownScene extends Phaser.Scene {
     const fire = unpackFire(uid, text);
     const shooter = this.world?.fighters.find((f) => f.id === uid);
     // This player's own shots are flying already; nobody shoots with a weapon they do not hold.
-    if (!this.world || !fire || uid === this.myId || shooter?.weapon !== fire.weapon) return;
+    if (!this.world || !fire || uid === this.myId || (shooter?.weapon !== fire.weapon && shooter?.side !== fire.weapon)) return;
     const events: ShowdownEvent[] = [{ kind: 'fire', fire }];
     applyFire(this.world, fire, this.owned, events);
     for (const event of events) this.react(event, false);
@@ -446,18 +480,18 @@ export class ShowdownScene extends Phaser.Scene {
   // ---------------------------------------------------------------- a match
 
   private startPractice(): void {
-    const seats = practiceSeats(this.mode, this.weapon, Math.random);
+    const seats = practiceSeats(this.mode, this.weapon, Math.random, this.side);
     this.names = new Map(seats.map(({ id }, i) => [id, id === 'me' ? t('lobby.you') : `🤖 ${i}`]));
     this.bots = new Map(seats.filter(({ id }) => id !== 'me').map(({ id }) => [id, createBot(Math.random)]));
-    this.startMatch(seats, 'me', seats.map(({ id }) => id));
+    this.startMatch(seats, 'me', seats.map(({ id }) => id), this.map);
   }
 
-  private startMatch(seats: readonly Seat[], me: string, owned: readonly string[]): void {
+  private startMatch(seats: readonly Seat[], me: string, owned: readonly string[], map: MapId): void {
     this.closePanel();
     this.clearMatch();
     this.menu?.destroy();
     this.menu = null;
-    this.world = createWorld(seats);
+    this.world = createWorld(seats, map);
     this.myId = me;
     this.owned = new Set(owned);
     if (this.session) this.bots = new Map();
@@ -484,17 +518,24 @@ export class ShowdownScene extends Phaser.Scene {
   private readInput(): Input {
     const down = (i: number): number => (this.keys[i]?.isDown ? 1 : 0);
     const stick = this.moveStick;
-    const ahead = stick ? -stick.dy / 44 : Math.max(down(2), down(6)) - Math.max(down(3), down(7));
+    const ahead = stick ? -stick.dy / 44 : Math.max(down(2), down(6)) - down(7);
     const right = stick ? stick.dx / 44 : down(1) - down(0);
     const aim = this.aim + (down(5) - down(4)) * KEY_TURN * TICK;
     // Kept between minus and plus half a turn, however long the player spins.
     this.aim = Math.atan2(Math.sin(aim), Math.cos(aim));
-    return {
+    const input: Input = {
       x: Math.cos(this.aim) * ahead - Math.sin(this.aim) * right,
       y: Math.sin(this.aim) * ahead + Math.cos(this.aim) * right,
       aim: this.aim,
       fire: this.firing || this.look?.fire === true || down(8) === 1,
+      // The thumb runs by pushing the stick right out to its rim.
+      sprint: stick ? Math.hypot(stick.dx, stick.dy) > 42 : down(3) === 1,
+      jump: down(10) === 1 || this.jumpAsked,
+      slide: this.slideAsked,
+      toss: this.tossAsked,
     };
+    this.jumpAsked = this.slideAsked = this.tossAsked = false;
+    return input;
   }
 
   update(_time: number, delta: number): void {
@@ -554,7 +595,8 @@ export class ShowdownScene extends Phaser.Scene {
         this.lastShotSound = this.time.now;
       }
       const { near, pan } = this.hears(fire.x, fire.y);
-      playShot(fire.weapon, near, pan);
+      // A throw is an arm through the air, like the swing of a sword.
+      playShot(fire.weapon in WEAPONS ? (fire.weapon as WeaponId) : 'sword', near, pan);
     } else if (event.kind === 'boom') {
       this.fx.push({ kind: 'boom', x: event.x, y: event.y, r: event.r, a: 0, age: 0 });
       this.world3d?.scorch(event.x, event.y, event.r);
@@ -562,7 +604,7 @@ export class ShowdownScene extends Phaser.Scene {
       playBoom(near, pan);
     } else if (event.kind === 'hit') {
       this.fx.push({ kind: 'hit', x: event.x, y: event.y, r: 16, a: 0, age: 0 });
-    } else {
+    } else if (event.kind === 'out') {
       playSfx('alert');
       // The others learn of a knock-out at once, not at the next tenth of a second.
       this.sendIn = 0;
@@ -572,6 +614,19 @@ export class ShowdownScene extends Phaser.Scene {
   /** Where the right thumb shoots from. */
   private fireSpot(): { x: number; y: number; r: number } {
     return { x: this.scale.width - 78, y: this.scale.height - 104, r: 42 };
+  }
+
+  /** The thumb's buttons for a jump and a slide, beside the fire button. */
+  private jumpSpot(): { x: number; y: number; r: number } {
+    return { x: this.scale.width - 172, y: this.scale.height - 70, r: 30 };
+  }
+
+  private slideSpot(): { x: number; y: number; r: number } {
+    return { x: this.scale.width - 166, y: this.scale.height - 146, r: 26 };
+  }
+
+  private tossSpot(): { x: number; y: number; r: number } {
+    return { x: this.scale.width - 148, y: this.scale.height - 218, r: 26 };
   }
 
   /** Where the right thumb puts the sniper's scope to the eye, and takes it away again. */
@@ -620,8 +675,8 @@ export class ShowdownScene extends Phaser.Scene {
     // A name and a health bar over everybody in sight.
     for (const [i, fighter] of world.fighters.entries()) {
       const label = this.labels[i];
-      const seen = fighter !== me && fighter.hp > 0 && clearLine(me.x, me.y, fighter.x, fighter.y);
-      const at = seen ? world3d.project(fighter.x, fighter.y, NAME_HEIGHT, vw, vh) : null;
+      const seen = fighter !== me && fighter.hp > 0 && sees(world, me.x, me.y, fighter.x, fighter.y);
+      const at = seen ? world3d.project(fighter.x, fighter.y, NAME_HEIGHT + fighter.z, vw, vh) : null;
       label?.setVisible(at !== null);
       if (!at) continue;
       label?.setPosition(at.x, at.y - 9);
@@ -650,19 +705,22 @@ export class ShowdownScene extends Phaser.Scene {
     const bar = Math.min(260, vw * 0.5);
     g.fillStyle(0x0b1225, 0.7).fillRoundedRect(vw / 2 - bar / 2, vh - 54, bar, 14, 5);
     if (me.hp > 0) g.fillStyle(me.safe > 0 ? 0xffe28a : 0x6dff8f, 1).fillRoundedRect(vw / 2 - bar / 2, vh - 54, (bar * me.hp) / me.maxHp, 14, 5);
-    this.health?.setText(`${WEAPON_ICONS[me.weapon]} ${Math.ceil(me.hp)}`);
+    this.health?.setText(`${WEAPON_ICONS[me.weapon]} ${Math.ceil(me.hp)}   ${SIDE_ICONS[me.side]} ×${me.sides}`);
 
-    // The arena from above, small, in the corner: walls, everybody still standing, and which way this player looks.
-    const k = Math.min(150, vw * 0.3) / ARENA.w;
-    const [mx, my] = [12, 54];
-    g.fillStyle(0x0b1225, 0.55).fillRect(mx, my, ARENA.w * k, ARENA.h * k);
-    g.fillStyle(0xc9d6e2, 0.8);
-    for (const wall of WALLS) g.fillRect(mx + wall.x * k, my + wall.y * k, wall.w * k, wall.h * k);
-    for (const fighter of world.fighters) {
-      if (fighter.hp <= 0) continue;
-      g.fillStyle(fighter === me ? 0xffffff : TEAM_COLORS[fighter.team], 1).fillCircle(mx + fighter.x * k, my + fighter.y * k, fighter === me ? 4 : 3);
+    // The map from above, small, in the corner: walls, everybody still standing, and which way this player looks.
+    // Not in the backrooms: nobody has a map of those.
+    if (MAPS[world.map].radar) {
+      const k = Math.min(150, vw * 0.3) / ARENA.w;
+      const [mx, my] = [12, 54];
+      g.fillStyle(0x0b1225, 0.55).fillRect(mx, my, ARENA.w * k, ARENA.h * k);
+      g.fillStyle(0xc9d6e2, 0.8);
+      for (const wall of MAPS[world.map].walls) g.fillRect(mx + wall.x * k, my + wall.y * k, wall.w * k, wall.h * k);
+      for (const fighter of world.fighters) {
+        if (fighter.hp <= 0) continue;
+        g.fillStyle(fighter === me ? 0xffffff : TEAM_COLORS[fighter.team], 1).fillCircle(mx + fighter.x * k, my + fighter.y * k, fighter === me ? 4 : 3);
+      }
+      g.lineStyle(2, 0xffffff, 1).lineBetween(mx + me.x * k, my + me.y * k, mx + (me.x + Math.cos(this.aim) * 90) * k, my + (me.y + Math.sin(this.aim) * 90) * k);
     }
-    g.lineStyle(2, 0xffffff, 1).lineBetween(mx + me.x * k, my + me.y * k, mx + (me.x + Math.cos(this.aim) * 90) * k, my + (me.y + Math.sin(this.aim) * 90) * k);
 
     if (this.touch && this.phase === 'playing') {
       const spot = this.fireSpot();
@@ -676,6 +734,16 @@ export class ShowdownScene extends Phaser.Scene {
         g.lineBetween(scope.x - 14, scope.y, scope.x + 14, scope.y).lineBetween(scope.x, scope.y - 14, scope.x, scope.y + 14);
         g.fillStyle(0xff1e1e, 1).fillCircle(scope.x, scope.y, 3);
       }
+      // Jump: an arrow up. Slide: an arrow down and along.
+      const [jump, slide, toss] = [this.jumpSpot(), this.slideSpot(), this.tossSpot()];
+      // Throw: a ball, while there is one left.
+      g.fillStyle(0xffb04a, me.sides > 0 ? 0.9 : 0.25).fillCircle(toss.x, toss.y, 9);
+      for (const spot of [jump, slide, toss]) {
+        g.fillStyle(0x0b1225, 0.5).fillCircle(spot.x, spot.y, spot.r);
+        g.lineStyle(3, 0xffffff, 0.6).strokeCircle(spot.x, spot.y, spot.r);
+      }
+      g.fillStyle(0xffffff, 0.85).fillTriangle(jump.x, jump.y - 14, jump.x - 13, jump.y + 8, jump.x + 13, jump.y + 8);
+      g.lineStyle(4, 0xffffff, 0.85).lineBetween(slide.x - 12, slide.y - 8, slide.x, slide.y + 6).lineBetween(slide.x, slide.y + 6, slide.x + 13, slide.y + 6);
       const stick = this.moveStick;
       if (stick) {
         g.lineStyle(3, 0xffffff, 0.35).strokeCircle(stick.ox, stick.oy, 44);
@@ -755,8 +823,12 @@ export class ShowdownScene extends Phaser.Scene {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (this.phase === 'menu' && !this.panel) {
       const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+      const turn = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
       if (step) this.pick(WEAPON_IDS[(WEAPON_IDS.indexOf(this.weapon) + step + WEAPON_IDS.length) % WEAPON_IDS.length]!);
-      else if (event.key === 'Enter') this.startPractice();
+      else if (turn) {
+        this.map = MAP_IDS[(MAP_IDS.indexOf(this.map) + turn + MAP_IDS.length) % MAP_IDS.length]!;
+        this.buildMenu();
+      } else if (event.key === 'Enter') this.startPractice();
     } else if (event.key === 'Escape') {
       if (this.phase === 'playing') this.pause();
       else this.resume();
@@ -768,12 +840,19 @@ export class ShowdownScene extends Phaser.Scene {
     // A press on a real button (the "← Games" pill, pause, a panel key) is that button's.
     if (this.phase !== 'playing' || over.length > 0) return;
     const scope = this.scopeSpot();
+    const near = (spot: { x: number; y: number; r: number }): boolean => Math.hypot(pointer.x - spot.x, pointer.y - spot.y) < spot.r * 1.25;
     if (!pointer.wasTouch) {
       if (pointer.button === 2) this.scoped = true;
       else this.firing = true;
       this.lockMouse();
     } else if (this.sniper && Math.hypot(pointer.x - scope.x, pointer.y - scope.y) < scope.r * 1.4) {
       this.scoped = !this.scoped;
+    } else if (near(this.jumpSpot())) {
+      this.jumpAsked = true;
+    } else if (near(this.slideSpot())) {
+      this.slideAsked = true;
+    } else if (near(this.tossSpot())) {
+      this.tossAsked = true;
     } else if (pointer.x < this.scale.width / 2) {
       // The left thumb walks; the right one looks round, and shoots from the fire button.
       this.moveStick ??= { id: pointer.id, ox: pointer.x, oy: pointer.y, dx: 0, dy: 0 };

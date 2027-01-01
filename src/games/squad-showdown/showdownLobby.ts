@@ -1,6 +1,6 @@
 /**
  * Squad Showdown — the room where friends meet before a match: the code and link to share, the
- * team sizes (the host's choice), who is on which team, friends to invite, and the host's start key.
+ * team sizes and the map (the host's choices), who is on which team, friends to invite, and the host's start key.
  * Closing the sheet leaves the room.
  *
  * Called by: ShowdownScene.ts
@@ -19,7 +19,7 @@ import {
 import { getFaces } from '../../social/faces';
 import { cleanName, sendInvite } from '../../social/social';
 import type { RoomSession } from './showdownNet';
-import { MODE_IDS, WEAPON_IDS, teamSizes, teamsFit, type Room, type Team, type WeaponId } from './showdownRules';
+import { MAP_IDS, MODE_IDS, SIDES, SIDE_IDS, WEAPON_IDS, teamSizes, teamsFit, type MapId, type Room, type SideId, type Team, type WeaponId } from './showdownRules';
 
 export const GAME_ID = 'squad-showdown';
 export const WEAPON_ICONS: Record<WeaponId, string> = { sword: '⚔️', sniper: '🎯', slingshot: '🪨', rpg: '🚀', minigun: '💥' };
@@ -29,6 +29,26 @@ export const WEAPON_NAMES: Record<WeaponId, MessageKey> = {
   slingshot: 'showdown.weapon.slingshot',
   rpg: 'showdown.weapon.rpg',
   minigun: 'showdown.weapon.minigun',
+};
+export const SIDE_ICONS: Record<SideId, string> = { grenade: '💣', smoke: '💨', katana: '🗡️' };
+export const SIDE_NAMES: Record<SideId, MessageKey> = { grenade: 'showdown.side.grenade', smoke: 'showdown.side.smoke', katana: 'showdown.side.katana' };
+/** A side weapon as a key shows it: its picture, its name, and how many there are of it. */
+export const sideLabel = (side: SideId, gap = ' '): string => `${SIDE_ICONS[side]}${gap}${t(SIDE_NAMES[side])} ×${SIDES[side].count}`;
+export const MAP_ICONS: Record<MapId, string> = { arena: '🏟️', backrooms: '🚪', ship: '🚢', skyscraper: '🏙️', castle: '🏰' };
+export const MAP_NAMES: Record<MapId, MessageKey> = {
+  arena: 'showdown.map.arena',
+  backrooms: 'showdown.map.backrooms',
+  ship: 'showdown.map.ship',
+  skyscraper: 'showdown.map.skyscraper',
+  castle: 'showdown.map.castle',
+};
+/** What is different on each map, in a line. */
+export const MAP_PERKS: Record<MapId, MessageKey> = {
+  arena: 'showdown.perk.arena',
+  backrooms: 'showdown.perk.backrooms',
+  ship: 'showdown.perk.ship',
+  skyscraper: 'showdown.perk.skyscraper',
+  castle: 'showdown.perk.castle',
 };
 /** A name another player typed, made fit to show. */
 export const shownName = (name: string): string => cleanName(name) || t('social.noName');
@@ -129,12 +149,17 @@ export function openLobby(session: RoomSession, onLeave: () => void): Lobby {
       ),
       el('h3', SHEET_HEADING, t(host ? 'showdown.teams' : 'showdown.lobby.hostPicks')),
       row(...MODE_IDS.map((mode) => pick(mode, mode === room.mode, host && room.state === 'lobby', () => session.setMeta({ mode })))),
+      el('h3', SHEET_HEADING, t(host ? 'showdown.map' : 'showdown.lobby.hostMap')),
+      row(...MAP_IDS.map((map) => pick(`${MAP_ICONS[map]} ${t(MAP_NAMES[map])}`, map === room.map, host && room.state === 'lobby', () => session.setMeta({ map })))),
+      el('p', `${SHEET_NOTE} mt-1`, `✨ ${t(MAP_PERKS[room.map])}`),
       el('h3', SHEET_HEADING, t('showdown.pickWeapon')),
       row(
         ...WEAPON_IDS.map((w) =>
           pick(`${WEAPON_ICONS[w]} ${t(WEAPON_NAMES[w])}`, w === me.w, true, () => session.setMe({ ...me, w })),
         ),
       ),
+      el('h3', SHEET_HEADING, t('showdown.side')),
+      row(...SIDE_IDS.map((s) => pick(sideLabel(s), s === me.s, true, () => session.setMe({ ...me, s })))),
       el('div', 'h-4'),
       row(...teams),
       row(
