@@ -4,8 +4,9 @@
  * (drawn on a 2D canvas and shown here as a texture), saved progress in skateStore.ts, and the
  * menu / level / shop / game-over boxes are the shared game panels. This file only wires them
  * together: input, a fixed 60 Hz step so the game plays the same on any screen, the HUD (with
- * Extreme's taunts, from skateTaunts.ts) and the phases. The difficulty levels themselves are in
- * skateLevels.ts.
+ * taunts, from skateTaunts.ts) and the phases. The difficulty levels themselves are in
+ * skateLevels.ts. The devil's part of a Hard or Extreme run (skateDevil.ts) is in the rules and the
+ * artwork; all this file adds for it is turning the picture upside down after the mines.
  *
  * Called by: src/games/skate-rush/index.ts (registry), src/main.ts
  */
@@ -23,10 +24,10 @@ import {
   TICK,
   VIEW_H,
   VIEW_W,
-  WORLDS,
   createRun,
   jump,
   stepRun,
+  worldOf,
   type BoardId,
   type Run,
   type RunEvent,
@@ -34,7 +35,7 @@ import {
   type World,
 } from './skateRules';
 import { LEVEL_IDS, type LevelId } from './skateLevels';
-import { TAUNT_KEYS, tauntFor } from './skateTaunts';
+import { DEVIL_INTRO_KEY, TAUNT_KEYS, tauntFor } from './skateTaunts';
 import { emptyProgress, finishRun, loadProgress, purchase, saveProgress, type Progress } from './skateStore';
 import { reportPlay, reportScore } from '../../scoreboard/scoreboard';
 
@@ -75,6 +76,7 @@ const WORLD_KEYS: Record<World['id'], MessageKey> = {
   desert: 'skate.world.desert',
   jungle: 'skate.world.jungle',
   space: 'skate.world.space',
+  mines: 'skate.world.mines',
 };
 
 type Phase = 'menu' | 'levels' | 'shop' | 'playing' | 'over';
@@ -291,19 +293,24 @@ export class SkateRushScene extends Phaser.Scene {
   private playEventSounds(events: RunEvent[]): void {
     for (const event of events) {
       if (event === 'coin') playSfx('gather');
-      else if (event === 'power') playSfx('ability');
-      else if (event === 'shield-hit') playSfx('alert');
+      else if (event === 'power' || event === 'devil-gone') playSfx('ability');
+      else if (event === 'shield-hit' || event === 'devil') playSfx('alert');
       else playSfx('defeat');
     }
   }
 
   private render(run: Run): void {
     if (!this.ctx2d) return;
-    drawFrame(this.ctx2d, run, this.skater);
+    const taunt = tauntFor(run, this.firstTaunt);
+    // The devil's opening line goes in a speech bubble beside him, in the picture, not on the banner.
+    const speech = taunt === DEVIL_INTRO_KEY ? t(taunt) : undefined;
+    drawFrame(this.ctx2d, run, this.skater, speech);
     this.frameTexture?.refresh();
-    this.sayTaunt(tauntFor(run, this.firstTaunt));
+    // Past the mines the skater rides upside down for a while: the picture, not the HUD over it.
+    this.frameImage?.setFlipY(run.devil?.stage === 'flipped');
+    this.sayTaunt(speech === undefined ? taunt : undefined);
 
-    const world = WORLDS[run.worldIndex];
+    const world = worldOf(run);
     const parts = [
       `${world.emoji} ${t(WORLD_KEYS[world.id])} · ${t(LEVEL_KEYS[run.level])}`,
       `${t('skate.score')} ${Math.floor(run.score)}`,
