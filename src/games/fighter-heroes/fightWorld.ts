@@ -15,7 +15,7 @@ interface Home {
   readonly floor: number;
   readonly prop: number;
   /** What stands around the stage. */
-  readonly shape: 'spike' | 'boulder' | 'tree' | 'grave' | 'pillar' | 'column';
+  readonly shape: 'spike' | 'boulder' | 'tree' | 'grave' | 'pillar' | 'column' | 'tower';
   /** The props hang in the air instead of standing. */
   readonly floats?: boolean;
 }
@@ -36,6 +36,7 @@ export const HOMES: Record<FighterId, Home> = {
   spartan: { top: 0x3f8fd8, bottom: 0xffe6b8, floor: 0xd6b27c, prop: 0xf1e7d3, shape: 'column' },
   blackhole: { top: 0x020104, bottom: 0x4a0d2a, floor: 0x24141f, prop: 0x6b2c45, shape: 'boulder', floats: true },
   mirror: { top: 0x1b1f4a, bottom: 0xa9e8ff, floor: 0x7f93b8, prop: 0xe6d4ff, shape: 'spike' },
+  copycat: { top: 0x2b1b5e, bottom: 0xff9a7a, floor: 0x54496e, prop: 0x3a2f5f, shape: 'tower' },
 };
 
 const SPARKS = 160;
@@ -111,6 +112,13 @@ function makeProp(home: Home, i: number): THREE.Object3D {
     add(new THREE.CylinderGeometry(0.75, 0.75, 0.35, 18).rotateX(Math.PI / 2), home.prop, 1.7);
     add(new THREE.SphereGeometry(1, 10, 6).scale(1.2, 0.25, 1.6), 0x3e4a38, 0).position.z = -1.3;
     g.rotation.z = Math.sin(i * 5) * 0.14;
+  } else if (home.shape === 'tower') {
+    // A block of flats with some of the lights on.
+    add(new THREE.BoxGeometry(2.2, tall * 2, 2), home.prop, tall);
+    for (let k = 0; k < 12; k++) {
+      if ((k * 7 + i * 5) % 3 === 0) continue;
+      add(new THREE.BoxGeometry(0.34, 0.4, 2.06), 0xffe08a, 1.5 + Math.floor(k / 3) * 0.95).position.x = ((k % 3) - 1) * 0.62;
+    }
   } else if (home.shape === 'column') {
     add(new THREE.CylinderGeometry(0.42, 0.5, tall * 1.4, 12), home.prop, tall * 0.7);
     for (const y of [0.1, tall * 1.4]) add(new THREE.BoxGeometry(1.35, 0.3, 1.35), home.prop, y);
@@ -407,14 +415,15 @@ export class FightWorld {
         group.position.y = 2.42 * SIZE[foe.id] - 1.05 * SIZE[f.id];
         group.rotation.y = foe.face;
       } else {
-        group.rotation.y = f.face;
+        // Once round for a tail whack, with the back to the other one as it lands.
+        group.rotation.y = f.face + (f.state === 'tail' ? Math.min(1, f.t / f.len) * Math.PI * 2 : 0);
       }
       const mouth = group.getObjectByName('mouth');
       if (mouth) {
         mouth.visible = f.state === 'pull';
         mouth.scale.setScalar(Math.min(1, 0.05 + f.t * 5));
       }
-      const spear = f.id === 'mirror' ? group.getObjectByName('spear') : undefined;
+      const spear = f.id !== 'spartan' ? group.getObjectByName('spear') : undefined;
       if (spear) spear.visible = f.state === 'special' && f.uses === 'spartan';
       const gone = vanished(f);
       if (group.visible === gone) this.burstAt(f, COLORS[f.id], 30);

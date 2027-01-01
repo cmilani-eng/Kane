@@ -1,5 +1,5 @@
 /**
- * Fighter Heroes — what the twelve fighters look like and how they move. The body, face and joints are
+ * Fighter Heroes — what the thirteen fighters look like and how they move. The body, face and joints are
  * Movie Animator's cartoon figure, and the dragon is its Dragon star; this file gives each fighter an outfit, a head of flame, wave,
  * stone or stars, and a pose for every state a fight can put them in.
  *
@@ -23,9 +23,10 @@ export const COLORS: Record<FighterId, number> = {
   spartan: 0xd8392b,
   blackhole: 0xff2d6f,
   mirror: 0xd8fbff,
+  copycat: 0xff9fe0,
 };
 
-export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02, ghost: 1.05, spartan: 1.12, blackhole: 1.12, mirror: 1.06 };
+export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02, ghost: 1.05, spartan: 1.12, blackhole: 1.12, mirror: 1.06, copycat: 1.06 };
 
 const LOOKS: Record<FighterId, Outfit> = {
   fire: { skin: 0xffa45c, shirt: 0xd9301a, trim: 0xffd23f, pants: 0x5a1414, shoes: 0xffb020, hair: 0xc02a10, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
@@ -39,6 +40,7 @@ const LOOKS: Record<FighterId, Outfit> = {
   ghost: { skin: 0xf4f8ff, shirt: 0xe3ecff, trim: 0xb9d4ff, pants: 0xe3ecff, shoes: 0xb9d4ff, hair: 0x6a7fb5, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
   spartan: { skin: 0xd99a6c, shirt: 0xb5793a, trim: 0xe8b85a, pants: 0x9c1c1c, shoes: 0x6b4226, hair: 0xc4202a, wide: 1.25, deep: 1.15, limb: 1.25, tall: 1.02 },
   blackhole: { skin: 0x2a1238, shirt: 0x0b0612, trim: 0xff2d6f, pants: 0x0b0612, shoes: 0xff2d6f, hair: 0xffb35c, wide: 1.2, deep: 1.1, limb: 1.15, tall: 1.03 },
+  copycat: { skin: 0xf3a0dc, shirt: 0x5b3a9e, trim: 0xffd23f, pants: 0x3c2670, shoes: 0xffd9f2, hair: 0x7a3fb0, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
   mirror: { skin: 0xdcecf7, shirt: 0xa9c0d6, trim: 0xffffff, pants: 0x8aa3bd, shoes: 0xe9c46a, hair: 0xcff4ff, wide: 1.05, deep: 1, limb: 1.05, tall: 1.02 },
 };
 
@@ -78,6 +80,18 @@ export function whirl(r: number, live: Live[]): THREE.Group {
   const tilted = new THREE.Group();
   tilted.add(turning);
   return tilted;
+}
+
+/** The black hole between the hands, seen only while it sucks the other fighter in. */
+function makeMouth(live: Live[]): THREE.Group {
+  const mouth = new THREE.Group();
+  mouth.name = 'mouth';
+  mouth.visible = false;
+  mouth.position.set(0, 1.3, 0.95);
+  const disc = whirl(0.5, live);
+  disc.rotation.set(0.9, 0, 0.5);
+  mouth.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 18), new THREE.MeshBasicMaterial({ color: 0x05020c })), disc);
+  return mouth;
 }
 
 /** A spear held in the fist, its point the way the forearm goes: up while on guard, forward in a thrust. */
@@ -269,6 +283,30 @@ function hairFor(id: FighterId, live: Live[]): THREE.Object3D[] {
         }),
       );
     }
+    case 'copycat': {
+      // Ears, a black mask, a pale muzzle with a nose and whiskers, and stripes over the top.
+      const parts: THREE.Object3D[] = [];
+      for (const side of [-1, 1]) {
+        const ear = lined(mesh(new THREE.ConeGeometry(0.14, 0.3, 4), toon(LOOKS.copycat.skin), side * r * 0.62, r * 1.08, 0));
+        ear.rotation.set(0, Math.PI / 4, side * -0.3);
+        const inner = mesh(new THREE.ConeGeometry(0.07, 0.18, 4), toon(hair), side * r * 0.62, r * 1.06, 0.07);
+        inner.rotation.copy(ear.rotation);
+        const cheek = mesh(new THREE.SphereGeometry(0.085, 14, 10), toon(0xffe6f7), side * 0.06, -r * 0.33, r * 0.9);
+        parts.push(ear, inner, cheek);
+        for (const lean of [-0.12, 0.12]) {
+          const whisker = mesh(new THREE.BoxGeometry(0.2, 0.012, 0.012), toon(0xffffff), side * 0.22, -r * 0.3 + lean * 0.3, r * 0.92);
+          whisker.rotation.set(0, side * 0.5, side * lean * 2);
+          parts.push(whisker);
+        }
+      }
+      for (const a of [-0.55, -0.15, 0.25]) {
+        const stripe = mesh(new THREE.TorusGeometry(r * 1.01, 0.026, 6, 20, Math.PI * 0.5), toon(hair));
+        stripe.rotation.set(a, 0, Math.PI * 0.25);
+        parts.push(stripe);
+      }
+      const mask = mesh(new THREE.SphereGeometry(r * 1.02, 28, 8, 0, Math.PI * 2, Math.PI * 0.39, Math.PI * 0.15), toon(0x1b1230));
+      return [...parts, mask, mesh(new THREE.SphereGeometry(0.035, 10, 8), toon(0xff4f8b), 0, -r * 0.2, r * 1.13)];
+    }
   }
 }
 
@@ -343,12 +381,12 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       }
       shield.position.set(0.16, -0.2, 0);
       joint('elbowR').add(shield);
-    } else if (id === 'mirror') {
+    } else if (id === 'mirror' || id === 'copycat') {
       const cuff = mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 18), toon(0xe9c46a), 0, -0.2, 0);
       cuff.rotation.x = Math.PI / 2;
       joint(`elbow${side}`).add(cuff);
       if (side === 'R') continue;
-      // A glass one, seen only while it borrows the Spartan's stab.
+      // A glass one, seen only while they borrow the Spartan's stab.
       const spear = makeSpear(0xcff4ff, 0xffffff);
       spear.position.y = fist;
       spear.visible = false;
@@ -384,15 +422,7 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
     hole.position.set(0, 0.44, 0.31);
     hole.rotation.x = Math.PI / 2;
     joint('upper').add(hole);
-    // The big one between the hands, seen only while it sucks the other fighter in.
-    const mouth = new THREE.Group();
-    mouth.name = 'mouth';
-    mouth.visible = false;
-    mouth.position.set(0, 1.3, 0.95);
-    const disc = whirl(0.5, live);
-    disc.rotation.set(0.9, 0, 0.5);
-    mouth.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 18), new THREE.MeshBasicMaterial({ color: 0x05020c })), disc);
-    body.add(mouth);
+    body.add(makeMouth(live));
   } else if (id === 'spartan') {
     const cape = lined(mesh(new THREE.BoxGeometry(0.62, 1, 0.04).translate(0, -0.5, 0), toon(0xb01c1c), 0, 0.62, -0.3));
     cape.rotation.x = 0.14;
@@ -410,6 +440,22 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       joint('upper').add(streak);
     }
     joint('upper').add(frame, glass);
+  } else if (id === 'copycat') {
+    // A patch from each of five fighters sewn to the vest, and a striped tail.
+    for (const [i, from] of (['fire', 'water', 'earth', 'kungfu', 'dragon'] as const).entries()) {
+      const patch = mesh(new THREE.BoxGeometry(0.11, 0.11, 0.03), toon(COLORS[from]), [-0.14, 0.13, -0.02, -0.15, 0.15][i], [0.52, 0.5, 0.38, 0.24, 0.26][i], 0.285);
+      patch.rotation.z = i * 0.9;
+      joint('upper').add(patch);
+    }
+    const bend = new THREE.CatmullRomCurve3([[0, 0.05, -0.25], [-0.25, -0.25, -0.6], [-0.7, -0.3, -0.6], [-0.95, 0.1, -0.5], [-0.8, 0.45, -0.45]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    joint('upper').add(lined(mesh(new THREE.TubeGeometry(bend, 28, 0.075, 10), toon(LOOKS.copycat.skin))));
+    for (const at of [0.3, 0.5, 0.7, 0.9]) {
+      const ring = mesh(new THREE.TorusGeometry(0.07, 0.022, 6, 14), toon(LOOKS.copycat.hair));
+      ring.position.copy(bend.getPoint(at));
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), bend.getTangent(at));
+      joint('upper').add(ring);
+    }
+    body.add(makeMouth(live));
   } else if (id === 'kungfu') {
     // The two edges of the jacket crossing, and the ends of the black belt.
     for (const side of [-1, 1]) {
@@ -483,6 +529,9 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
       if (at > MOVES.kick.to + 0.06) return GUARD;
       return { ...base, [leg]: { fwd: 1.75, bend: 0 }, pitch: -0.45, yaw: f.side * -0.5, lift: 0.02 };
     }
+    case 'tail':
+      // The whole figure spins (see fightWorld.ts); the arms fly out with it.
+      return { ...GUARD, armL: { out: 1.3, bend: 0.3 }, armR: { out: 1.3, bend: 0.3 }, yaw: 0, pitch: 0.3, lift: -0.1 };
     case 'grab':
       return {
         ...GUARD,

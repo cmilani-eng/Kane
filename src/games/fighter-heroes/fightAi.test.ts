@@ -97,7 +97,7 @@ describe('the computer', () => {
   });
 
   it('makes every rank clearly stronger than the one below it', () => {
-    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['spartan', 'kungfu'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan']] as const) {
+    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['spartan', 'kungfu'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan'], ['copycat', 'ghost'], ['copycat', 'spartan']] as const) {
       // Many matches, half from each side: a small sample hides who is ahead.
       let won = 0;
       for (let seed = 1; seed <= 150; seed++) {
@@ -108,14 +108,16 @@ describe('the computer', () => {
     }
   }, 30_000);
 
-  it('keeps the two ultras level', () => {
+  it.each([['copycat', 'blackhole'], ['copycat', 'mirror'], ['blackhole', 'mirror']] as const)('keeps the ultras %s and %s level', (one, other) => {
     let won = 0;
-    for (let seed = 1; seed <= 150; seed++) {
-      if (play('blackhole', 'mirror', computer('medium'), computer('medium'), seed * 97).won) won++;
-      if (!play('mirror', 'blackhole', computer('medium'), computer('medium'), seed * 97).won) won++;
+    for (const level of ['medium', 'hard'] as const) {
+      for (let seed = 1; seed <= 100; seed++) {
+        if (play(one, other, computer(level), computer(level), seed * 97).won) won++;
+        if (!play(other, one, computer(level), computer(level), seed * 97).won) won++;
+      }
     }
-    expect(won / 300).toBeGreaterThan(0.4);
-    expect(won / 300).toBeLessThan(0.6);
+    expect(won / 400).toBeGreaterThan(0.4);
+    expect(won / 400).toBeLessThan(0.6);
   }, 30_000);
 
   it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
@@ -159,6 +161,34 @@ describe('the computer', () => {
     };
     expect(swaps('mirror')).toBeGreaterThan(0);
     expect(swaps('ghost')).toBe(0);
+  });
+
+  it('as the Copycat takes the stab from a fighter with much health, and the black hole after', () => {
+    for (const [hp, special] of [[FIGHTERS.giant.health, 'spartan'], [60, 'blackhole']] as const) {
+      const m = createMatch('copycat', 'giant');
+      m.phase = 'fight';
+      m.fighters[0].energy = 100;
+      m.fighters[1].hp = hp;
+      m.fighters[1].x = m.fighters[0].x + 1.6;
+      m.fighters[1].z = m.fighters[0].z;
+      expect(aiInput(m, 0, 'hard', { ...createBrain(), wait: 0 }, DT, () => 0)).toMatchObject({ press: ['special'], pick: special });
+    }
+  });
+
+  it('as the Copycat always says which special, and not always the same one', () => {
+    const used = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const m = createMatch('copycat', 'kungfu');
+      const rng = seeded(seed * 97);
+      const [left, right] = [computer('hard'), computer('hard')];
+      while (m.phase !== 'done') {
+        for (const event of stepMatch(m, [left(m, 0, rng), right(m, 1, rng)], DT)) {
+          expect(event.kind).not.toBe('choose');
+          if (event.kind === 'special' && event.who === 0) used.add(m.fighters[0].uses);
+        }
+      }
+    }
+    expect(used.size).toBeGreaterThan(2);
   });
 
   it('makes matches that last between half a minute and five', () => {

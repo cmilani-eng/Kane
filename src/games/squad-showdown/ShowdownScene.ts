@@ -641,7 +641,7 @@ export class ShowdownScene extends Phaser.Scene {
         if (this.sniper) g.fillStyle(0xff1e1e, 1).fillCircle(x, y, 2.5);
       }
       // A ring that closes as the weapon reloads.
-      if (me.cooldown > 0.2) {
+      if (me.cooldown > 0.25) {
         const done = 1 - me.cooldown / WEAPONS[me.weapon].cooldown;
         g.lineStyle(3, 0xffe28a, 0.9).beginPath();
         g.arc(x, y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * done).strokePath();
