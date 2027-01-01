@@ -139,7 +139,7 @@ const SOUNDS: Partial<Record<FightEvent['kind'], SfxKey>> = {
   hit: 'attack',
   parry: 'build',
   grab: 'select',
-  heavy: 'build',
+  uncarried: 'build',
   free: 'select',
   special: 'ability',
   jump: 'ui',
@@ -178,8 +178,8 @@ export class FighterHeroesScene extends Phaser.Scene {
   private allFree = false;
   /** The part of the menu's height left free for the fighter, as shares from the top. */
   private stage = { top: 0.2, bottom: 0.8 };
-  /** Until when "too heavy" shows, after a try at picking up the Giant. */
-  private heavyUntil = 0;
+  /** Until when it says why the other fighter could not be picked up. */
+  private uncarriedUntil = 0;
   private match: Match | null = null;
   private brain: Brain = createBrain();
   /** Time not yet spent on fixed steps, in seconds. */
@@ -697,9 +697,9 @@ export class FighterHeroesScene extends Phaser.Scene {
       this.world?.jolt(event.big ? 0.32 : 0.07);
     } else if (event.kind === 'parry') {
       this.world?.burstAt(f, 0xffffff, 16);
-    } else if (event.kind === 'heavy') {
+    } else if (event.kind === 'uncarried') {
       this.world?.burstAt(f, COLORS[f.id], 10);
-      if (event.who === 1) this.heavyUntil = this.time.now + 1200;
+      if (event.who === 1) this.uncarriedUntil = this.time.now + 1200;
     } else if (event.kind === 'swap') {
       for (const it of m.fighters) this.world?.burstAt(it, COLORS[f.id], 26);
     } else if (event.kind === 'special') {
@@ -755,8 +755,8 @@ export class FighterHeroesScene extends Phaser.Scene {
         ? ''
         : me.state === 'held'
           ? t('fighter.breakFree')
-          : this.time.now < this.heavyUntil
-            ? t('fighter.tooHeavy')
+          : this.time.now < this.uncarriedUntil
+            ? t(m.fighters[1].id === 'ghost' ? 'fighter.tooTransparent' : 'fighter.tooHeavy')
             : me.energy >= FULL_ENERGY
               ? t('fighter.special')
               : '';

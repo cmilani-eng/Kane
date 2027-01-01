@@ -403,6 +403,7 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       star.position.set(x, y, 0.285);
       joint('upper').add(star);
     }
+    body.add(makeMouth(live));
   } else if (id === 'zombie') {
     // Rips in the shirt with skin showing through.
     for (const [x, y, turn] of [[-0.13, 0.5, 0.5], [0.12, 0.36, -0.4], [0.02, 0.26, 0.2]]) {

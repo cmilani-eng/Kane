@@ -34,8 +34,6 @@ export interface FighterSpec {
   /** What their special takes off if all of it lands. The Spartan's halves what there is; the Mirror and the Copycat borrow. */
   readonly special: number;
   readonly jumps: boolean;
-  /** Too heavy for anyone to pick up. */
-  readonly heavy?: boolean;
   /** Can suck the other fighter over to them. */
   readonly pulls?: boolean;
   /** Can trade places with the other fighter. */
@@ -50,9 +48,9 @@ export interface FighterSpec {
 export const FIGHTERS: Record<FighterId, FighterSpec> = {
   fire: { rank: 'common', health: 100, power: 1.08, speed: 1.05, reach: 1, special: 26, jumps: false },
   water: { rank: 'common', health: 100, power: 1, speed: 1.08, reach: 1, special: 20, jumps: false },
-  giant: { rank: 'common', health: 150, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false, heavy: true },
+  giant: { rank: 'common', health: 150, power: 1.2, speed: 0.86, reach: 1.2, special: 27, jumps: false },
   earth: { rank: 'common', health: 100, power: 1.1, speed: 0.96, reach: 1.05, special: 28, jumps: false },
-  nebula: { rank: 'common', health: 100, power: 0.96, speed: 1.12, reach: 1.05, special: 25, jumps: false },
+  nebula: { rank: 'common', health: 100, power: 0.96, speed: 1.12, reach: 1.05, special: 25, jumps: false, pulls: true },
   zombie: { rank: 'uncommon', health: 125, power: 1.2, speed: 0.92, reach: 1.05, special: 30, jumps: false },
   dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false, tails: true },
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
@@ -256,10 +254,13 @@ export interface Match {
 
 export type FightEvent =
   | { readonly kind: 'fight' | 'round' | 'done' }
-  /** `who` was hit, parried a hit, was picked up, was too heavy for it, broke free, or fell for good. */
-  | { readonly kind: 'hit' | 'parry' | 'grab' | 'heavy' | 'free' | 'ko'; readonly who: 0 | 1; readonly big?: boolean }
+  /** `who` was hit, parried a hit, was picked up, could not be, broke free, or fell for good. */
+  | { readonly kind: 'hit' | 'parry' | 'grab' | 'uncarried' | 'free' | 'ko'; readonly who: 0 | 1; readonly big?: boolean }
   /** `who` swung at something, used a special, has to say which special, jumped, began to suck the other one in, or traded places. */
   | { readonly kind: 'swing' | 'special' | 'choose' | 'jump' | 'pull' | 'swap'; readonly who: 0 | 1 };
+
+/** Hands go right through a Ghost, a Spartan is too heavy to pick up, and so is a Giant for all but a Spartan. */
+export const canCarry = (id: FighterId, foe: FighterId): boolean => foe !== 'ghost' && foe !== 'spartan' && (foe !== 'giant' || id === 'spartan');
 
 /** Whose special a fighter has: their own, or for the Mirror the other fighter's. Null is any they like. */
 export function specialOf(id: FighterId, foe: FighterId): SpecialId | null {
@@ -409,8 +410,8 @@ function throwFoe(f: Fighter, foe: Fighter): void {
 }
 
 /**
- * Trades places, and with them whatever each was in the middle of: the one being carried carries, the
- * one about to be punched punches, and a blast on its way belongs to whoever swapped.
+ * Trades places, and with them whatever each was in the middle of: the one being carried carries
+ * (even someone they could never pick up), the one about to be punched punches, and a blast on its way belongs to whoever swapped.
  */
 function swap(m: Match, i: 0 | 1, events: FightEvent[]): void {
   const f = m.fighters[i];
@@ -492,8 +493,8 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
     // Nobody can be picked up in the air, mid-special or while still reeling from a hit.
     if (foe.y > 0 || foe.state === 'special' || foe.state === 'hurt') return;
     f.landed = 1;
-    if (FIGHTERS[foe.id].heavy) {
-      events.push({ kind: 'heavy', who: other(i) });
+    if (!canCarry(f.id, foe.id)) {
+      events.push({ kind: 'uncarried', who: other(i) });
       return;
     }
     enter(f, 'carry', CARRY_TIME);

@@ -92,8 +92,8 @@ describe('the fighters', () => {
     }
   });
 
-  it('lets only Black Hole and the Copycat suck the other one in, right up to it and without hurting', () => {
-    expect(FIGHTER_IDS.filter((id) => FIGHTERS[id].pulls)).toEqual(['blackhole', 'copycat']);
+  it('lets only Nebula, Black Hole and the Copycat suck the other one in, right up to it and without hurting', () => {
+    expect(FIGHTER_IDS.filter((id) => FIGHTERS[id].pulls)).toEqual(['nebula', 'blackhole', 'copycat']);
     for (const id of FIGHTER_IDS) {
       const m = facing(id, 'fire', 9);
       // Fire runs away the whole time, and it does not help.
@@ -175,16 +175,16 @@ describe('moves', () => {
     expect(gap(a, b)).toBeGreaterThan(2);
   });
 
-  it('lets nobody pick up the Giant, not even another Giant', () => {
-    for (const id of FIGHTER_IDS) {
-      const m = facing(id, 'giant');
-      const events = run(m, 1.5, press('carry'), press('parry'));
-      expect(kinds(events).filter((kind) => kind === 'heavy')).toHaveLength(1);
-      expect(kinds(events)).not.toContain('grab');
-      expect(m.fighters.map((f) => [f.state, f.hp / FIGHTERS[f.id].health])).toEqual([['stand', 1], ['stand', 1]]);
+  it('lets nobody pick up the Ghost or the Spartan, and only the Spartan pick up the Giant', () => {
+    for (const foe of FIGHTER_IDS) {
+      for (const id of FIGHTER_IDS) {
+        const can = foe === 'giant' ? id === 'spartan' : foe !== 'ghost' && foe !== 'spartan';
+        const m = facing(id, foe);
+        const events = kinds(run(m, 1.5, press('carry'), press('parry')));
+        expect(events.filter((kind) => kind === 'grab' || kind === 'uncarried'), `${id} and ${foe}`).toEqual([can ? 'grab' : 'uncarried']);
+        if (!can) expect(m.fighters.map((f) => [f.state, f.hp / FIGHTERS[f.id].health])).toEqual([['stand', 1], ['stand', 1]]);
+      }
     }
-    const m = facing('giant', 'fire');
-    expect(kinds(run(m, 0.3, press('carry')))).toContain('grab');
   });
 
   it('throws by itself when the carry has lasted long enough', () => {
@@ -417,14 +417,14 @@ describe('the Mirror', () => {
     expect(mirror.x).toBeLessThan(foe.x);
   });
 
-  it('carries whoever was carrying it, even the Giant', () => {
-    const m = against('giant');
-    run(m, 0.5, STILL, press('carry'));
+  it.each(['dragon', 'giant', 'ghost', 'spartan'] as const)('carries %s, who was carrying it, even if nobody could pick them up', (foe) => {
+    const m = against(foe);
+    run(m, 0.6, STILL, press('carry'));
     expect(m.fighters.map((f) => f.state)).toEqual(['held', 'carry']);
     stepMatch(m, [press('swap'), STILL], DT);
     expect(m.fighters.map((f) => f.state)).toEqual(['carry', 'held']);
     run(m, 3);
-    expect(m.fighters[1].hp).toBeLessThan(150);
+    expect(m.fighters[1].hp).toBeLessThan(FIGHTERS[foe].health);
     expect(m.fighters[0].hp).toBe(FIGHTERS.mirror.health);
   });
 
