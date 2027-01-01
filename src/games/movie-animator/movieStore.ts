@@ -17,6 +17,7 @@ import {
   SCENE_IDS,
   SPEECH_IDS,
   characterVariantFor,
+  setTitle,
   type Actor,
   type Cue,
   type Cut,
@@ -216,6 +217,16 @@ export function keepPrivate(library: MovieLibrary, movie: Movie): MovieLibrary {
     ...library,
     privateMovies: [saved, ...without].slice(0, MAX_SAVED),
   };
+}
+
+/**
+ * Gives a saved movie a new name. A posted movie's posted copy stays as it went to the board,
+ * because that is how the owner's own posts are found there (`shelveOwnPosts`).
+ * shortcut: the posted name is back once 24 newer movies push the renamed copy out, keep names apart if that matters.
+ */
+export function renameMovie(library: MovieLibrary, id: string, title: string): MovieLibrary {
+  const shelf = library.privateMovies.some((m) => m.id === id) ? 'privateMovies' : 'postedMovies';
+  return { ...library, [shelf]: library[shelf].map((m) => (m.id === id ? setTitle(m, title) : m)) };
 }
 
 /** Post to the shared gallery on this device (and keep a private copy). */

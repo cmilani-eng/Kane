@@ -1420,6 +1420,7 @@ export const ptBR = {
   'movie.name.placeholder': 'Dê um nome ao filme',
   'movie.name.send': 'SALVAR',
   'movie.name.refused': 'Esse nome não pode ser usado. Tente outro.',
+  'movie.name.posted': 'O nome novo só aparece aqui. Filmes dos outros mantém o antigo.',
   'movie.others': 'FILMES DOS OUTROS',
   'movie.more': 'MAIS',
   'movie.account': 'CONTA',
