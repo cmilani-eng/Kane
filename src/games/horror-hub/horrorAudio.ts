@@ -360,7 +360,10 @@ export class HorrorAudio {
   private sleepless: AudioBuffer | null = null;
   /** And what it sings after the last one. */
   private song: AudioBuffer | null = null;
-  /** A real man who screams "AAAAH", as no made voice can, with a crackle added: freesound.org/s/873718, which is anybody's (CC0). */
+  /**
+   * A real, scared man who screams "AAAAH", as no made voice can, with the pops of a real fire on top. All three are
+   * anybody's (CC0), from opengameart.org/content: male-gruntyelling-sounds, fireplace-sound-loop and fire-crackling.
+   */
   private shout: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
