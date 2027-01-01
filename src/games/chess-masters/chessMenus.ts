@@ -10,7 +10,7 @@
 import { t } from '../../i18n';
 import type { GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { BLACK, PAWN, WHITE, emptyStock, otherColor, type Color, type PieceType, type Stock } from './chessCore';
-import { TIME_CONTROLS } from './chessClock';
+import { TIME_CONTROLS, type TimeControlId } from './chessClock';
 import type { Mode } from './chessMatch';
 import { draftTitle, lineupPanel, modesPanel, readyPanel, setupPanel, shopPanel, type ShopTab } from './chessPanels';
 import { buyPower, buyUpgrade, refundUpgrades, upgradesInUse, type Progress } from './chessStore';
@@ -31,7 +31,7 @@ export interface GameSetup {
   mode: Mode;
   vsComputer: boolean;
   level: Level;
-  /** The player's colour against the computer. */
+  /** The player's colour against the computer or a friend in another browser. */
   human: Color;
   /** Upgrades for [white, black]. */
   upgrades: [UpgradeId[], UpgradeId[]];
@@ -39,6 +39,8 @@ export interface GameSetup {
   powers?: [Stock, Stock];
   /** The player chose the computer's upgrades for this game, so it pays as Easy does. */
   handPicked?: boolean;
+  /** Two players, each in their own browser: the other one, and what both games share. */
+  friend?: { name: string; seed: number; blitz: TimeControlId };
 }
 
 export const freshSetup = (): GameSetup => ({
@@ -69,7 +71,7 @@ const toggled = (picks: readonly UpgradeId[], id: UpgradeId): UpgradeId[] =>
   UPGRADE_IDS.filter((u) => picks.includes(u) !== (u === id));
 
 /** One player's picks before a two-player game. */
-interface Picks {
+export interface Picks {
   ids: readonly UpgradeId[];
   powers: Stock;
 }
@@ -94,6 +96,8 @@ export class ChessMenus {
   private setup: GameSetup = freshSetup();
   /** Breaks ties between the computer's equally good sets. Kept so its set holds still while yours changes. */
   private dealSeed = 0;
+  /** Set while this player picks for a game against a friend, who picks in another browser. */
+  private onPicked: ((picks: Picks) => void) | null = null;
   private readonly host: MenuHost;
 
   constructor(host: MenuHost) {
@@ -262,7 +266,14 @@ export class ChessMenus {
     );
   }
 
+  /** Against a friend in another browser: only this player's side. */
+  friendPicks(color: Color, onPicked: (picks: Picks) => void): void {
+    this.onPicked = onPicked;
+    this.draft(color, PAWN, NO_PICKS, '');
+  }
+
   private twoPlayers(): void {
+    this.onPicked = null;
     this.setup = { ...this.setup, vsComputer: false, upgrades: [[], []], powers: undefined, handPicked: undefined };
     if (this.setup.mode === 'upgrades') this.draft(WHITE, PAWN, NO_PICKS, '');
     else this.host.start(this.setup);
@@ -293,8 +304,9 @@ export class ChessMenus {
           },
           clear: { label: t('chess.draft.clear'), onClick: () => this.draft(color, tab, NO_PICKS, '') },
           done: {
-            label: t(color === WHITE ? 'chess.draft.next' : 'chess.draft.start'),
+            label: t(this.onPicked ? 'chess.ready.start' : color === WHITE ? 'chess.draft.next' : 'chess.draft.start'),
             onClick: () => {
+              if (this.onPicked) return this.onPicked(picked);
               const upgrades: GameSetup['upgrades'] = [this.setup.upgrades[0], this.setup.upgrades[1]];
               upgrades[color] = [...ids];
               const [white, black] = this.setup.powers ?? [emptyStock(), emptyStock()];

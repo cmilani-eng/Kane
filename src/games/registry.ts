@@ -31,7 +31,10 @@ export interface GameManifest {
   readonly status: 'live' | 'experimental';
   /** True when the game needs a tablet or computer; its card cannot start on a phone. */
   readonly bigScreenOnly?: boolean;
-  /** True when two players meet in this game's lobby. Its first scene must open the lobby for a `?join=<code>`. */
+  /**
+   * True when friends play this game together: only these can be invited to. Its first scene must open
+   * the lobby for a `?join=<code>`, and the one an invite sheet has opened already.
+   */
   readonly friendLobby?: boolean;
   /**
    * For a `friendLobby` game with a room of its own instead of Kane's two-player lobby: opens the
@@ -109,6 +112,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     accent: '#ffa24d',
     edge: '#b0601c',
     status: 'live',
+    friendLobby: true,
     cover: 'covers/chess-masters.svg',
     sceneKey: 'ChessMasters',
     dynamicImport: () => import('./chess-masters/index.ts'),

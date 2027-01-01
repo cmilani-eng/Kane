@@ -46,8 +46,8 @@ export interface RagdollLayout {
   worldH: number;
 }
 
-/** Room kept at the top left for the "← Games" pill and the invite key. */
-export const BACK_PILL_W = 140;
+/** Room kept at the top left for the "← Games" pill. */
+export const BACK_PILL_W = 124;
 const GAP = 4;
 const SIDE = 6;
 const MAX_CELL = 78;
@@ -116,8 +116,7 @@ function topBar(width: number): Bar {
     };
   }
   // A narrow phone: the counts and the sound sit beside the back pill and the controls get a row of their own.
-  const trim = width < 340 ? 8 : 0; // or the stars reach under the invite key
-  const [stars, goals, sound] = fromRight([78 - trim, 66 - trim, 36], width - SIDE, 6, 36, 5);
+  const [stars, goals, sound] = fromRight([78, 66, 36], width - SIDE, 6, 36, 5);
   const w = Math.floor((width - SIDE * 2 - GAP * 8) / 9);
   const row = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ x: SIDE + i * (w + GAP), y: 48, w, h: 44 }));
   const [pause, slow, gravity, stand, wave, erupt, hurricane, hole, clear] = row;
