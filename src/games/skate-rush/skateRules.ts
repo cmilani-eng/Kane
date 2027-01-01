@@ -17,14 +17,27 @@
  * Extreme also sends timing courses (skateCourses.ts): set pieces that need well-timed presses.
  * Its bosses each have a bomb rolling in behind them too.
  * Four difficulty levels (skateLevels.ts) set the speed and how hard the enemies are; on the
- * upper two every enemy is a boss that throws bombs.
+ * upper two every enemy is a boss that throws bombs, and at the third world the devil takes the
+ * run over for a while (skateDevil.ts): the mines, an upside-down stretch, then himself.
  * The `skateFairness*.test.ts` files play every pattern and many whole runs on every level to
  * prove each has a way through.
  *
  * Called by: src/games/skate-rush/SkateRushScene.ts, skateArt.ts, skateCourseArt.ts, skateStore.ts
  * Tested by: src/games/skate-rush/skateRules.test.ts, skateLevels.test.ts, skateEasy.test.ts,
- * skateCourses.test.ts
+ * skateCourses.test.ts, skateDevil.test.ts
  */
+import {
+  BOSS,
+  CUTSCENE_STEPS,
+  DEVIL_LEVELS,
+  DEVIL_SCORE,
+  DEVIL_SPEED,
+  FLASH_STEPS,
+  RAY,
+  TRAIL_STEPS,
+  inMines,
+  type Devil,
+} from './skateDevil';
 import { COURSES, COURSE_IDS, NOTICE_STEPS, type CourseId } from './skateCourses';
 import { BOSS_SCALE, LEVELS, type LevelId, type Rush } from './skateLevels';
 
@@ -88,7 +101,7 @@ export const BOSS_THROW = { reach: 20, lift: 50, fall: 200 } as const;
 const BOMB_MIDDLE = 14;
 
 export interface World {
-  readonly id: 'city' | 'desert' | 'jungle' | 'space';
+  readonly id: 'city' | 'desert' | 'jungle' | 'space' | 'mines';
   readonly emoji: string;
   readonly sky: readonly [string, string];
   readonly ground: string;
@@ -104,6 +117,8 @@ export const WORLDS: readonly World[] = [
 ];
 /** The world changes every this many points. */
 export const WORLD_SCORE = 180;
+/** Not one of the worlds a run goes round: only the devil sends a skater here. */
+export const MINES: World = { id: 'mines', emoji: '⛏️', sky: ['#0d0a12', '#3b2a22'], ground: '#3a2c26', stripe: '#fbbf24', build: '#241a18' };
 
 export const SKATER_IDS = ['cyan', 'pink', 'lime', 'gold'] as const;
 export type SkaterId = (typeof SKATER_IDS)[number];
@@ -141,7 +156,8 @@ const SOLO_HAZARDS = [
 export const CEILING_TYPES = ['bridge', 'lasernet', 'maces'] as const;
 export type CeilingType = (typeof CEILING_TYPES)[number];
 
-export const HAZARD_TYPES = [...SOLO_HAZARDS, 'bomb', ...CEILING_TYPES] as const;
+/** A "ray" is what the devil fires (skateDevil.ts). */
+export const HAZARD_TYPES = [...SOLO_HAZARDS, 'bomb', 'ray', ...CEILING_TYPES] as const;
 export type HazardType = (typeof HAZARD_TYPES)[number];
 export type ItemType = HazardType | 'coin' | 'power';
 export type PowerKind = 'shield' | 'magnet' | 'turbo';
@@ -219,6 +235,8 @@ export interface Item {
   /** The timing course this is a piece of, and how many pixels behind the course's front it is. */
   course?: CourseId;
   into?: number;
+  /** A ray that fills the air from just over a standing skater's head up, instead of the ground. */
+  high?: boolean;
 }
 
 export interface Particle {
@@ -259,9 +277,14 @@ export interface Run {
   flip: number;
   worldIndex: number;
   player: Player;
+  /** Where the devil's part of the run has got to, once it has started (Hard and Extreme). */
+  devil?: Devil;
 }
 
-export type RunEvent = 'coin' | 'power' | 'shield-hit' | 'wipeout';
+export type RunEvent = 'coin' | 'power' | 'shield-hit' | 'wipeout' | 'devil' | 'devil-gone';
+
+/** The world the skater is in: the one the score has reached, unless the devil has sent them to the mines. */
+export const worldOf = (run: Pick<Run, 'worldIndex' | 'devil'>): World => (inMines(run.devil) ? MINES : WORLDS[run.worldIndex]);
 
 export interface Box {
   x: number;
@@ -305,9 +328,10 @@ export function createRun(board: BoardId, level: LevelId = 'easy'): Run {
 }
 
 /** The world speed at this point of the run, before any Turbo. */
-export function cruiseSpeed(run: Pick<Run, 'frame' | 'board' | 'level'>): number {
+export function cruiseSpeed(run: Pick<Run, 'frame' | 'board' | 'level' | 'devil'>): number {
   const { start, top, ramp } = LEVELS[run.level].speed;
-  return Math.min(top, start + run.frame / ramp) + (run.board === 'speed' ? SPEED_DECK_BONUS : 0);
+  const devil = run.devil ? DEVIL_SPEED[run.devil.stage] : 0;
+  return Math.min(top, start + run.frame / ramp + devil) + (run.board === 'speed' ? SPEED_DECK_BONUS : 0);
 }
 
 export function burst(run: Run, x: number, y: number, col: string, n: number, random: Random): void {
@@ -319,7 +343,7 @@ export function burst(run: Run, x: number, y: number, col: string, n: number, ra
 /** Two jumps per airtime: a jump, then one more in the air that flips and bursts forward. */
 export function jump(run: Run, random: Random): boolean {
   const p = run.player;
-  if (run.over || p.jumps >= MAX_JUMPS) return false;
+  if (run.over || run.devil?.stage === 'cutscene' || p.jumps >= MAX_JUMPS) return false;
   const first = p.jumps++ === 0;
   p.rot = 0;
   if (first) {
@@ -583,6 +607,10 @@ function ordinaryBox(o: Item, frame: number): Box {
       return { x: o.x, y: -CEILING_REACH, w: o.w, h: CEILING_REACH + CEILING_Y };
     case 'bomb':
       return { x: o.x + 3, y: floor - 26, w: 22, h: 24 };
+    case 'ray':
+      return o.high
+        ? { x: o.x, y: -CEILING_REACH, w: o.w, h: CEILING_REACH + g - RAY.high }
+        : { x: o.x, y: g - RAY.low, w: o.w, h: RAY.low };
     case 'roller':
       return { x: o.x + 4, y: floor - 39, w: 42, h: 36 };
     case 'animal':
@@ -644,6 +672,54 @@ function moveItems(run: Run): void {
   run.items.push(...thrown);
 }
 
+const isPickup = (o: Item): boolean => o.type === 'coin' || o.type === 'power';
+
+/**
+ * The devil's part of a Hard or Extreme run (skateDevil.ts), one step on. True while he holds the
+ * run still. The speed only changes while the track is empty, so nothing on it arrives early.
+ */
+function stepDevil(run: Run, random: Random, events: RunEvent[]): boolean {
+  const devil = run.devil;
+  if (!devil) {
+    if (!DEVIL_LEVELS.includes(run.level) || run.score < DEVIL_SCORE.cutscene) return false;
+    run.devil = { stage: 'cutscene', wait: CUTSCENE_STEPS, shots: 0, high: false, trail: [] };
+    events.push('devil');
+    return true;
+  }
+  const wait = Math.max(0, devil.wait - 1);
+  if (devil.stage === 'cutscene' && wait > 0) {
+    run.devil = { ...devil, wait };
+    return true;
+  }
+  let next: Devil = { ...devil, wait, trail: [run.player.y, ...devil.trail].slice(0, TRAIL_STEPS) };
+  if (devil.stage === 'cutscene') {
+    // Teleported: nothing from the old world comes along.
+    run.items = [];
+    run.spawn = 90;
+    next = { ...next, stage: 'mines', wait: FLASH_STEPS };
+  } else if (devil.stage === 'mines' && run.score >= DEVIL_SCORE.flipped) {
+    run.shield = true;
+    events.push('power');
+    next = { ...next, stage: 'flipped' };
+  } else if (devil.stage === 'flipped' && run.score >= DEVIL_SCORE.boss) {
+    events.push('devil');
+    next = { ...next, stage: 'boss', wait: BOSS.warn, shots: BOSS.shots, high: random() < BOSS.high };
+  } else if (devil.stage === 'boss' && wait === 0) {
+    if (devil.shots === 0) {
+      events.push('devil-gone');
+      next = { ...next, stage: 'after', wait: BOSS.lastWords };
+    } else if (devil.shots < BOSS.shots || run.items.every(isPickup)) {
+      // (He holds his first ray until what was already on the track has gone by.)
+      run.items.push({ type: 'ray', x: VIEW_W + 20, y: 0, w: RAY.w, h: 0, phase: 0, ...(devil.high && { high: true }) });
+      const shots = devil.shots - 1;
+      const gap = shots === 0 ? BOSS.leave : Math.round(rand(random, BOSS.gap[0], BOSS.gap[1]));
+      next = { ...next, shots, wait: gap, high: random() < BOSS.high };
+    }
+  }
+  run.devil = next;
+  return false;
+}
+
 /**
  * Advance the run by one 60 Hz step. Returns what happened, for sound.
  * `random` decides what spawns. Sparks may draw from their own source, so that a test can keep
@@ -651,7 +727,7 @@ function moveItems(run: Run): void {
  */
 export function stepRun(run: Run, random: Random, sparks: Random = random): RunEvent[] {
   const events: RunEvent[] = [];
-  if (run.over) return events;
+  if (run.over || stepDevil(run, random, events)) return events;
   const p = run.player;
 
   run.frame++;
@@ -679,7 +755,8 @@ export function stepRun(run: Run, random: Random, sparks: Random = random): RunE
   if (p.boost > 0) p.boost--;
 
   run.spawn--;
-  if (run.spawn <= 0) {
+  // While the devil is here himself, he is all there is.
+  if (run.spawn <= 0 && run.devil?.stage !== 'boss') {
     const { tail, rest, past = 0 } = spawnItem(run, random);
     if (random() < 0.72) spawnCoins(run, VIEW_W + 100 + past);
     if (random() < 0.22) spawnPower(run, VIEW_W + 360 + past, random);
@@ -691,7 +768,7 @@ export function stepRun(run: Run, random: Random, sparks: Random = random): RunE
   const box: Box = { x: p.x + 9, y: p.y + 8, w: p.w - 17, h: p.h - 10 };
   for (const o of run.items) {
     if (o.got) continue;
-    if (o.type === 'coin' || o.type === 'power') {
+    if (isPickup(o)) {
       if (!collide(box, o)) continue;
       if (o.type === 'coin') {
         run.runCoins++;
