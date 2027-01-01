@@ -360,7 +360,7 @@ export class HorrorAudio {
   private sleepless: AudioBuffer | null = null;
   /** And what it sings after the last one. */
   private song: AudioBuffer | null = null;
-  /** A real man who screams "AAAAH", as no made voice can: freesound.org/s/764370, which is anybody's (CC0). */
+  /** A real man who screams "AAAAH", as no made voice can: freesound.org/s/873718, which is anybody's (CC0). */
   private shout: AudioBuffer | null = null;
   private note = 0;
   private readonly unsubscribe = [onMuteChange(() => this.level()), onVolumeChange(() => this.level())];
