@@ -207,13 +207,14 @@ export async function isBoardOwner(
   return response !== null && (await response.json().catch(() => null)) === true;
 }
 
-/** The posts on one of the owner's shelves, newest first; null when it cannot be reached. */
+/** The posts on one of the owner's shelves, newest first, or the next ones older than the post `before`; null when it cannot be reached. */
 export async function readShelf(
   databaseUrl: string,
   user: BoardUser,
   shelf: Shelf,
   fetchFn: FetchLike = (url, init) => fetch(url, init),
   storage: StorageLike | null = deviceStorage(),
+  before?: string,
 ): Promise<BoardEntry[] | null> {
   const list = await send(fetchFn, boardUrl(databaseUrl, { auth: user.token }, `movieShelf/${shelf}`), { method: 'GET' });
   if (!list) return null;
@@ -221,7 +222,7 @@ export async function readShelf(
   if (ids === undefined) return null;
   // Twice a board's worth is asked for, so posts since deleted do not leave the shelf short.
   const keys = Object.keys(ids && typeof ids === 'object' ? ids : {})
-    .filter((key) => KEY_SHAPE.test(key))
+    .filter((key) => KEY_SHAPE.test(key) && (!before || key < before))
     .sort()
     .reverse()
     .slice(0, BOARD_READ * 2);
@@ -275,16 +276,22 @@ export async function banFromBoard(
   return deleteFromBoard(databaseUrl, user, entry.key, fetchFn);
 }
 
-/** The newest movies on the board, newest first; null when the board cannot be reached. */
+/** The newest movies on the board, newest first, or the next ones older than the post `before`; null when the board cannot be reached. */
 export async function readBoard(
   databaseUrl: string,
   user: BoardUser,
   fetchFn: FetchLike = (url, init) => fetch(url, init),
   storage: StorageLike | null = deviceStorage(),
+  before?: string,
 ): Promise<BoardEntry[] | null> {
   const response = await send(
     fetchFn,
-    boardUrl(databaseUrl, { auth: user.token, orderBy: '"$key"', limitToLast: String(BOARD_READ) }),
+    boardUrl(databaseUrl, {
+      auth: user.token,
+      orderBy: '"$key"',
+      limitToLast: String(BOARD_READ),
+      ...(before && { endAt: JSON.stringify(before) }),
+    }),
     { method: 'GET' },
   );
   if (!response) return null;
@@ -293,7 +300,8 @@ export async function readBoard(
   const hidden = new Set(hiddenKeys(storage));
   const entries: BoardEntry[] = [];
   for (const [key, value] of Object.entries(data && typeof data === 'object' ? data : {})) {
-    const entry = await entryOf(key, value, user, hidden);
+    // `endAt` hands back the post it is given as well.
+    const entry = key === before ? null : await entryOf(key, value, user, hidden);
     if (entry) entries.push(entry);
   }
   return entries.sort((a, b) => (a.key < b.key ? 1 : -1));

@@ -64,6 +64,10 @@ export interface GamePanelSpec {
   /** Picture cards, two to a row, between the note and the keys. */
   tiles?: GamePanelTile[];
   buttons: GamePanelButton[];
+  /** For a long list: the keys go above the pictures, and a panel taller than the screen scrolls instead of shrinking. */
+  scroll?: boolean;
+  /** Called as a scrolling panel nears its end, so more pictures can be added. May be called again before they come. */
+  onEnd?: () => void;
 }
 
 const PANEL_MAX_W = 520;
@@ -75,6 +79,10 @@ const KEY_FACE_HOVER = 0x8ae6ff;
 const KEY_DEPTH = 5;
 const TAB_OPEN = 0xffd23f;
 const DEPTH = 30;
+/** Where a scrolling panel starts: clear of the "← Games" pill. */
+const SCROLL_TOP = 48;
+/** A press that moves further than this is a drag, not a click. */
+const DRAG_PX = 8;
 
 function dprOf(): number {
   return Math.min(window.devicePixelRatio || 1, 2);
@@ -140,6 +148,13 @@ export class GamePanel {
   private root: Phaser.GameObjects.Container | null = null;
   private dim: Phaser.GameObjects.Rectangle | null = null;
   private destroyed = false;
+  private face: Phaser.GameObjects.Image | null = null;
+  private panelH = 0;
+  private faceH = 0;
+  private scrollY = 0;
+  private maxScroll = 0;
+  /** The press in progress scrolled the panel, so letting go is not a click. */
+  private dragged = false;
 
   constructor(scene: Phaser.Scene, spec: GamePanelSpec) {
     this.scene = scene;
@@ -148,6 +163,9 @@ export class GamePanel {
     this.layout();
     scene.scale.on('resize', this.layout, this);
     scene.input.keyboard?.on('keydown-ENTER', this.onEnter, this);
+    scene.input.on('wheel', this.onWheel, this);
+    scene.input.on('pointerdown', this.onDown, this);
+    scene.input.on('pointermove', this.onMove, this);
   }
 
   /** Update the gold status line (rock-paper-scissors result). */
@@ -166,7 +184,42 @@ export class GamePanel {
     this.destroyed = true;
     this.scene.scale.off('resize', this.layout, this);
     this.scene.input.keyboard?.off('keydown-ENTER', this.onEnter, this);
+    this.scene.input.off('wheel', this.onWheel, this);
+    this.scene.input.off('pointerdown', this.onDown, this);
+    this.scene.input.off('pointermove', this.onMove, this);
     this.clear();
+  }
+
+  private onWheel(_pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number): void {
+    if (this.maxScroll > 0) this.scrollTo(this.scrollY + dy);
+  }
+
+  private onDown(): void {
+    this.dragged = false;
+  }
+
+  private onMove(pointer: Phaser.Input.Pointer): void {
+    if (!pointer.isDown || this.maxScroll <= 0 || (!this.dragged && pointer.getDistance() < DRAG_PX)) return;
+    this.dragged = true;
+    this.scrollTo(this.scrollY - (pointer.y - pointer.prevPosition.y));
+  }
+
+  /** Places the panel. Its face is never much taller than the screen: a long one only shows its ends at the ends. */
+  private scrollTo(value: number): void {
+    if (!this.root || !this.face) return;
+    const viewH = this.scene.scale.height;
+    this.scrollY = Phaser.Math.Clamp(value, 0, this.maxScroll);
+    const top = this.maxScroll > 0 ? SCROLL_TOP - this.scrollY : (viewH - this.panelH) / 2;
+    this.root.setY(top + this.panelH / 2);
+    const faceTop = Math.max(top, Math.min(-PANEL_RADIUS * 2, top + this.panelH - this.faceH));
+    this.face.setY(faceTop + this.faceH / 2 - this.root.y);
+    if (this.maxScroll - this.scrollY < viewH) this.spec.onEnd?.();
+  }
+
+  private click(onClick: () => void): ReturnType<typeof pressedClick> {
+    return pressedClick(() => {
+      if (!this.dragged) onClick();
+    });
   }
 
   private readonly onEnter = (event?: KeyboardEvent): void => {
@@ -180,6 +233,7 @@ export class GamePanel {
     this.root?.destroy();
     this.dim?.destroy();
     this.root = null;
+    this.face = null;
     this.dim = null;
     if (this.scene.textures.exists(this.textureKey)) this.scene.textures.remove(this.textureKey);
   }
@@ -259,7 +313,7 @@ export class GamePanel {
         };
         draw(false);
         const hit = scene.add.rectangle(cx, top + tabH / 2, tabW, tabH, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
-        const click = pressedClick(tab.onClick);
+        const click = this.click(tab.onClick);
         hit.on('pointerover', () => draw(true));
         hit.on('pointerout', () => {
           click.out();
@@ -288,85 +342,94 @@ export class GamePanel {
     }
     if (spec.note) block(spec.note, 12, HUB_SUBTLE, {}, 0);
 
-    // Picture cards
-    const tiles = spec.tiles ?? [];
-    if (tiles.length) {
-      y += 14;
-      const gapT = 12;
-      const tileW = (innerW - gapT) / 2;
-      const tileH = Math.round((tileW * 9) / 16);
-      tiles.forEach((tile, n) => {
-        const row = tiles.slice(n - (n % 2), n - (n % 2) + 2).length;
-        const cx = row === 1 ? 0 : (n % 2 ? 1 : -1) * (tileW + gapT) / 2;
-        const top = y + Math.floor(n / 2) * (tileH + 30);
-        const frame = scene.add.graphics();
-        const edge = (over: boolean): void => {
-          frame.clear();
-          frame.lineStyle(over ? 3 : 1, KEY_FACE, over ? 1 : 0.45);
-          frame.strokeRoundedRect(cx - tileW / 2, top, tileW, tileH, 8);
-        };
-        edge(false);
-        const picture = scene.add
-          .image(cx, top + tileH / 2, tile.texture)
-          .setDisplaySize(tileW, tileH)
-          .setInteractive({ useHandCursor: true });
-        const click = pressedClick(tile.onClick);
-        picture.on('pointerover', () => {
-          edge(true);
-          tile.onHover?.(true);
-        });
-        picture.on('pointerout', () => {
-          click.out();
+    const layPictures = (): void => {
+      const tiles = spec.tiles ?? [];
+      if (tiles.length) {
+        y += 14;
+        const gapT = 12;
+        const tileW = (innerW - gapT) / 2;
+        const tileH = Math.round((tileW * 9) / 16);
+        tiles.forEach((tile, n) => {
+          const row = tiles.slice(n - (n % 2), n - (n % 2) + 2).length;
+          const cx = row === 1 ? 0 : (n % 2 ? 1 : -1) * (tileW + gapT) / 2;
+          const top = y + Math.floor(n / 2) * (tileH + 30);
+          const frame = scene.add.graphics();
+          const edge = (over: boolean): void => {
+            frame.clear();
+            frame.lineStyle(over ? 3 : 1, KEY_FACE, over ? 1 : 0.45);
+            frame.strokeRoundedRect(cx - tileW / 2, top, tileW, tileH, 8);
+          };
           edge(false);
-          tile.onHover?.(false);
+          const picture = scene.add
+            .image(cx, top + tileH / 2, tile.texture)
+            .setDisplaySize(tileW, tileH)
+            .setInteractive({ useHandCursor: true });
+          const click = this.click(tile.onClick);
+          picture.on('pointerover', () => {
+            edge(true);
+            tile.onHover?.(true);
+          });
+          picture.on('pointerout', () => {
+            click.out();
+            edge(false);
+            tile.onHover?.(false);
+          });
+          picture.on('pointerdown', click.down);
+          picture.on('pointerup', click.up);
+          const caption = this.text(tile.label, 13, HUB_INK, { fontStyle: '700' });
+          // One line: a long name is cut rather than pushed onto the next card.
+          if (caption.width > tileW) caption.setCrop(0, 0, tileW, caption.height).setOrigin(0, 0).setX(cx - tileW / 2);
+          else caption.setX(cx);
+          caption.setY(top + tileH + 6);
+          items.push(picture, frame, caption);
         });
-        picture.on('pointerdown', click.down);
-        picture.on('pointerup', click.up);
-        const caption = this.text(tile.label, 13, HUB_INK, { fontStyle: '700' });
-        // One line: a long name is cut rather than pushed onto the next card.
-        if (caption.width > tileW) caption.setCrop(0, 0, tileW, caption.height).setOrigin(0, 0).setX(cx - tileW / 2);
-        else caption.setX(cx);
-        caption.setY(top + tileH + 6);
-        items.push(picture, frame, caption);
-      });
-      y += Math.ceil(tiles.length / 2) * (tileH + 30) - 14;
-    }
+        y += Math.ceil(tiles.length / 2) * (tileH + 30) - 14;
+      }
+    };
 
-    // Keys
-    y += 16;
-    const keys = spec.buttons.map((b) => this.makeKey(b));
-    const gap = 10;
-    const rows: { keys: ReturnType<GamePanel['makeKey']>[]; w: number; h: number }[] = [];
-    for (const [index, key] of keys.entries()) {
-      const row = rows[rows.length - 1];
-      if (row && !spec.buttons[index]?.newRow && row.w + gap + key.width <= innerW) {
-        row.keys.push(key);
-        row.w += gap + key.width;
-        row.h = Math.max(row.h, key.height);
-      } else {
-        rows.push({ keys: [key], w: key.width, h: key.height });
+    const layKeys = (): void => {
+      y += 16;
+      const keys = spec.buttons.map((b) => this.makeKey(b));
+      const gap = 10;
+      const rows: { keys: ReturnType<GamePanel['makeKey']>[]; w: number; h: number }[] = [];
+      for (const [index, key] of keys.entries()) {
+        const row = rows[rows.length - 1];
+        if (row && !spec.buttons[index]?.newRow && row.w + gap + key.width <= innerW) {
+          row.keys.push(key);
+          row.w += gap + key.width;
+          row.h = Math.max(row.h, key.height);
+        } else {
+          rows.push({ keys: [key], w: key.width, h: key.height });
+        }
       }
-    }
-    for (const row of rows) {
-      let x = -row.w / 2;
-      for (const key of row.keys) {
-        key.container.setPosition(x + key.width / 2, y + row.h / 2);
-        items.push(key.container);
-        x += key.width + gap;
+      for (const row of rows) {
+        let x = -row.w / 2;
+        for (const key of row.keys) {
+          key.container.setPosition(x + key.width / 2, y + row.h / 2);
+          items.push(key.container);
+          x += key.width + gap;
+        }
+        y += row.h + KEY_DEPTH + gap;
       }
-      y += row.h + KEY_DEPTH + gap;
-    }
-    y -= gap;
+      y -= gap;
+    };
+
+    // Below a list that goes on and on, the keys would never be reached.
+    for (const lay of spec.scroll ? [layKeys, layPictures] : [layPictures, layKeys]) lay();
 
     const panelH = Math.max(120, y + m.padY);
     const dpr = dprOf();
-    scene.textures.addCanvas(this.textureKey, paintPanelFace(m.width, panelH, dpr));
+    this.panelH = panelH;
+    this.faceH = spec.scroll ? Math.min(panelH, viewH + PANEL_RADIUS * 4) : panelH;
+    this.maxScroll = spec.scroll && panelH > viewH - 16 ? SCROLL_TOP + panelH + 8 - viewH : 0;
+    scene.textures.addCanvas(this.textureKey, paintPanelFace(m.width, this.faceH, dpr));
     const face = scene.add
       .image(0, 0, this.textureKey)
-      .setDisplaySize(m.width + SHADOW_PAD * 2, panelH + SHADOW_PAD * 2);
+      .setDisplaySize(m.width + SHADOW_PAD * 2, this.faceH + SHADOW_PAD * 2);
 
-    // A tall panel on a short screen (a phone turned sideways) shrinks to fit instead of running off it.
-    const fit = Math.min(1, Math.max(0.4, (viewH - 16) / panelH));
+    // A tall panel on a short screen (a phone turned sideways) shrinks to fit instead of running off it,
+    // unless it is a list that scrolls.
+    const fit = spec.scroll ? 1 : Math.min(1, Math.max(0.4, (viewH - 16) / panelH));
     const root = scene.add.container(viewW / 2, viewH / 2, [face]).setDepth(DEPTH).setScale(fit);
     for (const item of items) {
       // Content was laid out from the panel's top edge; shift it to be centred on the container.
@@ -375,6 +438,8 @@ export class GamePanel {
       root.add(item);
     }
     this.root = root;
+    this.face = face;
+    this.scrollTo(this.scrollY);
   };
 
   /** A chunky 3D key. The hit target is a separate invisible rectangle so every state redraws freely. */
@@ -404,7 +469,7 @@ export class GamePanel {
     const hit = scene.add
       .rectangle(0, KEY_DEPTH / 2, width, height + KEY_DEPTH, 0xffffff, 0.001)
       .setInteractive({ useHandCursor: true });
-    const click = pressedClick(button.onClick);
+    const click = this.click(button.onClick);
     hit.on('pointerover', () => draw('hover'));
     hit.on('pointerout', () => {
       click.out();

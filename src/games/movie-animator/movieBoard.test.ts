@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOARD_CODE_MAX,
+  BOARD_READ,
   boardUrl,
   isOnBoard,
   markOnBoard,
@@ -43,6 +44,30 @@ describe('movie board', () => {
     const board = await readBoard(DB, ME, fetchFn, null);
     const lines = board?.map((e) => e.movie.actors[0]?.keys.find((k) => k.text)?.text);
     expect(lines).toEqual([undefined, 'second one', 'hello there']);
+  });
+
+  it('hands out a long board and a long shelf a page at a time, each post once', async () => {
+    const code = await encodeMovie(movie('hi'));
+    const keys = Array.from({ length: BOARD_READ + 6 }, (_, n) => `-${String(n).padStart(19, '0')}`);
+    const fetchFn: FetchLike = async (url) => {
+      const { pathname, searchParams: query } = new URL(url);
+      const post = { c: code, t: 1, u: 'me' };
+      if (pathname.startsWith('/movieBoard/')) return new Response(JSON.stringify(post));
+      const end = query.get('endAt');
+      const some = keys.filter((key) => !end || key <= (JSON.parse(end) as string)).slice(-Number(query.get('limitToLast') ?? keys.length));
+      return new Response(JSON.stringify(Object.fromEntries(some.map((key) => [key, pathname.startsWith('/movieShelf') ? true : post]))));
+    };
+    const newestFirst = [...keys].reverse();
+    for (const read of [
+      (before?: string) => readBoard(DB, ME, fetchFn, null, before),
+      (before?: string) => readShelf(DB, ME, 'owner', fetchFn, null, before),
+    ]) {
+      const first = (await read())!.map((e) => e.key);
+      const second = (await read(first.at(-1)))!.map((e) => e.key);
+      expect(first).toHaveLength(BOARD_READ);
+      expect([...first, ...second]).toEqual(newestFirst);
+      expect(await read(second.at(-1))).toEqual([]);
+    }
   });
 
   it('refuses a movie too big for the board without sending it', async () => {

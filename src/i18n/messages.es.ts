@@ -1421,7 +1421,6 @@ export const es = {
   'movie.name.refused': 'Ese nombre no se puede usar. Prueba con otro.',
   'movie.name.posted': '¿Nombre nuevo? Publícala otra vez y reemplazará la de Películas de otros.',
   'movie.others': 'PELÍCULAS DE OTROS',
-  'movie.more': 'MÁS',
   'movie.account': 'CUENTA',
   'movie.account.title': 'Tu cuenta',
   'movie.account.guest': 'Eres un invitado en este dispositivo.',

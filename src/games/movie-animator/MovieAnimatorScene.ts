@@ -7,7 +7,7 @@
  */
 import Phaser from 'phaser';
 import { t } from '../../i18n';
-import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { GamePanel, createBackPill, type GamePanelSpec, type GamePanelTile } from '../../presentation/ui/gamePanel';
 import { loadFirebasePublicConfig } from '../../firebase/publicConfig';
 import { reportPlay } from '../../scoreboard/scoreboard';
 import { isLoopbackUrl } from '../../scoreboard/scoreboardRules';
@@ -133,9 +133,6 @@ function stillTime(movie: Movie): number {
 const BOARD_VIEWS = ['forYou', 'owner', 'all'] as const;
 type BoardView = (typeof BOARD_VIEWS)[number];
 
-/** How many movies a board shows at a time. */
-const BOARD_PAGE = 4;
-
 /** Where the Others' movies board lives. A script-driven browser never touches a live one. */
 function boardDatabase(): string {
   const url = loadFirebasePublicConfig().databaseURL;
@@ -181,7 +178,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   private boardView: BoardView = 'all';
   private boardOwner = false;
   /** The little pictures on a board, and the one playing because the pointer is on it. */
-  private thumbs: { key: string; movie: Movie; texture: Phaser.Textures.CanvasTexture }[] = [];
+  private thumbs: { key: string; movie: Movie; texture: Phaser.Textures.CanvasTexture; painted?: boolean }[] = [];
   private playingThumb: { key: string; t: number; due: number } | null = null;
   private thumbWorld: MovieWorld3d | null | undefined;
   private thumbScene: SceneId | null = null;
@@ -296,6 +293,9 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   update(_t: number, delta: number): void {
     this.playThumb(delta);
+    // One new picture a frame, so a long board opens at once instead of freezing the page.
+    const blank = this.thumbs.find((thumb) => !thumb.painted);
+    if (blank) this.paintThumb(blank, stillTime(blank.movie));
     if (this.phase !== 'studio') return;
     if (this.playing) {
       const from = this.playhead;
@@ -363,7 +363,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   // ---------------------------------------------------------------- panels
 
   /** Paints one board picture at movie time `t`. */
-  private paintThumb(thumb: { movie: Movie; texture: Phaser.Textures.CanvasTexture }, t: number): void {
+  private paintThumb(thumb: (typeof this.thumbs)[number], t: number): void {
+    thumb.painted = true;
     const set = thumb.movie.mode === '3d' ? this.thumbSet() : null;
     paintMovieFrame(thumb.texture.getContext(), thumb.movie, t, THUMB_W, THUMB_H, {
       speechText: this.speechLabelFor,
@@ -722,31 +723,41 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
   }
 
-  /** A board: a few movies as keys that open them, a key for the next few, and the ways out. */
+  /** Adds movies to the open board and returns the picture cards for all of it. */
+  private addThumbs(movies: readonly Movie[], open: (movie: Movie) => void): GamePanelTile[] {
+    for (const movie of movies) {
+      const key = `movie-thumb-${this.thumbs.length}`;
+      // shortcut: every picture loaded stays in memory until the board closes, free the far-off ones if boards reach hundreds.
+      this.thumbs.push({ key, movie, texture: this.textures.createCanvas(key, THUMB_W, THUMB_H)! });
+    }
+    return this.thumbs.map((thumb) => ({
+      texture: thumb.key,
+      label: defaultTitle(thumb.movie),
+      onClick: () => open(thumb.movie),
+      onHover: (over) => {
+        // Leaving puts the still picture back.
+        if (!over) this.paintThumb(thumb, stillTime(thumb.movie));
+        this.playingThumb = over ? { key: thumb.key, t: 0, due: 0 } : null;
+      },
+    }));
+  }
+
+  /** A board: the ways out, and every movie as a picture that opens it, in one list that scrolls. */
   private showBoard(
     phase: 'gallery' | 'others',
     movies: readonly Movie[],
     copy: string,
-    page: number,
     open: (movie: Movie) => void,
-    turn: (page: number) => void,
     view: BoardView = 'all',
+    onEnd?: () => void,
   ): void {
     this.phase = phase;
     this.pausePlayback();
     this.hideStudioChrome();
     this.teardown3d();
     this.cameras.main.setBackgroundColor(PAGE);
-    const pages = Math.max(1, Math.ceil(movies.length / BOARD_PAGE));
-    const shown = movies.slice(page * BOARD_PAGE, (page + 1) * BOARD_PAGE);
     const yours = phase === 'gallery';
     this.dropThumbs();
-    this.thumbs = shown.map((movie, n) => {
-      const key = `movie-thumb-${n}`;
-      const thumb = { key, movie, texture: this.textures.createCanvas(key, THUMB_W, THUMB_H)! };
-      this.paintThumb(thumb, stillTime(movie));
-      return thumb;
-    });
     this.openPanel({
       pill: t(yours ? 'movie.gallery.pill' : 'movie.others.pill'),
       title: t(yours ? 'movie.gallery.title' : view === 'all' ? 'movie.others.title' : `movie.${view}.title`),
@@ -755,18 +766,10 @@ export class MovieAnimatorScene extends Phaser.Scene {
         : BOARD_VIEWS.map((tab) => ({ label: t(`movie.tab.${tab}`), open: tab === view, onClick: () => void this.showOthers(tab) })),
       copy: movies.length ? undefined : copy,
       note: movies.length ? t(yours ? 'movie.gallery.note' : view === 'all' ? 'movie.others.note' : `movie.${view}.note`) : undefined,
-      tiles: this.thumbs.map((thumb) => ({
-        texture: thumb.key,
-        label: defaultTitle(thumb.movie),
-        onClick: () => open(thumb.movie),
-        onHover: (over) => {
-          // Leaving puts the still picture back.
-          if (!over) this.paintThumb(thumb, stillTime(thumb.movie));
-          this.playingThumb = over ? { key: thumb.key, t: 0, due: 0 } : null;
-        },
-      })),
+      tiles: this.addThumbs(movies, open),
+      scroll: true,
+      onEnd,
       buttons: [
-        ...(pages > 1 ? [{ label: t('movie.more'), onClick: () => turn((page + 1) % pages), newRow: true }] : []),
         { label: t('movie.new'), onClick: () => this.showStart(), primary: true, newRow: true },
         yours
           ? { label: t('movie.others'), onClick: () => void this.showOthers() }
@@ -777,13 +780,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   /** Your movies: everything saved on this device, newest first. */
-  private showGallery(page = 0): void {
+  private showGallery(): void {
     const movies = [...this.library.privateMovies, ...this.library.postedMovies].filter(
       (movie, n, all) => all.findIndex((other) => other.id === movie.id) === n,
     );
-    this.showBoard('gallery', movies, t('movie.gallery.empty'), page, (movie) => this.showMine(movie), (next) =>
-      this.showGallery(next),
-    );
+    this.showBoard('gallery', movies, t('movie.gallery.empty'), (movie) => this.showMine(movie));
   }
 
   /** Gives a saved movie a new name on the device. Null when it could not be saved. */
@@ -819,20 +820,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
     });
   }
 
-  /** Others' movies: the newest ones posted by anyone. */
+  /** Others' movies: the newest ones posted by anyone, with older ones added as the list is scrolled. */
   private async showOthers(view: BoardView = this.boardView): Promise<void> {
     this.boardView = view;
     const run = this.run;
-    const show = (entries: readonly BoardEntry[], copy: string, page = 0): void =>
-      this.showBoard(
-        'others',
-        entries.map((entry) => entry.movie),
-        copy,
-        page,
-        (movie) => this.showPost(entries.find((entry) => entry.movie === movie)!),
-        (next) => show(entries, copy, next),
-        view,
-      );
+    const listed: BoardEntry[] = [];
+    const open = (movie: Movie): void => this.showPost(listed.find((entry) => entry.movie === movie)!);
+    const show = (entries: readonly BoardEntry[], copy: string, onEnd?: () => void): void => {
+      listed.push(...entries);
+      this.showBoard('others', entries.map((entry) => entry.movie), copy, open, view, onEnd);
+    };
     if (!this.boardDb) return show([], t('movie.others.failed'));
     show([], t('movie.others.loading'));
     const user = await boardSignIn();
@@ -849,7 +846,29 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (run !== this.run || this.phase !== 'others' || view !== this.boardView) return;
     this.boardOwner = owner;
     if (!entries) show([], t('movie.others.failed'));
-    else show(entries, t(view === 'all' ? 'movie.others.empty' : `movie.${view}.empty`));
+    else {
+      let asked = false;
+      let board: GamePanel | null = null;
+      const addOlder = async (): Promise<void> => {
+        if (asked || !listed.length) return;
+        asked = true;
+        const last = listed[listed.length - 1]!.key;
+        const who = await boardSignIn();
+        const older =
+          who &&
+          (await (view === 'all'
+            ? readBoard(this.boardDb, who, undefined, undefined, last)
+            : readShelf(this.boardDb, who, view, undefined, undefined, last)));
+        if (run !== this.run || board !== this.panel) return;
+        // An empty answer is the end of the list; a failed one is asked for again at the next scroll.
+        asked = older?.length === 0;
+        if (!older?.length) return;
+        listed.push(...older);
+        board?.update({ tiles: this.addThumbs(older.map((entry) => entry.movie), open) });
+      };
+      show(entries, t(view === 'all' ? 'movie.others.empty' : `movie.${view}.empty`), () => void addOlder());
+      board = this.panel;
+    }
   }
 
   /**
