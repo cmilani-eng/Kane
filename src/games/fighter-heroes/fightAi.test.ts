@@ -132,16 +132,16 @@ describe('the computer', () => {
     }
   });
 
-  it('knows the Giant cannot be picked up, and still gets through a parry held over and over', () => {
+  it.each(['giant', 'ghost', 'spartan'] as const)('knows %s cannot be picked up, and still gets through a parry held over and over', (id) => {
     const parrier: Player = () => ({ x: 0, z: 0, press: ['parry'] });
-    const m = createMatch('giant', 'fire');
+    const m = createMatch(id, 'fire');
     const rng = seeded(7);
     const foe = computer('medium');
     const kinds = new Set<string>();
     for (let i = 0; i < 180 * 60 && m.phase !== 'done'; i++) {
       for (const event of stepMatch(m, [parrier(m, 0, rng), foe(m, 1, rng)], DT)) kinds.add(event.kind);
     }
-    expect(kinds).not.toContain('heavy');
+    expect(kinds).not.toContain('uncarried');
     expect(m.phase).toBe('done');
     expect(m.winner).toBe(1);
   });
