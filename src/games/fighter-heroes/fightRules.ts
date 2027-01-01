@@ -53,7 +53,7 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
   ghost: { rank: 'legendary', health: 140, power: 1.9, speed: 1.4, reach: 1.1, special: 48, jumps: false },
   spartan: { rank: 'legendary', health: 200, power: 2.7, speed: 0.5, reach: 1, special: 50, jumps: false, spear: true },
-  blackhole: { rank: 'ultra', health: 180, power: 2.4, speed: 1.4, reach: 1.25, special: 64, jumps: false, pulls: true },
+  blackhole: { rank: 'ultra', health: 180, power: 2.6, speed: 1.4, reach: 1.25, special: 64, jumps: false, pulls: true },
   mirror: { rank: 'ultra', health: 160, power: 2, speed: 1.4, reach: 1.1, special: 0, jumps: false, swaps: true },
 };
 

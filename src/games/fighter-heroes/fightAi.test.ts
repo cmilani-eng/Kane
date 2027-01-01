@@ -108,6 +108,16 @@ describe('the computer', () => {
     }
   }, 30_000);
 
+  it('keeps the two ultras level', () => {
+    let won = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      if (play('blackhole', 'mirror', computer('medium'), computer('medium'), seed * 97).won) won++;
+      if (!play('mirror', 'blackhole', computer('medium'), computer('medium'), seed * 97).won) won++;
+    }
+    expect(won / 300).toBeGreaterThan(0.4);
+    expect(won / 300).toBeLessThan(0.6);
+  }, 30_000);
+
   it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
     for (const foe of FIGHTER_IDS) {
       let won = 0;
