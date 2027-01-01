@@ -114,7 +114,7 @@ const HARD: Level = {
  */
 const EXTREME: Level = {
   ...HARD,
-  speed: { start: 16, top: 24.5, ramp: 12350 / 8.5 },
+  speed: { start: 17.5, top: 26, ramp: 12350 / 8.5 },
   rushers: {
     roller: stronger(MEDIUM.rushers.roller, STRENGTH.extreme),
     chaser: stronger(MEDIUM.rushers.chaser, STRENGTH.extreme),
@@ -122,8 +122,8 @@ const EXTREME: Level = {
   },
   bombBonus: MEDIUM.bombBonus * STRENGTH.extreme,
   rearBomb: 66,
-  gapEasy: [64, 92],
-  gapHard: [50, 66],
+  gapEasy: [61, 88],
+  gapHard: [48, 63],
   rest: 16,
   courses: 1 / 3,
 };

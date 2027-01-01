@@ -21,12 +21,13 @@ describe('each level is harder than the one before', () => {
     expect(survived('hard', 16)).toBe(0);
   }, 120000);
 
-  it('Extreme is nearly impossible: 0.22 s, enough for Hard, never survives it', () => {
+  it('Extreme is nearly impossible: 0.22 s, enough for Hard, never survives it, and nor does 0.2 s', () => {
     expect(survived('hard', 13)).toBe(SIGHT_RUNS.length);
     expect(survived('extreme', 13)).toBe(0);
+    expect(survived('extreme', 12)).toBe(0);
   }, 120000);
 
-  it('but not impossible: 0.17 s survives every Extreme run', () => {
-    expect(survived('extreme', 10)).toBe(SIGHT_RUNS.length);
+  it('but not impossible: 0.15 s survives every Extreme run', () => {
+    expect(survived('extreme', 9)).toBe(SIGHT_RUNS.length);
   }, 120000);
 });
