@@ -2256,7 +2256,7 @@ export const es = {
   'showdown.good.slingshot': 'Disparos rápidos que rebotan en las paredes y doblan esquinas.',
   'showdown.bad.slingshot': 'Cada piedra hace poco daño.',
   'showdown.good.rpg': 'La explosión daña a todos los que están cerca.',
-  'showdown.bad.rpg': 'Cohete lento, recarga lenta, y la explosión te daña a ti también.',
+  'showdown.bad.rpg': 'Recarga lenta, y la explosión te daña a ti también.',
   'showdown.good.minigun': 'Una lluvia de balas que derrite a quien esté cerca.',
   'showdown.bad.minigun': 'Pesada y lenta, y las balas se dispersan y no llegan lejos.',
   'showdown.pickWeapon': 'Elige tu arma',
