@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS, aiInput, createBrain, type Brain } from './fightAi';
-import { ELEMENT_IDS, FIGHTERS, FIGHTER_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
+import { ELEMENT_IDS, FIGHTERS, FIGHTER_IDS, SPECIAL_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
 
 const DT = 1 / 60;
 
@@ -97,7 +97,7 @@ describe('the computer', () => {
   });
 
   it('makes every rank clearly stronger than the one below it', () => {
-    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['spartan', 'kungfu'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan']] as const) {
+    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['spartan', 'kungfu'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan'], ['copycat', 'ghost'], ['copycat', 'spartan']] as const) {
       // Many matches, half from each side: a small sample hides who is ahead.
       let won = 0;
       for (let seed = 1; seed <= 150; seed++) {
@@ -159,6 +159,22 @@ describe('the computer', () => {
     };
     expect(swaps('mirror')).toBeGreaterThan(0);
     expect(swaps('ghost')).toBe(0);
+  });
+
+  it('as the Copycat always says which special, and not always the same one', () => {
+    const used = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const m = createMatch('copycat', 'kungfu');
+      const rng = seeded(seed * 97);
+      const [left, right] = [computer('hard'), computer('hard')];
+      while (m.phase !== 'done') {
+        for (const event of stepMatch(m, [left(m, 0, rng), right(m, 1, rng)], DT)) {
+          expect(event.kind).not.toBe('choose');
+          if (event.kind === 'special' && event.who === 0) used.add(m.fighters[0].uses);
+        }
+      }
+    }
+    expect(used.size).toBeGreaterThan(SPECIAL_IDS.length / 2);
   });
 
   it('makes matches that last between half a minute and five', () => {

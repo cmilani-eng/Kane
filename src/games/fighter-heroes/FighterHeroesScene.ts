@@ -24,6 +24,7 @@ import {
   LEVEL_IDS,
   LOSS_POINTS,
   READY_TIME,
+  SPECIAL_IDS,
   WINS_NEEDED,
   WIN_POINTS,
   buy,
@@ -41,6 +42,7 @@ import {
   type Match,
   type Progress,
   type Rank,
+  type SpecialId,
 } from './fightRules';
 import { loadProgress, saveProgress } from './fightStore';
 import { FightWorld, HOMES } from './fightWorld';
@@ -50,11 +52,11 @@ const TICK = 1 / 60;
 const MAX_STEPS_PER_FRAME = 6;
 
 /** By letter, not by place on the keyboard: A must be A on a French keyboard too. */
-const KEYS: Record<string, Action> = { p: 'punch', k: 'kick', c: 'carry', a: 'parry', s: 'special', j: 'jump', h: 'pull', r: 'swap' };
+const KEYS: Record<string, Action> = { p: 'punch', k: 'kick', c: 'carry', a: 'parry', s: 'special', j: 'jump', h: 'pull', r: 'swap', t: 'tail' };
 
-const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋', ghost: '👻', spartan: '🛡️', blackhole: '🌀', mirror: '🪞' };
+const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋', ghost: '👻', spartan: '🛡️', blackhole: '🌀', mirror: '🪞', copycat: '😼' };
 
-/** The touch buttons, in two rows of three from the bottom left. The last place is for the move only one fighter has. */
+/** The touch buttons, in two rows of three from the bottom left. The moves only some fighters have go after the first five. */
 const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = [
   { action: 'punch', icon: '👊', label: 'fighter.act.punch' },
   { action: 'kick', icon: '🦶', label: 'fighter.act.kick' },
@@ -64,6 +66,7 @@ const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = 
   { action: 'jump', icon: '⏫', label: 'fighter.act.jump' },
   { action: 'pull', icon: '🌀', label: 'fighter.act.pull' },
   { action: 'swap', icon: '🔄', label: 'fighter.act.swap' },
+  { action: 'tail', icon: '🦎', label: 'fighter.act.tail' },
 ];
 const ARROWS = [
   { x: -1, y: 0, icon: '◀' },
@@ -85,6 +88,7 @@ const NAMES: Record<FighterId, MessageKey> = {
   spartan: 'fighter.name.spartan',
   blackhole: 'fighter.name.blackhole',
   mirror: 'fighter.name.mirror',
+  copycat: 'fighter.name.copycat',
 };
 const ABOUT: Record<FighterId, MessageKey> = {
   fire: 'fighter.about.fire',
@@ -99,6 +103,7 @@ const ABOUT: Record<FighterId, MessageKey> = {
   spartan: 'fighter.about.spartan',
   blackhole: 'fighter.about.blackhole',
   mirror: 'fighter.about.mirror',
+  copycat: 'fighter.about.copycat',
 };
 /** The maps are the fighters' homes, named for what they look like. */
 const MAPS: Record<FighterId, { readonly icon: string; readonly name: MessageKey }> = {
@@ -114,6 +119,7 @@ const MAPS: Record<FighterId, { readonly icon: string; readonly name: MessageKey
   spartan: { icon: '🏟️', name: 'fighter.map.arena' },
   blackhole: { icon: '☄️', name: 'fighter.map.space' },
   mirror: { icon: '💎', name: 'fighter.map.crystals' },
+  copycat: { icon: '🌆', name: 'fighter.map.city' },
 };
 const RANKS: Record<Rank, { readonly name: MessageKey; readonly color: number }> = {
   common: { name: 'fighter.rank.common', color: 0xb8c4d6 },
@@ -139,11 +145,13 @@ const SOUNDS: Partial<Record<FightEvent['kind'], SfxKey>> = {
   jump: 'ui',
   pull: 'ability',
   swap: 'ability',
+  choose: 'select',
   ko: 'alert',
   fight: 'hero',
 };
 
-type Phase = 'menu' | 'playing' | 'paused' | 'over';
+/** While `choosing` a special the fight stands still. */
+type Phase = 'menu' | 'playing' | 'choosing' | 'paused' | 'over';
 /** What the menu is asking for: your fighter and the level, then who to fight, then where. */
 type Step = 'fighter' | 'foe' | 'map';
 const TITLES: Record<Step, MessageKey> = { fighter: 'hub.fighter.title', foe: 'fighter.choose', map: 'fighter.chooseMap' };
@@ -178,6 +186,9 @@ export class FighterHeroesScene extends Phaser.Scene {
   private acc = 0;
   /** Actions pressed since the last step. */
   private presses: Action[] = [];
+  /** For a fighter who may use any special: the one lit up, and the one just taken, on its way to the rules. */
+  private special: SpecialId = 'fire';
+  private picked: SpecialId | undefined;
   private touch = false;
   /** The finger on the arrow buttons, and which way it points. */
   private pad: { id: number; x: number; y: number } | null = null;
@@ -229,7 +240,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.g = this.add.graphics().setDepth(5);
     this.big = this.text(56, HUB_INK).setOrigin(0.5);
     this.small = this.text(16, HUB_GOLD).setOrigin(0.5, 0);
-    this.hint = this.text(13, '#dbe9f7').setOrigin(0.5, 1).setText(t('fighter.controls'));
+    this.hint = this.text(13, '#dbe9f7').setOrigin(0.5, 1);
     this.names = [this.text(14, HUB_INK).setOrigin(0, 0), this.text(14, HUB_INK).setOrigin(1, 0)];
     this.padLabels = ARROWS.map(({ icon }) => this.text(20, HUB_INK).setOrigin(0.5).setText(icon));
     this.actionLabels = BUTTONS.map(({ icon, label }) => this.text(11, HUB_INK).setOrigin(0.5).setText(`${icon}\n${t(label)}`));
@@ -280,7 +291,8 @@ export class FighterHeroesScene extends Phaser.Scene {
       padX: 14 + r * 2.4,
       padY: vh - 14 - r * 2.4,
       actions: BUTTONS.map(({ action }, i) => {
-        const place = Math.min(i, 5);
+        // The extra moves this fighter has, side by side.
+        const place = i < 5 ? i : 5 + BUTTONS.slice(5, i).filter((it) => this.has(it.action)).length;
         return { action, x: vw - 12 - r - (2 - (place % 3)) * step, y: vh - 14 - r - Math.floor(place / 3) * step };
       }),
     };
@@ -296,8 +308,10 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.pauseKey?.setPosition(vw - 4, 4);
     this.names[0]?.setPosition(12, 78);
     this.names[1]?.setPosition(vw - 12, 78);
+    this.hint?.setText(this.controls());
     if (this.phase === 'menu') this.buildMenu();
     else this.drawFight();
+    if (this.phase === 'choosing') this.buildPicker();
   };
 
   // ---------------------------------------------------------------- the menu
@@ -379,12 +393,12 @@ export class FighterHeroesScene extends Phaser.Scene {
     const title = words(Math.max(24, Math.min(46, vw * 0.06)), HUB_INK, t(TITLES[this.step]).toLocaleUpperCase(), vw / 2, wide ? 6 : 42, vw);
     const score = words(14, HUB_GOLD, this.step === 'fighter' ? t('fighter.points', { points: num(this.progress.points) }) : t(LEVEL_NAMES[this.level]), vw / 2, title.y + title.height, vw - 24);
 
-    // The twelve fighters, or their homes, along the bottom: one row where there is room, else two or three.
-    const cols = !wide ? 4 : vw >= 1100 ? 12 : 6;
+    // The fighters, or their homes, along the bottom: one row where there is room, else two or three.
+    const cols = !wide ? 5 : vw >= 1100 ? FIGHTER_IDS.length : 7;
     const gapPx = 8;
     const tileW = Math.min(150, (vw - 24 - (cols - 1) * gapPx) / cols);
     const tileH = Math.max(48, Math.min(62, vh * 0.12));
-    const rows = FIGHTER_IDS.length / cols;
+    const rows = Math.ceil(FIGHTER_IDS.length / cols);
     const bottom = vh - 14 - (wide ? 0 : 50 + 14);
     const tilesTop = bottom - rows * (tileH + gapPx) + gapPx;
     const scoreEnd = score.y + score.height;
@@ -392,9 +406,10 @@ export class FighterHeroesScene extends Phaser.Scene {
     const levelH = wide ? Math.min(50, (tilesTop - scoreEnd - 32) / 3) : 50;
     const chosen = { fighter: this.me, foe: this.foe, map: this.map }[this.step];
     for (const [i, id] of FIGHTER_IDS.entries()) {
-      const col = i % cols;
       const row = Math.floor(i / cols);
-      const x = vw / 2 + (col - (cols - 1) / 2) * (tileW + gapPx);
+      // The last row may be shorter, and stays in the middle.
+      const inRow = Math.min(cols, FIGHTER_IDS.length - row * cols);
+      const x = vw / 2 + ((i % cols) - (inRow - 1) / 2) * (tileW + gapPx);
       const y = bottom - tileH / 2 - (rows - 1 - row) * (tileH + gapPx);
       if (this.step === 'map') {
         // In the map's own colours, for a taste of it.
@@ -453,6 +468,52 @@ export class FighterHeroesScene extends Phaser.Scene {
     }
   }
 
+  /** The fight waits while a fighter who may use any special says which. */
+  private openPicker(): void {
+    this.phase = 'choosing';
+    this.letGo();
+    this.drawFight();
+    this.buildPicker();
+  }
+
+  /** How many specials there are side by side. */
+  private get pickerCols(): number {
+    return this.scale.width > this.scale.height * 1.1 ? 6 : 4;
+  }
+
+  private buildPicker(): void {
+    this.menu?.destroy();
+    const { width: vw, height: vh } = this.scale;
+    this.menu = this.add.container(0, 0).setDepth(10);
+    this.menu.add(this.add.rectangle(vw / 2, vh / 2, vw, vh, 0x0b1225, 0.6));
+    const cols = this.pickerCols;
+    const rows = SPECIAL_IDS.length / cols;
+    const gapPx = 8;
+    const w = Math.min(130, (vw - 24 - (cols - 1) * gapPx) / cols);
+    const h = Math.max(48, Math.min(70, vh * 0.14));
+    const top = vh / 2 - (rows * (h + gapPx)) / 2;
+    this.menu.add(this.text(Math.min(30, vw * 0.065), HUB_GOLD).setOrigin(0.5, 1).setPosition(vw / 2, top - 8).setText(t('fighter.pick')));
+    for (const [i, id] of SPECIAL_IDS.entries()) {
+      const x = vw / 2 + ((i % cols) - (cols - 1) / 2) * (w + gapPx);
+      const y = top + h / 2 + Math.floor(i / cols) * (h + gapPx);
+      const lit = id === this.special;
+      this.key(x, y, w, h, `${ICONS[id]}\n${t(NAMES[id])}`, lit ? 0x2b4a74 : 0x12253c, lit ? 0xffffff : COLORS[id], () => this.takeSpecial(id));
+    }
+    this.key(vw / 2, top + rows * (h + gapPx) + 26, 130, 40, t('skate.back'), 0x12253c, 0x7be0ff, () => this.takeSpecial(null));
+  }
+
+  /** Back to the fight with this special, or, with null, with the energy still there. */
+  private takeSpecial(id: SpecialId | null): void {
+    if (this.phase !== 'choosing') return;
+    this.menu?.destroy();
+    this.menu = null;
+    this.phase = 'playing';
+    this.acc = 0;
+    if (!id) return;
+    this.special = this.picked = id;
+    this.presses = ['special'];
+  }
+
   private buy(): void {
     this.progress = buy(this.progress, this.me);
     saveProgress(this.progress);
@@ -481,6 +542,17 @@ export class FighterHeroesScene extends Phaser.Scene {
       if (step) this.pick(FIGHTER_IDS[(FIGHTER_IDS.indexOf(this.me) + step + FIGHTER_IDS.length) % FIGHTER_IDS.length]);
       const level = LEVEL_IDS[Number(event.key) - 1] ?? (event.key === 'Enter' ? this.level : undefined);
       if (level) this.pickLevel(level);
+      return;
+    }
+    if (this.phase === 'choosing') {
+      const cols = this.pickerCols;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[event.key];
+      if (event.key === 'Escape') this.takeSpecial(null);
+      else if (['Enter', ' ', 's', 'S'].includes(event.key)) this.takeSpecial(this.special);
+      else if (step) {
+        this.special = SPECIAL_IDS[(SPECIAL_IDS.indexOf(this.special) + step + SPECIAL_IDS.length) % SPECIAL_IDS.length];
+        this.buildPicker();
+      }
       return;
     }
     if (event.key === 'Escape') {
@@ -525,10 +597,20 @@ export class FighterHeroesScene extends Phaser.Scene {
   };
 
   private has(action: Action): boolean {
-    const { jumps, pulls, swaps } = FIGHTERS[this.me];
+    const { jumps, pulls, swaps, tails } = FIGHTERS[this.me];
     if (action === 'jump') return jumps;
     if (action === 'pull') return pulls === true;
-    return action === 'swap' ? swaps === true : true;
+    if (action === 'swap') return swaps === true;
+    return action === 'tail' ? tails === true : true;
+  }
+
+  /** The keys, with the extra moves this fighter has. */
+  private controls(): string {
+    const extra = Object.entries(KEYS).map(([key, action]) => {
+      const button = BUTTONS.findIndex((it) => it.action === action);
+      return button >= 5 && this.has(action) ? ` · ${key.toUpperCase()} ${t(BUTTONS[button].label).toLocaleLowerCase(getLocale())}` : '';
+    });
+    return t('fighter.controls', { extra: extra.join('') });
   }
 
   /** The arrows as seen on the screen, turned into a way across the arena floor. */
@@ -541,6 +623,7 @@ export class FighterHeroesScene extends Phaser.Scene {
       x: -Math.cos(turn) * right + Math.sin(turn) * away,
       z: Math.sin(turn) * right + Math.cos(turn) * away,
       press: this.presses,
+      pick: this.picked,
     };
   }
 
@@ -583,17 +666,23 @@ export class FighterHeroesScene extends Phaser.Scene {
     // Fixed 1/60 s steps, as many as the elapsed time asks for, so every screen plays at one speed.
     this.acc += dt * pace;
     let done = 0;
-    while (this.acc >= TICK && done < MAX_STEPS_PER_FRAME) {
+    let choosing = false;
+    while (this.acc >= TICK && done < MAX_STEPS_PER_FRAME && !choosing) {
       this.acc -= TICK;
       done++;
       const mine = this.readInput();
       this.presses = [];
+      this.picked = undefined;
       const theirs = aiInput(m, 1, this.level, this.brain, TICK, Math.random);
-      for (const event of stepMatch(m, [mine, theirs], TICK)) this.react(m, event);
+      for (const event of stepMatch(m, [mine, theirs], TICK)) {
+        this.react(m, event);
+        if (event.kind === 'choose') choosing = true;
+      }
     }
     if (done === MAX_STEPS_PER_FRAME) this.acc = 0;
     world.show(m, dt * pace);
     this.drawFight();
+    if (choosing) this.openPicker();
     if (m.phase === 'done') this.endFight(m);
   }
 
@@ -614,7 +703,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     } else if (event.kind === 'swap') {
       for (const it of m.fighters) this.world?.burstAt(it, COLORS[f.id], 26);
     } else if (event.kind === 'special') {
-      this.world?.burstAt(f, COLORS[f.id], 24);
+      this.world?.burstAt(f, COLORS[f.uses], 24);
     } else if (event.kind === 'ko') {
       this.world?.burstAt(f, 0xffd23f, 40);
       this.world?.jolt(0.4);
@@ -662,7 +751,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     big?.setVisible(words !== '').setText(words);
     const me = m.fighters[0];
     const tip =
-      m.phase !== 'fight'
+      m.phase !== 'fight' || this.phase === 'choosing'
         ? ''
         : me.state === 'held'
           ? t('fighter.breakFree')
@@ -673,10 +762,13 @@ export class FighterHeroesScene extends Phaser.Scene {
               : '';
     small?.setVisible(tip !== '').setText(tip);
     for (const [i, text] of this.names.entries()) {
-      const { id, swapWait } = m.fighters[i];
-      // How long until the Mirror can trade places again.
-      const wait = FIGHTERS[id].swaps ? ` 🔄 ${swapWait > 0 ? Math.ceil(swapWait) : '✓'}` : '';
-      text.setVisible(true).setText(nameOf(id) + wait);
+      const { id, swapWait, tailWait } = m.fighters[i];
+      // How long until they can trade places, or use their tail, again.
+      const wait = (icon: string, left: number): string => ` ${icon} ${left > 0 ? Math.ceil(left) : '✓'}`;
+      const { swaps, tails } = FIGHTERS[id];
+      text.setVisible(true).setText(nameOf(id) + (swaps ? wait('🔄', swapWait) : '') + (tails ? wait('🦎', tailWait) : ''));
+      // Clear of the two dots for rounds won.
+      text.setScale(Math.min(1, (barW - 46) / text.width));
     }
     this.pauseKey?.setVisible(this.phase === 'playing');
     this.hint?.setVisible(!this.touch);
@@ -697,9 +789,9 @@ export class FighterHeroesScene extends Phaser.Scene {
     for (const { action, x, y } of actions) {
       if (!this.has(action)) continue;
       const lit = down.has(action);
-      // These two have to be waited for.
-      const special = action === 'special' || action === 'swap';
-      const ready = action === 'swap' ? me.swapWait <= 0 : me.energy >= FULL_ENERGY;
+      // These have to be waited for.
+      const special = action === 'special' || action === 'swap' || action === 'tail';
+      const ready = action === 'swap' ? me.swapWait <= 0 : action === 'tail' ? me.tailWait <= 0 : me.energy >= FULL_ENERGY;
       const edge = special ? (ready ? 0xffd23f : 0x6d7b90) : 0x7be0ff;
       g.fillStyle(lit ? edge : special && ready ? 0xa8791a : 0x12253c, lit ? 0.85 : 0.68).fillCircle(x, y, r);
       g.lineStyle(special && ready ? 4 : 2, edge, 0.9).strokeCircle(x, y, r);
@@ -741,7 +833,7 @@ export class FighterHeroesScene extends Phaser.Scene {
       pill: t('run.pause.pill'),
       title: t('hub.fighter.title'),
       copy: t('fighter.how'),
-      note: this.touch ? undefined : t('fighter.controls'),
+      note: this.touch ? undefined : this.controls(),
       buttons: [
         { label: t('run.pause.resume'), primary: true, onClick: () => this.resume() },
         { label: t('fighter.change'), onClick: () => this.showMenu() },
