@@ -39,8 +39,10 @@ export const NAME_HEIGHT = 90;
 const HAND_SCALE = 0.08;
 /** The angle of view through the sniper's scope. */
 const SCOPE_FOV = 18;
-/** How long a flash, a slash or an explosion stays, in seconds. The scene drops them after this. */
+/** How long a flash or a slash stays, in seconds. The scene drops them after this. */
 export const FX_TIME = 0.45;
+/** How long an explosion stays: its fire is gone in half a second, its smoke hangs on. */
+export const BOOM_TIME = 1.7;
 
 export interface Fx {
   kind: 'boom' | 'hit' | 'slash';
@@ -384,6 +386,38 @@ function flashTexture(): THREE.Texture {
   });
 }
 
+const WHITE_HOT = new THREE.Color(0xffc060);
+
+/** One soft, lumpy cloud in white: tinted and stacked, it is fire, smoke and sparks. */
+function puffTexture(): THREE.Texture {
+  return canvasTexture(128, 128, (c) => {
+    const random = dice(97);
+    glow(c, 64, 64, 50, 'rgba(255,255,255,0.9)');
+    for (let i = 0; i < 14; i++) {
+      const [turn, far] = [random() * Math.PI * 2, 14 + random() * 26];
+      glow(c, 64 + Math.cos(turn) * far, 64 + Math.sin(turn) * far, 14 + random() * 12, 'rgba(255,255,255,0.55)');
+    }
+  });
+}
+
+/** What an explosion leaves on the floor: a burnt middle and streaks of soot thrown outwards. */
+function scorchTexture(): THREE.Texture {
+  return canvasTexture(128, 128, (c) => {
+    const random = dice(41);
+    glow(c, 64, 64, 60, 'rgba(12,10,9,0.5)');
+    glow(c, 64, 64, 34, 'rgba(8,7,6,0.85)');
+    c.strokeStyle = 'rgba(10,9,8,0.22)';
+    for (let i = 0; i < 26; i++) {
+      const [turn, far] = [random() * Math.PI * 2, 30 + random() * 32];
+      c.lineWidth = 1 + random() * 3;
+      c.beginPath();
+      c.moveTo(64 + Math.cos(turn) * 16, 64 + Math.sin(turn) * 16);
+      c.lineTo(64 + Math.cos(turn) * far, 64 + Math.sin(turn) * far);
+      c.stroke();
+    }
+  });
+}
+
 /** The whole sky, wrapped round the yard: blue overhead, the sun, clouds, and a hazy skyline at the horizon. */
 function skyTexture(): THREE.Texture {
   return canvasTexture(1024, 512, (c) => {
@@ -422,6 +456,17 @@ export class ShowdownWorld3d {
   private readonly flashes: THREE.Mesh[] = [];
   private readonly slashes: THREE.Group[] = [];
   private readonly dots: THREE.Mesh[] = [];
+  /** Clouds of fire, smoke and sparks, all cut from one picture. */
+  private readonly puffs: THREE.Sprite[] = [];
+  private readonly puffMap = puffTexture();
+  private readonly waves: THREE.Mesh[] = [];
+  /** The burn marks of the last few explosions, and how many there have been. */
+  private readonly scorches: THREE.Mesh[] = [];
+  private readonly scorchMap = scorchTexture();
+  private scorched = 0;
+  /** The light an explosion throws on the yard. */
+  private readonly blaze = new THREE.PointLight(0xffa040, 0, 1400, 2);
+  private readonly tint = new THREE.Color();
   private readonly at = new THREE.Vector3();
   /** The weapon in this player's hands, fixed to the camera, with the flash and the light of its shot. */
   private hands: THREE.Group | null = null;
@@ -475,7 +520,7 @@ export class ShowdownWorld3d {
     sun.shadow.normalBias = 1.5;
     this.scene.add(sun, sun.target);
     this.camera.rotation.order = 'YXZ';
-    this.scene.add(this.camera);
+    this.scene.add(this.camera, this.blaze);
     this.sky = new THREE.Mesh(
       new THREE.SphereGeometry(5000, 32, 16),
       new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
@@ -566,6 +611,7 @@ export class ShowdownWorld3d {
       free(group);
     }
     this.figures.clear();
+    for (const mark of this.scorches) mark.visible = false;
     for (const fighter of world.fighters) {
       if (fighter.id === me) continue;
       const made = figure(fighter);
@@ -600,6 +646,103 @@ export class ShowdownWorld3d {
   fired(): void {
     this.kick = 1;
     if (this.flash) this.flash.material.rotation = Math.random() * 6;
+  }
+
+  /** An explosion went off: it burns a mark into the floor, which stays for the match. */
+  scorch(x: number, y: number, r: number): void {
+    // shortcut: the ten newest marks are kept, the oldest is moved; more only if a match should show every one.
+    const i = this.scorched++ % 10;
+    const mark = this.pooled(this.scorches, i, () => {
+      const made = new THREE.Mesh(
+        new THREE.CircleGeometry(1, 24),
+        new THREE.MeshBasicMaterial({ map: this.scorchMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+      );
+      made.rotation.x = -Math.PI / 2;
+      return made;
+    });
+    mark.position.set(x, 0.7 + i * 0.02, y);
+    mark.rotation.z = Math.random() * 6;
+    mark.scale.setScalar(r * 1.15);
+  }
+
+  /** One cloud facing the camera: fire when it `glows` (its light adds up), smoke when not. */
+  private puff(i: number, x: number, height: number, y: number, size: number, color: number, opacity: number, glows: boolean, turn = 0): void {
+    const sprite = this.pooled(this.puffs, i, () => new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puffMap, depthWrite: false, toneMapped: false })));
+    sprite.material.color.setHex(color);
+    sprite.material.opacity = opacity;
+    sprite.material.blending = glows ? THREE.AdditiveBlending : THREE.NormalBlending;
+    sprite.material.rotation = turn;
+    sprite.scale.setScalar(size * 2);
+    sprite.position.set(x, height, y);
+  }
+
+  /**
+   * An explosion `age` seconds old. Everything about it follows from where it is and how old it
+   * is, so that every browser in the match sees the same one without anything being remembered.
+   */
+  private explode(puffs: number, waves: number, x: number, y: number, r: number, age: number): number {
+    const random = dice(Math.floor(Math.abs(x * 31 + y * 17)) + 7);
+    // The first instant is one white flash, bigger than the blast itself.
+    if (age < 0.1) this.puff(puffs++, x, CHEST, y, r * 1.6, 0xffe2a8, 1 - age / 0.1, true);
+    // The fireball bursts out fast, slows, rolls upwards and cools from white to yellow to red.
+    const out = 1 - Math.exp(-age * 10);
+    for (let i = 0; i < 9; i++) {
+      const [turn, far, high, size, spin] = [random() * 6.283, random() * 0.6, random(), 0.42 + random() * 0.3, random() * 6];
+      const heat = 1 - age / (0.5 + high * 0.4);
+      if (heat <= 0) continue;
+      this.tint.setHex(0xb82406).lerp(WHITE_HOT, heat * heat);
+      this.puff(
+        puffs++,
+        x + Math.cos(turn) * far * r * out,
+        14 + high * r * 0.75 * out + age * 50,
+        y + Math.sin(turn) * far * r * out,
+        r * size * (0.3 + out * 0.8),
+        this.tint.getHex(),
+        Math.min(0.7, heat * 1.4),
+        true,
+        spin + age * (i % 2 ? 1.5 : -1.5),
+      );
+    }
+    // Smoke takes the fire's place, and climbs and thins out long after it.
+    for (let i = 0; i < 8; i++) {
+      const [turn, far, high, size, born, spin] = [random() * 6.283, random() * 0.55, random(), 0.5 + random() * 0.35, 0.1 + random() * 0.2, random() * 6];
+      const life = (age - born) / (BOOM_TIME - born);
+      if (life <= 0) continue;
+      const shade = 0x1c + Math.floor(life * 0x3c);
+      this.puff(
+        puffs++,
+        x + Math.cos(turn) * far * r * (0.8 + life * 0.5),
+        20 + high * r * 0.8 + life * (110 + high * 90),
+        y + Math.sin(turn) * far * r * (0.8 + life * 0.5),
+        r * size * (0.55 + life * 0.9),
+        (shade << 16) | ((shade - 2) << 8) | (shade - 4),
+        0.8 * Math.min(1, life * 7) * (1 - life) ** 1.4,
+        false,
+        spin + age * (i % 2 ? 0.5 : -0.5),
+      );
+    }
+    // Burning bits are thrown out and fall back in an arc.
+    for (let i = 0; i < 14; i++) {
+      const [turn, speed, lift] = [random() * 6.283, 180 + random() * 420, 160 + random() * 420];
+      const height = CHEST * 0.5 + lift * age - 520 * age * age;
+      if (age > 0.95 || height < 0) continue;
+      this.puff(puffs++, x + Math.cos(turn) * speed * age, height, y + Math.sin(turn) * speed * age, 2 + (i % 3), i % 2 ? 0xffb050 : 0xff7a20, 1 - age / 0.95, true);
+    }
+    // A ring of dust races out along the floor.
+    if (age < 0.4) {
+      const wave = this.pooled(this.waves, waves, () => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.78, 1, 40),
+          new THREE.MeshBasicMaterial({ color: 0xe8dcc8, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        return ring;
+      });
+      wave.position.set(x, 1.5, y);
+      wave.scale.setScalar(r * (0.4 + (age / 0.4) * 1.7));
+      (wave.material as THREE.MeshBasicMaterial).opacity = (1 - age / 0.4) * 0.55;
+    }
+    return puffs;
   }
 
   /** The `i`th of a kind of thing that is made once, kept, and shown only while in use. */
@@ -690,7 +833,9 @@ export class ShowdownWorld3d {
     }
 
     for (const mesh of this.shots) mesh.visible = false;
+    for (const sprite of this.puffs) sprite.visible = false;
     let shots = 0;
+    let puffs = 0;
     for (const shot of world.shots) {
       // This player's own shot leaves from between the eyes: it is shown once it is clear of them.
       if (shot.by === me.id && Math.hypot(shot.x - me.x, shot.y - me.y) < 110) continue;
@@ -700,11 +845,22 @@ export class ShowdownWorld3d {
       mesh.scale.set(length, thick, thick);
       mesh.position.set(shot.x, CHEST, shot.y);
       mesh.rotation.y = -Math.atan2(shot.vy, shot.vx);
+      if (shot.weapon !== 'rpg') continue;
+      // A rocket burns at its tail and leaves smoke along the way it came, as far back as it has flown.
+      const flown = WEAPONS.rpg.range - shot.left;
+      const speed = Math.hypot(shot.vx, shot.vy) || 1;
+      const [bx, by] = [-shot.vx / speed, -shot.vy / speed];
+      this.puff(puffs++, shot.x + bx * 12, CHEST, shot.y + by * 12, 9, 0xffb04a, 1, true);
+      for (let i = 1; i <= 7 && i * 24 < flown - (shot.by === me.id ? 110 : 0); i++) {
+        this.puff(puffs++, shot.x + bx * i * 24, CHEST + i * 1.5, shot.y + by * i * 24, 6 + i * 2.6, 0x8e8a85, 0.5 * (1 - i / 8), false, i);
+      }
     }
 
-    for (const thing of [...this.flashes, ...this.slashes]) thing.visible = false;
+    for (const thing of [...this.flashes, ...this.slashes, ...this.waves]) thing.visible = false;
     let bursts = 0;
     let slashes = 0;
+    let waves = 0;
+    let [glare, shake] = [0, 0];
     for (const { kind, x, y, r, a, age } of fx) {
       const fade = Math.max(0, 1 - age / FX_TIME);
       if (kind === 'slash') {
@@ -720,15 +876,26 @@ export class ShowdownWorld3d {
         group.rotation.y = -a;
         ((group.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = fade;
       } else if (kind === 'boom') {
-        // Smoke rolling out, a ball of fire inside it, and a white-hot heart that is gone first.
-        this.burst(bursts++, x, y, r * (0.45 + (1 - fade) * 0.45), 0x2b2622, fade * fade * 0.6);
-        this.burst(bursts++, x, y, r * (0.35 + (1 - fade) * 0.5), 0xff8a2a, fade * 0.85);
-        this.burst(bursts++, x, y, r * 0.3 * fade, 0xfff3c4, fade);
+        puffs = this.explode(puffs, waves++, x, y, r, age);
+        // The newest blast lights the yard, and a near one shakes the player's head.
+        const bright = Math.max(0, 1 - age / 0.35);
+        if (bright > glare) {
+          glare = bright;
+          this.blaze.position.set(x, CHEST + 20, y);
+        }
+        shake = Math.max(shake, Math.max(0, 1 - age / 0.5) * Math.max(0, 1 - Math.hypot(x - me.x, y - me.y) / 900));
       } else {
         this.burst(bursts++, x, y, r * (0.4 + (1 - fade) * 0.6), 0xffe9b0, fade * 0.8);
       }
     }
 
+    this.blaze.intensity = 900000 * glare * glare;
+    if (shake > 0) {
+      this.camera.position.x += (Math.random() - 0.5) * 9 * shake;
+      this.camera.position.y += (Math.random() - 0.5) * 9 * shake;
+      this.camera.position.z += (Math.random() - 0.5) * 9 * shake;
+      this.camera.rotation.z = (Math.random() - 0.5) * 0.05 * shake;
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -741,6 +908,8 @@ export class ShowdownWorld3d {
 
   dispose(): void {
     free(this.scene);
+    this.puffMap.dispose();
+    this.scorchMap.dispose();
     this.scene.environment?.dispose();
     this.renderer.dispose();
     // Browsers allow only a few live WebGL contexts, and every visit to the game opens one.
