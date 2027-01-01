@@ -32,7 +32,7 @@ import {
 } from './blobChaseRules';
 import { CUTSCENE, type CameraPose, type CutsceneCaption, cutsceneFrame } from './blobCutscene';
 import { disposeModel } from './blobObstacleArt';
-import { ANGEL_STAGE, PLAYER_START_STAGE } from './blobRules';
+import { ANGEL_STAGE } from './blobRules';
 
 export type ChaseStage = 'cutscene' | 'chase' | 'finale' | 'done';
 
@@ -69,8 +69,8 @@ export interface ChaseView {
 
 /** The chase is seen from further back than classic play, to show more spots. */
 export const CHASE_ZOOM = 1.3;
-/** Rivals wear other stages' skins; blue is the player's. */
-const RIVAL_SKINS = [0, 2, 3];
+/** Everyone the devil hunts is a purple blob; the marker shows which is the player. */
+const CHASE_SKIN = 0;
 const NIGHT_OF_DREAD = new THREE.Color(0x2b0710);
 const LOSE_SECONDS = 1.7;
 const WIN_SECONDS = 2.8;
@@ -152,7 +152,7 @@ export class SpeedChase {
     };
     this.frame = cutsceneFrame(0, DEVIL_START, this.home);
 
-    this.blobModels = this.state.blobs.map((_, i) => makeBlob(i === 0 ? PLAYER_START_STAGE : RIVAL_SKINS[i % RIVAL_SKINS.length]));
+    this.blobModels = this.state.blobs.map(() => makeBlob(CHASE_SKIN));
     this.dens = this.state.hideouts.map(() => makeHideoutModel(HIDEOUT_RADIUS));
     for (const model of this.blobModels) if (model) this.root.add(model);
     for (const den of this.dens) this.root.add(den.group);

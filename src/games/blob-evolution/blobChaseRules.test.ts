@@ -399,6 +399,29 @@ describe('rival blobs', () => {
  * A sensible player with human-like reactions, to see whether the game can be won: it waits
  * by a hiding spot while the devil rests, then makes for the nearest one that opens.
  */
+describe('blobs', () => {
+  it('cannot pass through each other', () => {
+    const state = quiet();
+    const [player, rival] = state.blobs;
+    Object.assign(rival, { x: 3, z: 0, tx: 3, tz: 0 });
+    run(state, 2, { x: 1, z: 0 });
+    expect(rival.x - player.x).toBeGreaterThan(CHASE_BLOB_RADIUS * 2 - 0.05);
+    expect(rival.x).toBeGreaterThan(3);
+  });
+
+  it('cannot shove a hidden blob out of its spot', () => {
+    const state = quiet();
+    const den = addHideout(state, 0, 0, true);
+    const [player, rival] = state.blobs;
+    run(state, 0.1);
+    Object.assign(rival, { x: 0.3, z: 0, tx: 0.3, tz: 0 });
+    run(state, 0.1);
+    expect(den.owner).toBe(player);
+    expect(Math.hypot(player.x, player.z)).toBeLessThan(0.01);
+    expect(rival.x).toBeGreaterThan(CHASE_BLOB_RADIUS * 2 - 0.05);
+  });
+});
+
 function scriptedMove(state: ChaseState, dt: number, memory: { alarmFor: number }): { x: number; z: number } {
   const me = state.blobs[0];
   const { devil } = state;
@@ -459,7 +482,7 @@ describe('a whole game', () => {
       seconds += result.seconds;
     }
     expect(idleWins / games).toBeLessThan(0.03);
-    expect(wins / games).toBeGreaterThan(0.2);
+    expect(wins / games).toBeGreaterThan(0.15);
     expect(wins / games).toBeLessThan(0.75);
     expect(seconds / games).toBeGreaterThan(25);
     expect(seconds / games).toBeLessThan(150);

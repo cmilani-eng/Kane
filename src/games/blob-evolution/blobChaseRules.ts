@@ -507,6 +507,31 @@ function updateHiding(state: ChaseState, h: number, events: ChaseEvent[]): void 
   }
 }
 
+/** Blobs are solid to each other. One in a hiding spot holds its ground: the other gives way. */
+function keepApart(state: ChaseState): void {
+  const { blobs } = state;
+  for (let i = 0; i < blobs.length; i++) {
+    const a = blobs[i];
+    if (!a.alive) continue;
+    for (let j = i + 1; j < blobs.length; j++) {
+      const b = blobs[j];
+      if (!b.alive) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      const overlap = a.radius + b.radius - d;
+      if (overlap <= 0) continue;
+      const nx = d > EPSILON ? dx / d : 0;
+      const nz = d > EPSILON ? dz / d : 1;
+      const share = a.hideout ? 0 : b.hideout ? 1 : 0.5;
+      a.x -= nx * overlap * share;
+      a.z -= nz * overlap * share;
+      b.x += nx * overlap * (1 - share);
+      b.z += nz * overlap * (1 - share);
+    }
+  }
+}
+
 /** While it rests or roars the devil is only in the way: blobs bump off its sides. */
 function bumpOff(state: ChaseState): void {
   const { devil } = state;
@@ -561,6 +586,7 @@ function tick(state: ChaseState, h: number, input: Heading, random: Random, even
     if (Math.hypot(heading.x, heading.z) > 0.1) blob.facing = Math.atan2(heading.x, heading.z);
     stepBot(blob, heading.x, heading.z, h, 1, CHASE_ARENA);
   }
+  keepApart(state);
   bumpOff(state);
   updateHiding(state, h, events);
   catchBlobs(state, events);
