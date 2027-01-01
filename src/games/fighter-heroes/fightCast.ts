@@ -1,5 +1,5 @@
 /**
- * Fighter Heroes — what the ten fighters look like and how they move. The body, face and joints are
+ * Fighter Heroes — what the twelve fighters look like and how they move. The body, face and joints are
  * Movie Animator's cartoon figure, and the dragon is its Dragon star; this file gives each fighter an outfit, a head of flame, wave,
  * stone or stars, and a pose for every state a fight can put them in.
  *
@@ -20,10 +20,12 @@ export const COLORS: Record<FighterId, number> = {
   dragon: 0x2fd6a0,
   kungfu: 0xffd23f,
   ghost: 0xb9d4ff,
+  spartan: 0xd8392b,
   blackhole: 0xff2d6f,
+  mirror: 0xd8fbff,
 };
 
-export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02, ghost: 1.05, blackhole: 1.12 };
+export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02, ghost: 1.05, spartan: 1.12, blackhole: 1.12, mirror: 1.06 };
 
 const LOOKS: Record<FighterId, Outfit> = {
   fire: { skin: 0xffa45c, shirt: 0xd9301a, trim: 0xffd23f, pants: 0x5a1414, shoes: 0xffb020, hair: 0xc02a10, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
@@ -35,7 +37,9 @@ const LOOKS: Record<FighterId, Outfit> = {
   dragon: { ...OUTFITS.dragon, claws: true },
   kungfu: { skin: 0xe8b48c, shirt: 0xfaf6ea, trim: 0x1b1b22, pants: 0xfaf6ea, shoes: 0x1b1b22, hair: 0x16121a, wide: 1.05, deep: 0.95, limb: 1.05, tall: 1.02 },
   ghost: { skin: 0xf4f8ff, shirt: 0xe3ecff, trim: 0xb9d4ff, pants: 0xe3ecff, shoes: 0xb9d4ff, hair: 0x6a7fb5, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
+  spartan: { skin: 0xd99a6c, shirt: 0xb5793a, trim: 0xe8b85a, pants: 0x9c1c1c, shoes: 0x6b4226, hair: 0xc4202a, wide: 1.25, deep: 1.15, limb: 1.25, tall: 1.02 },
   blackhole: { skin: 0x2a1238, shirt: 0x0b0612, trim: 0xff2d6f, pants: 0x0b0612, shoes: 0xff2d6f, hair: 0xffb35c, wide: 1.2, deep: 1.1, limb: 1.15, tall: 1.03 },
+  mirror: { skin: 0xdcecf7, shirt: 0xa9c0d6, trim: 0xffffff, pants: 0x8aa3bd, shoes: 0xe9c46a, hair: 0xcff4ff, wide: 1.05, deep: 1, limb: 1.05, tall: 1.02 },
 };
 
 /** A part that keeps moving by itself: `flicker` stretches up and down, `orbit` turns, `flap` beats to one side. */
@@ -74,6 +78,18 @@ export function whirl(r: number, live: Live[]): THREE.Group {
   const tilted = new THREE.Group();
   tilted.add(turning);
   return tilted;
+}
+
+/** A spear held in the fist, its point the way the forearm goes: up while on guard, forward in a thrust. */
+function makeSpear(shaft: number, point: number): THREE.Group {
+  const g = new THREE.Group();
+  g.add(lined(mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.9, 8), toon(shaft), 0, -0.5, 0)));
+  const tip = lined(mesh(new THREE.ConeGeometry(0.085, 0.36, 4), toon(point), 0, -1.6, 0));
+  tip.rotation.x = Math.PI;
+  tip.scale.z = 0.45;
+  g.add(tip, mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 8), toon(0x9c1c1c), 0, -1.4, 0));
+  g.name = 'spear';
+  return g;
 }
 
 const rock = (r: number, color: number): THREE.Mesh => lined(mesh(new THREE.DodecahedronGeometry(r), toon(color)));
@@ -222,6 +238,37 @@ function hairFor(id: FighterId, live: Live[]): THREE.Object3D[] {
       halo.position.set(0, r * 0.1, -0.12);
       return [disc, halo];
     }
+    case 'spartan': {
+      // A bronze helmet with cheek and nose guards, and a red crest from front to back.
+      const bronze = toon(0xd99a3d);
+      const dome = lined(mesh(new THREE.SphereGeometry(r * 1.12, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.44), bronze, 0, r * 0.06, -0.01));
+      const nape = mesh(new THREE.SphereGeometry(r * 1.11, 24, 14, Math.PI, Math.PI, 0, Math.PI * 0.72), bronze, 0, r * 0.04, -0.01);
+      nape.rotation.y = Math.PI;
+      const cheeks = [-1, 1].map((side) => {
+        const cheek = lined(mesh(new THREE.BoxGeometry(0.05, 0.34, 0.2), bronze, side * r * 0.97, -r * 0.3, r * 0.42));
+        cheek.rotation.y = side * 0.5;
+        return cheek;
+      });
+      const nose = lined(mesh(new THREE.BoxGeometry(0.055, 0.2, 0.04), bronze, 0, r * 0.16, r * 1.08));
+      const crest = [-1.1, -0.75, -0.4, -0.05, 0.3, 0.65, 1].map((a) => {
+        const plume = lined(mesh(new THREE.BoxGeometry(0.09, 0.26, 0.16), toon(hair), 0, Math.cos(a) * r * 1.45, Math.sin(a) * r * 1.45));
+        plume.rotation.x = a;
+        return plume;
+      });
+      return [dome, nape, ...cheeks, nose, ...crest];
+    }
+    case 'mirror': {
+      // A crown of broken glass, each piece with one bright face.
+      return [-1, -0.6, -0.2, 0.2, 0.6, 1].flatMap((side, i) =>
+        [0.25, -0.55].map((back, row) => {
+          const shard = lined(mesh(new THREE.ConeGeometry(0.11, 0.5 - Math.abs(side) * 0.16 + ((i + row) % 2) * 0.1, 4), toon((i + row) % 2 ? 0xffffff : hair)));
+          shard.scale.z = 0.45;
+          shard.position.set(side * r * 0.8, r * (1 - Math.abs(side) * 0.35), back * r);
+          shard.rotation.set(-0.1 - row * 0.5, side, -side * 0.5);
+          return shard;
+        }),
+      );
+    }
   }
 }
 
@@ -276,6 +323,36 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       const ring = whirl(0.2, live);
       ring.position.y = fist;
       joint(`elbow${side}`).add(ring);
+    } else if (id === 'spartan') {
+      const guard = mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.2, 14), toon(0xd99a3d), 0, -0.14, 0);
+      joint(`elbow${side}`).add(guard);
+      // L and R are as seen from the front, so L is the right hand.
+      if (side === 'L') {
+        const spear = makeSpear(0x8a5a2b, 0xdfe6ee);
+        spear.position.y = fist;
+        joint('elbowL').add(spear);
+        continue;
+      }
+      // A round shield with the red lambda of Sparta.
+      const shield = new THREE.Group();
+      shield.add(lined(mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 28).rotateZ(Math.PI / 2), toon(0xd99a3d))));
+      for (const lean of [-1, 1]) {
+        const bar = mesh(new THREE.BoxGeometry(0.02, 0.36, 0.07), toon(0xb01c1c), 0.03, 0, lean * 0.08);
+        bar.rotation.x = lean * 0.42;
+        shield.add(bar);
+      }
+      shield.position.set(0.16, -0.2, 0);
+      joint('elbowR').add(shield);
+    } else if (id === 'mirror') {
+      const cuff = mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 18), toon(0xe9c46a), 0, -0.2, 0);
+      cuff.rotation.x = Math.PI / 2;
+      joint(`elbow${side}`).add(cuff);
+      if (side === 'R') continue;
+      // A glass one, seen only while it borrows the Spartan's stab.
+      const spear = makeSpear(0xcff4ff, 0xffffff);
+      spear.position.y = fist;
+      spear.visible = false;
+      joint('elbowL').add(spear);
     } else {
       const wrap = mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.13, 12), toon(0xe23d4a), 0, -0.2, 0);
       joint(`elbow${side}`).add(wrap);
@@ -316,6 +393,23 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
     disc.rotation.set(0.9, 0, 0.5);
     mouth.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 18), new THREE.MeshBasicMaterial({ color: 0x05020c })), disc);
     body.add(mouth);
+  } else if (id === 'spartan') {
+    const cape = lined(mesh(new THREE.BoxGeometry(0.62, 1, 0.04).translate(0, -0.5, 0), toon(0xb01c1c), 0, 0.62, -0.3));
+    cape.rotation.x = 0.14;
+    joint('upper').add(cape);
+  } else if (id === 'mirror') {
+    // A gold-framed looking glass on the chest, with two streaks of light across it.
+    const frame = lined(mesh(new THREE.TorusGeometry(0.17, 0.03, 10, 30), toon(0xe9c46a), 0, 0.42, 0.3));
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.165, 30), new THREE.MeshBasicMaterial({ color: 0x9fe6ff }));
+    glass.position.set(0, 0.42, 0.305);
+    for (const part of [frame, glass]) part.scale.y = 1.2;
+    for (const [x, thick] of [[-0.04, 0.05], [0.05, 0.022]]) {
+      const streak = new THREE.Mesh(new THREE.PlaneGeometry(thick, 0.24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      streak.position.set(x, 0.42, 0.312);
+      streak.rotation.z = -0.5;
+      joint('upper').add(streak);
+    }
+    joint('upper').add(frame, glass);
   } else if (id === 'kungfu') {
     // The two edges of the jacket crossing, and the ends of the black belt.
     for (const side of [-1, 1]) {
@@ -357,6 +451,8 @@ const GUARD: Pose3d = {
 };
 /** Nobody mistakes a zombie: both arms straight out in front. */
 const SHAMBLE: Pose3d = { ...GUARD, armL: { fwd: 1.5, out: 0, bend: 0.12 }, armR: { fwd: 1.3, out: 0, bend: 0.2 }, yaw: 0, headTilt: 0.18 };
+/** The spear stands beside the face, not in front of it. */
+const ARMED: Pose3d = { ...GUARD, armL: { fwd: 0.75, out: 0.45, bend: 2 } };
 const LYING: Pose3d = {
   armL: { out: 1.2, bend: 0.3 },
   armR: { out: 1.5, bend: 0.2 },
@@ -369,15 +465,16 @@ const LYING: Pose3d = {
 /** The pose for a moment of the fight. `time` runs all the time, for breathing and bouncing. */
 export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
   const bounce = Math.sin(time * 7);
-  const arm = f.side === 1 ? 'armR' : 'armL';
+  const { speed, spear } = FIGHTERS[f.id];
+  const arm = f.side === 1 && !spear ? 'armR' : 'armL';
   const leg = f.side === 1 ? 'legR' : 'legL';
-  const { speed } = FIGHTERS[f.id];
   switch (f.state) {
     case 'punch': {
       const at = f.t * speed;
-      if (at < MOVES.punch.from * 0.5) return { ...GUARD, [arm]: { fwd: 0.3, out: 0.2, bend: 2.2 }, yaw: f.side * 0.3 };
+      const turned = spear ? -1 : f.side;
+      if (at < MOVES.punch.from * 0.5) return { ...GUARD, [arm]: { fwd: 0.3, out: 0.2, bend: 2.2 }, yaw: turned * 0.3 };
       if (at > MOVES.punch.to + 0.03) return GUARD;
-      return { ...GUARD, [arm]: { fwd: 2.15, out: -0.12, bend: 0 }, yaw: f.side * -0.6, pitch: 0.2 };
+      return { ...GUARD, [arm]: { fwd: spear ? 1.9 : 2.15, out: -0.12, bend: 0 }, yaw: turned * -0.6, pitch: 0.2 };
     }
     case 'kick': {
       const at = f.t * speed;
@@ -419,7 +516,8 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
       return { ...GUARD, armL: { fwd: 1.5, out: -0.55, bend: 1.5 }, armR: { fwd: 1.4, out: -0.55, bend: 1.5 }, yaw: 0, pitch: -0.05, lift: -0.1 };
     case 'hurt':
       return {
-        armL: { fwd: 0.2, out: 0.7, bend: 0.5 },
+        // A spear stays off the floor.
+        armL: { fwd: 0.2, out: 0.7, bend: spear ? 2.3 : 0.5 },
         armR: { fwd: 0.1, out: 0.9, bend: 0.4 },
         legL: { fwd: 0.35, bend: 0.3 },
         legR: { fwd: -0.35, bend: 0.5 },
@@ -437,7 +535,7 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
       return { armL: { out: 2.75 + bounce * 0.12 }, armR: { out: 2.75 - bounce * 0.12 }, legL: { out: 0.15 }, legR: { out: 0.15 }, lift: Math.abs(bounce) * 0.14, headNod: -0.15 };
     case 'stand': {
       if (f.y > 0) return { ...GUARD, legL: { fwd: 1.2, bend: 1.7 }, legR: { fwd: 0.5, bend: 1.9 }, armL: { out: 1.1, bend: 0.8 }, armR: { out: 1.1, bend: 0.8 } };
-      const guard = f.id === 'zombie' ? SHAMBLE : GUARD;
+      const guard = f.id === 'zombie' ? SHAMBLE : spear ? ARMED : GUARD;
       if (f.id === 'ghost') return { ...GUARD, yaw: 0, lift: 0.12 + Math.sin(time * 3) * 0.07, pitch: walking ? 0.25 : 0.05 };
       if (!walking) return { ...guard, lift: -0.05 + bounce * 0.018 };
       const s = Math.sin(f.walked * 3.4) * 0.55;
@@ -453,9 +551,9 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
 }
 
 function specialPose(f: Fighter, time: number): Pose3d {
-  const { cast } = SPECIALS[f.id];
+  const { cast } = SPECIALS[f.uses];
   const ready = f.t < cast;
-  switch (f.id) {
+  switch (f.uses) {
     case 'fire':
     case 'water':
       // Gathers it at the hip, then pushes it out with both hands.
@@ -491,6 +589,14 @@ function specialPose(f: Fighter, time: number): Pose3d {
       return f.t < cast + NOVA_DELAY
         ? { ...GUARD, armL: { fwd: 2.9, out: 0.35 }, armR: { fwd: 2.9, out: 0.35 }, yaw: 0, pitch: -0.12, lift: 0.1 + Math.sin(time * 30) * 0.02 }
         : { ...GUARD, armL: { out: 1.5 }, armR: { out: 1.5 }, legL: { fwd: 0.5, out: 0.3, bend: 0.8 }, legR: { fwd: 0.5, out: 0.3, bend: 0.8 }, yaw: 0, pitch: 0.25, lift: -0.15 };
+    case 'spartan':
+      // Draws the spear back, then one long thrust from a deep step.
+      return ready
+        ? { ...GUARD, armR: { fwd: 1.3, out: 0.1, bend: 0.9 }, armL: { fwd: -0.7, out: 0.25, bend: 2.2 }, yaw: -0.7, pitch: -0.1, lift: -0.12 }
+        : { ...GUARD, armR: { fwd: -0.4, out: 0.5, bend: 0.6 }, armL: { fwd: 2, out: -0.1, bend: 0 }, legR: { fwd: 1.1, out: 0.1, bend: 1 }, legL: { fwd: -0.8, out: 0.1, bend: 0.1 }, yaw: 0.6, pitch: 0.3, lift: -0.25 };
+    case 'mirror':
+      // Both palms out, still as glass.
+      return { ...GUARD, armL: { fwd: 1.6, out: 0.15, bend: 0.5 }, armR: { fwd: 1.6, out: 0.15, bend: 0.5 }, legL: { out: 0.2, bend: 0.2 }, legR: { out: 0.2, bend: 0.2 }, yaw: 0, pitch: 0 };
     case 'kungfu': {
       if (f.landed >= 6) return { ...GUARD, legL: { fwd: -0.1, bend: 0.2 }, legR: { fwd: 1.9 }, pitch: -0.5, yaw: -0.5 };
       const arm = f.side === 1 ? 'armR' : 'armL';

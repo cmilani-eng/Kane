@@ -7,7 +7,9 @@ import {
   FIGHTERS,
   FIGHTER_IDS,
   FULL_ENERGY,
+  MOVES,
   SPECIALS,
+  SWAP_WAIT,
   WINS_NEEDED,
   buy,
   createMatch,
@@ -16,6 +18,7 @@ import {
   pickFoe,
   priceOf,
   stepMatch,
+  vanished,
   type Action,
   type FightEvent,
   type FighterId,
@@ -51,14 +54,16 @@ function facing(left: FighterId, right: FighterId, apart = 1.4): Match {
 const kinds = (events: FightEvent[]): string[] => events.map((e) => e.kind);
 
 describe('the fighters', () => {
-  it('has ten, each with a rank', () => {
+  it('has twelve, each with a rank', () => {
     expect(FIGHTER_IDS.map((id) => [id, FIGHTERS[id].rank])).toEqual([
       ...ELEMENT_IDS.map((id) => [id, 'common']),
       ['zombie', 'uncommon'],
       ['dragon', 'uncommon'],
       ['kungfu', 'rare'],
       ['ghost', 'legendary'],
+      ['spartan', 'legendary'],
       ['blackhole', 'ultra'],
+      ['mirror', 'ultra'],
     ]);
   });
 
@@ -73,9 +78,14 @@ describe('the fighters', () => {
     }
   });
 
-  it('gives the Giant 150 health, the most of all but the Black Hole', () => {
+  it('gives the Giant 150 health, the most of every rank below legendary, and the Spartan 200, the most of all', () => {
     expect(FIGHTERS.giant.health).toBe(150);
-    for (const id of FIGHTER_IDS) if (id !== 'giant' && id !== 'blackhole') expect(FIGHTERS[id].health).toBeLessThan(150);
+    expect(FIGHTERS.spartan.health).toBe(200);
+    for (const id of FIGHTER_IDS) {
+      const { rank, health } = FIGHTERS[id];
+      if (id !== 'spartan') expect(health).toBeLessThan(200);
+      if (id !== 'giant' && rank !== 'legendary' && rank !== 'ultra') expect(health).toBeLessThan(150);
+    }
   });
 
   it('lets only Black Hole suck the other one in, right up to it and without hurting', () => {
@@ -163,7 +173,7 @@ describe('moves', () => {
   it('lets nobody pick up the Giant, not even another Giant', () => {
     for (const id of FIGHTER_IDS) {
       const m = facing(id, 'giant');
-      const events = run(m, 1, press('carry'), press('parry'));
+      const events = run(m, 1.5, press('carry'), press('parry'));
       expect(kinds(events).filter((kind) => kind === 'heavy')).toHaveLength(1);
       expect(kinds(events)).not.toContain('grab');
       expect(m.fighters.map((f) => [f.state, f.hp / FIGHTERS[f.id].health])).toEqual([['stand', 1], ['stand', 1]]);
@@ -228,11 +238,11 @@ describe('specials', () => {
     m.fighters[0].energy = FULL_ENERGY;
     // A black hole can be walked out of; standing still takes all of it.
     run(m, 5, press('special'));
-    expect(100 - m.fighters[1].hp).toBeCloseTo(FIGHTERS[id].special, 0);
+    expect(100 - m.fighters[1].hp).toBeCloseTo(FIGHTERS[m.fighters[0].uses].special, 0);
     expect(m.fighters[0].energy).toBeLessThan(FULL_ENERGY);
   });
 
-  it.each(['fire', 'water', 'earth', 'nebula', 'zombie', 'dragon', 'blackhole'] as const)('%s has one that can be stepped away from', (id) => {
+  it.each(['fire', 'water', 'earth', 'nebula', 'zombie', 'dragon', 'blackhole', 'spartan'] as const)('%s has one that can be stepped away from', (id) => {
     const m = facing(id, 'kungfu', 4.5);
     m.fighters[0].energy = FULL_ENERGY;
     run(m, 3, press('special'), STILL);
@@ -334,6 +344,115 @@ describe('specials', () => {
   });
 });
 
+describe('the Spartan', () => {
+  it('is the slowest of all, and hits harder with his spear than with his feet', () => {
+    for (const id of FIGHTER_IDS) if (id !== 'spartan') expect(FIGHTERS[id].speed).toBeGreaterThan(FIGHTERS.spartan.speed);
+    const took = (move: 'punch' | 'kick'): number => {
+      const m = facing('spartan', 'fire');
+      stepMatch(m, [press(move), STILL], DT);
+      run(m, 1.5);
+      return 100 - m.fighters[1].hp;
+    };
+    expect(took('kick')).toBeGreaterThan(0);
+    expect(took('punch')).toBeGreaterThan(took('kick'));
+  });
+
+  it.each([[7, 4], [8, 4], [100, 50], [1, 1], [6.3, 4]])('halves their health, rounding up: %s leaves %s', (hp, left) => {
+    const m = facing('spartan', 'fire', 1.6);
+    m.fighters[0].energy = FULL_ENERGY;
+    m.fighters[1].hp = hp;
+    run(m, 2, press('special'));
+    expect(m.fighters[1].hp).toBeCloseTo(left);
+  });
+});
+
+describe('the Mirror', () => {
+  /** A Mirror on the left, facing someone in the middle of something. */
+  const against = (foe: FighterId, state: 'stand' | 'punch' | 'kick' = 'stand', t = 0): Match => {
+    const m = facing('mirror', foe, 1.5);
+    Object.assign(m.fighters[1], { state, t, len: state === 'stand' ? 0 : MOVES[state].len / FIGHTERS[foe].speed });
+    return m;
+  };
+
+  it('takes nine tenths of every hit, and gives the last tenth back', () => {
+    const m = facing('mirror', 'water');
+    run(m, 0.5, STILL, press('punch'));
+    const hurt = FIGHTERS.mirror.health - m.fighters[0].hp;
+    const back = FIGHTERS.water.health - m.fighters[1].hp;
+    expect(hurt).toBeCloseTo(MOVES.punch.damage * 0.9);
+    expect(back).toBeCloseTo(MOVES.punch.damage * 0.1);
+  });
+
+  it('has the special of whoever it fights', () => {
+    for (const foe of FIGHTER_IDS) expect(createMatch('mirror', foe).fighters[0].uses).toBe(foe);
+    const m = against('ghost');
+    m.fighters[0].energy = FULL_ENERGY;
+    run(m, 0.3, press('special'));
+    expect(vanished(m.fighters[0])).toBe(true);
+  });
+
+  it('against another Mirror turns a hit back, doubled', () => {
+    const m = against('mirror');
+    m.fighters[0].energy = FULL_ENERGY;
+    run(m, 0.2, press('special'));
+    expect(kinds(run(m, 0.3, STILL, press('punch'), true))).toContain('parry');
+    expect(m.fighters[0].hp).toBe(FIGHTERS.mirror.health);
+    expect(FIGHTERS.mirror.health - m.fighters[1].hp).toBeCloseTo(MOVES.punch.damage * FIGHTERS.mirror.power * 2);
+  });
+
+  it('trades places with R, and then has to wait 20 seconds', () => {
+    const m = against('fire');
+    const [mirror, foe] = m.fighters;
+    const [left, right] = [mirror.x, foe.x];
+    expect(kinds(stepMatch(m, [press('swap'), STILL], DT))).toContain('swap');
+    expect([mirror.x, foe.x]).toEqual([right, left]);
+    run(m, SWAP_WAIT - 0.1, press('swap'), STILL, true);
+    expect(mirror.x).toBeGreaterThan(foe.x);
+    run(m, 0.2, press('swap'), STILL, true);
+    expect(mirror.x).toBeLessThan(foe.x);
+  });
+
+  it('carries whoever was carrying it, even the Giant', () => {
+    const m = against('giant');
+    run(m, 0.5, STILL, press('carry'));
+    expect(m.fighters.map((f) => f.state)).toEqual(['held', 'carry']);
+    stepMatch(m, [press('swap'), STILL], DT);
+    expect(m.fighters.map((f) => f.state)).toEqual(['carry', 'held']);
+    run(m, 3);
+    expect(m.fighters[1].hp).toBeLessThan(150);
+    expect(m.fighters[0].hp).toBe(FIGHTERS.mirror.health);
+  });
+
+  it.each(FIGHTER_IDS.filter((id) => id !== 'mirror'))('lands the punch %s was about to land', (foe) => {
+    // Just before it lands: later for a slow fighter than for a quick one.
+    const m = against(foe, 'punch', (MOVES.punch.from - 0.02) / FIGHTERS[foe].speed);
+    stepMatch(m, [press('swap'), STILL], DT);
+    run(m, 0.3);
+    expect(m.fighters[0].hp).toBe(FIGHTERS.mirror.health);
+    expect(FIGHTERS[foe].health - m.fighters[1].hp).toBeCloseTo(MOVES.punch.damage * FIGHTERS.mirror.power);
+  });
+
+  it('sends back a fireball on its way', () => {
+    const m = facing('mirror', 'fire', 5);
+    m.fighters[1].energy = FULL_ENERGY;
+    run(m, 0.5, STILL, press('special'));
+    expect(m.blasts).toHaveLength(1);
+    stepMatch(m, [press('swap'), STILL], DT);
+    run(m, 4);
+    expect(m.fighters[0].hp).toBe(FIGHTERS.mirror.health);
+    expect(m.fighters[1].hp).toBeLessThan(100);
+  });
+
+  it('keeps the wait from round to round', () => {
+    const m = against('fire');
+    stepMatch(m, [press('swap'), STILL], DT);
+    m.fighters[1].hp = 0;
+    run(m, 4);
+    expect(m.round).toBe(2);
+    expect(m.fighters[0].swapWait).toBeGreaterThan(10);
+  });
+});
+
 describe('rounds', () => {
   it('ends after two rounds won, and keeps energy between them', () => {
     const m = facing('fire', 'water');
@@ -369,9 +488,9 @@ describe('rounds', () => {
 describe('points', () => {
   const has = (points: number, ...bought: FighterId[]): Progress => ({ points, bought });
 
-  it('sells five, dearer with every rank, and gives the elements away', () => {
+  it('sells seven, dearer with every rank, and gives the elements away', () => {
     for (const id of ELEMENT_IDS) expect(owns(has(0), id)).toBe(true);
-    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000], ['ghost', 12000], ['blackhole', 15000]] as const) {
+    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000], ['ghost', 12000], ['spartan', 12000], ['blackhole', 15000], ['mirror', 15000]] as const) {
       expect(priceOf(id)).toBe(price);
       expect(buy(has(price - 1), id)).toEqual(has(price - 1));
       expect(buy(has(price + 50), id)).toEqual(has(50, id));

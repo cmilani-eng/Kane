@@ -13,7 +13,7 @@
 
 export const ELEMENT_IDS = ['fire', 'water', 'giant', 'earth', 'nebula'] as const;
 /** The elements, then the ones to buy, cheapest first. */
-export const FIGHTER_IDS = [...ELEMENT_IDS, 'zombie', 'dragon', 'kungfu', 'ghost', 'blackhole'] as const;
+export const FIGHTER_IDS = [...ELEMENT_IDS, 'zombie', 'dragon', 'kungfu', 'ghost', 'spartan', 'blackhole', 'mirror'] as const;
 export type FighterId = (typeof FIGHTER_IDS)[number];
 
 /** How special a fighter is, from the plainest up. */
@@ -28,13 +28,17 @@ export interface FighterSpec {
   readonly speed: number;
   /** Multiplies how far their arms and legs reach. */
   readonly reach: number;
-  /** What their special takes off if all of it lands. */
+  /** What their special takes off if all of it lands. The Spartan's halves what there is; the Mirror borrows the other fighter's. */
   readonly special: number;
   readonly jumps: boolean;
   /** Too heavy for anyone to pick up. */
   readonly heavy?: boolean;
   /** Can suck the other fighter over to them. */
   readonly pulls?: boolean;
+  /** Can trade places with the other fighter. */
+  readonly swaps?: boolean;
+  /** Punches with a spear: further and harder than a fist. */
+  readonly spear?: boolean;
 }
 
 /** Every rank above the elements is stronger than the one below it (see the tests). */
@@ -48,10 +52,12 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false },
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
   ghost: { rank: 'legendary', health: 140, power: 1.9, speed: 1.4, reach: 1.1, special: 48, jumps: false },
+  spartan: { rank: 'legendary', health: 200, power: 2.7, speed: 0.5, reach: 1, special: 50, jumps: false, spear: true },
   blackhole: { rank: 'ultra', health: 180, power: 2.4, speed: 1.4, reach: 1.25, special: 64, jumps: false, pulls: true },
+  mirror: { rank: 'ultra', health: 160, power: 2, speed: 1.4, reach: 1.1, special: 0, jumps: false, swaps: true },
 };
 
-export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump' | 'pull';
+export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump' | 'pull' | 'swap';
 
 /** One fighter's controls for one tick: which way to walk (at most 1 long) and what was pressed. */
 export interface Input {
@@ -74,6 +80,7 @@ export const MOVES: Record<'punch' | 'kick' | 'grab', Move> = {
   // The damage is done when the carried fighter is thrown and lands.
   grab: { from: 0.16, to: 0.28, len: 0.6, reach: 1.7, damage: 14 },
 };
+export const SPEAR: Move = { ...MOVES.punch, reach: 2.4, damage: 15 };
 
 export const ARENA_R = 7;
 export const FULL_ENERGY = 100;
@@ -106,6 +113,9 @@ const BODY = 1.3;
 const PULL_FROM = 0.2;
 const PULL_LEN = 1.8;
 const PULL_SPEED = 12;
+/** The Mirror gives this share of every hurt back to whoever did it, and can trade places this often, in seconds. */
+const GIVE_BACK = 0.1;
+export const SWAP_WAIT = 20;
 const BURN_TIME = 3;
 const BURN_RATE = 3;
 
@@ -126,6 +136,8 @@ export type State =
 
 export interface Fighter {
   readonly id: FighterId;
+  /** Whose special they use: their own, or for the Mirror the other fighter's. */
+  readonly uses: FighterId;
   hp: number;
   energy: number;
   x: number;
@@ -153,12 +165,14 @@ export interface Fighter {
   safe: number;
   burn: number;
   struggle: number;
+  /** Seconds until they can trade places again. */
+  swapWait: number;
 }
 
 /** A special that has left its fighter. `dx`, `dz` is the way it was sent. */
 export interface Blast {
-  readonly kind: Exclude<FighterId, 'kungfu' | 'ghost'>;
-  readonly owner: 0 | 1;
+  readonly kind: Exclude<FighterId, 'kungfu' | 'ghost' | 'spartan' | 'mirror'>;
+  owner: 0 | 1;
   x: number;
   z: number;
   readonly dx: number;
@@ -178,7 +192,10 @@ export const SPECIALS: Record<FighterId, { readonly cast: number; readonly len: 
   dragon: { cast: 0.35, len: 1.4, lasts: 1 },
   kungfu: { cast: 0.15, len: 1.3, lasts: 0 },
   ghost: { cast: 0.5, len: 1.3, lasts: 0 },
+  spartan: { cast: 0.35, len: 1.1, lasts: 0 },
   blackhole: { cast: 0.3, len: 1.1, lasts: 0.85 },
+  // Two Mirrors have nothing to borrow: all of it is a stance that turns a hit back on whoever threw it.
+  mirror: { cast: 0, len: 1.5, lasts: 0 },
 };
 /** Seconds between the ground cracking and the rocks coming up: the time to step away. */
 export const EARTH_DELAY = 0.5;
@@ -202,6 +219,10 @@ export const NOVA_DELAY = 0.6;
 export const NOVA_R = 2.8;
 const NOVA_PULL = 3.2;
 const RUSH_HITS = 6;
+/** The Spartan's stab: one long step straight ahead, then how far the point reaches. */
+const LUNGE_TIME = 0.25;
+const LUNGE_SPEED = 9;
+const STAB_R = 2.4;
 
 export type Phase = 'ready' | 'fight' | 'over' | 'done';
 
@@ -221,14 +242,16 @@ export type FightEvent =
   | { readonly kind: 'fight' | 'round' | 'done' }
   /** `who` was hit, parried a hit, was picked up, was too heavy for it, broke free, or fell for good. */
   | { readonly kind: 'hit' | 'parry' | 'grab' | 'heavy' | 'free' | 'ko'; readonly who: 0 | 1; readonly big?: boolean }
-  /** `who` swung at something, used a special, jumped or began to suck the other one in. */
-  | { readonly kind: 'swing' | 'special' | 'jump' | 'pull'; readonly who: 0 | 1 };
+  /** `who` swung at something, used a special, jumped, began to suck the other one in, or traded places. */
+  | { readonly kind: 'swing' | 'special' | 'jump' | 'pull' | 'swap'; readonly who: 0 | 1 };
 
-function makeFighter(id: FighterId, side: 1 | -1, energy: number): Fighter {
+/** Energy, and the wait for a swap, are kept from round to round; everything else starts afresh. */
+function makeFighter(id: FighterId, side: 1 | -1, foe: FighterId, last?: Fighter): Fighter {
   return {
     id,
+    uses: id === 'mirror' ? foe : id,
     hp: FIGHTERS[id].health,
-    energy,
+    energy: last?.energy ?? 0,
     x: side * 1.8,
     y: 0,
     z: 0,
@@ -249,12 +272,13 @@ function makeFighter(id: FighterId, side: 1 | -1, energy: number): Fighter {
     safe: 0,
     burn: 0,
     struggle: 0,
+    swapWait: last?.swapWait ?? 0,
   };
 }
 
 export function createMatch(left: FighterId, right: FighterId): Match {
   return {
-    fighters: [makeFighter(left, -1, 0), makeFighter(right, 1, 0)],
+    fighters: [makeFighter(left, -1, right), makeFighter(right, 1, left)],
     blasts: [],
     round: 1,
     wins: [0, 0],
@@ -275,7 +299,7 @@ function enter(f: Fighter, state: State, len = 0): void {
 }
 
 /** A ghost is nowhere at all from the start of its special until it turns up behind the other one. */
-export const vanished = (f: Fighter): boolean => f.id === 'ghost' && f.state === 'special' && f.t < SPECIALS.ghost.cast;
+export const vanished = (f: Fighter): boolean => f.uses === 'ghost' && f.state === 'special' && f.t < SPECIALS.ghost.cast;
 
 /** Can anything hit them just now? */
 function open(f: Fighter): boolean {
@@ -297,10 +321,22 @@ interface Blow {
   readonly flurry?: boolean;
 }
 
+/**
+ * Takes health off a fighter. By itself this hurts without knocking anyone about: burning, the
+ * black hole and the zombie's cloud. The Mirror gives some of it back.
+ */
+function wound(m: Match, who: 0 | 1, damage: number): void {
+  const f = m.fighters[who];
+  const foe = m.fighters[other(who)];
+  const back = f.id === 'mirror' ? damage * GIVE_BACK : 0;
+  f.hp = Math.max(0, f.hp - (damage - back));
+  foe.hp = Math.max(0, foe.hp - back);
+}
+
 function strike(m: Match, by: 0 | 1, blow: Blow, events: FightEvent[]): void {
   const from = m.fighters[by];
   const to = m.fighters[other(by)];
-  to.hp = Math.max(0, to.hp - blow.damage);
+  wound(m, other(by), blow.damage);
   from.energy = Math.min(FULL_ENERGY, from.energy + blow.damage * 1.4);
   events.push({ kind: 'hit', who: other(by), big: blow.floor ?? false });
   // Nothing interrupts a special once it has begun.
@@ -318,11 +354,6 @@ function strike(m: Match, by: 0 | 1, blow: Blow, events: FightEvent[]): void {
   } else {
     enter(to, 'hurt', blow.stun ?? 0.3);
   }
-}
-
-/** Damage that hurts without knocking anyone about: burning, the black hole and the zombie's cloud. */
-function drain(f: Fighter, damage: number): void {
-  f.hp = Math.max(0, f.hp - damage);
 }
 
 const facing = (f: Fighter): { x: number; z: number } => ({ x: Math.sin(f.face), z: Math.cos(f.face) });
@@ -345,6 +376,32 @@ function throwFoe(f: Fighter, foe: Fighter): void {
   // The throw is the end of the grab: it holds its pose for a moment and cannot catch anyone again.
   enter(f, 'grab', 0.3);
   f.landed = 1;
+}
+
+/**
+ * Trades places, and with them whatever each was in the middle of: the one being carried carries, the
+ * one about to be punched punches, and a blast on its way belongs to whoever swapped.
+ */
+function swap(m: Match, i: 0 | 1, events: FightEvent[]): void {
+  const f = m.fighters[i];
+  const foe = m.fighters[other(i)];
+  f.swapWait = SWAP_WAIT;
+  for (const key of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 't', 'len', 'landed', 'combo', 'sinceHit', 'safe'] as const) {
+    [f[key], foe[key]] = [foe[key], f[key]];
+  }
+  [f.state, foe.state] = [foe.state, f.state];
+  [f.side, foe.side] = [foe.side, f.side];
+  // The same moment of a punch, kick or grab comes sooner for a quick fighter than for a slow one.
+  const quicker = FIGHTERS[f.id].speed / FIGHTERS[foe.id].speed;
+  for (const [it, by] of [[f, quicker], [foe, 1 / quicker]] as const) {
+    if (it.state !== 'punch' && it.state !== 'kick' && it.state !== 'grab') continue;
+    it.t /= by;
+    it.len /= by;
+  }
+  f.struggle = foe.struggle = 0;
+  f.want = foe.want = null;
+  for (const b of m.blasts) b.owner = i;
+  events.push({ kind: 'swap', who: i });
 }
 
 /** Start whatever they last asked for, if they are free to. */
@@ -370,7 +427,7 @@ function act(m: Match, i: 0 | 1, events: FightEvent[]): void {
     enter(f, 'parry', PARRY_LEN);
   } else if (want === 'special' && grounded && f.energy >= FULL_ENERGY) {
     f.energy = 0;
-    enter(f, 'special', SPECIALS[f.id].len);
+    enter(f, 'special', SPECIALS[f.uses].len);
     events.push({ kind: 'special', who: i });
   } else if (want === 'jump' && grounded && jumps) {
     f.vy = JUMP_SPEED;
@@ -388,8 +445,8 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
   const f = m.fighters[i];
   const foe = m.fighters[other(i)];
   if (f.state !== 'punch' && f.state !== 'kick' && f.state !== 'grab') return;
-  const { speed, power } = FIGHTERS[f.id];
-  const move = MOVES[f.state];
+  const { speed, power, spear } = FIGHTERS[f.id];
+  const move = f.state === 'punch' && spear ? SPEAR : MOVES[f.state];
   const at = f.t * speed;
   if (f.landed > 0 || at < move.from || at > move.to || !open(foe) || !inReach(f, foe, move.reach)) return;
   if (f.state === 'grab') {
@@ -413,6 +470,14 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
     foe.energy = Math.min(FULL_ENERGY, foe.energy + 20);
     enter(f, 'hurt', PARRY_STAGGER);
     events.push({ kind: 'parry', who: other(i) });
+    return;
+  }
+  if (foe.state === 'special' && foe.uses === 'mirror') {
+    // Like a parry, but the one who threw it takes exactly double.
+    enter(foe, 'stand');
+    enter(f, 'hurt', PARRY_STAGGER);
+    f.hp = Math.max(0, f.hp - move.damage * power * 2);
+    events.push({ kind: 'parry', who: other(i) }, { kind: 'hit', who: i, big: true });
     return;
   }
   f.landed = 1;
@@ -439,14 +504,17 @@ function pull(m: Match, i: 0 | 1, dt: number): void {
   if (gap(f, foe) <= BODY + 0.1) enter(f, 'stand');
 }
 
-/** The special leaves its fighter, or, for Kung-Fu and the ghost, carries them to the other one. */
+/** What the Spartan's stab takes off: half of a whole number of health, the half left rounded up. */
+const halfOf = (hp: number): number => Math.max(0, hp - Math.ceil(Math.ceil(hp) / 2));
+
+/** The special leaves its fighter, or, for Kung-Fu, the ghost and the Spartan, carries them to the other one. */
 function special(m: Match, i: 0 | 1, dt: number, events: FightEvent[]): void {
   const f = m.fighters[i];
   const foe = m.fighters[other(i)];
-  const { cast, len } = SPECIALS[f.id];
-  if (f.state !== 'special' || f.t < cast) return;
+  const { cast, len } = SPECIALS[f.uses];
+  if (f.state !== 'special' || f.t < cast || f.uses === 'mirror') return;
   const ahead = facing(f);
-  if (f.id === 'ghost') {
+  if (f.uses === 'ghost') {
     if (f.landed === 0) {
       f.landed = 1;
       // Behind them, or in front when their back is to the edge.
@@ -462,11 +530,27 @@ function special(m: Match, i: 0 | 1, dt: number, events: FightEvent[]): void {
     }
     return;
   }
-  if (f.id !== 'kungfu') {
+  if (f.uses === 'spartan') {
+    if (f.landed > 0) return;
+    if (f.t < cast + LUNGE_TIME) {
+      // Straight ahead, so a step aside is a step out of it.
+      if (gap(f, foe) <= BODY) return;
+      f.x += ahead.x * LUNGE_SPEED * dt;
+      f.z += ahead.z * LUNGE_SPEED * dt;
+      return;
+    }
+    f.landed = 1;
+    if (!open(foe) || !inReach(f, foe, STAB_R)) return;
+    strike(m, i, { damage: halfOf(foe.hp), push: 3, floor: true }, events);
+    // Half of a big fighter's health would fill the bar again at once.
+    f.energy = 0;
+    return;
+  }
+  if (f.uses !== 'kungfu') {
     if (f.landed > 0) return;
     f.landed = 1;
-    const atFoe = f.id === 'earth' || f.id === 'nebula';
-    m.blasts.push({ kind: f.id, owner: i, x: atFoe ? foe.x : f.x, z: atFoe ? foe.z : f.z, dx: ahead.x, dz: ahead.z, t: 0, hits: 0 });
+    const atFoe = f.uses === 'earth' || f.uses === 'nebula';
+    m.blasts.push({ kind: f.uses, owner: i, x: atFoe ? foe.x : f.x, z: atFoe ? foe.z : f.z, dx: ahead.x, dz: ahead.z, t: 0, hits: 0 });
     return;
   }
   // A dash, then a flurry: the last blow floors them.
@@ -555,7 +639,7 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
     b.z += dz * step;
     if (open(foe) && d < CLOUD_R && beat(CLOUD_TICKS)) {
       b.hits++;
-      drain(foe, damage / CLOUD_TICKS);
+      wound(m, other(b.owner), damage / CLOUD_TICKS);
       owner.hp = Math.min(FIGHTERS[owner.id].health, owner.hp + damage / CLOUD_TICKS / 2);
       events.push({ kind: 'hit', who: other(b.owner) });
     }
@@ -565,7 +649,7 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
     if (d < 5) drag(foe, b, HOLE_PULL, dt);
     if (d < HOLE_R && beat(HOLE_TICKS)) {
       b.hits++;
-      drain(foe, damage / HOLE_TICKS);
+      wound(m, other(b.owner), damage / HOLE_TICKS);
       events.push({ kind: 'hit', who: other(b.owner) });
     }
   }
@@ -662,6 +746,7 @@ export function stepMatch(m: Match, inputs: readonly [Input, Input], dt: number)
     f.t += dt;
     f.sinceHit += dt;
     f.safe = Math.max(0, f.safe - dt);
+    f.swapWait = Math.max(0, f.swapWait - dt);
     if (f.sinceHit > COMBO_GAP) f.combo = 0;
   }
 
@@ -682,9 +767,8 @@ export function stepMatch(m: Match, inputs: readonly [Input, Input], dt: number)
         m.phase = 'done';
         events.push({ kind: 'done' });
       } else {
-        // Energy is kept from round to round; everything else starts afresh.
         const [a, b] = m.fighters;
-        m.fighters = [makeFighter(a.id, -1, a.energy), makeFighter(b.id, 1, b.energy)];
+        m.fighters = [makeFighter(a.id, -1, b.id, a), makeFighter(b.id, 1, a.id, b)];
         m.round++;
         m.phase = 'ready';
         m.winner = null;
@@ -694,6 +778,11 @@ export function stepMatch(m: Match, inputs: readonly [Input, Input], dt: number)
     return events;
   }
 
+  for (const i of [0, 1] as const) {
+    const f = m.fighters[i];
+    // Works whatever they are doing, and comes before everything else.
+    if (inputs[i].press.includes('swap') && FIGHTERS[f.id].swaps && f.swapWait <= 0) swap(m, i, events);
+  }
   for (const i of [0, 1] as const) {
     const f = m.fighters[i];
     const carrier = m.fighters[other(i)];
@@ -732,7 +821,7 @@ export function stepMatch(m: Match, inputs: readonly [Input, Input], dt: number)
     pull(m, i, dt);
     if (f.burn > 0) {
       f.burn = Math.max(0, f.burn - dt);
-      drain(f, BURN_RATE * dt);
+      wound(m, i, BURN_RATE * dt);
     }
   }
   for (const b of m.blasts) stepBlast(m, b, dt, events);
@@ -751,7 +840,7 @@ export type LevelId = (typeof LEVEL_IDS)[number];
 export const WIN_POINTS: Record<LevelId, number> = { easy: 100, medium: 150, hard: 200 };
 export const LOSS_POINTS = 25;
 /** What a fighter costs in points; the ones not here are free. */
-const PRICES: Partial<Record<FighterId, number>> = { zombie: 8000, dragon: 9000, kungfu: 10000, ghost: 12000, blackhole: 15000 };
+const PRICES: Partial<Record<FighterId, number>> = { zombie: 8000, dragon: 9000, kungfu: 10000, ghost: 12000, spartan: 12000, blackhole: 15000, mirror: 15000 };
 export const priceOf = (id: FighterId): number => PRICES[id] ?? 0;
 
 export interface Progress {

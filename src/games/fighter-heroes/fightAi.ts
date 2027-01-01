@@ -48,14 +48,15 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
   const press: Action[] = [];
   const answer = (): Input => ({ x: brain.x, z: brain.z, press });
   if (m.phase !== 'fight') return { x: 0, z: 0, press };
+  const swaps = FIGHTERS[me.id].swaps && me.swapWait <= 0;
   if (me.state === 'held') {
-    if (rng() < skill.struggle * dt) press.push('punch');
+    if (rng() < skill.struggle * dt) press.push(swaps && rng() < skill.parry ? 'swap' : 'punch');
     return answer();
   }
 
   const d = gap(me, foe);
   const coming = (foe.state === 'punch' || foe.state === 'kick') && foe.landed === 0 && d < 2.5;
-  if (coming && !brain.seen && me.state === 'stand' && rng() < skill.parry) press.push('parry');
+  if (coming && !brain.seen && me.state === 'stand' && rng() < skill.parry) press.push(swaps && rng() < 0.5 ? 'swap' : 'parry');
   brain.seen = coming;
 
   brain.wait -= dt;
@@ -70,7 +71,9 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
   };
   const sway = rng() < 0.5 ? -1 : 1;
 
-  if (m.blasts.some((b) => b.owner !== i) && rng() < skill.dodge) {
+  // A Mirror in its stance would turn any hit back.
+  const danger = m.blasts.some((b) => b.owner !== i) || (foe.state === 'special' && foe.uses === 'mirror');
+  if (danger && rng() < skill.dodge) {
     go(-0.3, sway);
     return answer();
   }
