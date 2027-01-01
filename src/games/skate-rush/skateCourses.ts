@@ -11,7 +11,7 @@
  * mapped out at the bottom of the screen from the moment it is sent (skateCourseArt.ts).
  *
  * Called by: src/games/skate-rush/skateRules.ts, skateCourseArt.ts
- * Tested by: src/games/skate-rush/skateCourses.test.ts, skateFairness.extreme.test.ts
+ * Tested by: src/games/skate-rush/skateCourses.test.ts, skateFairness.{hard,extreme}.test.ts
  */
 import type { CeilingType } from './skateRules';
 

@@ -351,7 +351,7 @@ export const enGB = {
   'skate.level.pill': 'Difficulty',
   'skate.level.title': 'CHOOSE A LEVEL',
   'skate.level.help':
-    'Easy: the classic ride\nMedium: faster, with tougher enemies\nHard: every enemy is a boss\nExtreme: far faster, bosses with three bombs, timing courses',
+    'Easy: fast, with enemies that charge and dive\nMedium: faster, and every enemy is a boss\nHard: faster still, two-bomb bosses, timing courses\nExtreme: far faster, three-bomb bosses, more courses',
   'skate.level.note': 'Extreme is nearly impossible… but only nearly.',
   'skate.taunt.noChance': 'You won’t make it!',
   'skate.taunt.giveUp': 'Give up now!',

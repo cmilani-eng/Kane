@@ -347,7 +347,7 @@ export const es = {
   'skate.level.pill': 'Dificultad',
   'skate.level.title': 'ELIGE EL NIVEL',
   'skate.level.help':
-    'Fácil: el paseo clásico\nMedio: más rápido y con enemigos más duros\nDifícil: cada enemigo es un jefe\nExtremo: mucho más rápido, jefes con tres bombas, pistas de ritmo',
+    'Fácil: rápido, con enemigos que embisten y se lanzan\nMedio: más rápido, y cada enemigo es un jefe\nDifícil: aún más rápido, jefes con dos bombas, pistas de ritmo\nExtremo: mucho más rápido, jefes con tres bombas, más pistas',
   'skate.level.note': 'El Extremo es casi imposible… pero solo casi.',
   'skate.taunt.noChance': '¡No lo vas a lograr!',
   'skate.taunt.giveUp': '¡Ríndete ya!',

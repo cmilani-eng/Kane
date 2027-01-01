@@ -141,16 +141,17 @@ describe('the fuse to a rear bomb', () => {
 });
 
 describe('bosses in the picture', () => {
-  it.each(ENEMY_TYPES)('%s wears a crown and holds its bombs on Hard and Extreme', (type) => {
-    expect(draw(withOnly('hard', type))).toEqual({ crowns: 1, bombs: 1 });
+  it.each(ENEMY_TYPES)('%s wears a crown and holds its bombs on Medium, Hard and Extreme', (type) => {
+    expect(draw(withOnly('medium', type))).toEqual({ crowns: 1, bombs: 1 });
+    expect(draw(withOnly('hard', type))).toEqual({ crowns: 1, bombs: 2 });
     // Two in hand, and on Extreme the third on the track behind.
     expect(draw(withOnly('extreme', type))).toEqual({ crowns: 1, bombs: 3 });
   });
 
-  it.each(['easy', 'medium'] as const)('on %s only the boss does', (level) => {
+  it('on Easy only the boss does', () => {
     for (const type of ENEMY_TYPES) {
       const expected = type === 'boss' ? { crowns: 1, bombs: 1 } : { crowns: 0, bombs: 0 };
-      expect(draw(withOnly(level, type)), type).toEqual(expected);
+      expect(draw(withOnly('easy', type)), type).toEqual(expected);
     }
   });
 
