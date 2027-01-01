@@ -243,8 +243,22 @@ export function clearLine(ax: number, ay: number, bx: number, by: number, pad = 
   return true;
 }
 
+/** How close an enemy may be to a fighter's home before it is no place to come back to: anywhere, and in sight of it. */
+const HOME_ROOM = 450;
+const HOME_SIGHT = 900;
+
+/** Whether a living enemy stands near a fighter's home, or watches it from its own half of the yard. */
+function homeWatched(world: World, me: Fighter): boolean {
+  const { x, y } = me.home;
+  return world.fighters.some((foe) => {
+    if (foe.team === me.team || foe.hp <= 0 || foe.gone) return false;
+    const far = Math.hypot(foe.x - x, foe.y - y);
+    return far < HOME_ROOM || (far < HOME_SIGHT && clearLine(foe.x, foe.y, x, y));
+  });
+}
+
 /**
- * Where a knocked-out bot comes back: a random place out of its enemies' sight, away from them and from
+ * Where a knocked-out bot comes back, and a player whose home is watched: a random place out of its enemies' sight, away from them and from
  * where it fell. With nowhere like that, the best of the places tried.
  */
 function freshSpot(world: World, me: Fighter, random: () => number): { x: number; y: number } {
@@ -351,7 +365,11 @@ export function stepWorld(
     if (!owned.has(fighter.id) || fighter.gone) continue;
     if (fighter.hp <= 0) {
       fighter.respawn -= dt;
-      if (fighter.respawn <= 0) Object.assign(fighter, fighter.bot ? freshSpot(world, fighter, random) : fighter.home, { hp: fighter.maxHp, safe: SAFE_TIME, cooldown: 0 });
+      if (fighter.respawn <= 0) {
+        // A player comes back at home, unless that would be straight into an enemy's gun.
+        const spot = fighter.bot || homeWatched(world, fighter) ? freshSpot(world, fighter, random) : fighter.home;
+        Object.assign(fighter, spot, { hp: fighter.maxHp, safe: SAFE_TIME, cooldown: 0 });
+      }
       continue;
     }
     fighter.safe = Math.max(0, fighter.safe - dt);
