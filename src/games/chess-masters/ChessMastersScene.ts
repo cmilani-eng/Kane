@@ -2,8 +2,9 @@
  * Chess Masters — the Phaser scene. The rules live in chessRules.ts and chessMatch.ts (pure,
  * tested), the computer in chessAi.ts (run in a Web Worker), taps in chessSelection.ts, the
  * boxes before a game in chessMenus.ts, the wording in chessText.ts, the drawing in
- * chessArt.ts and chessHud.ts, and saved progress in chessStore.ts. This file wires them
- * together: turns, the clock, the screen and the end of a game.
+ * chessArt.ts and chessHud.ts, saved progress in chessStore.ts, and a game against a friend in
+ * another browser in chessFriend.ts and chessNet.ts. This file wires them together: turns, the
+ * clock, the screen and the end of a game.
  *
  * Called by: src/games/chess-masters/index.ts (registry), src/main.ts
  */
@@ -12,6 +13,7 @@ import { isReduceMotion } from '../../database/motionPrefs';
 import { t } from '../../i18n';
 import { playSfx } from '../../presentation/audio/sfx';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
+import { clearSearchParam } from '../../presentation/scenes/pickerUrl';
 import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { STRENGTH, type AiSettings } from './chessAi';
 import { AiClient } from './chessAiClient';
@@ -33,11 +35,13 @@ import {
   type Color,
   type PowerKind,
 } from './chessCore';
+import { FriendTable, type TableHost } from './chessFriend';
 import { ChessHud, ensureIconTextures, type CardView, type ClockView, type HudView, type TrayView } from './chessHud';
 import { boardFacts, type BoardNote } from './chessInsight';
 import { chessLayout, squareFromPoint, type ChessLayout } from './chessLayout';
-import { createMatch, flagFall, playAction, resign, type Match, type TurnReport } from './chessMatch';
+import { createMatch, flagFall, playAction, resign, type Match, type Outcome, type TurnReport } from './chessMatch';
 import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
+import { sitDown, tableIsOpen } from './chessNet';
 import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { MAX_HELD, isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
@@ -49,6 +53,7 @@ import {
   eventText,
   infoText,
   modeName,
+  mySide,
   playerName,
   powerName,
   statusLines,
@@ -64,6 +69,8 @@ const SLIDE_MS = 190;
 /** The computer never answers faster than this, so its move can be followed. */
 const REPLY_DELAY_MS = 550;
 const BLITZ_REPLY_DELAY_MS = 220;
+/** A friend's clock that has run out here may not have there: their last move gets this long to arrive. */
+const FRIEND_FLAG_MS = 5000;
 
 /** `menu` covers every box shown before a game; the rest belong to a game on the board. */
 type Screen = 'menu' | 'playing' | 'promote' | 'pause' | 'help' | 'over' | 'review';
@@ -108,6 +115,12 @@ export class ChessMastersScene extends Phaser.Scene {
   /** Odd things on the board the bot has already joked about this game, so it does not repeat them. */
   private toldNotes = new Set<BoardNote>();
 
+  /** The friend being played, in their own browser. */
+  private table: FriendTable | null = null;
+  /** When the friend's clock was first seen at zero. */
+  private friendFlaggedAt: number | null = null;
+
+  private host: TableHost | null = null;
   private menus: ChessMenus | null = null;
   private panel: GamePanel | null = null;
   private hud: ChessHud | null = null;
@@ -150,14 +163,21 @@ export class ChessMastersScene extends Phaser.Scene {
     this.boardImage = this.add.image(0, 0, BOARD_KEY).setDepth(1).setVisible(false);
     this.hud = new ChessHud(this);
     this.ai = new AiClient();
-    this.menus = new ChessMenus({
+    this.table = null;
+    this.host = {
       progress: () => this.progress,
       remember: (change) => this.remember(change),
       open: (spec) => this.openPanel(spec),
       start: (setup) => this.beginGame(setup),
       sound: (kind) => playSfx(kind),
       seed: randomSeed,
-    });
+      play: (action, ms) => this.friendPlays(action, ms),
+      end: (outcome) => this.endGame(outcome),
+      clear: () => this.leaveGame(),
+      refresh: () => (this.screen === 'over' ? this.showOver() : this.render()),
+      leaveTable: () => this.showModes(),
+    };
+    this.menus = new ChessMenus(this.host);
     createBackPill(this, `← ${t('hub.title')}`, () => this.scene.start('GamePicker'));
     this.chatInput = new ChatInputBar(
       {
@@ -187,7 +207,11 @@ export class ChessMastersScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
 
     this.layout();
-    this.showModes();
+    // Invited (`?join=<code>`), or the host: the picker's invite sheet has opened the lobby already.
+    const code = new URLSearchParams(window.location.search).get('join');
+    if (code) clearSearchParam('join');
+    if (code || tableIsOpen()) this.openTable(code);
+    else this.showModes();
   }
 
   private resetBoardState(): void {
@@ -199,6 +223,7 @@ export class ChessMastersScene extends Phaser.Scene {
     this.slide = null;
     this.earned = undefined;
     this.recorded = false;
+    this.friendFlaggedAt = null;
     this.clearChat();
   }
 
@@ -220,8 +245,17 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private showModes(): void {
+    this.table?.leave();
+    this.table = null;
     this.leaveGame();
     this.menus?.modes();
+  }
+
+  /** Play a friend: join the lobby they opened under `code`, or with null wait in this player's own. */
+  private openTable(code: string | null): void {
+    this.leaveGame();
+    this.table = new FriendTable(code, this.host!, this.menus!, sitDown);
+    this.layout(); // nobody else can be invited now
   }
 
   // ---------------------------------------------------------------- game flow
@@ -237,13 +271,13 @@ export class ChessMastersScene extends Phaser.Scene {
       mode: setup.mode,
       upgrades: [maskOf(white), maskOf(black)],
       powers: setup.powers,
-      seed: randomSeed(),
+      seed: setup.friend?.seed ?? randomSeed(),
     });
-    this.clock = setup.mode === 'blitz' ? createClock(this.progress.blitz) : null;
+    this.clock = setup.mode === 'blitz' ? createClock(setup.friend?.blitz ?? this.progress.blitz) : null;
     this.lastTick = performance.now();
-    this.flipped = setup.vsComputer && setup.human === BLACK;
+    this.flipped = mySide(setup) === BLACK;
     this.screen = 'playing';
-    reportPlay('chess-masters');
+    if (!this.table || this.table.host) reportPlay('chess-masters'); // one game, though two browsers play it
     this.layout();
     this.continueTurn();
     this.banter(startMoment(), 0);
@@ -266,7 +300,8 @@ export class ChessMastersScene extends Phaser.Scene {
 
   private humanTurn(): boolean {
     const match = this.match;
-    return !!match && !match.outcome && (!this.setup.vsComputer || match.pos.turn === this.setup.human);
+    const side = mySide(this.setup);
+    return !!match && !match.outcome && (side === null || match.pos.turn === side);
   }
 
   private canAct(): boolean {
@@ -276,7 +311,7 @@ export class ChessMastersScene extends Phaser.Scene {
   private continueTurn(): void {
     if (this.screen !== 'playing' || !this.match || this.slide) return;
     if (this.match.outcome) this.finish();
-    else if (!this.humanTurn()) this.askComputer();
+    else if (this.setup.vsComputer && !this.humanTurn()) this.askComputer();
     else this.render();
   }
 
@@ -317,7 +352,26 @@ export class ChessMastersScene extends Phaser.Scene {
     this.thinking = false;
   }
 
-  /** Play one action (a player's or the computer's). False if it could not be played. */
+  /** What a friend did in their browser. False if the rules do not allow it. */
+  private friendPlays(action: Action, ms?: number): boolean {
+    this.runClock();
+    const match = this.match;
+    if (!match || match.outcome) return true; // it ended here before this arrived
+    const friend = match.pos.turn;
+    if (friend === this.setup.human || !this.perform(action)) return false;
+    // Their own clock is the one that counts: this one also ran while the move was on its way.
+    if (this.clock && ms !== undefined) this.clock.remaining[friend] = ms;
+    this.friendFlaggedAt = null;
+    // A finished game does not wait for the menu or the help to be closed.
+    if (this.match?.outcome && this.screen !== 'over') {
+      this.closePanel();
+      this.screen = 'playing';
+      this.continueTurn();
+    }
+    return true;
+  }
+
+  /** Play one action (a player's, a friend's or the computer's). False if it could not be played. */
   private perform(action: Action): boolean {
     this.runClock();
     const before = this.match;
@@ -327,6 +381,7 @@ export class ChessMastersScene extends Phaser.Scene {
     if (!result) return false;
     this.match = result.match;
     if (this.clock && result.report.turnEnded) this.clock = pressClock(this.clock, mover);
+    if (this.setup.friend && mover === this.setup.human) this.table?.tell({ action, ms: this.clock?.remaining[mover] });
 
     this.choice = noChoice();
     this.event = eventText(action, result.report, this.setup, mover);
@@ -360,6 +415,17 @@ export class ChessMastersScene extends Phaser.Scene {
     if (report.check) playSfx('alert');
   }
 
+  /** Ends the game some other way than on the board. False if there is none to end. */
+  private endGame(outcome: Outcome): boolean {
+    if (!this.match || this.match.outcome) return false;
+    this.match = { ...this.match, outcome };
+    this.slide = null;
+    this.closePanel();
+    this.screen = 'playing';
+    this.finish();
+    return true;
+  }
+
   private finish(): void {
     const match = this.match;
     if (!match?.outcome) return;
@@ -383,7 +449,8 @@ export class ChessMastersScene extends Phaser.Scene {
       this.earned = { earned: done.earned, total: done.progress.points, claim: done.claim };
     }
     this.recorded = true;
-    playSfx(winner !== null && (human === null || winner === human) ? 'victory' : 'defeat');
+    const side = mySide(this.setup);
+    playSfx(winner !== null && (side === null || winner === side) ? 'victory' : 'defeat');
     this.render();
     this.showOver();
   }
@@ -391,6 +458,12 @@ export class ChessMastersScene extends Phaser.Scene {
   private showOver(): void {
     const outcome = this.match?.outcome;
     if (!outcome) return;
+    const seeBoard = (): void => {
+      this.screen = 'review';
+      this.closePanel();
+      this.render();
+    };
+    if (this.setup.friend) return this.table?.showOver(outcome, seeBoard);
     const human = this.setup.vsComputer ? this.setup.human : null;
     this.openPanel(
       overPanel(
@@ -403,11 +476,7 @@ export class ChessMastersScene extends Phaser.Scene {
         {
           onClaim: () => this.claim(),
           onAgain: () => this.playAgain(),
-          onBoard: () => {
-            this.screen = 'review';
-            this.closePanel();
-            this.render();
-          },
+          onBoard: seeBoard,
           onWorkshop: () => {
             this.leaveGame();
             this.menus?.workshop(PAWN, '');
@@ -587,6 +656,12 @@ export class ChessMastersScene extends Phaser.Scene {
     // Points not claimed before looking at the board are still on offer.
     if (this.earned?.claim) return this.showOver();
     const over = !!this.match?.outcome;
+    if (this.setup.friend) {
+      if (!over) return this.table?.showMenu(() => this.resume(), () => this.giveUp());
+      this.screen = 'over'; // the friend may leave or start again while the box is open
+      this.showOver();
+      return;
+    }
     this.openPanel(
       pausePanel(over, {
         onResume: () => this.resume(),
@@ -597,13 +672,14 @@ export class ChessMastersScene extends Phaser.Scene {
     );
   }
 
-  /** Against the computer you resign your own game; with two players the side to move does. */
+  /** You resign your own game; with two players on this screen the side to move does. */
   private giveUp(): void {
-    if (!this.match) return;
-    this.match = resign(this.match, this.setup.vsComputer ? this.setup.human : this.match.pos.turn);
-    this.closePanel();
-    this.screen = 'playing';
-    this.finish();
+    if (this.match) this.endHere(resign(this.match, mySide(this.setup) ?? this.match.pos.turn));
+  }
+
+  /** An end the friend's browser cannot work out from the moves. */
+  private endHere({ outcome }: Match): void {
+    if (outcome && this.endGame(outcome) && this.setup.friend) this.table?.tell({ over: outcome });
   }
 
   private openHelp(): void {
@@ -712,18 +788,16 @@ export class ChessMastersScene extends Phaser.Scene {
     const elapsed = now - this.lastTick;
     this.lastTick = now;
     if (!this.clock || !this.match || this.match.outcome) return;
-    if (this.screen !== 'playing' && this.screen !== 'promote') return;
+    // Against a friend no box stops the clock.
+    if (!this.setup.friend && this.screen !== 'playing' && this.screen !== 'promote') return;
     this.clock = tickClock(this.clock, elapsed);
     const out = flaggedColor(this.clock);
-    if (out === null) {
+    if (out !== null && this.setup.friend && out !== this.setup.human) this.friendFlaggedAt ??= now;
+    if (out === null || (this.friendFlaggedAt !== null && now - this.friendFlaggedAt < FRIEND_FLAG_MS)) {
       this.hud?.setClocks(this.clockView(this.farColor()), this.clockView(otherColor(this.farColor())));
       return;
     }
-    this.match = flagFall(this.match, out);
-    this.slide = null;
-    this.closePanel();
-    this.screen = 'playing';
-    this.finish();
+    this.endHere(flagFall(this.match, out));
   }
 
   update(): void {
@@ -776,7 +850,7 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private trayView(match: Match): TrayView[] {
-    const side = this.setup.vsComputer ? this.setup.human : match.pos.turn;
+    const side = mySide(this.setup) ?? match.pos.turn;
     // Collected ones show while held: always showing every kind would take room from the board.
     const kinds = match.mode === 'powerup' ? ORB_POWERS.filter((kind) => match.pos.held[side][kind] > 0) : this.trayKinds();
     return kinds.map((kind) => ({
@@ -800,6 +874,7 @@ export class ChessMastersScene extends Phaser.Scene {
       far: this.cardView(match, far),
       near: this.cardView(match, otherColor(far)),
       ...statusLines(match, this.setup, this.choice, this.humanTurn(), this.event),
+      ...(this.table?.lost && !match.outcome ? { detail: t('chess.friend.lost', { name: this.setup.friend!.name }) } : {}),
       tray: this.trayView(match),
       buttons: [
         { label: t('chess.btn.help'), onClick: () => this.openHelp() },
@@ -807,7 +882,7 @@ export class ChessMastersScene extends Phaser.Scene {
         { label: t('chess.btn.flip'), onClick: flip },
         { label: t('chess.btn.menu'), onClick: () => this.pause() },
       ],
-      info: infoText(match, this.choice.about, this.setup.vsComputer ? this.setup.human : null),
+      info: infoText(match, this.choice.about, mySide(this.setup)),
       chat: this.setup.vsComputer
         ? {
             draft: this.chatDraft,
@@ -867,12 +942,12 @@ export class ChessMastersScene extends Phaser.Scene {
     if (!this.match || !this.canvas) {
       this.board = null;
       this.hud?.clear();
-      placeInviteKey();
+      this.placeInvite();
       return;
     }
     const powers = this.setup.mode === 'powerup' ? MAX_HELD : this.trayKinds().length;
     this.board = chessLayout(width, height, powers, this.setup.vsComputer);
-    placeInviteKey(this.board.board.y < 40 ? { left: 12, top: 47 } : undefined); // under the pill when the board is beside it
+    this.placeInvite(this.board.board.y < 40 ? { left: 12, top: 47 } : undefined); // under the pill when the board is beside it
     const { x, y, w } = this.board.board;
     const pixels = Math.round(w * dprOf());
     if (this.canvas.width !== pixels) {
@@ -883,6 +958,11 @@ export class ChessMastersScene extends Phaser.Scene {
     this.boardImage?.setPosition(x + w / 2, y + w / 2).setDisplaySize(w, w);
     this.render();
   };
+
+  /** Not while a friend is here, or on the way. */
+  private placeInvite(spot?: { left: number; top: number }): void {
+    placeInviteKey(this.table ? null : spot, () => this.openTable(null));
+  }
 
   // ---------------------------------------------------------------- boxes and teardown
 
@@ -898,11 +978,14 @@ export class ChessMastersScene extends Phaser.Scene {
   }
 
   private onShutdown = (): void => {
+    this.table?.leave();
+    this.table = null;
     this.stopComputer();
     this.clearChat();
     this.ai?.destroy();
     this.ai = null;
     this.menus = null;
+    this.host = null;
     this.gameNumber++;
     this.scale.off('resize', this.layout, this);
     this.game.events.off(Phaser.Core.Events.RESUME, this.onResumed, this);

@@ -1,6 +1,7 @@
 /**
- * The invite sheet: pick a friend who is online, then a game. A game with a friend lobby opens for
- * this player too, in the lobby the friend is invited to. From inside a game it is for that game only.
+ * The invite sheet: pick a friend who is online, then one of the games friends play together. The game
+ * opens for this player too, in the lobby the friend is invited to. From inside a game it is for that
+ * game only.
  *
  * Called by: ../scenes/GamePickerScene.ts, inviteKey.ts (loaded on demand: it needs Firebase)
  */
@@ -29,7 +30,7 @@ const FRIEND = [
   'disabled:cursor-not-allowed disabled:opacity-50',
 ].join(' ');
 
-/** `play` opens the game, for one with a friend lobby. `here` is the game being played, if any. */
+/** `play` opens the game. `here` is the game being played, if any. */
 export function showInvitePanel(
   { onClose }: HubSheetOptions,
   picked: string | null,
@@ -49,8 +50,8 @@ export function showInvitePanel(
   const small = isPhoneSizedScreen(window.innerWidth, window.innerHeight);
   const games = here
     ? [sheetButton(t('invite.here', { game: t(here.title) }), SHEET_PRIMARY, () => invite(here))]
-    : GAME_REGISTRY.filter((game) => !game.bigScreenOnly || !small).map((game) =>
-        sheetButton(`${game.friendLobby ? '👥 ' : ''}${t(game.title)}`, SHEET_PLAIN, () => invite(game)),
+    : GAME_REGISTRY.filter((game) => game.friendLobby && !(game.bigScreenOnly && small)).map((game) =>
+        sheetButton(t(game.title), SHEET_PLAIN, () => invite(game)),
       );
   const list = el('div', `flex flex-wrap gap-2 ${here ? 'mt-4' : ''}`);
   list.append(...games);
@@ -96,22 +97,20 @@ export function showInvitePanel(
       say(t('invite.who'));
       return;
     }
-    // A game with a room of its own opens that; the others that are played together meet in Kane's lobby.
-    const lobby = game.friendLobby && !game.hostRoom ? getLobbySession() : null;
+    // A game with a room of its own opens that; the others meet in the two-player lobby.
+    const lobby = game.hostRoom ? null : getLobbySession();
     try {
       await lobby?.host();
       const code = game.hostRoom ? await game.hostRoom() : lobby?.peek().code;
-      if (lobby && !code) throw new Error('no lobby');
+      if (!code) throw new Error('no lobby');
       if (!sheet.root.isConnected) return void lobby?.leave(); // closed meanwhile
-      await sendInvite(me.uid, friend.uid, { game: game.id, ...(code ? { code } : {}) });
+      await sendInvite(me.uid, friend.uid, { game: game.id, code });
     } catch (error) {
       console.warn('[KANE] invite did not send', error);
       void lobby?.leave();
       say(t('social.failed'));
       return;
     }
-    say(t('invite.sent', { name: friend.name || t('social.noName') }));
-    if (!game.friendLobby) return;
     sheet.close();
     play(game);
   }
@@ -122,7 +121,7 @@ export function showInvitePanel(
     friends,
     ...(here ? [] : [el('h3', SHEET_HEADING, t('invite.which'))]),
     list,
-    el('p', SHEET_NOTE, t(!here ? 'invite.note' : here.friendLobby ? 'invite.toLobby' : 'invite.alone')),
+    ...(here ? [el('p', SHEET_NOTE, t('invite.toLobby'))] : []),
     status,
   );
   return sheet;
