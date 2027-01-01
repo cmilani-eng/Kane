@@ -8,7 +8,7 @@
  * and the two share the damage. A special needs full energy, which comes from
  * landing hits and from parrying, never from being hit; it cannot be parried, but all of them can be dodged.
  *
- * Called by: ./FighterHeroesScene.ts, ./fightWorld.ts, ./fightAi.ts
+ * Called by: ./FighterHeroesScene.ts, ./fightWorld.ts, ./fightAi.ts, ./fightFriend.ts
  * Tested by: ./fightRules.test.ts
  */
 
@@ -61,7 +61,8 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   copycat: { rank: 'ultra', health: 175, power: 2.7, speed: 1.35, reach: 1.1, special: 0, jumps: true, pulls: true, swaps: true, tails: true },
 };
 
-export type Action = 'punch' | 'kick' | 'carry' | 'parry' | 'special' | 'jump' | 'pull' | 'swap' | 'tail';
+export const ACTIONS = ['punch', 'kick', 'carry', 'parry', 'special', 'jump', 'pull', 'swap', 'tail'] as const;
+export type Action = (typeof ACTIONS)[number];
 
 /** One fighter's controls for one tick: which way to walk (at most 1 long) and what was pressed. */
 export interface Input {
@@ -128,21 +129,8 @@ export const TAIL_WAIT = 5;
 const BURN_TIME = 3;
 const BURN_RATE = 3;
 
-export type State =
-  | 'stand'
-  | 'punch'
-  | 'kick'
-  | 'grab'
-  | 'tail'
-  | 'parry'
-  | 'special'
-  | 'pull'
-  | 'carry'
-  | 'held'
-  | 'thrown'
-  | 'hurt'
-  | 'down'
-  | 'win';
+export const STATES = ['stand', 'punch', 'kick', 'grab', 'tail', 'parry', 'special', 'pull', 'carry', 'held', 'thrown', 'hurt', 'down', 'win'] as const;
+export type State = (typeof STATES)[number];
 
 export interface Fighter {
   readonly id: FighterId;
@@ -238,7 +226,8 @@ const LUNGE_TIME = 0.25;
 const LUNGE_SPEED = 9;
 const STAB_R = 2.4;
 
-export type Phase = 'ready' | 'fight' | 'over' | 'done';
+export const PHASES = ['ready', 'fight', 'over', 'done'] as const;
+export type Phase = (typeof PHASES)[number];
 
 export interface Match {
   fighters: [Fighter, Fighter];

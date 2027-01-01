@@ -4,7 +4,7 @@
  * action, and an end the rules cannot see (resigning, the clock, leaving). The host is the player who
  * invited, and picks the mode of every game; the colours change over each time.
  *
- * No Phaser and no Firebase here, so the whole flow is tested. chessNet.ts carries the messages.
+ * No Phaser and no Firebase here, so the whole flow is tested. friendTable.ts carries the messages.
  *
  * Called by: src/games/chess-masters/ChessMastersScene.ts
  * Tested by: src/games/chess-masters/chessFriend.test.ts
@@ -15,7 +15,7 @@ import { TIME_CONTROLS, type TimeControlId } from './chessClock';
 import { BLACK, SHOP_POWERS, WHITE, otherColor, type Action, type Color } from './chessCore';
 import { MODES, type EndReason, type Mode, type Outcome } from './chessMatch';
 import { freshSetup, type ChessMenus, type GameSetup, type MenuHost, type Picks } from './chessMenus';
-import type { Table, TableEvents } from './chessNet';
+import type { Table, TableEvents } from '../../networking/friendTable';
 import { endReason, endTitle, modeName } from './chessText';
 import { DRAFT_BUDGET, UPGRADE_IDS, costOf, stockCost } from './chessUpgrades';
 

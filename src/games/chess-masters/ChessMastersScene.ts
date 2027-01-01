@@ -3,7 +3,7 @@
  * tested), the computer in chessAi.ts (run in a Web Worker), taps in chessSelection.ts, the
  * boxes before a game in chessMenus.ts, the wording in chessText.ts, the drawing in
  * chessArt.ts and chessHud.ts, saved progress in chessStore.ts, and a game against a friend in
- * another browser in chessFriend.ts and chessNet.ts. This file wires them together: turns, the
+ * another browser in chessFriend.ts and friendTable.ts. This file wires them together: turns, the
  * clock, the screen and the end of a game.
  *
  * Called by: src/games/chess-masters/index.ts (registry), src/main.ts
@@ -41,7 +41,7 @@ import { boardFacts, type BoardNote } from './chessInsight';
 import { chessLayout, squareFromPoint, type ChessLayout } from './chessLayout';
 import { createMatch, flagFall, playAction, resign, type Match, type Outcome, type TurnReport } from './chessMatch';
 import { ChessMenus, freshSetup, type GameSetup } from './chessMenus';
-import { sitDown, tableIsOpen } from './chessNet';
+import { sitDown, tableIsOpen } from '../../networking/friendTable';
 import { chatHistoryPanel, helpPages, helpPanel, overPanel, pausePanel, promotePanel } from './chessPanels';
 import { MAX_HELD, isInCheck, legalActions } from './chessRules';
 import { noChoice, pressBoard, releaseBoard, tapPower, type Choice, type Press } from './chessSelection';
