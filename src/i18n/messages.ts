@@ -1425,7 +1425,6 @@ export const enGB = {
   'movie.name.refused': 'That name cannot be used. Try another one.',
   'movie.name.posted': 'New name? Post it again and it replaces the one on Others’ movies.',
   'movie.others': 'OTHERS’ MOVIES',
-  'movie.more': 'MORE',
   'movie.account': 'ACCOUNT',
   'movie.account.title': 'Your account',
   'movie.account.guest': 'You are a guest on this device.',
