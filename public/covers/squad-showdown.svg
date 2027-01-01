@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1290 774" role="img" aria-hidden="true">
   <!-- Squad Showdown cover: the arena through a player's eyes, as the game draws it (showdownWorld3d.ts):
-       sky, squared floor, walls, a team-mate and two enemies, the crosshair and the weapon in hand. -->
+       sky, a concrete yard, shipping containers, a team-mate and two enemies, the crosshair and the weapon in hand. -->
   <rect width="1290" height="774" fill="#8fc4ee"/>
   <!-- the far wall and the floor -->
-  <rect y="330" width="1290" height="70" fill="#5f7388"/>
-  <path d="M0 400h1290v374H0z" fill="#2c4a66"/>
-  <g fill="#35577a">
+  <rect y="330" width="1290" height="70" fill="#9d9c97"/>
+  <path d="M0 400h1290v374H0z" fill="#77797b"/>
+  <g fill="#8f9193">
     <path d="M0 400h1290v14H0zM0 436h1290v26H0zM0 500h1290v44H0zM0 606h1290v76H0z" opacity="0.55"/>
     <path d="M645 400 300 774h230L645 400zM645 400l115 374h230L645 400zM645 400-160 774h230L645 400zM645 400l575 374h230L645 400z" opacity="0.35"/>
   </g>
   <!-- walls -->
-  <path d="M0 250 250 318v118L0 560z" fill="#56687c"/>
-  <path d="M250 318h120v118H250z" fill="#c9d6e2"/>
-  <path d="M850 300h210v130H850z" fill="#c9d6e2"/>
-  <path d="M1060 300l60-22v176l-60-24z" fill="#8d9aa8"/>
-  <path d="M560 336h70v72h-70z" fill="#aebccb"/>
+  <path d="M0 250 250 318v118L0 560z" fill="#7a2f22"/>
+  <path d="M250 318h120v118H250z" fill="#8c3b2a"/>
+  <path d="M850 300h210v130H850z" fill="#2f5d7c"/>
+  <path d="M1060 300l60-22v176l-60-24z" fill="#234861"/>
+  <path d="M560 336h70v72h-70z" fill="#3f6b4a"/>
   <!-- a team-mate, near -->
   <g>
     <path d="M150 470h110l12 150H138z" fill="#5aa9ff"/>

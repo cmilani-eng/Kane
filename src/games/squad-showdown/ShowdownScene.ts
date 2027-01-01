@@ -106,6 +106,10 @@ export class ShowdownScene extends Phaser.Scene {
   private lastShotSound = 0;
   private aim = 0;
   private firing = false;
+  /** The sniper's scope: asked for (right mouse button held, or the thumb's scope button), and in use right now. */
+  private scoped = false;
+  private zoomed = false;
+  private sniper = false;
   private touch = false;
   private moveStick: Stick | null = null;
   /** The right thumb: it turns the view as it slides, and shoots too if it came down on the fire button. */
@@ -160,6 +164,7 @@ export class ShowdownScene extends Phaser.Scene {
     this.pauseKey.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.pause());
 
     this.input.addPointer(2); // two thumbs, and a spare for a palm
+    this.input.mouse?.disableContextMenu(); // the right button is the scope
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointermove', this.onPointerMove, this);
     this.input.on('pointerup', this.onPointerUp, this);
@@ -167,7 +172,7 @@ export class ShowdownScene extends Phaser.Scene {
     this.input.manager.events.on('pointerlockchange', this.onLockChange, this);
     const keyboard = this.input.keyboard;
     keyboard?.on('keydown', this.onKeyDown, this);
-    this.keys = keyboard ? ['A', 'D', 'W', 'S', 'LEFT', 'RIGHT', 'UP', 'DOWN', 'SPACE'].map((key) => keyboard.addKey(key)) : [];
+    this.keys = keyboard ? ['A', 'D', 'W', 'S', 'LEFT', 'RIGHT', 'UP', 'DOWN', 'SPACE', 'SHIFT'].map((key) => keyboard.addKey(key)) : [];
     this.unbindBlur = bindClearKeysOnBlur(this.game, () => this.keys, () => this.letGo());
     this.scale.on('resize', this.layout, this);
 
@@ -201,7 +206,7 @@ export class ShowdownScene extends Phaser.Scene {
 
   private letGo(): void {
     this.moveStick = this.look = null;
-    this.firing = false;
+    this.firing = this.scoped = false;
   }
 
   private readonly layout = (): void => {
@@ -557,12 +562,41 @@ export class ShowdownScene extends Phaser.Scene {
     return { x: this.scale.width - 78, y: this.scale.height - 104, r: 42 };
   }
 
+  /** Where the right thumb puts the sniper's scope to the eye, and takes it away again. */
+  private scopeSpot(): { x: number; y: number; r: number } {
+    return { x: this.scale.width - 78, y: this.scale.height - 196, r: 28 };
+  }
+
+  /** The view through the scope: black all round a circle, a cross of hairs, and a red dot on the target. */
+  private drawScope(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {
+    const { width: vw, height: vh } = this.scale;
+    g.fillStyle(0x000000, 1);
+    g.fillRect(0, 0, vw, y - r + 1).fillRect(0, y + r - 1, vw, vh - y - r + 1);
+    g.fillRect(0, y - r, x - r + 1, r * 2).fillRect(x + r - 1, y - r, vw - x - r + 1, r * 2);
+    // The four corners of the square that the circle sits in.
+    for (let quarter = 0; quarter < 4; quarter++) {
+      const from = (quarter * Math.PI) / 2;
+      const points = [new Phaser.Math.Vector2(x + r * Math.SQRT2 * Math.cos(from + Math.PI / 4), y + r * Math.SQRT2 * Math.sin(from + Math.PI / 4))];
+      for (let i = 0; i <= 12; i++) points.push(new Phaser.Math.Vector2(x + r * Math.cos(from + (i * Math.PI) / 24), y + r * Math.sin(from + (i * Math.PI) / 24)));
+      g.fillPoints(points, true);
+    }
+    g.lineStyle(5, 0x000000, 1).strokeCircle(x, y, r);
+    // Hairs that are thick at the rim and fine in the middle.
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      g.lineStyle(5, 0x000000, 1).lineBetween(x + dx * r, y + dy * r, x + dx * r * 0.32, y + dy * r * 0.32);
+      g.lineStyle(1.5, 0x000000, 1).lineBetween(x + dx * r * 0.32, y + dy * r * 0.32, x + dx * 9, y + dy * 9);
+    }
+    g.fillStyle(0xff1e1e, 1).fillCircle(x, y, 3);
+  }
+
   private draw(world: World, me: Fighter, dt: number): void {
     const g = this.g;
     const world3d = this.world3d;
     if (!g || !world3d) return;
     const { width: vw, height: vh } = this.scale;
-    world3d.draw(world, me, this.aim, this.fx, dt);
+    this.sniper = me.weapon === 'sniper' && me.hp > 0;
+    this.zoomed = this.sniper && this.phase === 'playing' && (this.scoped || this.keys[9]?.isDown === true);
+    world3d.draw(world, me, this.aim, this.fx, dt, this.zoomed);
     g.clear();
 
     // Losing health flashes the whole view red.
@@ -585,8 +619,15 @@ export class ShowdownScene extends Phaser.Scene {
 
     if (me.hp > 0) {
       const [x, y] = [vw / 2, vh / 2];
-      g.lineStyle(2, 0xffffff, 0.9);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) g.lineBetween(x + dx * 5, y + dy * 5, x + dx * 13, y + dy * 13);
+      if (this.zoomed) {
+        this.drawScope(g, x, y, Math.min(vw, vh) * 0.44);
+      } else {
+        // A sniper aims with a fine black cross and a red dot; the others with a plain white cross.
+        g.lineStyle(this.sniper ? 1.5 : 2, this.sniper ? 0x000000 : 0xffffff, 0.9);
+        const [near, far] = this.sniper ? [7, 24] : [5, 13];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) g.lineBetween(x + dx * near, y + dy * near, x + dx * far, y + dy * far);
+        if (this.sniper) g.fillStyle(0xff1e1e, 1).fillCircle(x, y, 2.5);
+      }
       // A ring that closes as the weapon reloads.
       if (me.cooldown > 0.2) {
         const done = 1 - me.cooldown / WEAPONS[me.weapon].cooldown;
@@ -615,6 +656,14 @@ export class ShowdownScene extends Phaser.Scene {
       const spot = this.fireSpot();
       g.fillStyle(0xff6b76, this.look?.fire ? 0.75 : 0.4).fillCircle(spot.x, spot.y, spot.r);
       g.lineStyle(3, 0xffffff, 0.6).strokeCircle(spot.x, spot.y, spot.r);
+      if (this.sniper) {
+        // The scope button: a small ring with a cross in it.
+        const scope = this.scopeSpot();
+        g.fillStyle(0x0b1225, this.scoped ? 0.85 : 0.5).fillCircle(scope.x, scope.y, scope.r);
+        g.lineStyle(3, 0xffffff, 0.7).strokeCircle(scope.x, scope.y, scope.r);
+        g.lineBetween(scope.x - 14, scope.y, scope.x + 14, scope.y).lineBetween(scope.x, scope.y - 14, scope.x, scope.y + 14);
+        g.fillStyle(0xff1e1e, 1).fillCircle(scope.x, scope.y, 3);
+      }
       const stick = this.moveStick;
       if (stick) {
         g.lineStyle(3, 0xffffff, 0.35).strokeCircle(stick.ox, stick.oy, 44);
@@ -706,9 +755,13 @@ export class ShowdownScene extends Phaser.Scene {
     this.touch = pointer.wasTouch;
     // A press on a real button (the "← Games" pill, pause, a panel key) is that button's.
     if (this.phase !== 'playing' || over.length > 0) return;
+    const scope = this.scopeSpot();
     if (!pointer.wasTouch) {
-      this.firing = true;
+      if (pointer.button === 2) this.scoped = true;
+      else this.firing = true;
       this.lockMouse();
+    } else if (this.sniper && Math.hypot(pointer.x - scope.x, pointer.y - scope.y) < scope.r * 1.4) {
+      this.scoped = !this.scoped;
     } else if (pointer.x < this.scale.width / 2) {
       // The left thumb walks; the right one looks round, and shoots from the fire button.
       this.moveStick ??= { id: pointer.id, ox: pointer.x, oy: pointer.y, dx: 0, dy: 0 };
@@ -721,10 +774,12 @@ export class ShowdownScene extends Phaser.Scene {
   private readonly onPointerMove = (pointer: Phaser.Input.Pointer): void => {
     if (this.phase !== 'playing') return;
     const { moveStick: stick, look } = this;
+    // Through the scope everything is closer, so the view turns more slowly.
+    const slow = this.zoomed ? 0.3 : 1;
     if (this.input.mouse?.locked) {
-      this.aim += pointer.movementX * MOUSE_TURN;
+      this.aim += pointer.movementX * MOUSE_TURN * slow;
     } else if (look?.id === pointer.id) {
-      this.aim += (pointer.x - look.x) * THUMB_TURN;
+      this.aim += (pointer.x - look.x) * THUMB_TURN * slow;
       look.x = pointer.x;
     } else if (stick?.id === pointer.id) {
       const dx = pointer.x - stick.ox;
@@ -738,7 +793,9 @@ export class ShowdownScene extends Phaser.Scene {
   private readonly onPointerUp = (pointer: Phaser.Input.Pointer): void => {
     if (this.moveStick?.id === pointer.id) this.moveStick = null;
     if (this.look?.id === pointer.id) this.look = null;
-    if (!pointer.wasTouch) this.firing = false;
+    if (pointer.wasTouch) return;
+    if (pointer.button === 2) this.scoped = false;
+    else this.firing = false;
   };
 
   private openPanel(spec: GamePanelSpec): void {
