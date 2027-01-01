@@ -9,7 +9,9 @@ import {
   FULL_ENERGY,
   MOVES,
   SPECIALS,
+  SPECIAL_IDS,
   SWAP_WAIT,
+  TAIL_WAIT,
   WINS_NEEDED,
   buy,
   createMatch,
@@ -25,6 +27,7 @@ import {
   type Input,
   type Match,
   type Progress,
+  type SpecialId,
 } from './fightRules';
 import { STORAGE_KEY, loadProgress, saveProgress } from './fightStore';
 
@@ -54,7 +57,7 @@ function facing(left: FighterId, right: FighterId, apart = 1.4): Match {
 const kinds = (events: FightEvent[]): string[] => events.map((e) => e.kind);
 
 describe('the fighters', () => {
-  it('has twelve, each with a rank', () => {
+  it('has thirteen, each with a rank', () => {
     expect(FIGHTER_IDS.map((id) => [id, FIGHTERS[id].rank])).toEqual([
       ...ELEMENT_IDS.map((id) => [id, 'common']),
       ['zombie', 'uncommon'],
@@ -64,6 +67,7 @@ describe('the fighters', () => {
       ['spartan', 'legendary'],
       ['blackhole', 'ultra'],
       ['mirror', 'ultra'],
+      ['copycat', 'ultra'],
     ]);
   });
 
@@ -88,15 +92,16 @@ describe('the fighters', () => {
     }
   });
 
-  it('lets only Black Hole suck the other one in, right up to it and without hurting', () => {
+  it('lets only Black Hole and the Copycat suck the other one in, right up to it and without hurting', () => {
+    expect(FIGHTER_IDS.filter((id) => FIGHTERS[id].pulls)).toEqual(['blackhole', 'copycat']);
     for (const id of FIGHTER_IDS) {
       const m = facing(id, 'fire', 9);
       // Fire runs away the whole time, and it does not help.
       const events = [...run(m, 0.1, press('pull')), ...run(m, 1.7, STILL, { x: 1, z: 0, press: [] }, true)];
-      expect(kinds(events)).toEqual(id === 'blackhole' ? ['pull'] : []);
+      expect(kinds(events)).toEqual(FIGHTERS[id].pulls ? ['pull'] : []);
       expect(m.fighters[1].hp).toBe(FIGHTERS.fire.health);
       const apart = Math.hypot(m.fighters[0].x - m.fighters[1].x, m.fighters[0].z - m.fighters[1].z);
-      if (id !== 'blackhole') expect(apart).toBeGreaterThan(9);
+      if (!FIGHTERS[id].pulls) expect(apart).toBeGreaterThan(9);
     }
     const m = facing('blackhole', 'giant', 9);
     run(m, 1.2, press('pull'));
@@ -116,12 +121,12 @@ describe('the fighters', () => {
     expect(hit.fighters[0].state).toBe('hurt');
   });
 
-  it('lets only Kung-Fu jump', () => {
+  it('lets only Kung-Fu and the Copycat jump', () => {
     for (const id of FIGHTER_IDS) {
       const m = facing(id, 'fire', 4);
       const events = run(m, 0.3, press('jump'));
-      expect(m.fighters[0].y > 0.5).toBe(id === 'kungfu');
-      expect(kinds(events).includes('jump')).toBe(id === 'kungfu');
+      expect(m.fighters[0].y > 0.5).toBe(id === 'kungfu' || id === 'copycat');
+      expect(kinds(events).includes('jump')).toBe(id === 'kungfu' || id === 'copycat');
       run(m, 1);
       expect(m.fighters[0].y).toBe(0);
     }
@@ -233,7 +238,7 @@ describe('specials', () => {
     expect(m.fighters[1].energy).toBe(0);
   });
 
-  it.each(FIGHTER_IDS)('%s has one that takes off what the table says and uses up the energy', (id) => {
+  it.each(SPECIAL_IDS)('%s has one that takes off what the table says and uses up the energy', (id) => {
     const m = facing(id, id === 'fire' ? 'water' : 'fire', 1.6);
     m.fighters[0].energy = FULL_ENERGY;
     // A black hole can be walked out of; standing still takes all of it.
@@ -384,7 +389,7 @@ describe('the Mirror', () => {
   });
 
   it('has the special of whoever it fights', () => {
-    for (const foe of FIGHTER_IDS) expect(createMatch('mirror', foe).fighters[0].uses).toBe(foe);
+    for (const foe of SPECIAL_IDS) expect(createMatch('mirror', foe).fighters[0].uses).toBe(foe);
     const m = against('ghost');
     m.fighters[0].energy = FULL_ENERGY;
     run(m, 0.3, press('special'));
@@ -453,6 +458,110 @@ describe('the Mirror', () => {
   });
 });
 
+describe('the tail whack', () => {
+  const power = FIGHTERS.dragon.power;
+  const landed = (action: Action, foe: Input = STILL): { m: Match; at: number } => {
+    const m = facing('dragon', 'fire');
+    let at = 0;
+    for (let i = 0; i < 60; i++) {
+      stepMatch(m, i === 0 ? [press(action), foe] : [STILL, STILL], DT);
+      if (at === 0 && m.fighters[1].hp < 100) at = i * DT;
+    }
+    return { m, at };
+  };
+
+  it('takes off as much as a kick, sooner, and stuns for longer', () => {
+    const tail = landed('tail');
+    const kick = landed('kick');
+    expect(100 - tail.m.fighters[1].hp).toBeCloseTo(MOVES.kick.damage * power);
+    expect(tail.m.fighters[1].hp).toBeCloseTo(kick.m.fighters[1].hp);
+    expect(tail.at).toBeGreaterThan(0);
+    expect(tail.at).toBeLessThan(kick.at * 0.6);
+  });
+
+  it('goes through a parry, and each of them takes half', () => {
+    const { m } = landed('tail', press('parry'));
+    const half = (MOVES.kick.damage * power) / 2;
+    expect(100 - m.fighters[1].hp).toBeCloseTo(half);
+    expect(FIGHTERS.dragon.health - m.fighters[0].hp).toBeCloseTo(half);
+    expect(m.fighters[1].energy).toBe(0);
+  });
+
+  it('has to wait five seconds, and only those with a tail have it', () => {
+    const m = facing('dragon', 'fire', 6);
+    const used = (seconds: number): number => kinds(run(m, seconds, press('tail'), STILL, true)).filter((kind) => kind === 'swing').length;
+    expect(used(TAIL_WAIT - 0.1)).toBe(1);
+    expect(used(0.3)).toBe(1);
+    expect(FIGHTER_IDS.filter((id) => FIGHTERS[id].tails)).toEqual(['dragon', 'copycat']);
+    const n = facing('giant', 'fire');
+    expect(kinds(run(n, 0.5, press('tail')))).not.toContain('swing');
+  });
+});
+
+describe('the Copycat', () => {
+  const choose = (pick: SpecialId): Input => ({ x: 0, z: 0, press: ['special'], pick });
+  const ready = (foe: FighterId = 'fire', apart = 1.6): Match => {
+    const m = facing('copycat', foe, apart);
+    m.fighters[0].energy = FULL_ENERGY;
+    return m;
+  };
+
+  it('has every extra move there is', () => {
+    const { jumps, pulls, swaps, tails } = FIGHTERS.copycat;
+    expect([jumps, pulls, swaps, tails]).toEqual([true, true, true, true]);
+  });
+
+  it('is asked which special, and keeps its energy until it says', () => {
+    const m = ready();
+    expect(kinds(stepMatch(m, [press('special'), STILL], DT))).toContain('choose');
+    expect(m.fighters[0]).toMatchObject({ state: 'stand', energy: FULL_ENERGY });
+    expect(kinds(stepMatch(m, [choose('ghost'), STILL], DT))).toContain('special');
+    expect(m.fighters[0]).toMatchObject({ state: 'special', uses: 'ghost', energy: 0 });
+  });
+
+  it.each(SPECIAL_IDS.filter((id) => id !== 'mirror'))('can use the special of %s', (id) => {
+    const m = ready(id === 'fire' ? 'water' : 'fire');
+    run(m, 5, choose(id));
+    expect(100 - m.fighters[1].hp).toBeCloseTo(FIGHTERS[id].special, 0);
+  });
+
+  it('can turn a hit back with the special of the Mirror', () => {
+    const m = ready();
+    run(m, 0.2, choose('mirror'));
+    run(m, 0.3, STILL, press('kick'));
+    expect(m.fighters[0].hp).toBe(FIGHTERS.copycat.health);
+    expect(100 - m.fighters[1].hp).toBeCloseTo(MOVES.kick.damage * FIGHTERS.fire.power * 2);
+  });
+
+  it('gives the Mirror the same choice', () => {
+    const m = facing('mirror', 'copycat', 1.6);
+    m.fighters[0].energy = FULL_ENERGY;
+    expect(kinds(stepMatch(m, [press('special'), STILL], DT))).toContain('choose');
+    stepMatch(m, [choose('dragon'), STILL], DT);
+    expect(m.fighters[0]).toMatchObject({ state: 'special', uses: 'dragon' });
+  });
+
+  it('trades a special that has begun along with its place', () => {
+    const m = ready('copycat');
+    stepMatch(m, [choose('ghost'), STILL], DT);
+    stepMatch(m, [STILL, press('swap')], DT);
+    expect(m.fighters.map((f) => f.state)).toEqual(['stand', 'special']);
+    expect(m.fighters[1].uses).toBe('ghost');
+    run(m, 2);
+    expect(FIGHTERS.copycat.health - m.fighters[0].hp).toBeCloseTo(FIGHTERS.ghost.special);
+    // Anyone else goes back to their own.
+    const n = facing('copycat', 'fire', 1.6);
+    n.fighters[1].energy = FULL_ENERGY;
+    stepMatch(n, [STILL, press('special')], DT);
+    stepMatch(n, [press('swap'), STILL], DT);
+    expect(n.fighters[0]).toMatchObject({ state: 'special', uses: 'fire' });
+    run(n, 3);
+    n.fighters[1].energy = FULL_ENERGY;
+    stepMatch(n, [STILL, press('special')], DT);
+    expect(n.fighters[1]).toMatchObject({ state: 'special', uses: 'fire' });
+  });
+});
+
 describe('rounds', () => {
   it('ends after two rounds won, and keeps energy between them', () => {
     const m = facing('fire', 'water');
@@ -488,9 +597,9 @@ describe('rounds', () => {
 describe('points', () => {
   const has = (points: number, ...bought: FighterId[]): Progress => ({ points, bought });
 
-  it('sells seven, dearer with every rank, and gives the elements away', () => {
+  it('sells eight, dearer with every rank, and gives the elements away', () => {
     for (const id of ELEMENT_IDS) expect(owns(has(0), id)).toBe(true);
-    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000], ['ghost', 12000], ['spartan', 12000], ['blackhole', 15000], ['mirror', 15000]] as const) {
+    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000], ['ghost', 12000], ['spartan', 12000], ['blackhole', 15000], ['mirror', 15000], ['copycat', 15000]] as const) {
       expect(priceOf(id)).toBe(price);
       expect(buy(has(price - 1), id)).toEqual(has(price - 1));
       expect(buy(has(price + 50), id)).toEqual(has(50, id));
