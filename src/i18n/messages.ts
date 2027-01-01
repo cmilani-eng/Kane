@@ -1423,6 +1423,7 @@ export const enGB = {
   'movie.name.placeholder': 'Name your movie',
   'movie.name.send': 'SAVE',
   'movie.name.refused': 'That name cannot be used. Try another one.',
+  'movie.name.posted': 'A new name only shows here. Others’ movies keeps the old one.',
   'movie.others': 'OTHERS’ MOVIES',
   'movie.more': 'MORE',
   'movie.account': 'ACCOUNT',

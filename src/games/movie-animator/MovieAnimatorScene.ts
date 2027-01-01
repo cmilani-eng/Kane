@@ -93,6 +93,7 @@ import {
   keepPrivate,
   loadLibrary,
   postMovie,
+  renameMovie,
   saveLibrary,
   type MovieLibrary,
 } from './movieStore';
@@ -417,6 +418,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private openPanel(spec: GamePanelSpec): void {
+    // A name being typed belongs to the panel it was asked from.
+    this.nameBar?.close();
     // A panel without pictures is not a board any more, so the board's pictures can go.
     if (!spec.tiles) this.dropThumbs();
     this.panel?.destroy();
@@ -424,6 +427,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private closePanel(): void {
+    this.nameBar?.close();
     this.dropThumbs();
     this.panel?.destroy();
     this.panel = null;
@@ -478,9 +482,28 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   /** Opens the box for typing a movie's name. `done` gets the name, or null when it is not allowed. */
-  private askName(current: string, done: (name: string | null) => void): void {
+  private askName(current: string, done: (name: string | null) => void, sendLabel = t('movie.name.send')): void {
     this.onName = done;
-    this.nameBar?.open(current, { placeholder: t('movie.name.placeholder'), sendLabel: t('movie.name.send') });
+    this.nameBar?.open(current, { placeholder: t('movie.name.placeholder'), sendLabel });
+  }
+
+  /** Posts a movie. One without a name is asked for it first, as the board would show a made-up one for good. */
+  private postIt(movie: Movie, refused: (note: string) => void): void {
+    const phase = this.phase;
+    const post = (named: Movie) => {
+      this.movie = named;
+      this.finishAs('posted');
+    };
+    if (givenName(movie)) return post(movie);
+    this.askName(
+      '',
+      (name) => {
+        if (this.phase !== phase) return;
+        if (name) post(setTitle(movie, name));
+        else refused(t('movie.name.refused'));
+      },
+      t('movie.post'),
+    );
   }
 
   private showFinish(note?: string): void {
@@ -499,7 +522,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       copy: t('movie.finish.copy', { title: defaultTitle(this.movie) }),
       note: note ?? t('movie.finish.note'),
       buttons: [
-        { label: t('movie.post'), onClick: () => this.finishAs('posted'), primary: true },
+        { label: t('movie.post'), onClick: () => this.postIt(this.movie, (refused) => this.showFinish(refused)), primary: true },
         { label: t('movie.keep'), onClick: () => this.finishAs('private') },
         {
           label: t('movie.name'),
@@ -579,11 +602,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
         : t('movie.kept.copy', { title: defaultTitle(this.movie) }),
       note: note ?? t('movie.done.note'),
       buttons: [
-        // A movie kept for yourself can still be posted and named from here; a posted one is settled.
+        // A movie kept for yourself can still be posted and named from here; a posted one has its name.
         ...(posted
           ? []
           : [
-              { label: t('movie.post'), onClick: () => this.finishAs('posted') },
+              { label: t('movie.post'), onClick: () => this.postIt(this.movie, (refused) => this.showDone(posted, refused)) },
               {
                 label: t('movie.name'),
                 onClick: () =>
@@ -763,44 +786,34 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   /** Gives a saved movie a new name on the device. Null when it could not be saved. */
   private renameSaved(movie: Movie, name: string): Movie | null {
-    const named = setTitle(movie, name);
-    const swap = (list: readonly Movie[]) => list.map((m) => (m.id === movie.id ? { ...m, title: named.title } : m));
-    const next = { privateMovies: swap(this.library.privateMovies), postedMovies: swap(this.library.postedMovies) };
+    const next = renameMovie(this.library, movie.id, name);
     if (!saveLibrary(next)) return null;
     this.library = next;
-    return named;
+    return setTitle(movie, name);
   }
 
-  /** One of the player's own movies: open it, name it, or post it. Once posted it can only be watched. */
+  /** One of the player's own movies: open it, name it, or post it. Once posted it can only be watched and named. */
   private showMine(movie: Movie, note?: string): void {
     const posted = isOnBoard(movie.id);
     this.openPanel({
       pill: t('movie.gallery.pill'),
       title: defaultTitle(movie),
-      note,
+      note: note ?? (posted ? t('movie.name.posted') : undefined),
       buttons: [
         { label: t('movie.post.watch'), onClick: () => this.openMovie(movie, posted ? () => this.showGallery() : null), primary: true },
+        {
+          label: t('movie.name'),
+          onClick: () =>
+            this.askName(movie.title, (name) => {
+              if (this.phase !== 'gallery') return;
+              if (!name) return this.showMine(movie, t('movie.name.refused'));
+              const named = this.renameSaved(movie, name);
+              this.showMine(named ?? movie, named ? undefined : t('movie.saveFailed.copy'));
+            }),
+        },
         ...(posted
           ? []
-          : [
-              {
-                label: t('movie.name'),
-                onClick: () =>
-                  this.askName(movie.title, (name) => {
-                    if (this.phase !== 'gallery') return;
-                    if (!name) return this.showMine(movie, t('movie.name.refused'));
-                    const named = this.renameSaved(movie, name);
-                    this.showMine(named ?? movie, named ? undefined : t('movie.saveFailed.copy'));
-                  }),
-              },
-              {
-                label: t('movie.post'),
-                onClick: () => {
-                  this.movie = movie;
-                  this.finishAs('posted');
-                },
-              },
-            ]),
+          : [{ label: t('movie.post'), onClick: () => this.postIt(movie, (refused) => this.showMine(movie, refused)) }]),
         { label: t('movie.post.back'), onClick: () => this.showGallery(), newRow: true },
       ],
     });
