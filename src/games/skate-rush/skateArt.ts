@@ -6,13 +6,15 @@
  * and the boss's bomb. On the upper levels any enemy can be a boss: the same creature, bigger,
  * crowned, and holding the bombs it has still to throw. A boss with a bomb rolling in behind it
  * trails a lit fuse back to it. A timing course on its way is mapped along the bottom
- * (skateCourseArt.ts). The scene draws a frame here every step and shows the canvas as a texture.
+ * (skateCourseArt.ts). The devil's part of a Hard or Extreme run, and the mines he sends the
+ * skater to, are in skateDevilArt.ts. The scene draws a frame here every step and shows the canvas as a texture.
  *
  * Called by: src/games/skate-rush/SkateRushScene.ts
  * Tested by: src/games/skate-rush/skateArt.test.ts
  */
 import { drawCeiling } from './skateCeilingArt';
 import { drawCourseMap } from './skateCourseArt';
+import { drawDevil, drawRainbow, drawRay } from './skateDevilArt';
 import { BOSS_SCALE, LEVELS, type LevelId } from './skateLevels';
 import {
   GROUND,
@@ -20,7 +22,6 @@ import {
   SKATER_X,
   VIEW_H,
   VIEW_W,
-  WORLDS,
   aheadOf,
   isEnemy,
   isFlyer,
@@ -30,6 +31,8 @@ import {
   type ItemType,
   type Run,
   type SkaterId,
+  type World,
+  worldOf,
 } from './skateRules';
 
 type Ctx = CanvasRenderingContext2D;
@@ -38,29 +41,31 @@ type Ctx = CanvasRenderingContext2D;
 const FULL = 7;
 
 /** One sky gradient per context and world: they never change, so they are not rebuilt per frame. */
-const skyGradients = new WeakMap<Ctx, Map<number, CanvasGradient>>();
+const skyGradients = new WeakMap<Ctx, Map<World, CanvasGradient>>();
 
-function skyFor(ctx: Ctx, worldIndex: number): CanvasGradient {
+function skyFor(ctx: Ctx, w: World): CanvasGradient {
   let byWorld = skyGradients.get(ctx);
   if (!byWorld) skyGradients.set(ctx, (byWorld = new Map()));
-  let sky = byWorld.get(worldIndex);
+  let sky = byWorld.get(w);
   if (!sky) {
-    const w = WORLDS[worldIndex];
     sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
     sky.addColorStop(0, w.sky[0]);
     sky.addColorStop(1, w.sky[1]);
-    byWorld.set(worldIndex, sky);
+    byWorld.set(w, sky);
   }
   return sky;
 }
 
+const MINE_GEMS = ['#22d3ee', '#f472b6', '#a3e635'];
+
 function drawBackground(ctx: Ctx, run: Run): void {
-  const w = WORLDS[run.worldIndex];
+  const w = worldOf(run);
+  const mines = w.id === 'mines';
   const G = GROUND;
-  ctx.fillStyle = skyFor(ctx, run.worldIndex);
+  ctx.fillStyle = skyFor(ctx, w);
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  if (run.worldIndex === 3) {
+  if (w.id === 'space') {
     for (let i = 0; i < 55; i++) {
       // Wrapped round, as the buildings are: a bare `%` goes negative, and the star is gone for good.
       const x = (((i * 173 - run.frame * 0.08) % VIEW_W) + VIEW_W) % VIEW_W;
@@ -69,20 +74,29 @@ function drawBackground(ctx: Ctx, run: Run): void {
       ctx.fillRect(x, y, 2, 2);
     }
   } else {
-    ctx.fillStyle = '#ffe09a';
-    ctx.beginPath();
-    ctx.arc(790, 88, 36, 0, FULL);
-    ctx.fill();
+    // No sun underground.
+    if (!mines) {
+      ctx.fillStyle = '#ffe09a';
+      ctx.beginPath();
+      ctx.arc(790, 88, 36, 0, FULL);
+      ctx.fill();
+    }
     for (let i = 0; i < 13; i++) {
       const x = ((((i * 112 - run.frame * 0.22) % 1250) + 1250) % 1250) - 130;
       const h = 85 + ((i * 43) % 125);
       ctx.fillStyle = w.build;
       ctx.fillRect(x, G - h, 76, h);
-      if (run.worldIndex === 2) {
+      if (w.id === 'jungle') {
         ctx.fillStyle = '#55a66c';
         ctx.beginPath();
         ctx.arc(x + 35, G - h, 30, 0, FULL);
         ctx.fill();
+      }
+      if (mines) {
+        // The buildings are pillars of rock here: a stalactite over each, and a gem in it.
+        triangle(ctx, x - 10, 0, x + 86, 0, x + 38, 60 + ((i * 29) % 70));
+        ctx.fillStyle = MINE_GEMS[i % MINE_GEMS.length];
+        ctx.fillRect(x + 32, G - h + 24, 10, 10);
       }
     }
   }
@@ -252,6 +266,9 @@ function drawItem(ctx: Ctx, o: Item, frame: number): void {
       return;
     case 'bomb':
       drawBomb(ctx, x, frame);
+      return;
+    case 'ray':
+      drawRay(ctx, o, frame);
       return;
     case 'boss':
       ctx.fillStyle = '#7c3aed';
@@ -557,6 +574,8 @@ export function drawFrame(ctx: Ctx, run: Run, skater: SkaterId): void {
     ctx.fillRect(q.x, q.y, 5, 5);
   }
   ctx.globalAlpha = 1;
+  drawRainbow(ctx, run);
   drawPlayer(ctx, run, skater);
   drawCourseMap(ctx, run, skater);
+  drawDevil(ctx, run);
 }
