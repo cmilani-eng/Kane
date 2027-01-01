@@ -43,7 +43,7 @@ export const WEAPONS: Record<WeaponId, Weapon> = {
   // Quick, light on the feet and bounces round corners; each stone does little.
   slingshot: { damage: 20, cooldown: 0.22, speed: 700, range: 760, spread: 0.03, blast: 0, bounces: 2, move: 1.1 },
   // Hurts everybody near where it lands, its owner too; slow to reload, heavy to carry.
-  rpg: { damage: 65, cooldown: 2, speed: 700, range: 900, spread: 0, blast: 115, bounces: 0, move: 0.8 },
+  rpg: { damage: 65, cooldown: 2, speed: 1400, range: 900, spread: 0, blast: 115, bounces: 0, move: 0.8 },
   // A wall of bullets up close; they scatter, fall short, and the gun is the heaviest of all.
   minigun: { damage: 8, cooldown: 0.07, speed: 900, range: 560, spread: 0.13, blast: 0, bounces: 0, move: 0.65 },
 };
