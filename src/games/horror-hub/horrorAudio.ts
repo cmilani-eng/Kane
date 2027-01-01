@@ -361,8 +361,8 @@ export class HorrorAudio {
   /** And what it sings after the last one. */
   private song: AudioBuffer | null = null;
   /**
-   * A real, scared man who screams "AAAAH", as no made voice can, with the pops of a real fire on top. All three are
-   * anybody's (CC0), from opengameart.org/content: male-gruntyelling-sounds, fireplace-sound-loop and fire-crackling.
+   * A real, scared man who screams "AAAAH", as no made voice can, so loud that it crackles as in a microphone.
+   * He is anybody's (CC0): opengameart.org/content/male-gruntyelling-sounds.
    */
   private shout: AudioBuffer | null = null;
   private note = 0;
