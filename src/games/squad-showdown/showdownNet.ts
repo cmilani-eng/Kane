@@ -8,7 +8,7 @@
  * shortcut: everything goes through the database, about ten small writes a second from each player; fine for friends, a public game would want a direct link between browsers like Kane's.
  *
  * Called by: ShowdownScene.ts, showdownLobby.ts, ../registry.ts (the picker's invite sheet)
- * Tested by: rules-tests/showdown.rules.test.ts
+ * Tested by: showdownNet.test.ts, rules-tests/showdown.rules.test.ts
  */
 import {
   child,
@@ -30,8 +30,8 @@ import { isFirebaseSdkReady } from '../../firebase/app';
 import { signInAsGuest } from '../../firebase/auth';
 import { newLobbyCode } from '../../networking/lobbyStore';
 import { getMatchDatabase } from '../../networking/matchDatabase';
-import { currentUid } from '../../social/social';
-import { MAX_PLAYERS, pickTeam, readRoom, type ModeId, type Room, type RoomPlayer } from './showdownRules';
+import { currentUid, getPlayer } from '../../social/social';
+import { MAX_PLAYERS, pickTeam, readRoom, type ModeId, type Room, type RoomPlayer, type WeaponId } from './showdownRules';
 
 export type JoinError = 'offline' | 'missing' | 'full';
 
@@ -88,12 +88,14 @@ export async function hostRoom(mode: ModeId = '1v1'): Promise<string> {
 /** Takes a seat in the room and starts listening. The team is the first with a free seat. */
 export async function joinRoom(
   code: string,
-  me: Pick<RoomPlayer, 'n' | 'w'>,
+  w: WeaponId,
   events: RoomEvents,
 ): Promise<RoomSession | JoinError> {
   const base = roomRef(code);
   if (!base) return 'offline';
   const uid = await myUid();
+  // Read here, not from getFaces(): on a page just opened from an invite the faces have not arrived yet.
+  const n = (await getPlayer(uid).catch(() => null))?.name ?? '';
   let meta: unknown = (await get(child(base, 'meta'))).val();
   let players: unknown = (await get(child(base, 'p'))).val();
   const room = readRoom(meta, players);
@@ -104,7 +106,7 @@ export async function joinRoom(
   const state = child(base, `s/${uid}`);
   const shots = child(base, 'shots');
   const host = room.host === uid;
-  await set(mine, { ...me, t: seated?.t ?? pickTeam(room.mode, Object.values(room.p).map((seat) => seat.t)) });
+  await set(mine, { n, w, t: seated?.t ?? pickTeam(room.mode, Object.values(room.p).map((seat) => seat.t)) });
   if (!host) for (const node of [mine, state]) void onDisconnect(node).remove().catch(quiet);
 
   const tell = (): void => events.room(readRoom(meta, players));
