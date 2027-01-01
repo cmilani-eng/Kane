@@ -1,6 +1,6 @@
 /**
  * Squad Showdown — a room of up to ten friends on the Realtime Database, under `showdown/<code>`:
- * `meta` (the host's: mode, lobby or match, match number), `p/<uid>` (each player's name, team and
+ * `meta` (the host's: mode, map, lobby or match, match number), `p/<uid>` (each player's name, team and
  * weapon), `s/<uid>` (where each player's fighter is) and `shots` (every pull of a trigger).
  * database.rules.json decides who may write what. This file loads the Firebase SDK, so the registry
  * imports it on demand.
@@ -31,7 +31,7 @@ import { signInAsGuest } from '../../firebase/auth';
 import { newLobbyCode } from '../../networking/lobbyStore';
 import { getMatchDatabase } from '../../networking/matchDatabase';
 import { currentUid, getPlayer } from '../../social/social';
-import { MAX_PLAYERS, pickTeam, readRoom, type ModeId, type Room, type RoomPlayer, type WeaponId } from './showdownRules';
+import { MAX_PLAYERS, pickTeam, readRoom, type MapId, type ModeId, type Room, type RoomPlayer, type WeaponId } from './showdownRules';
 
 export type JoinError = 'offline' | 'missing' | 'full';
 
@@ -49,8 +49,8 @@ export interface RoomSession {
   /** The room as it was when this player walked in. */
   readonly first: Room;
   setMe(me: RoomPlayer): void;
-  /** The host's: the mode, or a match starting (`play`, with the next round) and ending (`lobby`). */
-  setMeta(patch: Partial<Pick<Room, 'mode' | 'state' | 'round'>>): void;
+  /** The host's: the mode, the map, or a match starting (`play`, with the next round) and ending (`lobby`). */
+  setMeta(patch: Partial<Pick<Room, 'mode' | 'map' | 'state' | 'round'>>): void;
   sendState(text: string): void;
   sendFire(text: string): void;
   leave(): void;
@@ -74,11 +74,11 @@ export function takePendingRoom(): string | null {
 }
 
 /** Opens a room this player hosts and returns its code. Throws when the online service is not there. */
-export async function hostRoom(mode: ModeId = '1v1'): Promise<string> {
+export async function hostRoom(mode: ModeId = '1v1', map: MapId = 'arena'): Promise<string> {
   const code = newLobbyCode();
   const base = roomRef(code);
   if (!base) throw new Error('Firebase is not configured');
-  await set(child(base, 'meta'), { host: await myUid(), mode, state: 'lobby', round: 0 });
+  await set(child(base, 'meta'), { host: await myUid(), mode, map, state: 'lobby', round: 0 });
   // The room goes with its host, even if the page closes before the game opens.
   void onDisconnect(base).remove().catch(quiet);
   pending = { code, at: Date.now() };

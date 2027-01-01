@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ARENA, WALLS, WEAPONS, clearLine, type Fighter, type WeaponId, type World } from './showdownRules';
+import { ARENA, MAPS, WEAPONS, clearLine, type Fighter, type MapId, type Rect, type WeaponId, type World } from './showdownRules';
 
 export const TEAM_COLORS = [0x5aa9ff, 0xff6b76] as const;
 /** The same two colours as paint on armour: deeper, and not shiny. */
@@ -30,7 +30,10 @@ const SHOTS: Record<WeaponId, readonly [number, number, number]> = {
 const MUZZLE: Record<WeaponId, number> = { sword: 0, sniper: 48, slingshot: 0, rpg: 38, minigun: 34 };
 
 const EYE = 64;
-const WALL_HEIGHT = 110;
+const WALL_HEIGHT = 145;
+/** The ceiling of the backrooms, and how tall the cover of the bouncy castle is: nobody bounces high enough to see over it. */
+const CEILING = 150;
+const CASTLE_HEIGHT = 210;
 /** Shots fly at chest height, where the weapons are held. */
 const CHEST = 46;
 /** How high a name is shown over a fighter's head. */
@@ -300,17 +303,17 @@ function grain(c: CanvasRenderingContext2D, size: number, roll: () => number, sp
   }
 }
 
-/** A concrete yard: grain, oil stains, cracks, and the joints between its slabs. */
-function floorTexture(): THREE.Texture {
+/** A floor: grain on its colour, stains, cracks, and the joints between its slabs if it has any. */
+function floorTexture(base: string, stain: string, cracks: number, joints: boolean): THREE.Texture {
   const texture = canvasTexture(512, 512, (c) => {
     const roll = dice(3);
-    c.fillStyle = '#6c6f71';
+    c.fillStyle = base;
     c.fillRect(0, 0, 512, 512);
     grain(c, 512, roll, 5000);
-    for (let i = 0; i < 12; i++) glow(c, roll() * 512, roll() * 512, 30 + roll() * 60, 'rgba(25,25,25,0.16)', 1 + roll());
+    for (let i = 0; i < 12; i++) glow(c, roll() * 512, roll() * 512, 30 + roll() * 60, stain, 1 + roll());
     c.strokeStyle = 'rgba(20,20,20,0.5)';
     c.lineWidth = 1.2;
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < cracks; i++) {
       let [x, y, turn] = [roll() * 512, roll() * 512, roll() * 6.3];
       c.beginPath();
       c.moveTo(x, y);
@@ -321,7 +324,7 @@ function floorTexture(): THREE.Texture {
       c.stroke();
     }
     c.fillStyle = 'rgba(30,30,30,0.7)';
-    for (const at of [0, 256]) {
+    for (const at of joints ? [0, 256] : []) {
       c.fillRect(at, 0, 3, 512);
       c.fillRect(0, at, 512, 3);
     }
@@ -350,11 +353,72 @@ function containerTexture(color: number): THREE.Texture {
   });
 }
 
-/** Poured concrete: grain, the seams between its panels, and streaks where rain has run down. */
-function concreteTexture(): THREE.Texture {
+/** The inflated floor of a bouncy castle: bright squares, each bulging up between its seams. */
+function castleFloor(): THREE.Texture {
+  const texture = canvasTexture(256, 256, (c) => {
+    for (const [i, color] of ['#f4c430', '#e5533d', '#e5533d', '#f4c430'].entries()) {
+      const [x, y] = [(i % 2) * 128, Math.floor(i / 2) * 128];
+      c.fillStyle = color;
+      c.fillRect(x, y, 128, 128);
+      glow(c, x + 64, y + 64, 70, 'rgba(255,255,255,0.28)');
+      c.strokeStyle = 'rgba(70,20,10,0.35)';
+      c.lineWidth = 5;
+      c.strokeRect(x, y, 128, 128);
+    }
+  });
+  texture.repeat.set(ARENA.w / 200, ARENA.h / 200);
+  return texture;
+}
+
+/** The wallpaper of the backrooms: faded yellow with a faint pattern, stains, and a skirting board. */
+function wallpaperTexture(): THREE.Texture {
+  return canvasTexture(256, 256, (c) => {
+    const roll = dice(17);
+    c.fillStyle = '#c7b352';
+    c.fillRect(0, 0, 256, 256);
+    c.fillStyle = 'rgba(120,100,20,0.18)';
+    for (let x = 8; x < 256; x += 32) for (let y = 8; y < 256; y += 32) c.fillRect(x + ((y / 32) % 2) * 16, y, 5, 14);
+    grain(c, 256, roll, 1500);
+    for (let i = 0; i < 6; i++) glow(c, roll() * 256, roll() * 256, 20 + roll() * 40, 'rgba(70,55,10,0.22)', 1 + roll());
+    c.fillStyle = '#6e5f2a';
+    c.fillRect(0, 238, 256, 18);
+  });
+}
+
+/** The ceiling of the backrooms: square tiles in a grid. */
+function ceilingTexture(): THREE.Texture {
+  const texture = canvasTexture(128, 128, (c) => {
+    c.fillStyle = '#c9c39c';
+    c.fillRect(0, 0, 128, 128);
+    grain(c, 128, dice(19), 700);
+    c.strokeStyle = 'rgba(60,55,30,0.6)';
+    c.lineWidth = 3;
+    c.strokeRect(0, 0, 128, 128);
+  });
+  texture.repeat.set(ARENA.w / 100, ARENA.h / 100);
+  return texture;
+}
+
+/** The side of a building, or of the plant on its roof: a wall with rows of windows, a few of them lit. */
+function windowsTexture(wall: string, glass: string): THREE.Texture {
+  return canvasTexture(128, 128, (c) => {
+    const roll = dice(23);
+    c.fillStyle = wall;
+    c.fillRect(0, 0, 128, 128);
+    for (let x = 0; x < 4; x++) {
+      for (let y = 0; y < 4; y++) {
+        c.fillStyle = roll() < 0.2 ? '#ffe2a0' : glass;
+        c.fillRect(x * 32 + 5, y * 32 + 6, 22, 20);
+      }
+    }
+  });
+}
+
+/** Poured concrete, or cut stone of another colour: grain, the seams between its panels, and streaks where rain has run down. */
+function concreteTexture(base = '#9d9c97'): THREE.Texture {
   return canvasTexture(256, 256, (c) => {
     const roll = dice(11);
-    c.fillStyle = '#9d9c97';
+    c.fillStyle = base;
     c.fillRect(0, 0, 256, 256);
     grain(c, 256, roll, 2500);
     for (let i = 0; i < 14; i++) {
@@ -418,22 +482,22 @@ function scorchTexture(): THREE.Texture {
   });
 }
 
-/** The whole sky, wrapped round the yard: blue overhead, the sun, clouds, and a hazy skyline at the horizon. */
-function skyTexture(): THREE.Texture {
+/** The whole sky, wrapped round the map: its colour overhead, halfway down and at the horizon, the sun, clouds, and a hazy skyline if there is a town. */
+function skyTexture(top: string, mid: string, low: string, town: boolean): THREE.Texture {
   return canvasTexture(1024, 512, (c) => {
     const roll = dice(7);
     const fade = c.createLinearGradient(0, 0, 0, 512);
-    fade.addColorStop(0, '#1d5aa8');
-    fade.addColorStop(0.4, '#8fbfe6');
-    fade.addColorStop(0.5, '#d6e6f0');
-    fade.addColorStop(1, '#c9d8e2');
+    fade.addColorStop(0, top);
+    fade.addColorStop(0.4, mid);
+    fade.addColorStop(0.5, low);
+    fade.addColorStop(1, low);
     c.fillStyle = fade;
     c.fillRect(0, 0, 1024, 512);
     // The sun stands where the light in the yard comes from.
     glow(c, 922, 102, 170, 'rgba(255,246,220,0.9)');
     glow(c, 922, 102, 26, 'rgba(255,255,255,1)');
     for (let i = 0; i < 30; i++) glow(c, 40 + roll() * 940, 130 + roll() * 95, 16 + roll() * 26, 'rgba(255,255,255,0.55)', 2 + roll() * 2.5);
-    for (const [shade, tall] of [['#b6c7d4', 34], ['#a3b6c4', 18]] as const) {
+    for (const [shade, tall] of town ? ([['#b6c7d4', 34], ['#a3b6c4', 18]] as const) : []) {
       c.fillStyle = shade;
       for (let x = 0; x < 1024; ) {
         const wide = 8 + roll() * 24;
@@ -445,12 +509,38 @@ function skyTexture(): THREE.Texture {
   });
 }
 
+/** How a map looks before anything is built on it. */
+interface Theme {
+  /** The sky overhead, halfway down and at the horizon, and whether a town shows there. Null indoors. */
+  sky: readonly [string, string, string, boolean] | null;
+  /** The haze: its colour, and where it starts and ends. */
+  fog: readonly [number, number, number];
+  /** The sun's colour and strength, and the strength of the light from everywhere else. */
+  sun: readonly [number, number, number];
+  floor: () => THREE.Texture;
+}
+const THEMES: Record<MapId, Theme> = {
+  arena: { sky: ['#1d5aa8', '#8fbfe6', '#ead9b8', true], fog: [0xead9b8, 900, 3400], sun: [0xfff0d2, 2.6, 0.9], floor: () => floorTexture('#c4a165', 'rgba(110,70,25,0.15)', 0, false) },
+  backrooms: { sky: null, fog: [0x8a7a32, 250, 1500], sun: [0xfff2b0, 0.6, 1.7], floor: () => floorTexture('#8e7c3e', 'rgba(50,40,8,0.25)', 0, false) },
+  ship: { sky: ['#1d5aa8', '#8fbfe6', '#d6e6f0', false], fog: [0xd6e6f0, 900, 3400], sun: [0xfff0d2, 2.4, 0.9], floor: () => floorTexture('#50625f', 'rgba(74,36,14,0.22)', 3, true) },
+  skyscraper: { sky: ['#27345f', '#c98a6a', '#f2c48a', false], fog: [0xe8b98c, 1400, 5200], sun: [0xffc890, 2.2, 0.8], floor: () => floorTexture('#6c6f71', 'rgba(25,25,25,0.16)', 7, true) },
+  castle: { sky: ['#2a78d8', '#9fd2f5', '#e4f3fb', true], fog: [0xe4f3fb, 1200, 3800], sun: [0xffffff, 2.4, 1.1], floor: castleFloor },
+};
+/** The bright plastic of a bouncy castle. */
+const TOYS = [0xe8413c, 0xf6c51d, 0x2f8ee8, 0x37b24d, 0x9b4ddb] as const;
+const PLASTIC: Look = { roughness: 0.35 };
+
 export class ShowdownWorld3d {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(75, 1, 1, 6000);
   private readonly sky: THREE.Mesh;
+  /** Everything that belongs to the map being played: its light, floor, cover and surroundings. */
+  private place = new THREE.Group();
+  private built: MapId | null = null;
+  /** How far this player is down into a slide: 0 standing, 1 low. */
+  private low = 0;
   private readonly figures = new Map<string, Figure>();
   private readonly shots: THREE.Mesh[] = [];
   private readonly flashes: THREE.Mesh[] = [];
@@ -509,37 +599,64 @@ export class ShowdownWorld3d {
     this.scene.environmentIntensity = 0.5;
     mirror.dispose();
     room.dispose();
-    this.scene.add(new THREE.HemisphereLight(0xcfe2f5, 0x6b6a62, 0.9));
-    // The sun, low enough for every wall and fighter to throw a shadow across the yard.
-    const sun = new THREE.DirectionalLight(0xfff0d2, 2.4);
-    sun.position.set(ARENA.w / 2 - 520, 900, ARENA.h / 2 - 380);
+    this.camera.rotation.order = 'YXZ';
+    this.scene.add(this.camera, this.blaze);
+    this.sky = new THREE.Mesh(
+      new THREE.SphereGeometry(5000, 32, 16),
+      new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
+    );
+    this.scene.add(this.sky);
+    this.build('arena');
+  }
+
+  /** The place of a match, built when a match is on another map than the last. */
+  private build(map: MapId): void {
+    if (this.built === map) return;
+    this.built = map;
+    this.scene.remove(this.place);
+    this.place.traverse((part) => part instanceof THREE.DirectionalLight && part.dispose());
+    free(this.place);
+    const place = (this.place = new THREE.Group());
+    this.scene.add(place);
+    const theme = THEMES[map];
+    const { walls } = MAPS[map];
+    const phone = window.matchMedia('(pointer: coarse)').matches;
+
+    const [haze, near, far] = theme.fog;
+    this.scene.background = new THREE.Color(haze);
+    this.scene.fog = new THREE.Fog(haze, near, far);
+    const above = this.sky.material as THREE.MeshBasicMaterial;
+    above.map?.dispose();
+    above.map = theme.sky ? skyTexture(...theme.sky) : null;
+    above.needsUpdate = true;
+    this.sky.visible = theme.sky !== null;
+
+    const [sunColor, sunPower, fill] = theme.sun;
+    place.add(new THREE.HemisphereLight(0xcfe2f5, 0x6b6a62, fill));
+    // The sun, low enough for every wall and fighter to throw a shadow; indoors, the lamps right overhead.
+    const sun = new THREE.DirectionalLight(sunColor, sunPower);
+    sun.position.set(ARENA.w / 2 - (theme.sky ? 520 : 40), 900, ARENA.h / 2 - (theme.sky ? 380 : 60));
     sun.target.position.set(ARENA.w / 2, 0, ARENA.h / 2);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(phone ? 1024 : 2048);
     Object.assign(sun.shadow.camera, { left: -1050, right: 1050, top: 1050, bottom: -1050, near: 100, far: 2400 });
     sun.shadow.normalBias = 1.5;
-    this.scene.add(sun, sun.target);
-    this.camera.rotation.order = 'YXZ';
-    this.scene.add(this.camera, this.blaze);
-    this.sky = new THREE.Mesh(
-      new THREE.SphereGeometry(5000, 32, 16),
-      new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
-    );
-    this.scene.add(this.sky);
+    place.add(sun, sun.target);
 
-    const ground = floorTexture();
+    /** A flat sheet lying at a height, facing up (or down, for a ceiling). */
+    const sheet = (w: number, h: number, height: number, material: THREE.Material, down = false): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+      mesh.rotation.x = down ? Math.PI / 2 : -Math.PI / 2;
+      mesh.position.set(ARENA.w / 2, height, ARENA.h / 2);
+      place.add(mesh);
+      return mesh;
+    };
+    const ground = theme.floor();
     ground.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA.w, ARENA.h), new THREE.MeshStandardMaterial({ map: ground, roughness: 0.95 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(ARENA.w / 2, 0, ARENA.h / 2);
-    floor.receiveShadow = true;
-    this.scene.add(floor);
-    // Paint on the concrete: each team's end in its colour, and a line across the middle.
+    sheet(ARENA.w, ARENA.h, 0, new THREE.MeshStandardMaterial({ map: ground, roughness: map === 'castle' ? 0.5 : 0.95 })).receiveShadow = true;
+    // Paint on the floor: each team's end in its colour, and a line across the middle.
     const paint = (x: number, wide: number, color: number, opacity: number): void => {
-      const mark = new THREE.Mesh(new THREE.PlaneGeometry(wide, ARENA.h), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
-      mark.rotation.x = -Math.PI / 2;
-      mark.position.set(x, 0.4, ARENA.h / 2);
-      this.scene.add(mark);
+      sheet(wide, ARENA.h, 0.4, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })).position.x = x;
     };
     for (const [team, color] of TEAM_COLORS.entries()) {
       paint(team === 0 ? 100 : ARENA.w - 100, 200, color, 0.1);
@@ -547,49 +664,136 @@ export class ShowdownWorld3d {
     }
     paint(ARENA.w / 2, 8, 0xf2f2ee, 0.6);
 
-    // The cover inside the yard: shipping containers, and blocks of concrete for the small pieces.
-    const concrete = concreteTexture();
-    const paints = [0x2f5d7c, 0x8c3b2a, 0x3f6b4a, 0xa8842f, 0x7a4a2a];
-    for (const [i, wall] of WALLS.entries()) {
-      const [x, z] = [wall.x + wall.w / 2, wall.y + wall.h / 2];
-      let cover: THREE.Mesh;
-      if (wall.w * wall.h < 7000) {
-        cover = new THREE.Mesh(new RoundedBoxGeometry(wall.w, WALL_HEIGHT, wall.h, 3, 5), new THREE.MeshStandardMaterial({ map: again(concrete), roughness: 0.95 }));
-      } else {
-        const ribs = containerTexture(paints[i % paints.length]!);
-        const side = (long: number): THREE.MeshStandardMaterial =>
-          new THREE.MeshStandardMaterial({ map: again(ribs, long / 110), metalness: 0.35, roughness: 0.6 });
-        const top = new THREE.MeshStandardMaterial({ color: paints[i % paints.length]!, metalness: 0.35, roughness: 0.7 });
-        // A box's faces come in pairs: its two ends, its top and bottom, its two long sides.
-        cover = new THREE.Mesh(new THREE.BoxGeometry(wall.w, WALL_HEIGHT, wall.h), [side(wall.h), side(wall.h), top, top, side(wall.w), side(wall.w)]);
-        ribs.dispose();
-        for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-          const post = shaped(new THREE.BoxGeometry(4, WALL_HEIGHT + 2, 4), 0x1e2226, METAL);
-          post.position.set(x + (dx * wall.w) / 2, WALL_HEIGHT / 2, z + (dz * wall.h) / 2);
-          this.scene.add(post);
-        }
-      }
-      cover.position.set(x, WALL_HEIGHT / 2, z);
-      cover.castShadow = cover.receiveShadow = true;
-      this.scene.add(cover);
-    }
-    // And a concrete wall around it all, with a dark coping along the top.
-    const edge = 40;
-    for (const wall of [
+    /** Puts a solid thing over a piece of the floor, its foot at `base`. */
+    const stand = <T extends THREE.Object3D>(thing: T, on: Rect, high: number, base = 0): T => {
+      thing.position.set(on.x + on.w / 2, base + high / 2, on.y + on.h / 2);
+      thing.castShadow = thing.receiveShadow = true;
+      place.add(thing);
+      return thing;
+    };
+    /** A box with a painted texture round its sides, once every `per` along them and `floors` times up, and a plain lid. */
+    const block = (on: Rect, high: number, texture: THREE.Texture, per: number, lid: number, look: Look = { roughness: 0.95 }, base = 0, floors = 1): THREE.Mesh => {
+      const side = (long: number): THREE.MeshStandardMaterial => {
+        const skin = again(texture, Math.max(1, Math.round(long / per)));
+        skin.repeat.y = floors;
+        return new THREE.MeshStandardMaterial({ map: skin, ...look });
+      };
+      const top = new THREE.MeshStandardMaterial({ color: lid, ...look });
+      // A box's faces come in pairs: its two ends, its top and bottom, its two long sides.
+      return stand(new THREE.Mesh(new THREE.BoxGeometry(on.w, high, on.h), [side(on.h), side(on.h), top, top, side(on.w), side(on.w)]), on, high, base);
+    };
+    /** The four strips just outside the floor, `edge` wide. */
+    const round = (edge: number): Rect[] => [
       { x: -edge, y: -edge, w: ARENA.w + edge * 2, h: edge },
       { x: -edge, y: ARENA.h, w: ARENA.w + edge * 2, h: edge },
       { x: -edge, y: 0, w: edge, h: ARENA.h },
       { x: ARENA.w, y: 0, w: edge, h: ARENA.h },
-    ]) {
-      const map = again(concrete, Math.max(wall.w, wall.h) / 220);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.w, WALL_HEIGHT + 30, wall.h), new THREE.MeshStandardMaterial({ map, roughness: 0.95 }));
-      mesh.position.set(wall.x + wall.w / 2, (WALL_HEIGHT + 30) / 2, wall.y + wall.h / 2);
-      mesh.castShadow = mesh.receiveShadow = true;
-      const coping = shaped(new THREE.BoxGeometry(wall.w + 6, 8, wall.h + 6), 0x3a3d40);
-      coping.position.set(mesh.position.x, WALL_HEIGHT + 30, mesh.position.z);
-      this.scene.add(mesh, coping);
+    ];
+
+    if (map === 'arena') {
+      // Blocks of sandstone with a darker cap, inside a high wall hung with both teams' banners.
+      const stone = concreteTexture('#c8a970');
+      for (const wall of walls) {
+        block(wall, WALL_HEIGHT, stone, 110, 0xb8985c);
+        stand(shaped(new THREE.BoxGeometry(wall.w + 8, 8, wall.h + 8), 0x97783f), wall, 8, WALL_HEIGHT);
+      }
+      for (const wall of round(40)) {
+        block(wall, WALL_HEIGHT + 70, stone, 220, 0xb8985c);
+        stand(shaped(new THREE.BoxGeometry(wall.w + 6, 8, wall.h + 6), 0x97783f), wall, 8, WALL_HEIGHT + 70);
+      }
+      for (const [team, color] of TEAM_COLORS.entries()) {
+        for (const z of [0.25, 0.5, 0.75]) stand(shaped(new THREE.BoxGeometry(2, 90, 46), color), { x: team ? ARENA.w - 2 : 0, y: ARENA.h * z - 23, w: 2, h: 46 }, 90, 95);
+      }
+      stone.dispose();
+    } else if (map === 'backrooms') {
+      // The same wallpaper everywhere, up to a low ceiling of tiles and humming lamps.
+      const paper = wallpaperTexture();
+      for (const wall of [...walls, ...round(40)]) block(wall, CEILING, paper, 120, 0xb9a550);
+      paper.dispose();
+      sheet(ARENA.w, ARENA.h, CEILING, new THREE.MeshStandardMaterial({ map: ceilingTexture(), roughness: 1 }), true);
+      for (let x = 100; x < ARENA.w; x += 200) {
+        for (let z = 100; z < ARENA.h; z += 200) {
+          sheet(80, 34, CEILING - 0.6, new THREE.MeshBasicMaterial({ color: 0xfffbe0, toneMapped: false, fog: false }), true).position.set(x, CEILING - 0.6, z);
+        }
+      }
+    } else if (map === 'ship') {
+      // Containers, some of them two high, on the deck of a ship at sea.
+      const paints = [0x2f5d7c, 0x8c3b2a, 0x3f6b4a, 0xa8842f, 0x7a4a2a];
+      for (const [i, wall] of walls.entries()) {
+        for (const [floor, color] of [paints[i % 5]!, paints[(i + 2) % 5]!].slice(0, i % 3 ? 1 : 2).entries()) {
+          const ribs = containerTexture(color);
+          block(wall, WALL_HEIGHT, ribs, 145, color, { metalness: 0.35, roughness: 0.6 }, floor * WALL_HEIGHT);
+          ribs.dispose();
+        }
+      }
+      // A rail all the way round: a low steel side, posts, and two bars.
+      for (const side of round(10)) {
+        stand(shaped(new THREE.BoxGeometry(side.w, 14, side.h), 0x7a2a22), side, 14);
+        for (const height of [34, 54]) stand(shaped(new THREE.BoxGeometry(Math.max(3, side.w - 7), 3, Math.max(3, side.h - 7)), 0xe9ecee, METAL), side, 3, height);
+        const long = Math.max(side.w, side.h);
+        for (let at = 5; at < long; at += 100) {
+          const post = { x: side.w > side.h ? side.x + at - 3 : side.x + 2, y: side.w > side.h ? side.y + 2 : side.y + at - 3, w: 6, h: 6 };
+          stand(shaped(new THREE.BoxGeometry(5, 44, 5), 0xe9ecee, METAL), post, 44, 14);
+        }
+      }
+      // The hull under the deck, the bridge behind the blue end, and the sea.
+      stand(shaped(new THREE.BoxGeometry(ARENA.w + 360, 90, ARENA.h + 20), 0x7a2a22), { x: -340, y: -10, w: ARENA.w + 360, h: ARENA.h + 20 }, 90, -90.5);
+      sheet(320, ARENA.h, 0.2, new THREE.MeshStandardMaterial({ color: 0x4a5a58, roughness: 0.9 })).position.x = -170;
+      const cabin = windowsTexture('#e8ecee', '#25405a');
+      block({ x: -300, y: 200, w: 180, h: ARENA.h - 400 }, 330, cabin, 90, 0xd9dee2, { roughness: 0.7 }, 0, 4);
+      cabin.dispose();
+      const waves = floorTexture('#1c5f8c', 'rgba(255,255,255,0.12)', 0, false);
+      waves.repeat.set(36, 36);
+      sheet(16000, 16000, -90, new THREE.MeshStandardMaterial({ map: waves, roughness: 0.3, metalness: 0.2 }));
+    } else if (map === 'skyscraper') {
+      // The plant on a roof with no rail: only a low kerb, and a long way down to the street.
+      const plant = containerTexture(0x8e969b);
+      for (const wall of walls) block(wall, WALL_HEIGHT, plant, 120, 0x7d858a, { metalness: 0.5, roughness: 0.5 });
+      plant.dispose();
+      for (const side of round(12)) stand(shaped(new THREE.BoxGeometry(side.w, 5, side.h), 0x4a4d50), side, 5);
+      const glass = windowsTexture('#3b4654', '#1a2a3c');
+      const deep = 3000;
+      block({ x: -12, y: -12, w: ARENA.w + 24, h: ARENA.h + 24 }, deep, glass, 200, 0x3b4654, { metalness: 0.4, roughness: 0.5 }, -deep - 0.5, deep / 200);
+      // The towers round about, some higher and most lower, the same for everybody.
+      const roll = dice(29);
+      for (let i = 0; i < 18; i++) {
+        const turn = (i / 18) * Math.PI * 2 + roll() * 0.2;
+        const away = 1700 + roll() * 1400;
+        const [w, h] = [260 + roll() * 320, 260 + roll() * 320];
+        const high = deep - 1300 + roll() * 1700;
+        block(
+          { x: ARENA.w / 2 + Math.cos(turn) * away - w / 2, y: ARENA.h / 2 + Math.sin(turn) * away - h / 2, w, h },
+          high,
+          glass,
+          200,
+          0x3b4654,
+          { metalness: 0.4, roughness: 0.5 },
+          -deep,
+          Math.round(high / 200),
+        );
+      }
+      glass.dispose();
+      sheet(16000, 16000, -deep, new THREE.MeshStandardMaterial({ color: 0x34383d, roughness: 1 }));
+    } else {
+      // The bouncy castle: fat pillars with pointed tops, a wall of two blown-up tubes, and a tower at each corner.
+      for (const [i, wall] of walls.entries()) {
+        const fat = Math.min(wall.w, wall.h);
+        stand(shaped(new RoundedBoxGeometry(wall.w, CASTLE_HEIGHT, wall.h, 4, fat * 0.3), TOYS[i % 5]!, PLASTIC), wall, CASTLE_HEIGHT);
+        stand(shaped(new THREE.ConeGeometry(fat * 0.55, 70, 20), TOYS[(i + 2) % 5]!, PLASTIC), wall, 70, CASTLE_HEIGHT - 12);
+      }
+      for (const [i, side] of round(70).entries()) {
+        const along = side.w > side.h;
+        for (const floor of [0, 1]) {
+          const tube = stand(shaped(new THREE.CylinderGeometry(38, 38, Math.max(side.w, side.h), 18), TOYS[(i + floor * 2) % 5]!, PLASTIC), side, 76, floor * 66);
+          tube.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
+        }
+      }
+      for (const [i, [x, y]] of ([[-35, -35], [ARENA.w + 35, -35], [-35, ARENA.h + 35], [ARENA.w + 35, ARENA.h + 35]] as const).entries()) {
+        const corner = { x: x - 60, y: y - 60, w: 120, h: 120 };
+        stand(shaped(new THREE.CylinderGeometry(60, 60, 250, 20), TOYS[(i + 1) % 5]!, PLASTIC), corner, 250);
+        stand(shaped(new THREE.ConeGeometry(78, 110, 20), TOYS[(i + 3) % 5]!, PLASTIC), corner, 110, 250);
+      }
     }
-    concrete.dispose();
   }
 
   setSize(width: number, height: number): void {
@@ -611,6 +815,8 @@ export class ShowdownWorld3d {
       free(group);
     }
     this.figures.clear();
+    this.build(world.map);
+    this.low = 0;
     for (const mark of this.scorches) mark.visible = false;
     for (const fighter of world.fighters) {
       if (fighter.id === me) continue;
@@ -774,8 +980,17 @@ export class ShowdownWorld3d {
     this.last = { x: me.x, y: me.y };
     // Knocked out: the view lifts off and looks down at where it happened.
     const up = me.hp > 0 ? 0 : 1;
-    this.camera.position.set(me.x, EYE + up * 150 + Math.sin(this.bob * 2) * 0.9 * (1 - this.zoom), me.y);
-    this.camera.rotation.set(-0.7 * up, turnOf(aim), 0);
+    // A slide is seen from low down, leaning into it.
+    this.low += ((me.slide > 0 ? 1 : 0) - this.low) * Math.min(1, dt * 12);
+    this.camera.position.set(me.x, EYE + me.z - this.low * 34 + up * 150 + Math.sin(this.bob * 2) * 0.9 * (1 - this.zoom), me.y);
+    this.camera.rotation.set(-0.7 * up, turnOf(aim), this.low * 0.07);
+    // Over the edge of a roof: the long way down, watching the street come up.
+    const [offX, offY] = [me.x <= 0 ? -1 : me.x >= ARENA.w ? 1 : 0, me.y <= 0 ? -1 : me.y >= ARENA.h ? 1 : 0];
+    if (up && MAPS[world.map].edge && (offX || offY)) {
+      const fallen = Math.min(2600, 600 * (MAPS[world.map].respawn - me.respawn) ** 2);
+      this.camera.position.set(me.x + offX * 70, EYE - fallen, me.y + offY * 70);
+      this.camera.rotation.x = -1.1;
+    }
     this.sky.position.copy(this.camera.position);
     this.zoom += ((scoped ? 1 : 0) - this.zoom) * Math.min(1, dt * 14);
     this.camera.fov = this.fov + (SCOPE_FOV - this.fov) * this.zoom;
@@ -816,7 +1031,7 @@ export class ShowdownWorld3d {
       made.x = fighter.x;
       made.y = fighter.y;
       for (const [i, leg] of legs.entries()) leg.rotation.z = Math.sin(made.stride) * (i ? 0.6 : -0.6);
-      group.position.set(fighter.x, Math.abs(Math.sin(made.stride)) * 1.2, fighter.y);
+      group.position.set(fighter.x, fighter.z + Math.abs(Math.sin(made.stride)) * 1.2, fighter.y);
       group.rotation.y = -fighter.aim;
       if (fighter.hp <= 0 || fighter.weapon !== 'sniper') continue;
       // A sniper's red dot shows on whatever it is pointing at: the furthest clear point along its aim.
