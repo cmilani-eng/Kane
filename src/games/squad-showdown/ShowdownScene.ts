@@ -20,7 +20,6 @@ import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
 import { pressedClick } from '../../presentation/ui/pressedClick';
 import { reportPlay } from '../../scoreboard/scoreboard';
-import { getFaces } from '../../social/faces';
 import { WEAPON_ICONS, WEAPON_NAMES, openLobby, shownName, type Lobby } from './showdownLobby';
 import { hostRoom, joinRoom, takePendingRoom, type RoomSession } from './showdownNet';
 import {
@@ -339,7 +338,7 @@ export class ShowdownScene extends Phaser.Scene {
         code = await hostRoom(this.mode);
         takePendingRoom(); // it is opened right here
       }
-      const session = await joinRoom(code, { n: getFaces().find((face) => face.me)?.name ?? '', w: this.weapon }, {
+      const session = await joinRoom(code, this.weapon, {
         room: (room) => (this.session ? this.onRoom(room) : void (latest = room)),
         state: (uid, text) => this.onState(uid, text),
         fire: (uid, text) => this.onFire(uid, text),
