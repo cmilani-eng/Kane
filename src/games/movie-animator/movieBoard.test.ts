@@ -16,7 +16,7 @@ import {
   type FetchLike,
 } from './movieBoard';
 import { encodeMovie } from './movieLink';
-import { addActor, emptyMovie, setActorSpeech, setVisibility } from './movieRules';
+import { addActor, emptyMovie, setActorSpeech, setVisibility, type Movie } from './movieRules';
 import { emptyLibrary, loadLibrary, postMovie, saveLibrary } from './movieStore';
 
 const DB = 'https://example-db.test/';
@@ -181,6 +181,28 @@ describe('the owner\'s shelves and ban', () => {
     expect(await shelveOwnPosts(DB, ME, [], loadLibrary(storage).postedMovies, db.fetchFn)).toBe(1);
     expect(db.data[`movieShelf/owner/${K1}`]).toBe(true);
     expect(`movieShelf/owner/${K2}` in db.data).toBe(false);
+  });
+
+  it('replaces the player\'s earlier post of a movie when it is posted again, and nothing else', async () => {
+    const db = fakeDb(true);
+    const first = setVisibility(movie('the king arrives'), 'posted');
+    const post = async (m: Movie, u: string) => ({ c: await encodeMovie(m), t: 1, u });
+    const key = (n: number) => `movieBoard/-Bbbbbbbbbbbbbbbbbb${n}`;
+    db.data[key(1)] = await post(first, 'me');
+    // Posted from this device as a guest, before the owner logged in.
+    db.data[key(2)] = await post(first, 'guest');
+    // A stranger's movie with a copied id, and another movie of the player's own.
+    db.data[key(3)] = await post({ ...first, title: 'not the owner' }, 'them');
+    db.data[key(4)] = await post(movie('another one'), 'me');
+    const left = () => Object.keys(db.data).filter((path) => path.startsWith('movieBoard/')).sort();
+
+    const down: FetchLike = async (url, init) => (init.method === 'POST' ? new Response('', { status: 503 }) : db.fetchFn(url, init));
+    expect(await postToBoard(DB, ME, { ...first, title: 'New name' }, down, first)).toBe('failed');
+    expect(left()).toHaveLength(4);
+
+    expect(await postToBoard(DB, ME, { ...first, title: 'New name' }, db.fetchFn, first)).toBe('posted');
+    expect(left()).toEqual([`movieBoard/${K1}`, key(3), key(4)]);
+    expect((await readShelf(DB, ME, 'owner', db.fetchFn, null))?.map((e) => e.movie.title)).toEqual(['New name']);
   });
 
   it('skips shelf entries whose post is gone, and bans a post and its maker', async () => {
