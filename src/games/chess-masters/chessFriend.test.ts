@@ -4,7 +4,7 @@ import { AWAY_MS, FriendTable, readMessage, type TableHost } from './chessFriend
 import { emptyStock, parseSquare, type Action } from './chessCore';
 import { createMatch, playAction, resign, type Match } from './chessMatch';
 import { ChessMenus, type GameSetup } from './chessMenus';
-import type { TableEvents } from './chessNet';
+import type { TableEvents } from '../../networking/friendTable';
 import { legalActions } from './chessRules';
 import { emptyProgress } from './chessStore';
 import { maskOf } from './chessUpgrades';

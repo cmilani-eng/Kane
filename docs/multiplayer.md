@@ -111,9 +111,18 @@ The rules for these paths are in `database.rules.json` and tested by `rules-test
 
 The invited friend and the host meet in the same lobby as Kane's players. After that nothing is peer to peer: each player writes numbered messages at `matches/$code/cmd/$uid/<n>`, under the same rules as Kane's fallback commands, and marks their presence as in Kane.
 
-- Both browsers start the same game from the same seed, so only what a player does is sent: the host's mode, each side's upgrades, every action, and resigning, running out of time or leaving. `chessFriend.ts` holds the messages and the flow, `chessNet.ts` the connection.
+- Both browsers start the same game from the same seed, so only what a player does is sent: the host's mode, each side's upgrades, every action, and resigning, running out of time or leaving. `chessFriend.ts` holds the messages and the flow, `networking/friendTable.ts` the connection.
 - Each browser checks the friend's actions against the rules of chess and the upgrade budget. The Blitz clock is not checked: each player's own clock counts.
 - The host picks the mode of every game, and the colours change over each time. A connection lost for 20 seconds, or leaving, loses the game. Games against friends earn no points.
+
+## Fighter Heroes against a friend
+
+The same lobby and messages as Chess Masters (`networking/friendTable.ts`), and a direct link besides, as in Kane. Until the link opens, and if it is lost, the same messages go through the database, where the newest sixteen take the place of older ones.
+
+- The player who made the room is the host. Their browser runs the rules and sends the fight as it stands, 30 times a second by the direct link and 10 through the database; the guest's sends which way they walk and what they press. So the two never disagree, but the guest's moves start one round trip later than the host's.
+- Every message says everything its sender has to say (`fightFriend.ts`), so a lost one is made good by the next. What arrives is checked before it is used.
+- The fight waits when nothing has come from the friend for two seconds: a hidden tab, or a lost connection. A connection lost for 20 seconds ends it.
+- Each player chooses from the fighters they have bought, and the host chooses the map. Like games of chess against friends, these fights earn no points.
 
 ## Testing with two browsers
 
