@@ -6,7 +6,6 @@
  */
 import Phaser from 'phaser';
 import { isReduceMotion } from '../../database/motionPrefs';
-import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { SatsStage } from './satsArt';
 import { SatsQuestController } from './satsController';
 
@@ -25,7 +24,6 @@ export class SatsQuestScene extends Phaser.Scene {
     this.scale.on('resize', this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this);
     this.controller.start();
-    placeInviteKey({ left: 116, top: 20 }); // its own "← Games" pill is bigger
   }
 
   update(_time: number, delta: number): void {
