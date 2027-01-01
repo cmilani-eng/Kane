@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS, aiInput, createBrain, type Brain } from './fightAi';
-import { ELEMENT_IDS, FIGHTER_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
+import { ELEMENT_IDS, FIGHTERS, FIGHTER_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
 
 const DT = 1 / 60;
 
@@ -97,7 +97,7 @@ describe('the computer', () => {
   });
 
   it('makes every rank clearly stronger than the one below it', () => {
-    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['blackhole', 'ghost']] as const) {
+    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['spartan', 'kungfu'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan']] as const) {
       // Many matches, half from each side: a small sample hides who is ahead.
       let won = 0;
       for (let seed = 1; seed <= 150; seed++) {
@@ -112,7 +112,7 @@ describe('the computer', () => {
     for (const foe of FIGHTER_IDS) {
       let won = 0;
       // The two top ranks are too much for a free fighter, and turn up unasked only once they are owned: Kung-Fu takes them on.
-      const mine = foe === 'ghost' || foe === 'blackhole' ? (['kungfu'] as const) : ELEMENT_IDS;
+      const mine = FIGHTERS[foe].rank === 'legendary' || FIGHTERS[foe].rank === 'ultra' ? (['kungfu'] as const) : ELEMENT_IDS;
       for (const me of mine) {
         for (let seed = 1; seed <= 20; seed++) if (play(me, foe, masher, computer('easy'), seed * 97).won) won++;
       }
@@ -132,6 +132,23 @@ describe('the computer', () => {
     expect(kinds).not.toContain('heavy');
     expect(m.phase).toBe('done');
     expect(m.winner).toBe(1);
+  });
+
+  it('trades places as the Mirror, and never asks for it as anyone else', () => {
+    const swaps = (me: FighterId): number => {
+      const m = createMatch(me, 'kungfu');
+      const rng = seeded(7);
+      const [left, right] = [computer('hard'), computer('hard')];
+      let asked = 0;
+      while (m.phase !== 'done') {
+        const mine = left(m, 0, rng);
+        if (mine.press.includes('swap')) asked++;
+        stepMatch(m, [mine, right(m, 1, rng)], DT);
+      }
+      return asked;
+    };
+    expect(swaps('mirror')).toBeGreaterThan(0);
+    expect(swaps('ghost')).toBe(0);
   });
 
   it('makes matches that last between half a minute and five', () => {
