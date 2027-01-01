@@ -221,6 +221,17 @@ const inWall = (x: number, y: number, pad: number): boolean =>
   WALLS.some((wall) => x > wall.x - pad && x < wall.x + wall.w + pad && y > wall.y - pad && y < wall.y + wall.h + pad);
 
 /**
+ * How a blast at (x, y) sounds to someone standing at `from` and facing `aim`.
+ * `near`: 1 right beside them, down to 0 across the whole arena. `pan`: -1 left, 1 right.
+ */
+export function heardFrom(from: { x: number; y: number }, aim: number, x: number, y: number): { near: number; pan: number } {
+  const [dx, dy] = [x - from.x, y - from.y];
+  const far = Math.hypot(dx, dy);
+  // Right of the way they face is (-sin, cos): the same turn the movement keys use.
+  return { near: Math.max(0, 1 - far / Math.hypot(ARENA.w, ARENA.h)), pan: far < 1 ? 0 : (dy * Math.cos(aim) - dx * Math.sin(aim)) / far };
+}
+
+/**
  * Whether a straight line between two points is clear of walls: can one see, or shoot, the other.
  * With `pad`, whether something that wide either side can pass along it.
  */
