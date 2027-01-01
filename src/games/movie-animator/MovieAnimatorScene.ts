@@ -551,6 +551,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (!canFinish(this.movie)) return;
     // The made-up title is worked out when shown, so only a name the player typed is stored.
     const saved = setVisibility(this.movie, visibility);
+    const before = this.library.postedMovies.find((m) => m.id === saved.id) ?? null;
     const next =
       visibility === 'posted' ? postMovie(this.library, saved) : keepPrivate(this.library, saved);
     if (!saveLibrary(next)) {
@@ -572,18 +573,18 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (visibility === 'posted' && this.boardDb) {
       // No way back to the movie while it is on its way, or it could be changed or posted twice.
       this.openPanel({ pill: t('movie.posted.pill'), title: t('movie.board.sending'), buttons: [] });
-      void this.sendToBoard(this.boardDb);
+      void this.sendToBoard(this.boardDb, before);
     } else {
       this.showDone(false, visibility === 'posted' ? t('movie.board.failed') : undefined);
     }
   }
 
-  /** Puts the finished movie on the Others' movies board and says how that went. */
-  private async sendToBoard(database: string): Promise<void> {
+  /** Puts the finished movie on the Others' movies board, in place of the one posted `before`, and says how that went. */
+  private async sendToBoard(database: string, before: Movie | null): Promise<void> {
     const run = this.run;
     const movie = this.movie;
     const user = await boardSignIn();
-    const result = user ? await postToBoard(database, user, movie) : 'failed';
+    const result = user ? await postToBoard(database, user, movie, undefined, before) : 'failed';
     // Only a movie that reached the board counts as posted; otherwise Post it stays on offer.
     // Marked even when the player has left meanwhile, since a posted movie can no longer be changed.
     if (result === 'posted') markOnBoard(movie.id);
@@ -594,7 +595,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
 
   private showDone(posted: boolean, note?: string): void {
     this.openPanel({
-      pill: posted ? t('movie.posted.pill') : t('movie.kept.pill'),
+      // A movie that could not be posted again is still up as it was.
+      pill: posted || isOnBoard(this.movie.id) ? t('movie.posted.pill') : t('movie.kept.pill'),
       // A named movie is headed by its name.
       title: givenName(this.movie) || (posted ? t('movie.posted.title') : t('movie.kept.title')),
       copy: posted
@@ -792,7 +794,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     return setTitle(movie, name);
   }
 
-  /** One of the player's own movies: open it, name it, or post it. Once posted it can only be watched and named. */
+  /** One of the player's own movies: open it, name it, or post it. Once posted it opens to watch only. */
   private showMine(movie: Movie, note?: string): void {
     const posted = isOnBoard(movie.id);
     this.openPanel({
@@ -811,9 +813,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
               this.showMine(named ?? movie, named ? undefined : t('movie.saveFailed.copy'));
             }),
         },
-        ...(posted
-          ? []
-          : [{ label: t('movie.post'), onClick: () => this.postIt(movie, (refused) => this.showMine(movie, refused)) }]),
+        { label: t('movie.post'), onClick: () => this.postIt(movie, (refused) => this.showMine(movie, refused)) },
         { label: t('movie.post.back'), onClick: () => this.showGallery(), newRow: true },
       ],
     });
