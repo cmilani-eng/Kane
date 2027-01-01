@@ -2236,7 +2236,7 @@ export const enGB = {
   'showdown.good.slingshot': 'Fast shots that bounce off walls and round corners.',
   'showdown.bad.slingshot': 'Each stone only hurts a little.',
   'showdown.good.rpg': 'The blast hurts everyone near where it lands.',
-  'showdown.bad.rpg': 'Slow rocket, slow reload, and the blast hurts you too.',
+  'showdown.bad.rpg': 'Slow reload, and the blast hurts you too.',
   'showdown.good.minigun': 'A storm of bullets that melts anyone close.',
   'showdown.bad.minigun': 'Heavy and slow, and the bullets scatter and fall short.',
   'showdown.pickWeapon': 'Choose your weapon',
