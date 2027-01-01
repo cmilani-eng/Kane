@@ -348,7 +348,7 @@ export const ptBR = {
   'skate.level.pill': 'Dificuldade',
   'skate.level.title': 'ESCOLHA O NÍVEL',
   'skate.level.help':
-    'Fácil: o rolê clássico\nMédio: mais rápido, com inimigos mais fortes\nDifícil: todo inimigo é um chefão\nExtremo: bem mais rápido, chefões com três bombas, pistas de tempo',
+    'Fácil: rápido, com inimigos que avançam e mergulham\nMédio: mais rápido, e todo inimigo é um chefão\nDifícil: mais rápido ainda, chefões com duas bombas, pistas de tempo\nExtremo: bem mais rápido, chefões com três bombas, mais pistas',
   'skate.level.note': 'O Extremo é quase impossível… mas só quase.',
   'skate.taunt.noChance': 'Você não vai conseguir!',
   'skate.taunt.giveUp': 'Desista agora!',

@@ -67,8 +67,8 @@ function steps(run: Run, count: number): void {
 
 describe('a fresh run', () => {
   it('starts on the ground with the deck-dependent speed', () => {
-    expect(createRun('basic').speed).toBe(6);
-    expect(createRun('speed').speed).toBeCloseTo(6.7);
+    expect(createRun('basic').speed).toBe(EASY.speed.start);
+    expect(createRun('speed').speed).toBeCloseTo(EASY.speed.start + 0.7);
     expect(createRun('basic').player.y).toBe(GROUND - 58);
   });
 
@@ -138,23 +138,23 @@ describe('jumping', () => {
 });
 
 describe('speed and worlds', () => {
-  it('speeds up with distance, then caps at 12.5', () => {
+  it("speeds up with distance, then caps at the level's top speed", () => {
     const run = quietRun();
-    steps(run, 1900);
-    expect(run.speed).toBeCloseTo(7, 5);
+    steps(run, EASY.speed.ramp);
+    expect(run.speed).toBeCloseTo(EASY.speed.start + 1, 5);
     run.frame = 100000;
     steps(run, 1);
-    expect(run.speed).toBe(12.5);
+    expect(run.speed).toBe(EASY.speed.top);
   });
 
   it('adds Turbo and the Speed Deck on top', () => {
     const turbo = quietRun();
     turbo.turbo = 10;
     steps(turbo, 1);
-    expect(turbo.speed).toBeCloseTo(8, 2);
+    expect(turbo.speed).toBeCloseTo(EASY.speed.start + 2, 2);
     const deck = quietRun('speed');
     steps(deck, 1);
-    expect(deck.speed).toBeCloseTo(6.5, 2);
+    expect(deck.speed).toBeCloseTo(EASY.speed.start + 0.5, 2);
   });
 
   it('moves to the next world every 180 points and loops after the last', () => {
@@ -428,7 +428,8 @@ describe('spawn pacing', () => {
       steps(run, 1);
       airtime++;
     } while (run.player.y < GROUND - run.player.h);
-    expect(GAP_HARD[0]).toBeGreaterThanOrEqual(airtime + 12);
+    // Eight steps is 130 ms to press in.
+    expect(GAP_HARD[0]).toBeGreaterThanOrEqual(airtime + 8);
   });
 
   it('waits longer after a long pattern than after a short one', () => {

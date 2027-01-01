@@ -5,7 +5,7 @@
  *  - `playAsSeen` plans only around what is on screen, a reaction time after it appears. On screen
  *    includes the whole of the timing course the map shows.
  *
- * Called by: src/games/skate-rush/skateFairness.testkit.ts, skatePairs.testkit.ts, skateEasy.test.ts,
+ * Called by: src/games/skate-rush/skateFairness.testkit.ts, skatePairs.testkit.ts, skateDevil.test.ts,
  * skateTiming.testkit.ts, skateCourses.test.ts
  */
 import {
