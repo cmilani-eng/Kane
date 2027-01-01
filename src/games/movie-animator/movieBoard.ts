@@ -72,7 +72,7 @@ function hiddenKeys(storage: StorageLike | null): string[] {
   );
 }
 
-/** Movies from this device that really reached the board, so Post it is offered until one has. */
+/** Movies from this device that really reached the board, which can then only be watched, named and posted again. */
 export const ON_BOARD_KEY = 'kane.movieAnimator.onBoard.v1';
 
 function onBoardIds(storage: StorageLike | null): string[] {
@@ -144,12 +144,16 @@ async function send(fetchFn: FetchLike, url: string, init: RequestInit): Promise
   }
 }
 
-/** Puts a movie on the board. Recorded voices are left behind, as in a share link. */
+/**
+ * Puts a movie on the board. Recorded voices are left behind, as in a share link. `before` is the
+ * copy this device posted earlier, if any: the new post takes its place.
+ */
 export async function postToBoard(
   databaseUrl: string,
   user: BoardUser,
   movie: Movie,
   fetchFn: FetchLike = (url, init) => fetch(url, init),
+  before: Movie | null = null,
 ): Promise<PostResult> {
   const code = await encodeMovie(movie).catch(() => '');
   if (!code) return 'failed';
@@ -163,10 +167,25 @@ export async function postToBoard(
   if (!response) return 'failed';
   // The owner's own posts are also listed on the Owner's videos shelf.
   const posted = (await response.json().catch(() => null)) as { name?: unknown } | null;
-  if (typeof posted?.name === 'string' && (await isBoardOwner(databaseUrl, user, fetchFn))) {
-    await setOnShelf(databaseUrl, user, 'owner', posted.name, true, fetchFn);
-  }
+  if (typeof posted?.name !== 'string') return 'posted';
+  if (await isBoardOwner(databaseUrl, user, fetchFn)) await setOnShelf(databaseUrl, user, 'owner', posted.name, true, fetchFn);
+  if (before) await dropOlderPosts(databaseUrl, user, before, posted.name, fetchFn);
   return 'posted';
+}
+
+/**
+ * Takes the earlier posts of a movie down, now that `newest` is up. A post from another account
+ * counts only when it is the very movie this device posted (as a guest, before the owner logged
+ * in); the rules then let only the owner remove it.
+ */
+async function dropOlderPosts(databaseUrl: string, user: BoardUser, before: Movie, newest: string, fetchFn: FetchLike): Promise<void> {
+  // shortcut: only the newest posts the board reads are looked at, keep each post's key on the device if older ones must go too.
+  const board = (await readBoard(databaseUrl, user, fetchFn, null)) ?? [];
+  const code = await encodeMovie(before);
+  const older = await Promise.all(
+    board.map(async ({ key, mine, movie }) => key !== newest && (mine ? movie.id === before.id : (await encodeMovie(movie)) === code)),
+  );
+  await Promise.all(board.filter((_, n) => older[n]).map(({ key }) => deleteFromBoard(databaseUrl, user, key, fetchFn)));
 }
 
 /** One record read off the board as an entry, or null when it is hidden here or not a sound movie. */
