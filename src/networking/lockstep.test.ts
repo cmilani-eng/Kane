@@ -71,6 +71,7 @@ function duo() {
   return {
     a: createLockstep(transport('a')),
     b: createLockstep(transport('b')),
+    transport,
     sentOrders,
     sentReady,
     pruned,
@@ -363,6 +364,64 @@ describe('lockstep', () => {
     d.a.issue(30, move('player', 9));
     run(30, 45);
     expect(at(appliedB, 9)).toBe(30 + LOCKSTEP_DELAY_TICKS + 3);
+  });
+});
+
+describe('resume after a page reload', () => {
+  it('carries on from the saved position without changing what was already declared', () => {
+    const d = duo();
+    const appliedA = new Map<number, BattleCommand[]>();
+    const appliedB = new Map<number, BattleCommand[]>();
+    let a: Pick<typeof d.a, 'canRun' | 'beginTick' | 'issue' | 'position'> = d.a;
+    const run = (from: number, to: number): void => {
+      for (let tick = from; tick < to; tick++) {
+        d.deliver();
+        expect(a.canRun(tick)).toBe(true);
+        appliedA.set(tick, a.beginTick(tick));
+        d.deliver();
+        expect(d.b.canRun(tick)).toBe(true);
+        appliedB.set(tick, d.b.beginTick(tick));
+      }
+    };
+    run(0, 10);
+    a.issue(10, move('player', 7)); // sent before the reload, runs after it
+    d.b.issue(10, move('enemy', 8));
+    run(10, 12);
+    // The page reloads: the position was saved, everything else on side A is gone.
+    const saved = JSON.parse(JSON.stringify(a.position())) as ReturnType<typeof a.position>;
+    expect(saved.ranThrough).toBe(11);
+    d.a.stop();
+    a = createLockstep(d.transport('a'), LOCKSTEP_DELAY_TICKS + 2, LOCKSTEP_READY_HEARTBEAT_TICKS, saved);
+    // The friend's transport repeats its recent orders when the link changes (failover).
+    d.transport('b').sendOrders(10 + LOCKSTEP_DELAY_TICKS, [move('enemy', 8)]);
+    a.issue(12, move('player', 9)); // given right after coming back
+    run(12, 40);
+    const at = (applied: Map<number, BattleCommand[]>, x: number): number | undefined =>
+      [...applied.entries()].find(([, cmds]) => cmds.some((c) => c.kind === 'move' && c.x === x))?.[0];
+    expect(at(appliedA, 7)).toBe(10 + LOCKSTEP_DELAY_TICKS);
+    expect(at(appliedB, 7)).toBe(10 + LOCKSTEP_DELAY_TICKS);
+    expect(at(appliedA, 8)).toBe(10 + LOCKSTEP_DELAY_TICKS);
+    // The new order lands past everything declared before the reload, on both sides.
+    expect(at(appliedA, 9)).toBeGreaterThan(saved.readyT);
+    expect(at(appliedB, 9)).toBe(at(appliedA, 9));
+    for (let tick = 0; tick < 40; tick++) expect(appliedB.get(tick)).toEqual(appliedA.get(tick));
+  });
+});
+
+describe('behind', () => {
+  it('starts past the largest delay and lasts until the gap is back to this side\'s delay', () => {
+    const d = duo();
+    for (let tick = 0; tick <= 18; tick++) {
+      d.b.beginTick(tick);
+      d.deliver();
+    }
+    // The friend has declared through tick 18 + delay.
+    const frontier = 18 + LOCKSTEP_DELAY_TICKS;
+    expect(d.a.behind(frontier - LOCKSTEP_DELAY_MAX_TICKS)).toBe(false);
+    expect(d.a.behind(frontier - LOCKSTEP_DELAY_MAX_TICKS - 1)).toBe(true);
+    expect(d.a.behind(frontier - LOCKSTEP_DELAY_TICKS - 1)).toBe(true);
+    expect(d.a.behind(frontier - LOCKSTEP_DELAY_TICKS)).toBe(false);
+    expect(d.a.behind(frontier - LOCKSTEP_DELAY_MAX_TICKS)).toBe(false);
   });
 });
 

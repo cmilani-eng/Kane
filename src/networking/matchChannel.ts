@@ -174,7 +174,9 @@ export function createMatchChannel(
       };
     },
     pruneThrough(tick) {
-      const from = prunedThrough + 1;
+      // A page that rejoined mid-match starts here with nothing pruned: skip the old ticks
+      // (stale nodes are ignored anyway) so it does not send thousands of removes at once.
+      const from = Math.max(prunedThrough + 1, tick - 400);
       if (tick < from) return;
       for (let t = from; t <= tick; t++) {
         remove(ref(db, `${myCmd}/${t}`)).catch(() => {
