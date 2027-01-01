@@ -1,37 +1,46 @@
 /**
- * Squad Showdown — the 3D picture, seen through this player's eyes: the arena floor and walls, the
- * other fighters, the shots in the air, the explosions, and the weapon in the player's hands. It
- * draws on a canvas behind Phaser's and only shows what the rules say (showdownRules.ts): the fight
- * itself is still decided flat on the floor, so the view turns left and right but never up or down.
+ * Squad Showdown — the 3D picture, seen through this player's eyes: a yard of concrete and shipping
+ * containers under an open sky, the other fighters as soldiers in their team's armour, the shots in
+ * the air, the explosions, and the weapon in the player's hands. It draws on a canvas behind Phaser's
+ * and only shows what the rules say (showdownRules.ts): the fight itself is still decided flat on
+ * the floor, so the view turns left and right but never up or down.
  *
- * The floor's x is the 3D x and its y is the 3D z; up is the 3D y.
+ * The floor's x is the 3D x and its y is the 3D z; up is the 3D y. Everything is built from shapes
+ * and painted textures here: there are no model or picture files to load.
  *
  * Called by: ./ShowdownScene.ts
  */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ARENA, WALLS, type Fighter, type WeaponId, type World } from './showdownRules';
+import { ARENA, WALLS, WEAPONS, clearLine, type Fighter, type WeaponId, type World } from './showdownRules';
 
 export const TEAM_COLORS = [0x5aa9ff, 0xff6b76] as const;
+/** The same two colours as paint on armour: deeper, and not shiny. */
+const ARMOUR = [0x2c5c9c, 0xa5323a] as const;
 /** How a shot looks in the air: length, thickness, colour. */
 const SHOTS: Record<WeaponId, readonly [number, number, number]> = {
   sword: [0, 0, 0],
-  sniper: [34, 2.5, 0xffe28a],
-  slingshot: [5, 5, 0xcfd6dd],
-  rpg: [16, 6, 0xff9f43],
-  minigun: [12, 2, 0xffe28a],
+  sniper: [46, 1.6, 0xffe9a8],
+  slingshot: [4, 4, 0x9a9fa5],
+  rpg: [16, 5, 0xff9f43],
+  minigun: [18, 1.2, 0xffd98a],
 };
+/** How far along each gun its muzzle is, for the flash. 0: nothing flashes. */
+const MUZZLE: Record<WeaponId, number> = { sword: 0, sniper: 48, slingshot: 0, rpg: 38, minigun: 34 };
 
-const EYE = 58;
+const EYE = 64;
 const WALL_HEIGHT = 110;
 /** Shots fly at chest height, where the weapons are held. */
-const CHEST = 40;
+const CHEST = 46;
 /** How high a name is shown over a fighter's head. */
-export const NAME_HEIGHT = 84;
+export const NAME_HEIGHT = 90;
 /** The weapon in the player's hands is drawn small and close, so it never pokes through a wall. */
 const HAND_SCALE = 0.08;
+/** The angle of view through the sniper's scope. */
+const SCOPE_FOV = 18;
 /** How long a flash, a slash or an explosion stays, in seconds. The scene drops them after this. */
-export const FX_TIME = 0.3;
+export const FX_TIME = 0.45;
 
 export interface Fx {
   kind: 'boom' | 'hit' | 'slash';
@@ -44,7 +53,7 @@ export interface Fx {
 
 interface Figure {
   group: THREE.Group;
-  legs: THREE.Mesh[];
+  legs: THREE.Object3D[];
   /** Where it stood a frame ago, and how far through a stride its legs are. */
   x: number;
   y: number;
@@ -52,17 +61,37 @@ interface Figure {
 }
 
 type Look = THREE.MeshStandardMaterialParameters;
-const METAL: Look = { metalness: 0.75, roughness: 0.3 };
-const WOOD = 0x6b4a2b;
-const DARK = 0x2b333d;
+type Point = readonly [number, number, number];
+const METAL: Look = { metalness: 0.85, roughness: 0.38 };
+const GUN = 0x23272c;
+const WOOD = 0x5a3d23;
+const CLOTH = 0x454b3c;
+const GEAR = 0x1c1f22;
+const SKIN = 0xd9a57e;
+const OLIVE = 0x4b5a3a;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** The camera turned to look along a floor angle. */
 const turnOf = (aim: number): number => -aim - Math.PI / 2;
+const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+
+/** Another use of a painted texture, `across` times along a wall. */
+function again(texture: THREE.Texture, across = 1): THREE.Texture {
+  const copy = texture.clone();
+  copy.repeat.x = across;
+  copy.needsUpdate = true; // a copy is not sent to the graphics card until it is marked
+  return copy;
+}
+
+/** The same "random" marks every time, so the yard looks the same to everybody. */
+function dice(seed: number): () => number {
+  return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+}
 
 function free(root: THREE.Object3D): void {
   root.traverse((part) => {
-    if (!(part instanceof THREE.Mesh)) return;
-    part.geometry.dispose();
+    if (!(part instanceof THREE.Mesh || part instanceof THREE.Sprite)) return;
+    if (part instanceof THREE.Mesh) part.geometry.dispose();
     for (const material of [part.material].flat()) {
       material.map?.dispose();
       material.dispose();
@@ -71,7 +100,7 @@ function free(root: THREE.Object3D): void {
 }
 
 function shaped(geometry: THREE.BufferGeometry, color: number, look: Look = {}): THREE.Mesh {
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.65, ...look }));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...look }));
   mesh.castShadow = true;
   return mesh;
 }
@@ -84,10 +113,20 @@ function rod(from: number, to: number, r1: number, r2: number, color: number, lo
   return mesh;
 }
 
-/** A round bar standing up, centred on (x, y). */
-function post(x: number, y: number, r: number, height: number, color: number, look: Look = {}): THREE.Mesh {
-  const mesh = shaped(new THREE.CylinderGeometry(r, r, height, 12), color, look);
-  mesh.position.set(x, y, 0);
+/** A round-ended bar from one point to another: a limb, a strap, a handle. */
+function bar(from: Point, to: Point, r: number, color: number, look: Look = {}): THREE.Mesh {
+  const a = new THREE.Vector3(...from);
+  const b = new THREE.Vector3(...to);
+  const mesh = shaped(new THREE.CapsuleGeometry(r, a.distanceTo(b), 4, 10), color, look);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(UP, b.sub(a).normalize());
+  return mesh;
+}
+
+/** A block with softened edges, centred on (x, y, z). */
+function slab(x: number, y: number, z: number, w: number, h: number, d: number, color: number, look: Look = {}): THREE.Mesh {
+  const mesh = shaped(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.3), color, look);
+  mesh.position.set(x, y, z);
   return mesh;
 }
 
@@ -109,83 +148,120 @@ function tip(x: number, r: number, length: number, color: number, look: Look = {
 function weaponModel(id: WeaponId): THREE.Group {
   const group = new THREE.Group();
   if (id === 'sword') {
-    const blade = rod(5, 36, 2.7, 2.2, 0xe8f1ff, METAL);
-    const point = tip(36, 2.2, 7, 0xe8f1ff, METAL);
+    const steel: Look = { metalness: 1, roughness: 0.18 };
+    const blade = rod(5, 38, 2.8, 2.2, 0xd5dbe2, steel);
+    const point = tip(38, 2.2, 7, 0xd5dbe2, steel);
     // Flat, with its edges up and down.
-    blade.scale.z = point.scale.z = 0.22;
-    group.add(blade, point, post(4.5, 0, 1.3, 12, 0xffc94d, METAL), rod(-5, 4, 1.5, 1.5, WOOD), ball(-6, 0, 0, 2.1, 0xffc94d, METAL));
+    blade.scale.z = point.scale.z = 0.2;
+    group.add(blade, point, slab(4.5, 0, 0, 1.8, 13, 2.6, 0x4a4f57, METAL), rod(-6, 4, 1.5, 1.6, 0x2a1c12), ball(-7, 0, 0, 2.1, 0x4a4f57, METAL));
   } else if (id === 'sniper') {
+    const black = 0x101214;
     group.add(
-      rod(-15, -4, 3.3, 2.4, WOOD),
-      rod(-4, 14, 2.6, 2.4, DARK),
-      rod(14, 40, 1.2, 1.2, 0x9fb0c2, METAL),
-      rod(40, 44, 1.9, 1.9, DARK),
-      rod(-2, 12, 2, 2, 0x14181d, {}, 4.8),
-      rod(12, 12.6, 1.7, 1.7, 0x7be0ff, { emissive: 0x2a7f9c }, 4.8),
-      post(0, -4.5, 1.5, 6, DARK),
+      rod(-17, -5, 3.4, 2.6, WOOD),
+      slab(3, 0, 0, 18, 5, 3.6, GUN, METAL),
+      rod(12, 44, 1.25, 1.1, GUN, METAL),
+      rod(44, 48, 1.9, 1.9, GUN, METAL),
+      // The scope: a tube, its two ends, a lens, and the mounts it sits on.
+      rod(-3, 13, 2.1, 2.1, black, METAL, 5.2),
+      rod(13, 15, 2.1, 2.7, black, METAL, 5.2),
+      rod(-5, -3, 2.5, 2.1, black, METAL, 5.2),
+      rod(15, 15.3, 2.3, 2.3, 0x3a6ea8, { emissive: 0x16304d, metalness: 1, roughness: 0.1 }, 5.2),
+      slab(1, 3, 0, 1.6, 2.4, 1.6, GUN, METAL),
+      slab(9, 3, 0, 1.6, 2.4, 1.6, GUN, METAL),
+      bar([-3, -2, 0], [-5, -8, 0], 1.6, GUN),
+      slab(4, -4.5, 0, 5, 5, 2.6, GUN, METAL),
+      ball(-1, 1.5, 2.6, 1, 0xb8c2cc, METAL),
     );
   } else if (id === 'slingshot') {
-    // A fork: a handle, a U on top of it, and a stone in the pouch.
-    const fork = shaped(new THREE.TorusGeometry(5, 1.4, 10, 20, Math.PI), WOOD);
-    fork.rotation.z = Math.PI;
-    const across = new THREE.Group().add(fork);
-    across.rotation.y = Math.PI / 2;
-    across.position.y = 5;
-    const prongs = [-5, 5].map((z) => {
-      const prong = post(0, 8, 1.4, 6, WOOD);
-      prong.position.z = z;
-      return prong;
-    });
-    group.add(post(0, -4, 1.7, 9, WOOD), across, ...prongs, ball(-4, 9, 0, 2.2, 0xcfd6dd));
+    // A fork of wood, two rubber bands, and a stone in the pouch.
+    const band = 0x151515;
+    group.add(
+      bar([0, -8, 0], [0, 1, 0], 1.7, WOOD),
+      bar([0, 1, 0], [0, 7, -5], 1.3, WOOD),
+      bar([0, 1, 0], [0, 7, 5], 1.3, WOOD),
+      bar([0, 7, -5], [0, 12, -5], 1.3, WOOD),
+      bar([0, 7, 5], [0, 12, 5], 1.3, WOOD),
+      bar([0, 12, -5], [-7, 10, 0], 0.35, band),
+      bar([0, 12, 5], [-7, 10, 0], 0.35, band),
+      slab(-7, 10, 0, 1, 2.6, 3, 0x3a281a),
+      ball(-6.2, 10, 0, 1.6, 0x8f9499),
+    );
   } else if (id === 'rpg') {
     group.add(
-      rod(-14, 20, 3.2, 3.2, 0x6f9455),
-      rod(-19, -14, 5, 3.2, 0x55733f),
-      rod(20, 26, 3.2, 4.6, 0x3f5a30),
-      tip(26, 4.6, 9, 0x3f5a30),
-      post(2, -5.5, 1.6, 6, DARK),
-      post(8, 4.5, 0.8, 4, DARK),
+      rod(-16, 22, 3.1, 3.1, OLIVE),
+      rod(-4, 8, 3.7, 3.7, WOOD),
+      rod(-22, -16, 5.2, 3.1, 0x3d4a30),
+      rod(22, 28, 3.1, 4.8, 0x39452c),
+      tip(28, 4.8, 10, 0x39452c),
+      bar([4, -3, 0], [2, -9, 0], 1.5, GUN),
+      bar([-6, -3, 0], [-8, -8, 0], 1.5, GUN),
+      slab(6, 5, 0, 5, 3, 1.6, GUN, METAL),
     );
   } else {
-    group.add(rod(-10, 4, 5, 5, DARK), rod(12, 14, 4.3, 4.3, DARK), rod(27, 29, 4.3, 4.3, DARK), post(-2, 6.5, 1.3, 5, DARK));
+    group.add(
+      slab(-4, 0, 0, 14, 9, 8, GUN, METAL),
+      rod(3, 8, 4.4, 4.4, GUN, METAL),
+      rod(20, 22, 4.2, 4.2, GUN, METAL),
+      rod(32, 34, 4.2, 4.2, GUN, METAL),
+      slab(-4, -8, 0, 9, 7, 6, OLIVE),
+      bar([-2, 5, 0], [-2, 8, 0], 0.7, GUN),
+      bar([6, 5, 0], [6, 8, 0], 0.7, GUN),
+      bar([-2, 8, 0], [6, 8, 0], 0.9, GUN),
+      bar([-9, -2, 0], [-11, -8, 0], 1.6, GUN),
+    );
     for (let i = 0; i < 6; i++) {
       const turn = (i * Math.PI) / 3;
-      group.add(rod(4, 30, 1, 1, 0x9aa6b5, METAL, Math.cos(turn) * 2.8, Math.sin(turn) * 2.8));
+      group.add(rod(8, 34, 0.95, 0.95, 0x4a5058, METAL, Math.cos(turn) * 2.8, Math.sin(turn) * 2.8));
     }
-    const drum = shaped(new THREE.CylinderGeometry(4.2, 4.2, 7, 14), 0xc9a84c, METAL);
-    drum.rotation.x = Math.PI / 2;
-    drum.position.set(-4, -6.5, 0);
-    group.add(drum);
   }
   return group;
 }
 
-/** Legs, a body, arms holding the weapon out in front, and a head under a helmet, facing along its own x. */
+/**
+ * A soldier facing along its own x: boots and trousers, a vest, a pack, a helmet and goggles, with
+ * the helmet, shoulders and chest plates in the team's colour, and the weapon held in both hands.
+ *
+ * shortcut: each soldier is about forty small shapes, each drawn on its own; merge them into one
+ * shape per material if a 5v5 stutters on phones.
+ */
 function figure(fighter: Fighter): Figure {
-  const color = TEAM_COLORS[fighter.team];
+  const team = ARMOUR[fighter.team];
+  const plate: Look = { roughness: 0.7 };
   const legs = [-1, 1].map((side) => {
-    const leg = shaped(new THREE.CapsuleGeometry(4.5, 14, 4, 10), 0x24364d);
-    leg.geometry.translate(0, -11, 0); // it swings from the hip
-    leg.position.set(0, 23, side * 5.5);
+    // It swings from the hip.
+    const leg = new THREE.Group().add(bar([0, 0, 0], [0, -26, 0], 4.4, CLOTH), slab(2.5, -30, 0, 12, 6, 7.5, GEAR));
+    leg.position.set(0, 33, side * 5.2);
     return leg;
   });
-  const body = shaped(new THREE.CapsuleGeometry(11, 12, 6, 16), color);
-  body.position.y = 38;
-  body.scale.x = 0.8;
-  const arms = [-1, 1].map((side) => {
-    const arm = shaped(new THREE.CapsuleGeometry(3.6, 14, 4, 10), color);
-    arm.geometry.translate(0, -9, 0); // it reaches from the shoulder to the weapon
-    arm.position.set(2, 48, side * 12.5);
-    arm.rotation.set(side * 0.9, 0, 1.1);
-    return arm;
-  });
-  const helmet = shaped(new THREE.SphereGeometry(10.6, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), color);
-  helmet.position.y = 63;
-  const visor = ball(7.2, 62, 0, 5, 0x10161f, { roughness: 0.15, metalness: 0.4 });
-  visor.scale.set(0.5, 0.42, 1.35);
   const weapon = weaponModel(fighter.weapon);
-  weapon.position.set(17, CHEST, 0);
-  const group = new THREE.Group().add(...legs, body, ...arms, ball(0, 62, 0, 9.5, 0xffd9b3), helmet, visor, weapon);
+  weapon.position.set(15, CHEST, 0);
+  // A gun is held at the grip and under the barrel; a sword or a slingshot in one hand.
+  const gun = MUZZLE[fighter.weapon] > 0;
+  const hands: Point[] = [[14, CHEST - 1, 3], gun ? [25, CHEST - 2, -2] : [2, 38, -13]];
+  const helmet = shaped(new THREE.SphereGeometry(7.4, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), team, plate);
+  helmet.position.y = 67;
+  helmet.scale.x = 1.12; // longer front to back, like a real one
+  const mask = 0x2a2d2f;
+  const group = new THREE.Group().add(
+    ...legs,
+    slab(0, 46, 0, 12, 24, 21, CLOTH),
+    slab(0, 48, 0, 14.5, 17, 22.5, GEAR),
+    slab(7.4, 49, 0, 1.6, 11, 14, team, plate),
+    slab(-7.4, 49, 0, 1.6, 11, 14, team, plate),
+    slab(-10.5, 47, 0, 6, 15, 14, 0x2f3329),
+    ...[1, -1].flatMap((side, i) => [
+      slab(0, 58.5, side * 13, 9, 4.5, 8.5, team, plate),
+      bar([0, 56, side * 13], hands[i]!, 3.4, CLOTH),
+      ball(...hands[i]!, 3.6, GEAR),
+    ]),
+    // A masked face: a balaclava, a strip of skin at the eyes, and goggles over it.
+    bar([0, 58, 0], [0, 62, 0], 3.2, mask),
+    ball(0.5, 66, 0, 6.4, mask),
+    slab(5.2, 66.6, 0, 2.6, 2.6, 8.4, SKIN),
+    slab(6.3, 66.8, 0, 2, 3, 9.6, 0x10171c, { roughness: 0.1, metalness: 0.7 }),
+    helmet,
+    weapon,
+  );
   return { group, legs, x: fighter.x, y: fighter.y, stride: 0 };
 }
 
@@ -197,39 +273,141 @@ function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingC
   if (context) draw(context);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/** One paving slab, repeated: a little grain, a dark joint and a light bevel, so the floor is seen to move underfoot. */
-function floorTexture(): THREE.Texture {
-  const texture = canvasTexture(256, 256, (c) => {
-    c.fillStyle = '#44708f';
-    c.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1200; i++) {
-      c.fillStyle = i % 2 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
-      c.fillRect(Math.random() * 256, Math.random() * 256, 4, 4);
-    }
-    c.strokeStyle = 'rgba(8,22,40,0.6)';
-    c.lineWidth = 6;
-    c.strokeRect(0, 0, 256, 256);
-    c.strokeStyle = 'rgba(255,255,255,0.1)';
-    c.lineWidth = 2;
-    c.strokeRect(6, 6, 244, 244);
-  });
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(ARENA.w / 100, ARENA.h / 100);
   return texture;
 }
 
-/** Deep blue overhead, paling to haze at the horizon and below it. */
-function skyTexture(): THREE.Texture {
-  return canvasTexture(2, 256, (c) => {
-    const fade = c.createLinearGradient(0, 0, 0, 256);
-    fade.addColorStop(0, '#2f7fd6');
-    fade.addColorStop(0.5, '#d3e9f8');
-    fade.addColorStop(1, '#d3e9f8');
-    c.fillStyle = fade;
+/** A soft round mark, `color` in the middle and nothing at its edge, `wide` times as wide as tall. */
+function glow(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, wide = 1): void {
+  const fade = c.createRadialGradient(0, 0, 0, 0, 0, r);
+  fade.addColorStop(0, color);
+  fade.addColorStop(1, color.replace(/[\d.]+\)$/, '0)'));
+  c.save();
+  c.translate(x, y);
+  c.scale(wide, 1);
+  c.fillStyle = fade;
+  c.fillRect(-r, -r, r * 2, r * 2);
+  c.restore();
+}
+
+/** Grain: a scatter of slightly lighter and darker specks. */
+function grain(c: CanvasRenderingContext2D, size: number, roll: () => number, specks: number): void {
+  for (let i = 0; i < specks; i++) {
+    c.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
+    c.fillRect(roll() * size, roll() * size, 1 + roll() * 2, 1 + roll() * 2);
+  }
+}
+
+/** A concrete yard: grain, oil stains, cracks, and the joints between its slabs. */
+function floorTexture(): THREE.Texture {
+  const texture = canvasTexture(512, 512, (c) => {
+    const roll = dice(3);
+    c.fillStyle = '#6c6f71';
+    c.fillRect(0, 0, 512, 512);
+    grain(c, 512, roll, 5000);
+    for (let i = 0; i < 12; i++) glow(c, roll() * 512, roll() * 512, 30 + roll() * 60, 'rgba(25,25,25,0.16)', 1 + roll());
+    c.strokeStyle = 'rgba(20,20,20,0.5)';
+    c.lineWidth = 1.2;
+    for (let i = 0; i < 7; i++) {
+      let [x, y, turn] = [roll() * 512, roll() * 512, roll() * 6.3];
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let step = 0; step < 9; step++) {
+        turn += roll() - 0.5;
+        c.lineTo((x += Math.cos(turn) * 16), (y += Math.sin(turn) * 16));
+      }
+      c.stroke();
+    }
+    c.fillStyle = 'rgba(30,30,30,0.7)';
+    for (const at of [0, 256]) {
+      c.fillRect(at, 0, 3, 512);
+      c.fillRect(0, at, 512, 3);
+    }
+  });
+  texture.repeat.set(ARENA.w / 400, ARENA.h / 400);
+  return texture;
+}
+
+/** The side of a shipping container: painted ribs, a rail top and bottom, and rust creeping up. */
+function containerTexture(color: number): THREE.Texture {
+  return canvasTexture(256, 256, (c) => {
+    const roll = dice(color);
+    c.fillStyle = css(color);
+    c.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 32) {
+      c.fillStyle = 'rgba(0,0,0,0.25)';
+      c.fillRect(x, 0, 7, 256);
+      c.fillStyle = 'rgba(255,255,255,0.12)';
+      c.fillRect(x + 7, 0, 4, 256);
+    }
+    grain(c, 256, roll, 900);
+    for (let i = 0; i < 16; i++) glow(c, roll() * 256, 170 + roll() * 86, 8 + roll() * 30, 'rgba(74,36,14,0.4)', 1 + roll() * 2);
+    c.fillStyle = 'rgba(0,0,0,0.35)';
+    c.fillRect(0, 0, 256, 12);
+    c.fillRect(0, 244, 256, 12);
+  });
+}
+
+/** Poured concrete: grain, the seams between its panels, and streaks where rain has run down. */
+function concreteTexture(): THREE.Texture {
+  return canvasTexture(256, 256, (c) => {
+    const roll = dice(11);
+    c.fillStyle = '#9d9c97';
+    c.fillRect(0, 0, 256, 256);
+    grain(c, 256, roll, 2500);
+    for (let i = 0; i < 14; i++) {
+      c.fillStyle = 'rgba(0,0,0,0.07)';
+      c.fillRect(roll() * 256, 0, 3 + roll() * 9, 60 + roll() * 190);
+    }
+    c.fillStyle = 'rgba(0,0,0,0.3)';
     c.fillRect(0, 0, 2, 256);
+    c.fillRect(128, 0, 2, 256);
+    c.fillRect(0, 100, 256, 2);
+  });
+}
+
+/** The fire at a muzzle: a white-hot middle, a soft orange glow, and a few spikes. */
+function flashTexture(): THREE.Texture {
+  return canvasTexture(128, 128, (c) => {
+    glow(c, 64, 64, 64, 'rgba(255,170,60,0.75)');
+    c.fillStyle = 'rgba(255,225,150,0.85)';
+    for (let i = 0; i < 6; i++) {
+      const turn = (i * Math.PI) / 3 + 0.3;
+      const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
+      c.beginPath();
+      c.moveTo(64 + dx * 60, 64 + dy * 60);
+      c.lineTo(64 - dy * 7, 64 + dx * 7);
+      c.lineTo(64 + dy * 7, 64 - dx * 7);
+      c.fill();
+    }
+    glow(c, 64, 64, 30, 'rgba(255,255,240,1)');
+  });
+}
+
+/** The whole sky, wrapped round the yard: blue overhead, the sun, clouds, and a hazy skyline at the horizon. */
+function skyTexture(): THREE.Texture {
+  return canvasTexture(1024, 512, (c) => {
+    const roll = dice(7);
+    const fade = c.createLinearGradient(0, 0, 0, 512);
+    fade.addColorStop(0, '#1d5aa8');
+    fade.addColorStop(0.4, '#8fbfe6');
+    fade.addColorStop(0.5, '#d6e6f0');
+    fade.addColorStop(1, '#c9d8e2');
+    c.fillStyle = fade;
+    c.fillRect(0, 0, 1024, 512);
+    // The sun stands where the light in the yard comes from.
+    glow(c, 922, 102, 170, 'rgba(255,246,220,0.9)');
+    glow(c, 922, 102, 26, 'rgba(255,255,255,1)');
+    for (let i = 0; i < 30; i++) glow(c, 40 + roll() * 940, 130 + roll() * 95, 16 + roll() * 26, 'rgba(255,255,255,0.55)', 2 + roll() * 2.5);
+    for (const [shade, tall] of [['#b6c7d4', 34], ['#a3b6c4', 18]] as const) {
+      c.fillStyle = shade;
+      for (let x = 0; x < 1024; ) {
+        const wide = 8 + roll() * 24;
+        const high = 4 + roll() * tall;
+        c.fillRect(x, 256 - high, wide - 2, high + 2);
+        x += wide;
+      }
+    }
   });
 }
 
@@ -237,17 +415,27 @@ export class ShowdownWorld3d {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(75, 1, 1, 4000);
+  private readonly camera = new THREE.PerspectiveCamera(75, 1, 1, 6000);
+  private readonly sky: THREE.Mesh;
   private readonly figures = new Map<string, Figure>();
   private readonly shots: THREE.Mesh[] = [];
   private readonly flashes: THREE.Mesh[] = [];
   private readonly slashes: THREE.Group[] = [];
+  private readonly dots: THREE.Mesh[] = [];
   private readonly at = new THREE.Vector3();
-  /** The weapon in this player's hands, fixed to the camera. */
+  /** The weapon in this player's hands, fixed to the camera, with the flash and the light of its shot. */
   private hands: THREE.Group | null = null;
+  private flash: THREE.Sprite | null = null;
+  private readonly flare = new THREE.PointLight(0xffb060, 0, 700, 2);
   private weapon: WeaponId = 'sword';
   /** 1 right after this player's shot, back to 0 as the weapon settles. */
   private kick = 0;
+  /** How far through a step this player's head is, and where it was a frame ago. */
+  private bob = 0;
+  private last = { x: 0, y: 0 };
+  /** The angle of view without the scope, and how far the eye is to it: 0 away, 1 looking through. */
+  private fov = 75;
+  private zoom = 0;
 
   /** Throws when the browser has no WebGL. */
   constructor(parent: HTMLElement) {
@@ -267,11 +455,18 @@ export class ShowdownWorld3d {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene.background = skyTexture();
-    this.scene.fog = new THREE.Fog(0xd3e9f8, 700, 2800);
-    this.scene.add(new THREE.HemisphereLight(0xd6ebff, 0x6a7a66, 1.5));
-    // The sun, low enough for every wall and fighter to throw a shadow across the floor.
-    const sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
+    this.scene.background = new THREE.Color(0xd6e6f0);
+    this.scene.fog = new THREE.Fog(0xd6e6f0, 900, 3400);
+    // Something for the metal of the weapons to reflect.
+    const room = new RoomEnvironment();
+    const mirror = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = mirror.fromScene(room, 0.04).texture;
+    this.scene.environmentIntensity = 0.5;
+    mirror.dispose();
+    room.dispose();
+    this.scene.add(new THREE.HemisphereLight(0xcfe2f5, 0x6b6a62, 0.9));
+    // The sun, low enough for every wall and fighter to throw a shadow across the yard.
+    const sun = new THREE.DirectionalLight(0xfff0d2, 2.4);
     sun.position.set(ARENA.w / 2 - 520, 900, ARENA.h / 2 - 380);
     sun.target.position.set(ARENA.w / 2, 0, ARENA.h / 2);
     sun.castShadow = true;
@@ -281,37 +476,59 @@ export class ShowdownWorld3d {
     this.scene.add(sun, sun.target);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
+    this.sky = new THREE.Mesh(
+      new THREE.SphereGeometry(5000, 32, 16),
+      new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
+    );
+    this.scene.add(this.sky);
 
-    const texture = floorTexture();
-    texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA.w, ARENA.h), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9 }));
+    const ground = floorTexture();
+    ground.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA.w, ARENA.h), new THREE.MeshStandardMaterial({ map: ground, roughness: 0.95 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(ARENA.w / 2, 0, ARENA.h / 2);
     floor.receiveShadow = true;
     this.scene.add(floor);
-    // Each team's end of the arena is tinted its colour.
+    // Paint on the concrete: each team's end in its colour, and a line across the middle.
+    const paint = (x: number, wide: number, color: number, opacity: number): void => {
+      const mark = new THREE.Mesh(new THREE.PlaneGeometry(wide, ARENA.h), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+      mark.rotation.x = -Math.PI / 2;
+      mark.position.set(x, 0.4, ARENA.h / 2);
+      this.scene.add(mark);
+    };
     for (const [team, color] of TEAM_COLORS.entries()) {
-      const end = new THREE.Mesh(new THREE.PlaneGeometry(200, ARENA.h), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false }));
-      end.rotation.x = -Math.PI / 2;
-      end.position.set(team === 0 ? 100 : ARENA.w - 100, 0.4, ARENA.h / 2);
-      this.scene.add(end);
+      paint(team === 0 ? 100 : ARENA.w - 100, 200, color, 0.1);
+      paint(team === 0 ? 200 : ARENA.w - 200, 8, color, 0.7);
     }
+    paint(ARENA.w / 2, 8, 0xf2f2ee, 0.6);
 
-    // The walls inside the arena: pale stone with rounded corners, a dark foot and a coloured top.
-    for (const wall of WALLS) {
+    // The cover inside the yard: shipping containers, and blocks of concrete for the small pieces.
+    const concrete = concreteTexture();
+    const paints = [0x2f5d7c, 0x8c3b2a, 0x3f6b4a, 0xa8842f, 0x7a4a2a];
+    for (const [i, wall] of WALLS.entries()) {
       const [x, z] = [wall.x + wall.w / 2, wall.y + wall.h / 2];
-      const parts: [THREE.Mesh, number][] = [
-        [shaped(new RoundedBoxGeometry(wall.w, WALL_HEIGHT, wall.h, 4, 8), 0xe2d8c6), WALL_HEIGHT / 2],
-        [shaped(new RoundedBoxGeometry(wall.w + 6, 12, wall.h + 6, 3, 4), 0x8f8676), 6],
-        [shaped(new RoundedBoxGeometry(wall.w + 8, 10, wall.h + 8, 3, 4), 0x2f8fb3), WALL_HEIGHT - 3],
-      ];
-      for (const [mesh, y] of parts) {
-        mesh.position.set(x, y, z);
-        mesh.receiveShadow = true;
-        this.scene.add(mesh);
+      let cover: THREE.Mesh;
+      if (wall.w * wall.h < 7000) {
+        cover = new THREE.Mesh(new RoundedBoxGeometry(wall.w, WALL_HEIGHT, wall.h, 3, 5), new THREE.MeshStandardMaterial({ map: again(concrete), roughness: 0.95 }));
+      } else {
+        const ribs = containerTexture(paints[i % paints.length]!);
+        const side = (long: number): THREE.MeshStandardMaterial =>
+          new THREE.MeshStandardMaterial({ map: again(ribs, long / 110), metalness: 0.35, roughness: 0.6 });
+        const top = new THREE.MeshStandardMaterial({ color: paints[i % paints.length]!, metalness: 0.35, roughness: 0.7 });
+        // A box's faces come in pairs: its two ends, its top and bottom, its two long sides.
+        cover = new THREE.Mesh(new THREE.BoxGeometry(wall.w, WALL_HEIGHT, wall.h), [side(wall.h), side(wall.h), top, top, side(wall.w), side(wall.w)]);
+        ribs.dispose();
+        for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+          const post = shaped(new THREE.BoxGeometry(4, WALL_HEIGHT + 2, 4), 0x1e2226, METAL);
+          post.position.set(x + (dx * wall.w) / 2, WALL_HEIGHT / 2, z + (dz * wall.h) / 2);
+          this.scene.add(post);
+        }
       }
+      cover.position.set(x, WALL_HEIGHT / 2, z);
+      cover.castShadow = cover.receiveShadow = true;
+      this.scene.add(cover);
     }
-    // And four more around it, with a rail along the top.
+    // And a concrete wall around it all, with a dark coping along the top.
     const edge = 40;
     for (const wall of [
       { x: -edge, y: -edge, w: ARENA.w + edge * 2, h: edge },
@@ -319,21 +536,22 @@ export class ShowdownWorld3d {
       { x: -edge, y: 0, w: edge, h: ARENA.h },
       { x: ARENA.w, y: 0, w: edge, h: ARENA.h },
     ]) {
-      const mesh = shaped(new THREE.BoxGeometry(wall.w, WALL_HEIGHT + 30, wall.h), 0x7f95ab);
+      const map = again(concrete, Math.max(wall.w, wall.h) / 220);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.w, WALL_HEIGHT + 30, wall.h), new THREE.MeshStandardMaterial({ map, roughness: 0.95 }));
       mesh.position.set(wall.x + wall.w / 2, (WALL_HEIGHT + 30) / 2, wall.y + wall.h / 2);
-      mesh.receiveShadow = true;
-      const rail = shaped(new RoundedBoxGeometry(wall.w + 6, 12, wall.h + 6, 3, 5), 0x3d566e);
-      rail.position.set(mesh.position.x, WALL_HEIGHT + 30, mesh.position.z);
-      this.scene.add(mesh, rail);
+      mesh.castShadow = mesh.receiveShadow = true;
+      const coping = shaped(new THREE.BoxGeometry(wall.w + 6, 8, wall.h + 6), 0x3a3d40);
+      coping.position.set(mesh.position.x, WALL_HEIGHT + 30, mesh.position.z);
+      this.scene.add(mesh, coping);
     }
+    concrete.dispose();
   }
 
   setSize(width: number, height: number): void {
     this.renderer.setSize(Math.max(1, width), Math.max(1, height), false);
     this.camera.aspect = Math.max(1, width) / Math.max(1, height);
     // A phone held upright would see only a narrow strip; it gets a wider angle.
-    this.camera.fov = this.camera.aspect < 1 ? 95 : 75;
-    this.camera.updateProjectionMatrix();
+    this.fov = this.camera.aspect < 1 ? 95 : 75;
   }
 
   /** Hidden behind the menu, shown for a match. */
@@ -359,22 +577,29 @@ export class ShowdownWorld3d {
       free(this.hands);
     }
     this.weapon = weapon;
-    // The weapon, a glove on its grip and a sleeve running back out of view.
+    // The weapon, a glove on its grip and a sleeve running back out of view; a gun has a second hand under its barrel.
     const held = weaponModel(weapon);
     held.rotation.y = Math.PI / 2;
-    const sleeve = shaped(new THREE.CapsuleGeometry(3.2, 18, 4, 10), TEAM_COLORS[world.fighters.find((fighter) => fighter.id === me)?.team ?? 0]);
-    sleeve.rotation.x = Math.PI / 2 + 0.45;
-    sleeve.position.set(0.5, -8.5, 11);
-    this.hands = new THREE.Group().add(held, ball(0, -3, 0, 3.6, DARK), sleeve);
+    this.hands = new THREE.Group().add(held, ball(0.5, -3.5, 1, 3.8, GEAR), bar([0.5, -4, 3], [6, -15, 18], 3.4, CLOTH), this.flare);
+    this.flash = null;
+    if (MUZZLE[weapon] > 0) {
+      this.hands.add(ball(0, -4, -14, 3.8, GEAR), bar([-1, -5, -12], [-15, -17, 8], 3.4, CLOTH));
+      // A burst of fire at the muzzle, shown for an instant.
+      this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      this.flash.position.x = MUZZLE[weapon] + 3;
+      held.add(this.flash);
+    }
+    this.flare.position.set(0, 0, -120);
     this.hands.scale.setScalar(HAND_SCALE);
     this.hands.traverse((part) => (part.castShadow = false));
     this.camera.add(this.hands);
-    this.kick = 0;
+    this.kick = this.zoom = 0;
   }
 
-  /** This player pulled the trigger: the weapon jumps, or the sword swings. */
+  /** This player pulled the trigger: the weapon jumps and flashes, or the sword swings. */
   fired(): void {
     this.kick = 1;
+    if (this.flash) this.flash.material.rotation = Math.random() * 6;
   }
 
   /** The `i`th of a kind of thing that is made once, kept, and shown only while in use. */
@@ -388,46 +613,88 @@ export class ShowdownWorld3d {
     return thing;
   }
 
-  draw(world: World, me: Fighter, aim: number, fx: readonly Fx[], dt: number): void {
+  /** A ball of light at chest height, for an explosion or a hit. */
+  private burst(i: number, x: number, y: number, r: number, color: number, opacity: number): void {
+    const mesh = this.pooled(this.flashes, i, () => new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false })));
+    const material = mesh.material as THREE.MeshBasicMaterial;
+    material.color.setHex(color);
+    material.opacity = opacity;
+    mesh.scale.setScalar(r);
+    mesh.position.set(x, CHEST, y);
+  }
+
+  /** `scoped`: this player is looking through the sniper's scope. */
+  draw(world: World, me: Fighter, aim: number, fx: readonly Fx[], dt: number, scoped: boolean): void {
+    // Walking bobs the head, and the weapon with it.
+    const walked = Math.hypot(me.x - this.last.x, me.y - this.last.y);
+    if (walked < 40) this.bob += walked * 0.045;
+    this.last = { x: me.x, y: me.y };
     // Knocked out: the view lifts off and looks down at where it happened.
     const up = me.hp > 0 ? 0 : 1;
-    this.camera.position.set(me.x, EYE + up * 150, me.y);
+    this.camera.position.set(me.x, EYE + up * 150 + Math.sin(this.bob * 2) * 0.9 * (1 - this.zoom), me.y);
     this.camera.rotation.set(-0.7 * up, turnOf(aim), 0);
+    this.sky.position.copy(this.camera.position);
+    this.zoom += ((scoped ? 1 : 0) - this.zoom) * Math.min(1, dt * 14);
+    this.camera.fov = this.fov + (SCOPE_FOV - this.fov) * this.zoom;
+    this.camera.updateProjectionMatrix();
 
+    // Read before the weapon settles, so that even a slow frame shows the flash of a shot once.
+    const flashing = this.kick > 0.55 && this.zoom < 0.3;
     this.kick = Math.max(0, this.kick - dt * (this.weapon === 'sword' ? 4 : 9));
+    if (this.flash) {
+      this.flash.visible = flashing;
+      this.flash.scale.setScalar(18 + this.kick * 14);
+    }
+    this.flare.intensity = flashing && this.flash ? 90000 * this.kick : 0;
     if (this.hands) {
       const { kick } = this;
-      this.hands.visible = me.hp > 0;
+      const [swayX, swayY] = [Math.cos(this.bob) * 0.035, Math.abs(Math.sin(this.bob)) * 0.03];
+      this.hands.visible = me.hp > 0 && this.zoom < 0.3;
       if (this.weapon === 'sword') {
         // Held up and across, and swung down through the middle of the view.
-        this.hands.position.set(1.5 - kick * 1.1, -1.5, -2.7);
+        this.hands.position.set(1.5 - kick * 1.1 + swayX, -1.5 - swayY, -2.7);
         this.hands.rotation.set(0.75 - kick * 1.1, 0.3 + kick * 0.9, -kick * 0.5);
       } else {
-        this.hands.position.set(1.25, -1.2, -2.9 + kick * 0.3);
+        this.hands.position.set(1.25 + swayX, (this.weapon === 'sniper' ? -1.45 : -1.2) - swayY, -2.9 + kick * 0.3);
         this.hands.rotation.set(kick * 0.09, 0.04, 0);
       }
     }
 
+    for (const dot of this.dots) dot.visible = false;
+    let dots = 0;
     for (const fighter of world.fighters) {
       const made = this.figures.get(fighter.id);
       if (!made) continue;
       const { group, legs } = made;
       group.visible = fighter.hp > 0;
-      group.position.set(fighter.x, 0, fighter.y);
-      group.rotation.y = -fighter.aim;
       // Legs swing with the ground covered, and come to rest when it stands still.
-      const walked = Math.hypot(fighter.x - made.x, fighter.y - made.y);
-      made.stride = walked > 0.05 && walked < 40 ? made.stride + walked * 0.09 : made.stride * 0.8;
+      const stepped = Math.hypot(fighter.x - made.x, fighter.y - made.y);
+      made.stride = stepped > 0.05 && stepped < 40 ? made.stride + stepped * 0.09 : made.stride * 0.8;
       made.x = fighter.x;
       made.y = fighter.y;
       for (const [i, leg] of legs.entries()) leg.rotation.z = Math.sin(made.stride) * (i ? 0.6 : -0.6);
+      group.position.set(fighter.x, Math.abs(Math.sin(made.stride)) * 1.2, fighter.y);
+      group.rotation.y = -fighter.aim;
+      if (fighter.hp <= 0 || fighter.weapon !== 'sniper') continue;
+      // A sniper's red dot shows on whatever it is pointing at: the furthest clear point along its aim.
+      const [dx, dy] = [Math.cos(fighter.aim), Math.sin(fighter.aim)];
+      let [near, far] = [0, WEAPONS.sniper.range];
+      for (let i = 0; i < 9; i++) {
+        const mid = (near + far) / 2;
+        const clear = clearLine(fighter.x, fighter.y, fighter.x + dx * mid, fighter.y + dy * mid);
+        if (clear && fighter.x + dx * mid > 0 && fighter.x + dx * mid < ARENA.w && fighter.y + dy * mid > 0 && fighter.y + dy * mid < ARENA.h) near = mid;
+        else far = mid;
+      }
+      const dot = this.pooled(this.dots, dots++, () => new THREE.Mesh(new THREE.SphereGeometry(2.4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff1e1e, toneMapped: false })));
+      dot.position.set(fighter.x + dx * (near - 3), CHEST, fighter.y + dy * (near - 3));
     }
 
     for (const mesh of this.shots) mesh.visible = false;
-    for (const [i, shot] of world.shots.entries()) {
+    let shots = 0;
+    for (const shot of world.shots) {
       // This player's own shot leaves from between the eyes: it is shown once it is clear of them.
-      if (shot.by === me.id && Math.hypot(shot.x - me.x, shot.y - me.y) < 45) continue;
-      const mesh = this.pooled(this.shots, i, () => new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ toneMapped: false })));
+      if (shot.by === me.id && Math.hypot(shot.x - me.x, shot.y - me.y) < 110) continue;
+      const mesh = this.pooled(this.shots, shots++, () => new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ toneMapped: false })));
       const [length, thick, color] = SHOTS[shot.weapon];
       (mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
       mesh.scale.set(length, thick, thick);
@@ -436,7 +703,7 @@ export class ShowdownWorld3d {
     }
 
     for (const thing of [...this.flashes, ...this.slashes]) thing.visible = false;
-    let flashes = 0;
+    let bursts = 0;
     let slashes = 0;
     for (const { kind, x, y, r, a, age } of fx) {
       const fade = Math.max(0, 1 - age / FX_TIME);
@@ -452,13 +719,13 @@ export class ShowdownWorld3d {
         group.position.set(x, CHEST, y);
         group.rotation.y = -a;
         ((group.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = fade;
+      } else if (kind === 'boom') {
+        // Smoke rolling out, a ball of fire inside it, and a white-hot heart that is gone first.
+        this.burst(bursts++, x, y, r * (0.45 + (1 - fade) * 0.45), 0x2b2622, fade * fade * 0.6);
+        this.burst(bursts++, x, y, r * (0.35 + (1 - fade) * 0.5), 0xff8a2a, fade * 0.85);
+        this.burst(bursts++, x, y, r * 0.3 * fade, 0xfff3c4, fade);
       } else {
-        const mesh = this.pooled(this.flashes, flashes++, () => new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false })));
-        const material = mesh.material as THREE.MeshBasicMaterial;
-        material.color.setHex(kind === 'boom' ? 0xff9f43 : 0xffffff);
-        material.opacity = fade * 0.75;
-        mesh.scale.setScalar(r * (0.4 + (1 - fade) * 0.6));
-        mesh.position.set(x, CHEST, y);
+        this.burst(bursts++, x, y, r * (0.4 + (1 - fade) * 0.6), 0xffe9b0, fade * 0.8);
       }
     }
 
@@ -474,7 +741,7 @@ export class ShowdownWorld3d {
 
   dispose(): void {
     free(this.scene);
-    (this.scene.background as THREE.Texture).dispose();
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     // Browsers allow only a few live WebGL contexts, and every visit to the game opens one.
     this.renderer.forceContextLoss();
