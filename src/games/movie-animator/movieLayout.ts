@@ -8,6 +8,8 @@
  * stage a thin strip. There the dock stands down the right-hand side, and the stage takes the
  * full height beside it.
  *
+ * With no cells the movie is only being watched: no tabs either, and the stage gets their room.
+ *
  * Called by: MovieAnimatorScene.ts, movieHud.ts
  * Tested by: movieLayout.test.ts
  */
@@ -34,7 +36,7 @@ export interface MovieLayout {
   readonly info: Box;
   /** Hit area of the scrub track (taller than the track it draws). */
   readonly timeline: Box;
-  /** In the order of `DOCK_TABS`. */
+  /** In the order of `DOCK_TABS`; none while a movie is only being watched. */
   readonly tabs: readonly Box[];
   /** One per item of the open tab, left aligned in a single row. */
   readonly cells: readonly Box[];
@@ -82,7 +84,7 @@ function sidewaysLayout(w: number, h: number, cellCount: number): MovieLayout {
   const timeline: Box = { x: left, y, w: inner, h: TRACK_H };
   y += TRACK_H + GAP;
   const tabW = Math.floor((inner - GAP * (DOCK_TABS.length - 1)) / DOCK_TABS.length);
-  const tabs = row(DOCK_TABS.length, left, y, tabW, TAB_H, GAP);
+  const tabs = row(cellCount ? DOCK_TABS.length : 0, left, y, tabW, TAB_H, GAP);
   y += TAB_H + GAP;
 
   // The cells get whatever height is left between the tabs and the transport keys: as many
@@ -103,7 +105,7 @@ function sidewaysLayout(w: number, h: number, cellCount: number): MovieLayout {
   const cellsH = rows * cellH + (rows - 1) * GAP;
   const top = y + Math.max(0, Math.floor((room - cellsH) / 2));
   const cells: Box[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < cellCount; i++) {
     const line = Math.floor(i / cols);
     const inLine = Math.min(cols, count - line * cols);
     const lineW = inLine * cellW + (inLine - 1) * GAP;
@@ -157,16 +159,15 @@ export function movieLayout(width: number, height: number, cellCount: number): M
   const transportH = short ? 38 : 42;
   const dockPad = narrow ? 8 : 12;
   const cellsH = cellRows * cellH + (cellRows - 1) * GAP;
-  const dockH = dockPad * 2 + INFO_H + TRACK_H + GAP + TAB_H + GAP + cellsH + GAP + transportH;
+  const pickers = cellCount ? TAB_H + GAP + cellsH + GAP : 0;
+  const dockH = dockPad * 2 + INFO_H + TRACK_H + GAP + pickers + transportH;
   const dockY = h - dockH;
 
   const top = 52;
-  const stage: Box = {
-    x: side,
-    y: top,
-    w: inner,
-    h: Math.max(150, dockY - top - 12),
-  };
+  const room = Math.max(150, dockY - top - 12);
+  // Without the pickers an upright phone has more height than the scenery is painted for.
+  const stageH = cellCount ? room : Math.min(room, Math.round(inner * 1.2));
+  const stage: Box = { x: side, y: top + Math.round((room - stageH) / 2), w: inner, h: stageH };
 
   let y = dockY + dockPad;
   const info: Box = { x: stage.x, y, w: stage.w, h: INFO_H };
@@ -175,12 +176,12 @@ export function movieLayout(width: number, height: number, cellCount: number): M
   y += TRACK_H + GAP;
 
   const tabW = Math.floor((inner - GAP * (DOCK_TABS.length - 1)) / DOCK_TABS.length);
-  const tabs = row(DOCK_TABS.length, side, y, tabW, TAB_H, GAP);
-  y += TAB_H + GAP;
+  const tabs = row(cellCount ? DOCK_TABS.length : 0, side, y, tabW, TAB_H, GAP);
+  if (cellCount) y += TAB_H + GAP;
 
   // Cells are centred, so a short row does not leave the dock looking lopsided.
   const cells: Box[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < cellCount; i++) {
     const line = Math.floor(i / cols);
     const inLine = Math.min(cols, count - line * cols);
     const lineW = inLine * cellW + (inLine - 1) * GAP;
@@ -191,7 +192,7 @@ export function movieLayout(width: number, height: number, cellCount: number): M
       h: cellH,
     });
   }
-  y += cellsH + GAP;
+  if (cellCount) y += cellsH + GAP;
 
   // Transport: the edit and playback keys on the left, Finish held apart on the right.
   const keyW = narrow ? Math.floor((inner - GAP * 5) / 6) : 108;

@@ -1374,7 +1374,7 @@ export const enGB = {
   'movie.finish.pill': 'Movie ready',
   'movie.finish.title': 'Post or keep?',
   'movie.finish.copy': '“{title}” is ready. Post it to Others’ movies for everyone to watch, or keep it just for you.',
-  'movie.finish.note': 'Anyone who visits can watch a posted movie. You can delete it later from Others’ movies on this device. Recorded voices are not posted.',
+  'movie.finish.note': 'Anyone who visits can watch a posted movie. Once posted it can’t be changed, but you can delete it later from Others’ movies on this device. Recorded voices are not posted.',
   'movie.post': 'POST IT',
   'movie.keep': 'KEEP PRIVATE',
   'movie.backStudio': 'BACK TO STUDIO',

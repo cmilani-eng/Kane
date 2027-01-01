@@ -1370,7 +1370,7 @@ export const es = {
   'movie.finish.pill': 'Película lista',
   'movie.finish.title': '¿Publicar o guardar?',
   'movie.finish.copy': '“{title}” está lista. Publícala en Películas de otros para que todos la vean, o guárdala solo para ti.',
-  'movie.finish.note': 'Cualquier visitante puede ver una película publicada. Puedes borrarla después en Películas de otros, en este dispositivo. Las voces grabadas no se publican.',
+  'movie.finish.note': 'Cualquier visitante puede ver una película publicada. Una vez publicada no se puede cambiar, pero puedes borrarla después en Películas de otros, en este dispositivo. Las voces grabadas no se publican.',
   'movie.post': 'PUBLICAR',
   'movie.keep': 'GUARDAR PRIVADA',
   'movie.backStudio': 'VOLVER AL ESTUDIO',
