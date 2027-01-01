@@ -7,6 +7,7 @@ import {
   loadLibrary,
   postMovie,
   privateOnly,
+  renameMovie,
   saveLibrary,
 } from './movieStore';
 
@@ -57,6 +58,20 @@ describe('movieStore', () => {
     expect(library.postedMovies[0]!.visibility).toBe('posted');
     expect(library.postedMovies[0]!.actors[0]!.variant).toBe('strong');
     expect(privateOnly(library)).toHaveLength(0);
+  });
+
+  it('renames a movie, leaving the posted copy as it went to the board', () => {
+    const movie = emptyMovie('2d');
+    const kept = renameMovie(keepPrivate(emptyLibrary(), movie), movie.id, 'Mine');
+    expect(kept.privateMovies[0]?.title).toBe('Mine');
+
+    const posted = renameMovie(postMovie(emptyLibrary(), movie), movie.id, 'New name');
+    expect(posted.privateMovies[0]?.title).toBe('New name');
+    expect(posted.postedMovies[0]?.title).toBe('');
+
+    // Once newer movies push the private copy out, the posted one is all there is to rename.
+    const alone = renameMovie({ privateMovies: [], postedMovies: posted.postedMovies }, movie.id, 'Later');
+    expect(alone.postedMovies[0]?.title).toBe('Later');
   });
 
   it('keeps spoken lines when a movie is saved and loaded', () => {

@@ -1419,6 +1419,7 @@ export const es = {
   'movie.name.placeholder': 'Ponle nombre a tu película',
   'movie.name.send': 'GUARDAR',
   'movie.name.refused': 'Ese nombre no se puede usar. Prueba con otro.',
+  'movie.name.posted': 'El nombre nuevo solo se ve aquí. Películas de otros conserva el anterior.',
   'movie.others': 'PELÍCULAS DE OTROS',
   'movie.more': 'MÁS',
   'movie.account': 'CUENTA',
