@@ -157,6 +157,8 @@ function brief(line: string): string {
 export class MovieAnimatorScene extends Phaser.Scene {
   private phase: Phase = 'start';
   private movie: Movie = emptyMovie('2d');
+  /** The way out of a movie that is only being watched; null while the player is making one. */
+  private watchBack: (() => void) | null = null;
   private library: MovieLibrary = loadLibrary();
   /** The database that holds the Others' movies board; empty when there is none to use. */
   private boardDb = boardDatabase();
@@ -452,6 +454,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     // No WebGL (blocked or unsupported): a 2D movie beats a blank screen.
     const mode: MovieMode = wanted === '3d' && !this.ensure3d('park') ? '2d' : wanted;
     this.movie = emptyMovie(mode, 'park');
+    this.watchBack = null;
     this.tab = 'cast';
     this.brush = { kind: 'character', variant: mode === '2d' ? 'ink' : 'normal' };
     this.pose = 'walk';
@@ -544,12 +547,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
     this.movie = saved;
     this.phase = 'done';
     if (visibility === 'posted' && this.boardDb) {
-      // No Post it key while it is on its way, or a second tap would post it twice.
-      this.openPanel({
-        pill: t('movie.posted.pill'),
-        title: t('movie.board.sending'),
-        buttons: [{ label: t('movie.gallery'), onClick: () => this.showGallery() }],
-      });
+      // No way back to the movie while it is on its way, or it could be changed or posted twice.
+      this.openPanel({ pill: t('movie.posted.pill'), title: t('movie.board.sending'), buttons: [] });
       void this.sendToBoard(this.boardDb);
     } else {
       this.showDone(false, visibility === 'posted' ? t('movie.board.failed') : undefined);
@@ -562,10 +561,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
     const movie = this.movie;
     const user = await boardSignIn();
     const result = user ? await postToBoard(database, user, movie) : 'failed';
+    // Only a movie that reached the board counts as posted; otherwise Post it stays on offer.
+    // Marked even when the player has left meanwhile, since a posted movie can no longer be changed.
+    if (result === 'posted') markOnBoard(movie.id);
     if (run !== this.run || this.phase !== 'done' || this.movie !== movie) return;
     const note = { posted: 'movie.board.sent', tooBig: 'movie.board.tooBig', failed: 'movie.board.failed' } as const;
-    // Only a movie that reached the board counts as posted; otherwise Post it stays on offer.
-    if (result === 'posted') markOnBoard(movie.id);
     this.showDone(result === 'posted', t(note[result]));
   }
 
@@ -579,18 +579,22 @@ export class MovieAnimatorScene extends Phaser.Scene {
         : t('movie.kept.copy', { title: defaultTitle(this.movie) }),
       note: note ?? t('movie.done.note'),
       buttons: [
-        // A movie kept for yourself can still be posted, and any movie named, from here.
-        ...(posted ? [] : [{ label: t('movie.post'), onClick: () => this.finishAs('posted') }]),
-        {
-          label: t('movie.name'),
-          onClick: () =>
-            this.askName(this.movie.title, (name) => {
-              if (this.phase !== 'done') return;
-              const named = name ? this.renameSaved(this.movie, name) : null;
-              if (named) this.movie = named;
-              this.showDone(posted, named ? undefined : t(name ? 'movie.saveFailed.copy' : 'movie.name.refused'));
-            }),
-        },
+        // A movie kept for yourself can still be posted and named from here; a posted one is settled.
+        ...(posted
+          ? []
+          : [
+              { label: t('movie.post'), onClick: () => this.finishAs('posted') },
+              {
+                label: t('movie.name'),
+                onClick: () =>
+                  this.askName(this.movie.title, (name) => {
+                    if (this.phase !== 'done') return;
+                    const named = name ? this.renameSaved(this.movie, name) : null;
+                    if (named) this.movie = named;
+                    this.showDone(posted, named ? undefined : t(name ? 'movie.saveFailed.copy' : 'movie.name.refused'));
+                  }),
+              },
+            ]),
         { label: t('movie.export.video'), onClick: () => void this.exportVideo(), newRow: true },
         { label: t('movie.export.json'), onClick: () => this.exportJson() },
         { label: t('movie.export.share'), onClick: () => void this.exportShare(), newRow: true },
@@ -767,27 +771,28 @@ export class MovieAnimatorScene extends Phaser.Scene {
     return named;
   }
 
-  /** One of the player's own movies: watch it, name it, or post it. */
+  /** One of the player's own movies: open it, name it, or post it. Once posted it can only be watched. */
   private showMine(movie: Movie, note?: string): void {
+    const posted = isOnBoard(movie.id);
     this.openPanel({
       pill: t('movie.gallery.pill'),
       title: defaultTitle(movie),
       note,
       buttons: [
-        { label: t('movie.post.watch'), onClick: () => this.openMovie(movie, true), primary: true },
-        {
-          label: t('movie.name'),
-          onClick: () =>
-            this.askName(movie.title, (name) => {
-              if (this.phase !== 'gallery') return;
-              if (!name) return this.showMine(movie, t('movie.name.refused'));
-              const named = this.renameSaved(movie, name);
-              this.showMine(named ?? movie, named ? undefined : t('movie.saveFailed.copy'));
-            }),
-        },
-        ...(isOnBoard(movie.id)
+        { label: t('movie.post.watch'), onClick: () => this.openMovie(movie, posted ? () => this.showGallery() : null), primary: true },
+        ...(posted
           ? []
           : [
+              {
+                label: t('movie.name'),
+                onClick: () =>
+                  this.askName(movie.title, (name) => {
+                    if (this.phase !== 'gallery') return;
+                    if (!name) return this.showMine(movie, t('movie.name.refused'));
+                    const named = this.renameSaved(movie, name);
+                    this.showMine(named ?? movie, named ? undefined : t('movie.saveFailed.copy'));
+                  }),
+              },
               {
                 label: t('movie.post'),
                 onClick: () => {
@@ -918,7 +923,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
                 { ...back, primary: true, newRow: false },
               ]
             : [
-                { label: t('movie.post.watch'), onClick: () => this.openMovie(entry.movie, false), primary: true },
+                { label: t('movie.post.watch'), onClick: () => this.openMovie(entry.movie, () => void this.showOthers()), primary: true },
                 entry.mine
                   ? { label: t('movie.post.delete'), onClick: () => this.showPost(entry, 'sure') }
                   : { label: t('movie.post.report'), onClick: () => void this.actOnPost(entry, 'report') },
@@ -954,14 +959,16 @@ export class MovieAnimatorScene extends Phaser.Scene {
     });
   }
 
-  /** Opens a saved or shared movie in the studio. Another person's movie becomes a new draft of your own. */
-  private openMovie(movie: Movie, own: boolean): boolean {
+  /**
+   * Opens a movie in the studio. With a way back it can only be watched: that is every movie that
+   * came from someone else, and the player's own once posted.
+   */
+  private openMovie(movie: Movie, watchBack: (() => void) | null): boolean {
     this.beginStudio(movie.mode);
     // A blocked 3D stage falls back to 2D, where the 3D cast would not fit.
     if (this.movie.mode !== movie.mode) return false;
-    this.movie = own
-      ? { ...movie, visibility: 'draft' }
-      : { ...movie, id: this.movie.id, visibility: 'draft', createdAt: this.movie.createdAt };
+    this.watchBack = watchBack;
+    this.movie = watchBack ? movie : { ...movie, visibility: 'draft' };
     this.brush = null;
     this.tab = 'scene';
     this.buildStudio();
@@ -982,7 +989,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       dropSizedTextures(this);
       this.builtFor = size;
     }
-    const layout = hud.layoutFor(this.scale.width, this.scale.height, this.tab, this.movie.mode);
+    const layout = hud.layoutFor(this.scale.width, this.scale.height, this.tab, this.movie.mode, this.watchBack !== null);
     this.stage = layout.stage;
     this.frame3d();
     hud.build(layout, this.hudState());
@@ -1014,6 +1021,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
       hasSelection: this.selectedId !== null,
       canTurn: this.movie.actors.find((actor) => actor.id === this.selectedId)?.kind === 'character',
       erasing: this.erasing,
+      watching: this.watchBack !== null,
     };
   }
 
@@ -1164,7 +1172,11 @@ export class MovieAnimatorScene extends Phaser.Scene {
         this.hud?.setTip(this.tipCopy());
         break;
       case 'finish':
-        this.showFinish();
+        if (this.watchBack) {
+          const back = this.watchBack;
+          this.watchBack = null;
+          back();
+        } else this.showFinish();
         break;
     }
     this.redrawStage();
@@ -1191,6 +1203,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
   }
 
   private tipCopy(): string {
+    if (this.watchBack) return t('movie.tip.linkOpened');
     if (this.erasing) return t('movie.tip.erase');
     if (!canFinish(this.movie)) return t('movie.tip.needCast');
     if (this.tab === 'scene') return t('movie.tip.cut');
@@ -1259,7 +1272,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     }
   }
 
-  /** Opens a movie that arrived in the page's link, ready to play and to change. */
+  /** Opens a movie that arrived in the page's link, ready to play. */
   private async openLinked(code: string): Promise<void> {
     const run = this.run;
     const shared = await decodeMovie(code);
@@ -1267,7 +1280,7 @@ export class MovieAnimatorScene extends Phaser.Scene {
     if (run !== this.run || this.phase !== 'start') return;
     history.replaceState(null, '', location.href.split('#')[0]);
     if (!shared) return;
-    this.openMovie(shared, false);
+    this.openMovie(shared, () => this.showStart());
   }
 
   /** The player sent a line from the typing bar. */
@@ -1489,6 +1502,8 @@ export class MovieAnimatorScene extends Phaser.Scene {
       this.gesture = pointer;
       return;
     }
+    // A tap on the stage only ever changes the movie, so a watched one takes none.
+    if (this.watchBack) return;
     // The dock takes its own taps through its buttons.
     if (this.hud?.coversPoint(x, y)) return;
     if (x < this.stage.x || y < this.stage.y || x > this.stage.x + this.stage.w || y > this.stage.y + this.stage.h) {

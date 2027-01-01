@@ -91,8 +91,10 @@ export interface Fighter {
   readonly id: string;
   readonly team: Team;
   readonly weapon: WeaponId;
-  /** Where it comes back to. */
+  /** Where it starts, and where a player comes back to. */
   readonly home: { readonly x: number; readonly y: number };
+  /** A practice bot, which comes back somewhere new each time. */
+  readonly bot: boolean;
   readonly maxHp: number;
   x: number;
   y: number;
@@ -154,6 +156,7 @@ export interface Seat {
   id: string;
   team: Team;
   weapon: WeaponId;
+  bot?: boolean;
 }
 
 /**
@@ -163,11 +166,11 @@ export interface Seat {
 export function createWorld(seats: readonly Seat[]): World {
   const size = [0, 1].map((team) => seats.filter((seat) => seat.team === team).length);
   const placed = [0, 0];
-  const fighters = seats.map(({ id, team, weapon }): Fighter => {
+  const fighters = seats.map(({ id, team, weapon, bot = false }): Fighter => {
     const home = { x: team === 0 ? 90 : ARENA.w - 90, y: (ARENA.h * ++placed[team]!) / (size[team]! + 1) };
     const maxHp = Math.round(HEALTH * Math.max(1, size[1 - team]! / size[team]!));
     const aim = team === 0 ? 0 : Math.PI;
-    return { id, team, weapon, home, maxHp, ...home, aim, hp: maxHp, deaths: 0, cooldown: 0, respawn: 0, safe: SAFE_TIME, gone: false };
+    return { id, team, weapon, home, bot, maxHp, ...home, aim, hp: maxHp, deaths: 0, cooldown: 0, respawn: 0, safe: SAFE_TIME, gone: false };
   });
   return { fighters, shots: [] };
 }
@@ -178,8 +181,8 @@ export function practiceSeats(mode: ModeId, weapon: WeaponId, random: () => numb
   const any = (): WeaponId => WEAPON_IDS[Math.floor(random() * WEAPON_IDS.length)]!;
   return [
     { id: 'me', team: 0, weapon },
-    ...Array.from({ length: mine - 1 }, (_, i): Seat => ({ id: `ally${i}`, team: 0, weapon: any() })),
-    ...Array.from({ length: theirs }, (_, i): Seat => ({ id: `foe${i}`, team: 1, weapon: any() })),
+    ...Array.from({ length: mine - 1 }, (_, i): Seat => ({ id: `ally${i}`, team: 0, weapon: any(), bot: true })),
+    ...Array.from({ length: theirs }, (_, i): Seat => ({ id: `foe${i}`, team: 1, weapon: any(), bot: true })),
   ];
 }
 
@@ -227,6 +230,24 @@ export function clearLine(ax: number, ay: number, bx: number, by: number, pad = 
     if (inWall(ax + ((bx - ax) * i) / steps, ay + ((by - ay) * i) / steps, pad)) return false;
   }
   return true;
+}
+
+/**
+ * Where a knocked-out bot comes back: a random place out of its enemies' sight, away from them and from
+ * where it fell. With nowhere like that, the best of the places tried.
+ */
+function freshSpot(world: World, me: Fighter, random: () => number): { x: number; y: number } {
+  const avoid = world.fighters.filter((fighter) => fighter === me || (fighter.team !== me.team && fighter.hp > 0));
+  let best = me.home;
+  let most = 0;
+  for (let i = 0; i < 40 && most < 800; i++) {
+    const [x, y] = [random() * ARENA.w, random() * ARENA.h];
+    if (inWall(x, y, BODY)) continue;
+    // Out of sight is worth as much as this far away, so 800 is both.
+    const room = Math.min(...avoid.map((at) => Math.min(400, Math.hypot(at.x - x, at.y - y)) + (at !== me && clearLine(at.x, at.y, x, y) ? 0 : 400)));
+    if (room > most) [most, best] = [room, { x, y }];
+  }
+  return best;
 }
 
 function hurt(fighter: Fighter, damage: number, owned: ReadonlySet<string>, events: ShowdownEvent[]): void {
@@ -319,7 +340,7 @@ export function stepWorld(
     if (!owned.has(fighter.id) || fighter.gone) continue;
     if (fighter.hp <= 0) {
       fighter.respawn -= dt;
-      if (fighter.respawn <= 0) Object.assign(fighter, fighter.home, { hp: fighter.maxHp, safe: SAFE_TIME, cooldown: 0 });
+      if (fighter.respawn <= 0) Object.assign(fighter, fighter.bot ? freshSpot(world, fighter, random) : fighter.home, { hp: fighter.maxHp, safe: SAFE_TIME, cooldown: 0 });
       continue;
     }
     fighter.safe = Math.max(0, fighter.safe - dt);
