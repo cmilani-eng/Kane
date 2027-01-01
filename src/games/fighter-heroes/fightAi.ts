@@ -16,7 +16,7 @@ interface Skill {
   /** Chance of parrying each punch or kick, and of stepping away from a special. */
   readonly parry: number;
   readonly dodge: number;
-  /** Chance at each decision of using a special that is ready, and of a carry when it attacks. */
+  /** Chance at each decision of using a special that is ready, and then of choosing a good one; and of a carry when it attacks. */
   readonly special: number;
   readonly carry: number;
   /** Presses a second while being carried. */
@@ -85,7 +85,10 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
   }
   if (me.energy >= FULL_ENERGY && d < 4.2 && foe.state !== 'down' && rng() < skill.special) {
     press.push('special');
-    return { ...answer(), pick: specialOf(me.id, foe.id) ?? SPECIAL_IDS[Math.floor(rng() * SPECIAL_IDS.length)] };
+    if (specialOf(me.id, foe.id)) return answer();
+    // The Spartan's stab while half of their health is more than the black hole would take.
+    const good = foe.hp / 2 > FIGHTERS.blackhole.special ? 'spartan' : 'blackhole';
+    return { ...answer(), pick: rng() < skill.special ? good : SPECIAL_IDS[Math.floor(rng() * SPECIAL_IDS.length)] };
   }
   if (FIGHTERS[me.id].pulls && d > 3 && foe.state !== 'down' && rng() < skill.special * 0.4) {
     press.push('pull');

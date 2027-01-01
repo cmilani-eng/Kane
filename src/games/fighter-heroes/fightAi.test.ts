@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS, aiInput, createBrain, type Brain } from './fightAi';
-import { ELEMENT_IDS, FIGHTERS, FIGHTER_IDS, SPECIAL_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
+import { ELEMENT_IDS, FIGHTERS, FIGHTER_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
 
 const DT = 1 / 60;
 
@@ -108,14 +108,16 @@ describe('the computer', () => {
     }
   }, 30_000);
 
-  it('keeps the two ultras level', () => {
+  it.each([['copycat', 'blackhole'], ['copycat', 'mirror'], ['blackhole', 'mirror']] as const)('keeps the ultras %s and %s level', (one, other) => {
     let won = 0;
-    for (let seed = 1; seed <= 150; seed++) {
-      if (play('blackhole', 'mirror', computer('medium'), computer('medium'), seed * 97).won) won++;
-      if (!play('mirror', 'blackhole', computer('medium'), computer('medium'), seed * 97).won) won++;
+    for (const level of ['medium', 'hard'] as const) {
+      for (let seed = 1; seed <= 100; seed++) {
+        if (play(one, other, computer(level), computer(level), seed * 97).won) won++;
+        if (!play(other, one, computer(level), computer(level), seed * 97).won) won++;
+      }
     }
-    expect(won / 300).toBeGreaterThan(0.4);
-    expect(won / 300).toBeLessThan(0.6);
+    expect(won / 400).toBeGreaterThan(0.4);
+    expect(won / 400).toBeLessThan(0.6);
   }, 30_000);
 
   it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
@@ -161,6 +163,18 @@ describe('the computer', () => {
     expect(swaps('ghost')).toBe(0);
   });
 
+  it('as the Copycat takes the stab from a fighter with much health, and the black hole after', () => {
+    for (const [hp, special] of [[FIGHTERS.giant.health, 'spartan'], [60, 'blackhole']] as const) {
+      const m = createMatch('copycat', 'giant');
+      m.phase = 'fight';
+      m.fighters[0].energy = 100;
+      m.fighters[1].hp = hp;
+      m.fighters[1].x = m.fighters[0].x + 1.6;
+      m.fighters[1].z = m.fighters[0].z;
+      expect(aiInput(m, 0, 'hard', { ...createBrain(), wait: 0 }, DT, () => 0)).toMatchObject({ press: ['special'], pick: special });
+    }
+  });
+
   it('as the Copycat always says which special, and not always the same one', () => {
     const used = new Set<string>();
     for (let seed = 1; seed <= 12; seed++) {
@@ -174,7 +188,7 @@ describe('the computer', () => {
         }
       }
     }
-    expect(used.size).toBeGreaterThan(SPECIAL_IDS.length / 2);
+    expect(used.size).toBeGreaterThan(2);
   });
 
   it('makes matches that last between half a minute and five', () => {
