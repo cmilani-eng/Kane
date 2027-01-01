@@ -65,6 +65,7 @@ describe('a seat', () => {
   it('is taken, changed and left by its own player, in a room that exists', async () => {
     await assertSucceeds(write('cat', `${ROOM}/p/cat`, seat({ n: 'Cat', w: 'minigun' })));
     await assertSucceeds(write('cat', `${ROOM}/p/cat`, seat({ n: 'Cat', t: 1, w: 'rpg' })));
+    await assertSucceeds(write('cat', `${ROOM}/p/cat`, seat({ n: 'Cat', t: 1, w: 'rpg', s: 'katana' })));
     await assertSucceeds(as('cat').ref(`${ROOM}/p/cat`).remove());
     await assertFails(write('cat', `${ROOM}/p/ben`, seat()));
     await assertFails(write('cat', 'showdown/NQRS22/p/cat', seat()));
@@ -72,6 +73,7 @@ describe('a seat', () => {
 
   it.each([
     ['a weapon the game does not have', seat({ w: 'laser' })],
+    ['a side weapon the game does not have', seat({ s: 'spoon' })],
     ['a third team', seat({ t: 2 })],
     ['a long name', seat({ n: 'x'.repeat(21) })],
     ['something extra', seat({ admin: true })],

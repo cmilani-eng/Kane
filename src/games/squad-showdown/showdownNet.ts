@@ -31,7 +31,7 @@ import { signInAsGuest } from '../../firebase/auth';
 import { newLobbyCode } from '../../networking/lobbyStore';
 import { getMatchDatabase } from '../../networking/matchDatabase';
 import { currentUid, getPlayer } from '../../social/social';
-import { MAX_PLAYERS, pickTeam, readRoom, type MapId, type ModeId, type Room, type RoomPlayer, type WeaponId } from './showdownRules';
+import { MAX_PLAYERS, pickTeam, readRoom, type MapId, type ModeId, type Room, type RoomPlayer, type SideId, type WeaponId } from './showdownRules';
 
 export type JoinError = 'offline' | 'missing' | 'full';
 
@@ -90,6 +90,7 @@ export async function joinRoom(
   code: string,
   w: WeaponId,
   events: RoomEvents,
+  s: SideId = 'grenade',
 ): Promise<RoomSession | JoinError> {
   const base = roomRef(code);
   if (!base) return 'offline';
@@ -106,7 +107,7 @@ export async function joinRoom(
   const state = child(base, `s/${uid}`);
   const shots = child(base, 'shots');
   const host = room.host === uid;
-  await set(mine, { n, w, t: seated?.t ?? pickTeam(room.mode, Object.values(room.p).map((seat) => seat.t)) });
+  await set(mine, { n, w, s, t: seated?.t ?? pickTeam(room.mode, Object.values(room.p).map((seat) => seat.t)) });
   if (!host) for (const node of [mine, state]) void onDisconnect(node).remove().catch(quiet);
 
   const tell = (): void => events.room(readRoom(meta, players));

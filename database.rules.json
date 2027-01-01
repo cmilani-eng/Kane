@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "db654ed395964f8f": {
+      "2252b44803824c23": {
         ".read": true
       }
     },
@@ -265,6 +265,9 @@
             },
             "w": {
               ".validate": "newData.isString() && newData.val().matches(/^(sword|sniper|slingshot|rpg|minigun)$/)"
+            },
+            "s": {
+              ".validate": "newData.isString() && newData.val().matches(/^(grenade|smoke|katana)$/)"
             },
             "$other": {
               ".validate": false

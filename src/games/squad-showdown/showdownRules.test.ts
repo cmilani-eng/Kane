@@ -4,6 +4,11 @@ import {
   MODE_IDS,
   MAPS,
   MAP_IDS,
+  SIDES,
+  SIDE_IDS,
+  SMOKE_SIZE,
+  SMOKE_TIME,
+  sees,
   SLIDE_SPEED,
   SLIDE_TIME,
   SPEED,
@@ -193,7 +198,7 @@ describe('a match', () => {
 describe('teams', () => {
   it.each(MODE_IDS)('%s: practice fills both teams with bots', (mode) => {
     const seats = practiceSeats(mode, 'rpg', Math.random);
-    expect(seats[0]).toEqual({ id: 'me', team: 0, weapon: 'rpg' });
+    expect(seats[0]).toEqual({ id: 'me', team: 0, weapon: 'rpg', side: 'grenade' });
     expect(teamsFit(mode, seats.map((seat) => seat.team))).toBe(true);
     expect(seats).toHaveLength(teamSizes(mode)[0] + teamSizes(mode)[1]);
   });
@@ -230,6 +235,66 @@ describe('practice bots', () => {
       stepWorld(world, TICK, inputs, all(world), random);
     }
     expect(winnerOf(world)).not.toBeNull();
+  });
+});
+
+describe('the three side weapons', () => {
+  /** Blue throws at red, 300 away along the bottom of the arena, where no wall is. */
+  const thrower = (side: (typeof SIDE_IDS)[number]): [World, Fighter, Fighter] => {
+    const world = createWorld([{ id: 'a', team: 0, weapon: 'sword', side }, { id: 'b', team: 1, weapon: 'sword' }]);
+    const [a, b] = world.fighters as [Fighter, Fighter];
+    Object.assign(a, { x: 200, y: 900, safe: 0 });
+    Object.assign(b, { x: 500, y: 900, safe: 0 });
+    return [world, a, b];
+  };
+  const toss = (id: string): Input => (id === 'a' ? { ...still, toss: true } : still);
+
+  it.each(SIDE_IDS)('a fighter carries so many of the %s, and gets them back with a new life', (side) => {
+    const [world, a] = thrower(side);
+    let thrown = 0;
+    for (let step = 0; step < 20 / TICK; step++) {
+      thrown += stepWorld(world, TICK, new Map([['a', { ...still, aim: -Math.PI / 2, toss: true }]]), new Set(['a']), () => 0.5).filter((e) => e.kind === 'fire').length;
+    }
+    expect(thrown).toBe(SIDES[side].count);
+    expect(a.sides).toBe(0);
+    Object.assign(a, { hp: 0, respawn: 0.01 });
+    stepWorld(world, TICK, new Map(), all(world), () => 0.5);
+    expect(a.sides).toBe(SIDES[side].count);
+  });
+
+  it('a grenade bursts where it stops and hurts whoever is near, a katana only whom it hits', () => {
+    const [world, a, b] = thrower('grenade');
+    // It lands short of red, who is hurt all the same; blue is far enough from its own grenade.
+    Object.assign(b, { x: 200 + SIDES.grenade.range + 80 });
+    stepWorld(world, TICK, new Map([['a', toss('a')]]), all(world), () => 0.5);
+    run(world, 1.5, () => still, () => false);
+    expect(b.hp).toBe(100 - SIDES.grenade.damage);
+    expect(a.hp).toBe(100);
+
+    const [blades, , target] = thrower('katana');
+    stepWorld(blades, TICK, new Map([['a', toss('a')]]), all(blades), () => 0.5);
+    run(blades, 1, () => still, () => false);
+    expect(target.hp).toBe(100 - SIDES.katana.damage);
+  });
+
+  it('a smoke bomb hurts nobody and leaves a cloud that nobody sees through, for a while', () => {
+    const [world, a, b] = thrower('smoke');
+    Object.assign(b, { x: 900 });
+    stepWorld(world, TICK, new Map([['a', toss('a')]]), all(world), () => 0.5);
+    expect(sees(world, a.x, a.y, b.x, b.y)).toBe(true);
+    run(world, 1.5, () => still, () => world.smokes.length > 0);
+    expect(world.smokes).toHaveLength(1);
+    expect(world.smokes[0]!.x).toBeCloseTo(200 + SIDES.smoke.range, -1);
+    expect(b.hp).toBe(100);
+    expect(sees(world, a.x, a.y, b.x, b.y)).toBe(false);
+    // Round the side of it, the view is clear.
+    expect(sees(world, a.x, a.y - SMOKE_SIZE * 1.3, b.x, b.y - SMOKE_SIZE * 1.3)).toBe(true);
+    // A bot does not shoot into it.
+    const shooter = Object.assign(world.fighters[1]!, { x: 700 });
+    expect(botInput({ ...world, fighters: [a, { ...shooter, weapon: 'sniper' }] }, { ...shooter, weapon: 'sniper' }, createBot(() => 0.5), TICK, () => 0.5).fire).toBe(false);
+    run(world, SMOKE_TIME + 0.1, () => still, () => world.smokes.length === 0);
+    expect(world.smokes).toHaveLength(0);
+    expect(sees(world, a.x, a.y, b.x, b.y)).toBe(true);
   });
 });
 
@@ -390,23 +455,27 @@ describe('what is sent between browsers', () => {
     expect(unpackState('120,500,-157,93,2,3')).toMatchObject({ x: 120, z: 0 });
     const fire = { by: 'a', weapon: 'rpg', x: 120, y: 500, a: -1.57 } as const;
     expect(unpackFire('a', packFire(fire))).toEqual(fire);
+    // What is thrown goes the same way, numbered after the weapons.
+    for (const weapon of SIDE_IDS) expect(unpackFire('a', packFire({ ...fire, weapon }))).toEqual({ ...fire, weapon });
+    expect(packFire({ ...fire, weapon: 'katana' })).toBe('7,120,500,-157');
   });
 
   it.each([null, 7, '', '1,2,3', '9999,0,0,100,0,1', '10,10,0,-5,0,1', '1,2,3,4,5,x', '1.5,2,3,4,5,6'])('a place of %j is refused', (text) => {
     expect(unpackState(text)).toBeNull();
   });
 
-  it.each([null, '7,10,10,0', '1,9999,10,0', '1,10,10', 'rpg,1,1,1'])('a shot of %j is refused', (text) => {
+  it.each([null, '8,10,10,0', '1,9999,10,0', '1,10,10', 'rpg,1,1,1'])('a shot of %j is refused', (text) => {
     expect(unpackFire('a', text)).toBeNull();
   });
 
   it('a room is read with only the seats that make sense', () => {
     const meta = { host: 'a', mode: '2v1', state: 'play', round: 2 };
-    expect(readRoom(meta, { a: { n: 'Ann', t: 0, w: 'sword' }, b: { n: 5, t: 1, w: 'rpg' }, c: { n: 'x', t: 2, w: 'rpg' }, d: { n: 'x', t: 0, w: 'laser' } })).toEqual({
+    expect(readRoom(meta, { a: { n: 'Ann', t: 0, w: 'sword', s: 'katana' }, b: { n: 5, t: 1, w: 'rpg', s: 'spoon' }, c: { n: 'x', t: 2, w: 'rpg' }, d: { n: 'x', t: 0, w: 'laser' } })).toEqual({
       ...meta,
       // A room from before there were maps, or with a map nobody knows, is on the arena.
       map: 'arena',
-      p: { a: { n: 'Ann', t: 0, w: 'sword' }, b: { n: '', t: 1, w: 'rpg' } },
+      // A seat with nothing to throw, or with something nobody knows, throws grenades.
+      p: { a: { n: 'Ann', t: 0, w: 'sword', s: 'katana' }, b: { n: '', t: 1, w: 'rpg', s: 'grenade' } },
     });
     expect(readRoom({ ...meta, map: 'castle' }, {})?.map).toBe('castle');
     expect(readRoom({ ...meta, map: 'moon' }, {})?.map).toBe('arena');

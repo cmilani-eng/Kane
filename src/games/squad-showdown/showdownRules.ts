@@ -1,5 +1,5 @@
 /**
- * Squad Showdown — the rules of the team shooter: the five weapons, the team sizes, the five maps, and
+ * Squad Showdown — the rules of the team shooter: the five weapons, the three to throw, the team sizes, the five maps, and
  * one step of a match. The fight is decided flat on the floor (x across, y down, angles turning
  * from x towards y), with a height only for jumping; showdownWorld3d.ts shows it in first person.
  * No Phaser and no network in here.
@@ -47,6 +47,26 @@ export const WEAPONS: Record<WeaponId, Weapon> = {
   // A wall of bullets up close; they scatter, fall short, and the gun is the heaviest of all.
   minigun: { damage: 8, cooldown: 0.07, speed: 900, range: 560, spread: 0.13, blast: 0, bounces: 0, move: 0.65 },
 };
+
+/** Thrown with the other hand, a few for each life: each player picks one to go with their weapon. */
+export const SIDE_IDS = ['grenade', 'smoke', 'katana'] as const;
+export type SideId = (typeof SIDE_IDS)[number];
+/** Anything that is fired or thrown. */
+export type ArmId = WeaponId | SideId;
+export const SIDES: Record<SideId, Weapon & { /** How many a fighter carries. */ readonly count: number }> = {
+  // Bounces off one wall and bursts where it stops, its thrower not spared.
+  grenade: { damage: 60, cooldown: 0.7, speed: 560, range: 430, spread: 0, blast: 125, bounces: 1, move: 1, count: 3 },
+  // Hurts nobody: where it lands, a cloud nobody sees through.
+  smoke: { damage: 0, cooldown: 0.7, speed: 520, range: 360, spread: 0, blast: 0, bounces: 1, move: 1, count: 5 },
+  // A blade thrown straight and fast: less than a sword's swing, from a distance.
+  katana: { damage: 35, cooldown: 0.35, speed: 1000, range: 520, spread: 0, blast: 0, bounces: 0, move: 1, count: 10 },
+};
+const ARMS: Record<ArmId, Weapon> = { ...WEAPONS, ...SIDES };
+/** The numbers they go by between browsers: weapons first, as they always were. */
+const ARM_IDS: readonly ArmId[] = [...WEAPON_IDS, ...SIDE_IDS];
+/** How long a cloud of smoke hangs, and how far it reaches. */
+export const SMOKE_TIME = 8;
+export const SMOKE_SIZE = 150;
 
 /** Team sizes: this player's side first when practising, the host's side first with friends. */
 export const MODE_IDS = ['1v1', '2v2', '3v3', '5v5', '2v1', '5v3', '3v1', '5v1'] as const;
@@ -132,6 +152,10 @@ export interface Fighter {
   readonly id: string;
   readonly team: Team;
   readonly weapon: WeaponId;
+  /** What it throws, how many it has left, and the seconds until it may throw again. */
+  readonly side: SideId;
+  sides: number;
+  toss: number;
   /** Where it starts, and where a player comes back to. */
   readonly home: { readonly x: number; readonly y: number };
   /** A practice bot, which comes back somewhere new each time. */
@@ -163,7 +187,7 @@ export interface Fighter {
 /** A pull of the trigger, as it is sent to the other browsers: who, with what, from where, which way. */
 export interface Fire {
   readonly by: string;
-  readonly weapon: WeaponId;
+  readonly weapon: ArmId;
   readonly x: number;
   readonly y: number;
   readonly a: number;
@@ -172,7 +196,7 @@ export interface Fire {
 export interface Shot {
   readonly by: string;
   readonly team: Team;
-  readonly weapon: WeaponId;
+  readonly weapon: ArmId;
   x: number;
   y: number;
   vx: number;
@@ -184,6 +208,8 @@ export interface Shot {
 
 export interface World {
   readonly map: MapId;
+  /** The clouds of smoke hanging in it, and the seconds each has left. */
+  smokes: { x: number; y: number; left: number }[];
   fighters: Fighter[];
   shots: Shot[];
 }
@@ -194,6 +220,8 @@ export interface Input {
   y: number;
   aim: number;
   fire: boolean;
+  /** Pressed to throw the side weapon. */
+  toss?: boolean;
   /** Held to run, pressed to jump, pressed to slide. */
   sprint?: boolean;
   jump?: boolean;
@@ -204,12 +232,15 @@ export type ShowdownEvent =
   | { kind: 'fire'; fire: Fire }
   | { kind: 'hit'; x: number; y: number }
   | { kind: 'boom'; x: number; y: number; r: number }
+  | { kind: 'smoke'; x: number; y: number }
   | { kind: 'out'; id: string };
 
 export interface Seat {
   id: string;
   team: Team;
   weapon: WeaponId;
+  /** A grenade, unless another was picked. */
+  side?: SideId;
   bot?: boolean;
 }
 
@@ -221,21 +252,21 @@ export function createWorld(seats: readonly Seat[], map: MapId = 'arena'): World
   here = MAPS[map];
   const size = [0, 1].map((team) => seats.filter((seat) => seat.team === team).length);
   const placed = [0, 0];
-  const fighters = seats.map(({ id, team, weapon, bot = false }): Fighter => {
+  const fighters = seats.map(({ id, team, weapon, side = 'grenade', bot = false }): Fighter => {
     const home = { x: team === 0 ? 90 : ARENA.w - 90, y: (ARENA.h * ++placed[team]!) / (size[team]! + 1) };
     const maxHp = Math.round(HEALTH * Math.max(1, size[1 - team]! / size[team]!));
     const aim = team === 0 ? 0 : Math.PI;
-    return { id, team, weapon, home, bot, maxHp, ...home, ...GROUNDED, aim, hp: maxHp, deaths: 0, cooldown: 0, respawn: 0, safe: SAFE_TIME, gone: false };
+    return { id, team, weapon, side, sides: SIDES[side].count, toss: 0, home, bot, maxHp, ...home, ...GROUNDED, aim, hp: maxHp, deaths: 0, cooldown: 0, respawn: 0, safe: SAFE_TIME, gone: false };
   });
-  return { map, fighters, shots: [] };
+  return { map, smokes: [], fighters, shots: [] };
 }
 
 /** This player and, only in practice, bots to fill the mode. Bots get any weapon. */
-export function practiceSeats(mode: ModeId, weapon: WeaponId, random: () => number): Seat[] {
+export function practiceSeats(mode: ModeId, weapon: WeaponId, random: () => number, side: SideId = 'grenade'): Seat[] {
   const [mine, theirs] = teamSizes(mode);
   const any = (): WeaponId => WEAPON_IDS[Math.floor(random() * WEAPON_IDS.length)]!;
   return [
-    { id: 'me', team: 0, weapon },
+    { id: 'me', team: 0, weapon, side },
     ...Array.from({ length: mine - 1 }, (_, i): Seat => ({ id: `ally${i}`, team: 0, weapon: any(), bot: true })),
     ...Array.from({ length: theirs }, (_, i): Seat => ({ id: `foe${i}`, team: 1, weapon: any(), bot: true })),
   ];
@@ -305,6 +336,20 @@ export function clearLine(ax: number, ay: number, bx: number, by: number, pad = 
   return true;
 }
 
+/** Whether one point can be seen from another: no wall between them, and no smoke. */
+export function sees(world: World, ax: number, ay: number, bx: number, by: number): boolean {
+  const [dx, dy] = [bx - ax, by - ay];
+  const long = dx * dx + dy * dy || 1;
+  return (
+    clearLine(ax, ay, bx, by) &&
+    !world.smokes.some((smoke) => {
+      // The nearest the line comes to the middle of the cloud.
+      const along = Math.min(1, Math.max(0, ((smoke.x - ax) * dx + (smoke.y - ay) * dy) / long));
+      return Math.hypot(ax + dx * along - smoke.x, ay + dy * along - smoke.y) < SMOKE_SIZE * 0.8;
+    })
+  );
+}
+
 /** How close an enemy may be to a fighter's home before it is no place to come back to: anywhere, and in sight of it. */
 const HOME_ROOM = 450;
 const HOME_SIGHT = 900;
@@ -350,7 +395,7 @@ function hurt(fighter: Fighter, damage: number, owned: ReadonlySet<string>, even
 
 /** An explosion spares the shooter's team mates, not the shooter. */
 function explode(world: World, shot: Shot, owned: ReadonlySet<string>, events: ShowdownEvent[]): void {
-  const { blast, damage } = WEAPONS[shot.weapon];
+  const { blast, damage } = ARMS[shot.weapon];
   events.push({ kind: 'boom', x: shot.x, y: shot.y, r: blast });
   for (const fighter of world.fighters) {
     if (fighter.team === shot.team && fighter.id !== shot.by) continue;
@@ -362,7 +407,7 @@ function explode(world: World, shot: Shot, owned: ReadonlySet<string>, events: S
 export function applyFire(world: World, fire: Fire, owned: ReadonlySet<string>, events: ShowdownEvent[]): void {
   const shooter = world.fighters.find((fighter) => fighter.id === fire.by);
   if (!shooter) return;
-  const weapon = WEAPONS[fire.weapon];
+  const weapon = ARMS[fire.weapon];
   if (weapon.speed > 0) {
     const shot = { by: fire.by, team: shooter.team, weapon: fire.weapon, x: fire.x, y: fire.y, left: weapon.range, bounces: weapon.bounces };
     world.shots.push({ ...shot, vx: Math.cos(fire.a) * weapon.speed, vy: Math.sin(fire.a) * weapon.speed });
@@ -425,7 +470,7 @@ function walk(fighter: Fighter, input: Input, dt: number): boolean {
 }
 
 function fly(world: World, shot: Shot, dt: number, owned: ReadonlySet<string>, events: ShowdownEvent[]): boolean {
-  const weapon = WEAPONS[shot.weapon];
+  const weapon = ARMS[shot.weapon];
   const nx = shot.x + shot.vx * dt;
   const ny = shot.y + shot.vy * dt;
   if (inWall(nx, ny, SHOT_SIZE)) {
@@ -469,7 +514,7 @@ export function stepWorld(
       if (fighter.respawn <= 0) {
         // A player comes back at home, unless that would be straight into an enemy's gun.
         const spot = fighter.bot || homeWatched(world, fighter) ? freshSpot(world, fighter, random) : fighter.home;
-        Object.assign(fighter, spot, GROUNDED, { hp: fighter.maxHp, safe: SAFE_TIME, cooldown: 0 });
+        Object.assign(fighter, spot, GROUNDED, { hp: fighter.maxHp, safe: SAFE_TIME, cooldown: 0, toss: 0, sides: SIDES[fighter.side].count });
       }
       continue;
     }
@@ -483,19 +528,33 @@ export function stepWorld(
       continue;
     }
     fighter.aim = input.aim;
-    if (!input.fire || fighter.cooldown > 0) continue;
-    const weapon = WEAPONS[fighter.weapon];
-    fighter.cooldown = weapon.cooldown;
-    const a = input.aim + (random() * 2 - 1) * weapon.spread;
-    // Rounded as it is sent, so the shot flies the same here as in every other browser.
-    const fire: Fire = { by: fighter.id, weapon: fighter.weapon, x: Math.round(fighter.x), y: Math.round(fighter.y), a: Math.round(a * 100) / 100 };
-    events.push({ kind: 'fire', fire });
-    applyFire(world, fire, owned, events);
+    fighter.toss = Math.max(0, fighter.toss - dt);
+    /** Fires or throws, and gives the wait until the next. */
+    const shoot = (arm: ArmId): number => {
+      const a = input.aim + (random() * 2 - 1) * ARMS[arm].spread;
+      // Rounded as it is sent, so the shot flies the same here as in every other browser.
+      const fire: Fire = { by: fighter.id, weapon: arm, x: Math.round(fighter.x), y: Math.round(fighter.y), a: Math.round(a * 100) / 100 };
+      events.push({ kind: 'fire', fire });
+      applyFire(world, fire, owned, events);
+      return ARMS[arm].cooldown;
+    };
+    if (input.toss && fighter.toss <= 0 && fighter.sides > 0) {
+      fighter.sides -= 1;
+      fighter.toss = shoot(fighter.side);
+    }
+    if (input.fire && fighter.cooldown <= 0) fighter.cooldown = shoot(fighter.weapon);
   }
+  world.smokes = world.smokes.filter((smoke) => (smoke.left -= dt) > 0);
   world.shots = world.shots.filter((shot) => {
     const flying = fly(world, shot, dt, owned, events);
-    if (!flying && WEAPONS[shot.weapon].blast > 0) explode(world, shot, owned, events);
-    return flying;
+    if (flying) return true;
+    if (ARMS[shot.weapon].blast > 0) explode(world, shot, owned, events);
+    if (shot.weapon === 'smoke') {
+      // Every browser flies the bomb itself, so every browser has the cloud in the same place.
+      world.smokes.push({ x: shot.x, y: shot.y, left: SMOKE_TIME });
+      events.push({ kind: 'smoke', x: shot.x, y: shot.y });
+    }
+    return false;
   });
   return events;
 }
@@ -527,7 +586,8 @@ export function botInput(world: World, me: Fighter, bot: Bot, dt: number, random
   if (!foe) return { x: 0, y: 0, aim: me.aim, fire: false };
   const weapon = WEAPONS[me.weapon];
   const far = Math.max(1, Math.hypot(foe.x - me.x, foe.y - me.y));
-  const shoots = far < (weapon.speed > 0 ? weapon.range * 0.75 : weapon.range) && clearLine(me.x, me.y, foe.x, foe.y, SHOT_SIZE);
+  // A bot does not shoot at what it cannot see through smoke.
+  const shoots = far < (weapon.speed > 0 ? weapon.range * 0.75 : weapon.range) && clearLine(me.x, me.y, foe.x, foe.y, SHOT_SIZE) && sees(world, me.x, me.y, foe.x, foe.y);
   if (random() < dt * 0.4) bot.side = bot.side === 1 ? -1 : 1;
   let to: { x: number; y: number } = foe;
   if (shoots || clearLine(me.x, me.y, foe.x, foe.y, BODY)) {
@@ -584,21 +644,22 @@ export function unpackState(text: unknown): FighterState | null {
 }
 
 export const packFire = (fire: Fire): string =>
-  [WEAPON_IDS.indexOf(fire.weapon), fire.x, fire.y, Math.round(fire.a * 100)].join(',');
+  [ARM_IDS.indexOf(fire.weapon), fire.x, fire.y, Math.round(fire.a * 100)].join(',');
 
 export function unpackFire(by: string, text: unknown): Fire | null {
   if (typeof text !== 'string' || !/^\d(,-?\d+){3}$/.test(text)) return null;
   const [w, x, y, a] = text.split(',').map(Number) as [number, number, number, number];
-  const weapon = WEAPON_IDS[w];
+  const weapon = ARM_IDS[w];
   if (!weapon || x < 0 || x > ARENA.w || y < 0 || y > ARENA.h) return null;
   return { by, weapon, x, y, a: a / 100 };
 }
 
-/** A seat in a room: the name to show, the team and the weapon. */
+/** A seat in a room: the name to show, the team, the weapon, and what to throw (a grenade, for a seat from before there was a choice). */
 export interface RoomPlayer {
   n: string;
   t: Team;
   w: WeaponId;
+  s: SideId;
 }
 /** A room of friends, as the database holds it under `showdown/<code>`. */
 export interface Room {
@@ -618,8 +679,9 @@ export function readRoom(meta: unknown, players: unknown): Room | null {
   if (typeof host !== 'string' || !MODE_IDS.includes(mode as ModeId) || typeof round !== 'number') return null;
   const p: Record<string, RoomPlayer> = {};
   for (const [uid, seat] of Object.entries((players ?? {}) as Record<string, Record<string, unknown> | null>)) {
-    const { n, t, w } = seat ?? {};
-    if ((t === 0 || t === 1) && WEAPON_IDS.includes(w as WeaponId)) p[uid] = { n: typeof n === 'string' ? n : '', t, w: w as WeaponId };
+    const { n, t, w, s } = seat ?? {};
+    if (!(t === 0 || t === 1) || !WEAPON_IDS.includes(w as WeaponId)) continue;
+    p[uid] = { n: typeof n === 'string' ? n : '', t, w: w as WeaponId, s: SIDE_IDS.includes(s as SideId) ? (s as SideId) : 'grenade' };
   }
   return { host, mode: mode as ModeId, map: MAP_IDS.includes(map as MapId) ? (map as MapId) : 'arena', state: state === 'play' ? 'play' : 'lobby', round, p };
 }

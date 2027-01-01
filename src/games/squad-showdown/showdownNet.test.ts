@@ -29,9 +29,9 @@ it('seats a player under their profile name, and without a name when there is no
     return vi.mocked(set).mock.lastCall;
   };
   vi.mocked(getPlayer).mockResolvedValueOnce({ name: 'Ben', avatar: '', code: '', at: 0 });
-  expect(await seatedAs()).toEqual(['showdown/ABC234/p/ben', { n: 'Ben', t: 1, w: 'sniper' }]);
+  expect(await seatedAs()).toEqual(['showdown/ABC234/p/ben', { n: 'Ben', t: 1, w: 'sniper', s: 'grenade' }]);
   vi.mocked(getPlayer).mockResolvedValueOnce(null);
-  expect(await seatedAs()).toEqual(['showdown/ABC234/p/ben', { n: '', t: 1, w: 'sniper' }]);
+  expect(await seatedAs()).toEqual(['showdown/ABC234/p/ben', { n: '', t: 1, w: 'sniper', s: 'grenade' }]);
   vi.mocked(getPlayer).mockRejectedValueOnce(new Error('disconnect'));
-  expect(await seatedAs()).toEqual(['showdown/ABC234/p/ben', { n: '', t: 1, w: 'sniper' }]);
+  expect(await seatedAs()).toEqual(['showdown/ABC234/p/ben', { n: '', t: 1, w: 'sniper', s: 'grenade' }]);
 });

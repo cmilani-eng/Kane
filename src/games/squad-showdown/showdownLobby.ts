@@ -19,7 +19,7 @@ import {
 import { getFaces } from '../../social/faces';
 import { cleanName, sendInvite } from '../../social/social';
 import type { RoomSession } from './showdownNet';
-import { MAP_IDS, MODE_IDS, WEAPON_IDS, teamSizes, teamsFit, type MapId, type Room, type Team, type WeaponId } from './showdownRules';
+import { MAP_IDS, MODE_IDS, SIDES, SIDE_IDS, WEAPON_IDS, teamSizes, teamsFit, type MapId, type Room, type SideId, type Team, type WeaponId } from './showdownRules';
 
 export const GAME_ID = 'squad-showdown';
 export const WEAPON_ICONS: Record<WeaponId, string> = { sword: '⚔️', sniper: '🎯', slingshot: '🪨', rpg: '🚀', minigun: '💥' };
@@ -30,6 +30,10 @@ export const WEAPON_NAMES: Record<WeaponId, MessageKey> = {
   rpg: 'showdown.weapon.rpg',
   minigun: 'showdown.weapon.minigun',
 };
+export const SIDE_ICONS: Record<SideId, string> = { grenade: '💣', smoke: '💨', katana: '🗡️' };
+export const SIDE_NAMES: Record<SideId, MessageKey> = { grenade: 'showdown.side.grenade', smoke: 'showdown.side.smoke', katana: 'showdown.side.katana' };
+/** A side weapon as a key shows it: its picture, its name, and how many there are of it. */
+export const sideLabel = (side: SideId, gap = ' '): string => `${SIDE_ICONS[side]}${gap}${t(SIDE_NAMES[side])} ×${SIDES[side].count}`;
 export const MAP_ICONS: Record<MapId, string> = { arena: '🏟️', backrooms: '🚪', ship: '🚢', skyscraper: '🏙️', castle: '🏰' };
 export const MAP_NAMES: Record<MapId, MessageKey> = {
   arena: 'showdown.map.arena',
@@ -154,6 +158,8 @@ export function openLobby(session: RoomSession, onLeave: () => void): Lobby {
           pick(`${WEAPON_ICONS[w]} ${t(WEAPON_NAMES[w])}`, w === me.w, true, () => session.setMe({ ...me, w })),
         ),
       ),
+      el('h3', SHEET_HEADING, t('showdown.side')),
+      row(...SIDE_IDS.map((s) => pick(sideLabel(s), s === me.s, true, () => session.setMe({ ...me, s })))),
       el('div', 'h-4'),
       row(...teams),
       row(

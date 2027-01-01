@@ -99,9 +99,9 @@ your own (and for local testing). Those values are visible in the bundle.
 Squad Showdown (`src/games/squad-showdown/`) is not played over the connection above. Up to ten friends share a room at `showdown/<code>` in the Realtime Database (`showdownNet.ts`), and everything goes through the database:
 
 - `meta` is the host's: team sizes (`1v1` to `5v5`, and the uneven ones), the map (`arena`, `backrooms`, `ship`, `skyscraper` or `castle`; a room without one is on the arena), `lobby` or `play`, and the match count. The host starts a match only when both teams hold exactly the players the mode names; there are no bots outside practice.
-- `p/<uid>` is each player's seat: name, team, weapon.
+- `p/<uid>` is each player's seat: name, team, weapon, and the side weapon to throw (a grenade when there is none).
 - `s/<uid>` is each player's own fighter, written ten times a second: place, facing, health, times knocked out, and how high it has jumped.
-- `shots/<id>` is one pull of a trigger, written once. Every browser flies the shot itself.
+- `shots/<id>` is one pull of a trigger or one throw of a side weapon, written once. Every browser flies the shot itself.
 
 No browser is in charge. Each one moves and hurts only its own fighter, so a hit is decided by the player who was hit, and a team's score is the other team's knock-outs added up. A player who leaves is taken out of the match, and a team with nobody left loses.
 

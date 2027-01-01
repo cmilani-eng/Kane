@@ -13,18 +13,21 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ARENA, MAPS, WEAPONS, clearLine, type Fighter, type MapId, type Rect, type WeaponId, type World } from './showdownRules';
+import { ARENA, MAPS, SIDES, SMOKE_SIZE, SMOKE_TIME, WEAPONS, clearLine, type ArmId, type Fighter, type MapId, type Rect, type WeaponId, type World } from './showdownRules';
 
 export const TEAM_COLORS = [0x5aa9ff, 0xff6b76] as const;
 /** The same two colours as paint on armour: deeper, and not shiny. */
 const ARMOUR = [0x2c5c9c, 0xa5323a] as const;
 /** How a shot looks in the air: length, thickness, colour. */
-const SHOTS: Record<WeaponId, readonly [number, number, number]> = {
+const SHOTS: Record<ArmId, readonly [number, number, number]> = {
   sword: [0, 0, 0],
   sniper: [46, 1.6, 0xffe9a8],
   slingshot: [4, 4, 0x9a9fa5],
   rpg: [16, 5, 0xff9f43],
   minigun: [18, 1.2, 0xffd98a],
+  grenade: [5, 5, 0x3d4a32],
+  smoke: [5, 5, 0xaab0b5],
+  katana: [30, 1.3, 0xe4eaf0],
 };
 /** How far along each gun its muzzle is, for the flash. 0: nothing flashes. */
 const MUZZLE: Record<WeaponId, number> = { sword: 0, sniper: 48, slingshot: 0, rpg: 38, minigun: 34 };
@@ -1060,6 +1063,9 @@ export class ShowdownWorld3d {
       mesh.scale.set(length, thick, thick);
       mesh.position.set(shot.x, CHEST, shot.y);
       mesh.rotation.y = -Math.atan2(shot.vy, shot.vx);
+      // What is thrown goes up and comes down; a blade turns over and over as it flies.
+      if (shot.weapon === 'grenade' || shot.weapon === 'smoke') mesh.position.y += Math.sin((Math.PI * shot.left) / SIDES[shot.weapon].range) * 45;
+      if (shot.weapon === 'katana') mesh.rotation.y += shot.left * 0.09;
       if (shot.weapon !== 'rpg') continue;
       // A rocket burns at its tail and leaves smoke along the way it came, as far back as it has flown.
       const flown = WEAPONS.rpg.range - shot.left;
@@ -1068,6 +1074,18 @@ export class ShowdownWorld3d {
       this.puff(puffs++, shot.x + bx * 12, CHEST, shot.y + by * 12, 9, 0xffb04a, 1, true);
       for (let i = 1; i <= 7 && i * 24 < flown - (shot.by === me.id ? 110 : 0); i++) {
         this.puff(puffs++, shot.x + bx * i * 24, CHEST + i * 1.5, shot.y + by * i * 24, 6 + i * 2.6, 0x8e8a85, 0.5 * (1 - i / 8), false, i);
+      }
+    }
+
+    // A cloud of smoke: it billows out in its first moments, churns slowly, and thins at the end.
+    for (const smoke of world.smokes) {
+      const random = dice(Math.floor(Math.abs(smoke.x * 31 + smoke.y * 17)) + 3);
+      const age = SMOKE_TIME - smoke.left;
+      const out = Math.min(1, age * 2.5);
+      const thick = Math.min(1, smoke.left / 1.5);
+      for (let i = 0; i < 26; i++) {
+        const [turn, away, high] = [random() * Math.PI * 2 + age * 0.05, Math.sqrt(random()) * SMOKE_SIZE * 0.85 * out, 15 + random() * 150];
+        this.puff(puffs++, smoke.x + Math.cos(turn) * away, high * out, smoke.y + Math.sin(turn) * away, (95 + random() * 60) * out, 0xc2c6c9, thick, false, i + age * 0.1);
       }
     }
 
