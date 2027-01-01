@@ -17,6 +17,26 @@ describe('movieLayout', () => {
     for (const key of TRANSPORT_KEYS) expect(layout.transport[key].w).toBeGreaterThan(40);
   });
 
+  it('offers no tabs or cells for a movie that is only being watched, and gives the stage their room', () => {
+    for (const [w, h] of [
+      [1280, 860],
+      [390, 844],
+      [844, 390],
+    ] as const) {
+      const watch = movieLayout(w, h, 0);
+      expect(watch.tabs).toEqual([]);
+      expect(watch.cells).toEqual([]);
+      // Never taller than the scenery is painted for, or a 3D movie shows bare bands.
+      expect(watch.stage.h).toBeLessThanOrEqual(watch.stage.w * 1.2 + 1);
+      expect(watch.stage.y + watch.stage.h).toBeLessThanOrEqual(h);
+      expect(watch.transport.play.y).toBeGreaterThanOrEqual(watch.timeline.y + watch.timeline.h);
+      for (const key of ['play', 'rewind', 'finish'] as const) {
+        expect(watch.transport[key].y + watch.transport[key].h).toBeLessThanOrEqual(h);
+      }
+    }
+    expect(movieLayout(1280, 860, 0).stage.h).toBeGreaterThan(movieLayout(1280, 860, 8).stage.h);
+  });
+
   it('never runs a row past the edge of the screen', () => {
     for (const [w, h] of [
       [360, 640],

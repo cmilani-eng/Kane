@@ -76,6 +76,8 @@ export interface HudState {
   /** A character is selected, so Turn has someone to turn. */
   readonly canTurn: boolean;
   readonly erasing: boolean;
+  /** The movie is only being watched: nothing that changes it is on the dock. */
+  readonly watching: boolean;
 }
 
 export interface HudHandlers {
@@ -108,6 +110,9 @@ const TAB_OFF: FaceLook = { ...TAB_ON, fill: 'rgba(255,255,255,0.1)' };
 const TAB_HOVER: FaceLook = { ...TAB_ON, fill: 'rgba(255,255,255,0.18)' };
 
 const dpr = (): number => Math.min(window.devicePixelRatio || 1, 2);
+
+/** The keys left while a movie is only being watched; Finish reads Back there. */
+const WATCH_KEYS: readonly TransportKey[] = ['play', 'rewind', 'finish'];
 
 /** A transport key thinner than this stacks its picture over its word. */
 const STACKED_KEY_W = 76;
@@ -182,8 +187,8 @@ export class MovieHud {
     }
   }
 
-  layoutFor(width: number, height: number, tab: DockTab, mode: MovieMode): MovieLayout {
-    return movieLayout(width, height, MovieHud.cellsFor(tab, mode).length);
+  layoutFor(width: number, height: number, tab: DockTab, mode: MovieMode, watching: boolean): MovieLayout {
+    return movieLayout(width, height, watching ? 0 : MovieHud.cellsFor(tab, mode).length);
   }
 
   private text(size: number, color: string, weight = '800'): Phaser.GameObjects.Text {
@@ -277,8 +282,9 @@ export class MovieHud {
     this.trackGfx = this.scene.add.graphics().setDepth(DEPTH);
     this.objects.push(this.trackGfx);
 
-    DOCK_TABS.forEach((tab, i) => {
-      const key = this.key(layout.tabs[i]!, () => this.handlers.onTab(tab), layout.narrow ? 10 : 11);
+    layout.tabs.forEach((box, i) => {
+      const tab = DOCK_TABS[i]!;
+      const key = this.key(box, () => this.handlers.onTab(tab), layout.narrow ? 10 : 11);
       key.label.setFontStyle('900');
       this.tabKeys.set(tab, key);
     });
@@ -292,7 +298,7 @@ export class MovieHud {
       this.cellKeys.set(cell.id, key);
     });
 
-    for (const id of TRANSPORT_KEYS) {
+    for (const id of state.watching ? WATCH_KEYS : TRANSPORT_KEYS) {
       const key = this.key(layout.transport[id], () => this.handlers.onTransport(id), layout.narrow ? 10 : 12);
       this.transportKeys.set(id, key);
     }
@@ -355,11 +361,13 @@ export class MovieHud {
       },
       turn: { icon: 'turn', label: t('movie.tool.turn'), look: state.canTurn ? FACE_IDLE : FACE_OFF },
       erase: { icon: 'erase', label: t('movie.tool.erase'), look: state.erasing ? FACE_ON : FACE_IDLE },
-      finish: {
-        icon: 'finish',
-        label: t('movie.tool.finish'),
-        look: state.canFinish ? FACE_GO : FACE_OFF,
-      },
+      finish: state.watching
+        ? { icon: 'back', label: t('movie.post.back'), look: FACE_IDLE }
+        : {
+            icon: 'finish',
+            label: t('movie.tool.finish'),
+            look: state.canFinish ? FACE_GO : FACE_OFF,
+          },
     };
     const face = faces[id];
     const dim = (id === 'key' && !state.hasSelection) || (id === 'turn' && !state.canTurn) || (id === 'finish' && !state.canFinish);

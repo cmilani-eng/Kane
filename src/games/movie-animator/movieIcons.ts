@@ -478,6 +478,21 @@ export const TOOL_ICONS = {
       },
       '#8ef0b8',
     ),
+  back: (ctx: CanvasRenderingContext2D) =>
+    path(
+      ctx,
+      (c) => {
+        c.moveTo(-15, 0);
+        c.lineTo(0, -13);
+        c.lineTo(0, -5);
+        c.lineTo(14, -5);
+        c.lineTo(14, 5);
+        c.lineTo(0, 5);
+        c.lineTo(0, 13);
+        c.closePath();
+      },
+      '#9fd3ff',
+    ),
   pause: (ctx: CanvasRenderingContext2D) => {
     bar(ctx, -10, -13, 7, 26, 2.5, '#ffd36b');
     bar(ctx, 3, -13, 7, 26, 2.5, '#ffd36b');

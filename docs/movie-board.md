@@ -15,7 +15,8 @@ Like everything on the database except the scoreboard, the board needs sign-in (
 ## What keeps it safe
 
 - Nothing read from the board is trusted. Every movie is unpacked and checked field by field, and typed lines and titles go through the word filter again in the reader's browser, so a record made by hand cannot show a line the game itself would refuse.
-- The rules take only a new record of the right shape, from someone signed in. Nobody can change a post, choose its place on the board, or list more than the newest 24 (a single post can be read by its id, which is how the shelves below are shown). Only the account that posted a movie, or the owner, can remove it.
+- The rules take only a new record of the right shape, from someone signed in. Nobody can change a post (its maker and the owner included), choose its place on the board, or list more than the newest 24 (a single post can be read by its id, which is how the shelves below are shown). Only the account that posted a movie, or the owner, can remove it.
+- In the game, a movie that came from someone else (the board or a share link), and your own once it is posted, opens to **watch only**: Play, Start, the timeline and Back, with nothing to edit, rename or post. A movie you deleted from the board stays locked in Your movies.
 
 ## What it does not do
 

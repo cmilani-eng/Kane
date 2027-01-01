@@ -3,10 +3,12 @@ import {
   KILLS_TO_WIN,
   MODE_IDS,
   RESPAWN_TIME,
+  SAFE_TIME,
   WEAPONS,
   WEAPON_IDS,
   applyFire,
   botInput,
+  clearLine,
   createBot,
   createWorld,
   packFire,
@@ -21,6 +23,7 @@ import {
   unpackFire,
   unpackState,
   winnerOf,
+  type Fighter,
   type Input,
   type Seat,
   type ShowdownEvent,
@@ -111,6 +114,30 @@ describe('a match', () => {
     run(world, RESPAWN_TIME + 0.1, () => still, () => b.hp > 0);
     expect(b).toMatchObject({ ...b.home, hp: b.maxHp });
     expect(b.safe).toBeGreaterThan(0);
+  });
+
+  it('a practice bot comes back somewhere new, out of sight and away from its enemy; the player at their own end', () => {
+    let seed = 7;
+    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const world = createWorld(practiceSeats('1v1', 'sniper', random));
+    const [me, foe] = world.fighters as [Fighter, Fighter];
+    const spots = new Set<string>();
+    for (let n = 0; n < 100; n++) {
+      // The player waits beside the place the bot started from, and knocks it out there.
+      Object.assign(me, { x: foe.home.x - 60, y: foe.home.y });
+      Object.assign(foe, foe.home, { hp: 0, respawn: 0 });
+      stepWorld(world, TICK, new Map(), all(world), random);
+      expect(foe).toMatchObject({ hp: foe.maxHp, safe: SAFE_TIME });
+      expect(clearLine(me.x, me.y, foe.x, foe.y)).toBe(false);
+      expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThanOrEqual(400);
+      expect(Math.hypot(foe.x - foe.home.x, foe.y - foe.home.y)).toBeGreaterThanOrEqual(400);
+      spots.add(`${Math.round(foe.x / 100)},${Math.round(foe.y / 100)}`);
+    }
+    expect(spots.size).toBeGreaterThan(10);
+
+    Object.assign(me, { hp: 0, respawn: 0 });
+    stepWorld(world, TICK, new Map(), all(world), random);
+    expect(me).toMatchObject(me.home);
   });
 
   it(`is won at ${KILLS_TO_WIN} knock-outs, or when the other team has left`, () => {
