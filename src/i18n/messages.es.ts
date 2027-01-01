@@ -1983,7 +1983,7 @@ export const es = {
   'board.why.run': 'Aún sin puntos aquí: tus mejores huidas se quedan en tu dispositivo',
   'run.pill': 'Carrera de huida',
   'run.copy':
-    'Tienes el botín. ¡Ahora corre! Esquiva cajas y carritos, salta barreras bajas y láseres, atrapa poderes. La Tienda es fácil y lenta, Electrónica es intermedia, las Joyas de la Corona es difícil y rápida. Los corazones son tus vidas.',
+    'Tienes el botín. ¡Ahora corre! Esquiva cajas, carritos y hachas, salta barreras bajas y láseres, atrapa poderes. La Tienda es fácil y lenta, Electrónica es intermedia, las Joyas de la Corona es difícil y rápida. Los corazones son tus vidas.',
   'run.controls':
     'Teclas: ← → cambian de carril · ↑ o Espacio salta · Esc pausa. Táctil: desliza a la izquierda, a la derecha o hacia arriba, o toca un lado de la pantalla.',
   'run.mode.shop': 'Tienda',

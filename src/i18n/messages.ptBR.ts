@@ -1983,7 +1983,7 @@ export const ptBR = {
   'board.why.run': 'Ainda sem pontos aqui: suas melhores fugas ficam no seu aparelho',
   'run.pill': 'Corrida de fuga',
   'run.copy':
-    'Você está com o tesouro. Agora corra! Desvie de caixas e carrinhos, pule barreiras baixas e lasers, pegue poderes. A Loja é fácil e lenta, Eletrônicos é média, Joias da Coroa é difícil e rápida. Os corações são suas vidas.',
+    'Você está com o tesouro. Agora corra! Desvie de caixas, carrinhos e machados, pule barreiras baixas e lasers, pegue poderes. A Loja é fácil e lenta, Eletrônicos é média, Joias da Coroa é difícil e rápida. Os corações são suas vidas.',
   'run.controls':
     'Teclas: ← → trocam de pista · ↑ ou Espaço pula · Esc pausa. Toque: deslize para a esquerda, direita ou para cima, ou toque em um lado da tela.',
   'run.mode.shop': 'Loja',
