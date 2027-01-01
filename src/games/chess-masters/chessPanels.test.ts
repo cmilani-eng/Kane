@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES, resetLocaleForTests, setLocale } from '../../i18n';
 import type { GamePanelSpec } from '../../presentation/ui/gamePanel';
-import { SHOP_POWERS, emptyStock } from './chessCore';
+import { ORB_POWERS, SHOP_POWERS, emptyStock } from './chessCore';
 import { MODES } from './chessMatch';
 import {
   SHOP_PIECES,
@@ -152,7 +152,7 @@ describe('choosing upgrades for a side', () => {
 describe('help', () => {
   it('explains each power-up in Power-Up mode', () => {
     const text = helpPages('powerup', []).join('\n');
-    for (const name of ['Shield', 'Freeze', 'Double Move', 'Teleport']) expect(text).toContain(`${name}:`);
+    for (const kind of ORB_POWERS) expect(text).toContain(`${powerName(kind)}:`);
   });
 
   it('explains each Workshop power-up in Upgrades mode', () => {

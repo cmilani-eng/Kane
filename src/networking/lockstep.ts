@@ -83,25 +83,41 @@ export interface LockstepTransport {
   pruneThrough?(tick: number): void;
 }
 
+/** Where this side stood in a match, for carrying on after a page reload. */
+export interface LockstepResume {
+  /** The last tick this side ran. */
+  ranThrough: number;
+  /** The highest tick this side had declared (orders sent or declared empty). */
+  readyT: number;
+  /** The delay the match started with. */
+  startDelay: number;
+  /** Orders this side had sent for ticks it had not run yet. */
+  sent: Array<[number, BattleCommand[]]>;
+}
+
 export function createLockstep(
   transport: LockstepTransport,
   delay = LOCKSTEP_DELAY_TICKS,
   readyEveryTicks = LOCKSTEP_READY_HEARTBEAT_TICKS,
+  resume?: LockstepResume,
 ) {
   /** The delay both sides started with: no order from either side exists before this tick. */
-  const startDelay = delay;
+  const startDelay = resume?.startDelay ?? delay;
+  /** Ticks this side declared before a reload: their orders are fixed, nothing new goes there. */
+  const declaredThrough = resume?.readyT ?? -1;
+  let catchingUp = false;
   let stallWindowTick = 0;
   let stallsInWindow = 0;
   /** Orders given here, keyed by the tick they take effect on, until that tick is sent. */
   const outbox = new Map<number, BattleCommand[]>();
   /** Orders this player sent for a tick, kept until the tick runs. */
-  const sent = new Map<number, BattleCommand[]>();
+  const sent = new Map<number, BattleCommand[]>(resume?.sent);
   /** The other player's orders by tick, kept until the tick runs. */
   const peer = new Map<number, BattleCommand[]>();
   const peerHashes = new Map<number, string>();
   const localHashes = new Map<number, string>();
   /** Highest tick this side has published on the ready frontier. */
-  let localReadySent = -1;
+  let localReadySent = declaredThrough;
   /** Highest ready.t observed from the peer (what they have published, not what they have run). */
   let peerReadyT = -1;
   /** Ticks the peer said carry commands but whose payloads have not arrived yet. */
@@ -109,9 +125,9 @@ export function createLockstep(
   /** First tick with a corrupt peer payload — sticky until read by desyncTick. */
   let poisonTick: number | null = null;
   /** Highest tick already run here. Anything the peer repeats for it or earlier is ignored. */
-  let ranThrough = -1;
+  let ranThrough = resume?.ranThrough ?? -1;
   /** Ticks at or below this are already known from the peer (orders or declared empty). */
-  let filledThrough = -1;
+  let filledThrough = ranThrough;
 
   const stopOrders = transport.onPeerOrders((tick, commands) => {
     if (commands === null) {
@@ -146,7 +162,26 @@ export function createLockstep(
     transport.sendReady({ t: tick, c: [] });
   };
 
+  if (resume) {
+    // The last messages before the reload may never have left the page. The friend ignores
+    // a repeat, so say again what was pending, then where the frontier stood.
+    for (const [tick, commands] of [...sent].sort((a, b) => a[0] - b[0])) {
+      if (commands.length > 0) transport.sendOrders(tick, commands);
+    }
+    transport.sendReady({ t: declaredThrough, c: [] });
+  }
+
   return {
+    /** What `createLockstep` needs to carry on from here after a page reload. */
+    position(): LockstepResume {
+      return {
+        ranThrough,
+        readyT: localReadySent,
+        startDelay,
+        sent: [...sent].filter(([, commands]) => commands.length > 0),
+      };
+    },
+
     /** Records an order given while `currentTick` is the next tick to run. */
     issue(currentTick: number, command: BattleCommand): void {
       const at = currentTick + delay;
@@ -162,6 +197,20 @@ export function createLockstep(
     },
 
     /**
+     * True while this side should run faster than real time to catch up. It starts when
+     * `tick`, the next to run here, trails the friend's frontier by more than any delay
+     * allows (after a reload or a long freeze), and lasts until the gap is back to this
+     * side's own delay. Left alone, this side would stay behind and the friend would
+     * wait on every tick.
+     */
+    behind(tick: number): boolean {
+      const lead = peerReadyT - tick;
+      if (lead > LOCKSTEP_DELAY_MAX_TICKS) catchingUp = true;
+      else if (lead <= delay) catchingUp = false;
+      return catchingUp;
+    },
+
+    /**
      * Call once before running `tick`, after `canRun(tick)` is true. Sends this player's
      * orders for `tick + delay` and returns every order that takes effect on `tick`, from
      * both players. The caller applies them in the schedule's fixed order.
@@ -172,12 +221,14 @@ export function createLockstep(
       // delay sit at earlier ticks this side has already declared; they move to `at`.
       const mine: BattleCommand[] = [];
       for (const key of [...outbox.keys()].sort((a, b) => a - b)) {
-        if (key > at) break;
+        if (key > at || at <= declaredThrough) break;
         mine.push(...outbox.get(key)!);
         outbox.delete(key);
       }
-      sent.set(at, mine);
-      if (mine.length > 0) {
+      if (at <= declaredThrough) {
+        // Declared before the reload: new orders wait in the outbox for the next free tick.
+      } else if (mine.length > 0) {
+        sent.set(at, mine);
         // Transport lists `at` in ready.c and advances ready only after the cmd write.
         transport.sendOrders(at, mine);
         localReadySent = at;

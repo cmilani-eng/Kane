@@ -16,6 +16,13 @@ describe('createAutoStartReader', () => {
     expect(read('?game=skate-rush')).toBeNull();
   });
 
+  it('gives the fallback game when the address names none (a match to rejoin)', () => {
+    const take = createAutoStartReader(() => 'kane');
+    expect(take('')).toBe('kane');
+    expect(take('')).toBeNull();
+    expect(createAutoStartReader(() => 'kane')('?game=chess')).toBe('chess');
+  });
+
   it('gives the game again after a reload, which makes a new reader', () => {
     createAutoStartReader()('?game=skate-rush');
 

@@ -1,6 +1,6 @@
 /** A whole game: spawns, capture tallies, results on the clock and by resignation. */
 import { describe, expect, it } from 'vitest';
-import { rankOf } from './chessCore';
+import { ORB_POWERS, rankOf } from './chessCore';
 import { MAX_PICKUPS, canStillMate, createMatch, flagFall, playAction, resign, type Match } from './chessMatch';
 import { seededRandom } from './chessRandom';
 import { legalMoves } from './chessRules';
@@ -39,6 +39,11 @@ describe('power-ups appearing', () => {
     expect(randomGame('powerup', 9, 40).spawns).toEqual(randomGame('powerup', 9, 40).spawns);
     const others = [1, 2, 3, 4].map((seed) => randomGame('powerup', seed, 3).spawns.join());
     expect(new Set(others).size).toBeGreaterThan(1);
+  });
+
+  it('bring every kind sooner or later', () => {
+    const kinds = Array.from({ length: 20 }, (_, seed) => randomGame('powerup', seed, 40).spawns.map((s) => s.split(':')[2])).flat();
+    expect(new Set(kinds)).toEqual(new Set(ORB_POWERS));
   });
 
   it.each(['classic', 'blitz', 'upgrades'] as const)('never appear in %s', (mode) => {

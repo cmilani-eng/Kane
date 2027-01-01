@@ -45,6 +45,7 @@ export const es = {
     'No se pudo empezar la partida. Comprueba que tu amigo esté listo e inténtalo de nuevo.',
   'pvp.waiting': 'Esperando a tu amigo…',
   'pvp.waitingJoin': 'Esperando a que tu amigo se una a la partida…',
+  'pvp.rejoining': 'Volviendo a la partida…',
   'pvp.peerAway': 'Tu amigo pausó la partida. Espera a que vuelva.',
   'pvp.peerLeftCountdown': 'Tu amigo ha salido de la partida. Ganas en {n} s si no vuelve.',
   'pvp.outOfSync': 'Desincronizadas: las dos partidas se separaron. Empieza de nuevo desde el lobby.',
@@ -1815,6 +1816,12 @@ export const es = {
   'zombie.kind.surgeon': 'Mega Médico',
   'zombie.kind.titan': 'Titán del Cubo',
   'zombie.kind.twister': 'Gigante Tornado',
+  'zombie.kind.jelly': 'Gigante de Gelatina',
+  'zombie.kind.disco': 'Gigante Disco',
+  'zombie.about.jelly':
+    'Un jefe hecho de gelatina: reviéntalo y saltan dos zombis pequeños. Guarda un disparo para ellos.',
+  'zombie.about.disco':
+    'Un jefe que baila a un lado cada vez que un disparo no lo revienta. Síguelo y sigue disparando.',
   'zombie.about.magma':
     'Un jefe que se vuelve más rápido con cada disparo que recibe. Cuando empieces a disparar, no pares.',
   'zombie.about.ghost':

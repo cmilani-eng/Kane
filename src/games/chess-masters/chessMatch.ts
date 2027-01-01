@@ -94,7 +94,16 @@ export interface TurnReport {
 export const SPAWN_FIRST_TURN = 2;
 export const SPAWN_EVERY = 5;
 export const MAX_PICKUPS = 2;
-const SPAWN_WEIGHTS: Readonly<Record<OrbPower, number>> = { shield: 3, freeze: 3, double: 2, teleport: 2 };
+const SPAWN_WEIGHTS: Readonly<Record<OrbPower, number>> = {
+  shield: 3,
+  freeze: 3,
+  double: 2,
+  teleport: 2,
+  bomb: 2,
+  clone: 1,
+  shrink: 1,
+  swap: 2,
+};
 
 export interface MatchOptions {
   mode: Mode;
@@ -201,7 +210,8 @@ export function playAction(match: Match, wanted: Action): { match: Match; report
   let { rng, turns, seen } = match;
   let spawned: TurnReport['spawned'] = null;
   let outcome: Outcome | null = null;
-  const collected = landed >= 0 ? (before.pickups[landed] ?? null) : null;
+  // Whatever is gone from the board: a Clone can land on one too.
+  const collected = Object.entries(before.pickups).find(([square]) => !(square in pos.pickups))?.[1] ?? null;
 
   if (turnEnded) {
     turns += 1;

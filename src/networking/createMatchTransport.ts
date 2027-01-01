@@ -56,6 +56,11 @@ export interface MatchTransportOptions {
   sessionId: string;
   openTimeoutMs?: number;
   helloTimeoutMs?: number;
+  /**
+   * This page was reloaded mid-match. The friend's side has no fresh offer to answer, so
+   * the match carries on over the database channel, where both sides already listen.
+   */
+  rejoin?: boolean;
 }
 
 export interface MatchTransportHandle {
@@ -361,6 +366,9 @@ export async function createMatchTransport(
       stop: stopAll,
     };
   };
+
+  // shortcut: a rejoined match stays on the database path; renegotiate WebRTC if that proves too slow.
+  if (options.rejoin) return useRtdb(RTDB_FALLBACK_DELAY_TICKS);
 
   if (!flags.webrtcLockstep) {
     if (options.role === 'host') {

@@ -25,6 +25,10 @@ import {
   subscribeAuth,
 } from '../../firebase/auth';
 import { maybeRecordCloudGameStarted } from '../../firebase/cloudProgression';
+import { getFirebaseAuth } from '../../firebase/app';
+import { clearRejoin, loadRejoin } from '../../networking/rejoinStore';
+import { logMatchMetric } from '../../networking/matchMetrics';
+import type { PvpStart } from './KaneBattlefieldScene';
 import {
   SKIRMISH_MAP_ORDER,
   type SkirmishMapId,
@@ -106,6 +110,7 @@ export class KaneMenuScene extends Phaser.Scene {
     this.localeUnsub = subscribeLocale(() => this.rebuildForLocale());
     this.input.once('pointerdown', () => ensureAmbientBgm());
     this.scale.on('resize', this.onResize, this);
+    void this.rejoinMatch();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off('resize', this.onResize, this);
       this.authUnsub?.();
@@ -218,6 +223,22 @@ export class KaneMenuScene extends Phaser.Scene {
       },
       (launch) => this.startPvpMatch(launch),
     );
+  }
+
+  /** The page was reloaded during a two-player match that is still going: go back into it. */
+  private async rejoinMatch(): Promise<void> {
+    const rejoin = loadRejoin<PvpStart>();
+    if (!rejoin) return;
+    const auth = getFirebaseAuth();
+    await auth?.authStateReady().catch(() => undefined);
+    // The match's database paths only open for the player who was in it.
+    const same = auth?.currentUser?.uid === rejoin.start.pvp.uid;
+    logMatchMetric('rejoin', { ok: same, tick: rejoin.pos.ranThrough, code: rejoin.start.pvp.code });
+    if (!same) {
+      clearRejoin();
+      return;
+    }
+    if (this.sys.isActive()) this.scene.start('KaneBattlefield', { ...rejoin.start, rejoin });
   }
 
   /** A two-player match from the friend lobby: both players open the same battle. */
