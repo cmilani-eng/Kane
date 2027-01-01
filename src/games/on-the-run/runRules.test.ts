@@ -91,30 +91,46 @@ describe('On the Run modes', () => {
     }
   });
 
-  it('has more lasers and trolleys the harder the getaway', () => {
+  it('has more lasers, trolleys and axes the harder the getaway', () => {
     const counts = MODE_IDS.map((id) => {
       const made = rows(id, 2000);
-      return { lasers: made.filter((row) => row[0].kind === 'laser').length, carts: made.flat().filter((item) => item.kind === 'cart').length };
+      const of = (kind: ItemKind): number => made.flat().filter((item) => item.kind === kind).length;
+      return { lasers: made.filter((row) => row[0].kind === 'laser').length, carts: of('cart'), axes: of('axe') };
     });
-    for (const key of ['lasers', 'carts'] as const) {
+    for (const key of ['lasers', 'carts', 'axes'] as const) {
       expect(counts[0][key]).toBeGreaterThan(0);
       expect(counts[0][key]).toBeLessThan(counts[1][key]);
       expect(counts[1][key]).toBeLessThan(counts[2][key]);
     }
   });
 
-  it('rolls a trolley in from an open lane beside it, at most one a row', () => {
+  it('moves a trolley or an axe over an open lane beside its own, at most one a row', () => {
     for (const id of MODE_IDS) {
       for (const row of rows(id, 500)) {
-        const carts = row.filter((item) => item.kind === 'cart');
-        expect(carts.length).toBeLessThanOrEqual(1);
-        for (const cart of carts) {
-          expect(Math.abs(cart.from! - cart.lane)).toBe(1);
-          expect(row.some((item) => isObstacle(item) && item.lane === cart.from)).toBe(false);
-          // Far away it is still in the lane it started in; near the runner it is in its own.
-          expect(shownLane({ ...cart, z: SPAWN_Z })).toBe(cart.from);
-          expect(shownLane({ ...cart, z: 50 })).toBeCloseTo((cart.from! + cart.lane) / 2);
-          expect(shownLane({ ...cart, z: 20 })).toBe(cart.lane);
+        const movers = row.filter((item) => item.kind === 'cart' || item.kind === 'axe');
+        expect(movers.length).toBeLessThanOrEqual(1);
+        for (const mover of movers) {
+          const { from, lane } = mover;
+          expect(Math.abs(from! - lane)).toBe(1);
+          expect(row.some((item) => isObstacle(item) && item.lane === from)).toBe(false);
+          const at = (z: number): number => shownLane({ ...mover, z });
+          if (mover.kind === 'cart') {
+            // Far away it is still in the lane it started in; near the runner it is in its own.
+            expect(at(SPAWN_Z)).toBe(from);
+            expect(at(50)).toBeCloseTo((from! + lane) / 2);
+            expect(at(20)).toBe(lane);
+          } else {
+            // There and back, never outside its two lanes, and over its own lane as it reaches the runner.
+            expect(at(SPAWN_Z)).toBeCloseTo(from!);
+            expect(at(60)).toBeCloseTo(lane);
+            expect(at(30)).toBeCloseTo(from!);
+            expect(at(0)).toBe(lane);
+            expect(at(-5)).toBe(lane);
+            for (let z = 0; z <= SPAWN_Z; z += 3) {
+              expect(at(z)).toBeGreaterThanOrEqual(Math.min(from!, lane) - 1e-9);
+              expect(at(z)).toBeLessThanOrEqual(Math.max(from!, lane) + 1e-9);
+            }
+          }
         }
       }
     }
@@ -166,6 +182,13 @@ describe('On the Run rules', () => {
     const crate = facing('jewels', 'crate');
     jump(crate);
     expect(step(crate)).toEqual(['over']);
+  });
+
+  it('an axe must be dodged', () => {
+    const axe = facing('jewels', 'axe');
+    jump(axe);
+    expect(step(axe)).toEqual(['over']);
+    expect(step(facing('jewels', 'axe', 0))).toEqual([]);
   });
 
   it('a laser must be jumped, and a trolley must be dodged', () => {

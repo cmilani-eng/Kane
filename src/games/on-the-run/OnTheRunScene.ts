@@ -124,6 +124,25 @@ function drawItem(g: G, item: Item, x: number, y: number, u: number, theme: Them
     for (const at of [-0.3, 0, 0.3]) g.fillRect(x + (at - 0.07) * u, y - u * 0.34, u * 0.14, u * 0.16);
     return;
   }
+  if (item.kind === 'axe') {
+    // It hangs from a point above the middle of its two lanes. A red mark on the floor shows where it comes down.
+    const at = shownLane(item);
+    const pivotX = x + ((item.lane + (item.from ?? item.lane)) / 2 - at) * u;
+    const pivotY = y - u * 2.1;
+    const headY = y - u * (0.62 - 0.12 * Math.abs(item.lane - at));
+    g.fillStyle(0xff2d55, 0.5 + 0.15 * Math.sin(time * 6)).fillEllipse(x + (item.lane - at) * u, y, u * 0.88, u * 0.2);
+    g.fillStyle(0x000000, 0.25).fillEllipse(x, y, u * 0.6, u * 0.11);
+    g.lineStyle(Math.max(1, u * 0.05), 0x5b4636).lineBetween(pivotX, pivotY, x, headY);
+    g.fillStyle(0x2a2f3a).fillRect(pivotX - u * 0.09, pivotY - u * 0.05, u * 0.18, u * 0.1);
+    for (const side of [-1, 1]) {
+      g.fillStyle(0xd7dde6);
+      quad(g, x, headY - u * 0.13, x + side * u * 0.36, headY - u * 0.3, x + side * u * 0.36, headY + u * 0.3, x, headY + u * 0.13);
+      g.fillStyle(0xffffff, 0.8);
+      quad(g, x + side * u * 0.3, headY - u * 0.27, x + side * u * 0.36, headY - u * 0.3, x + side * u * 0.36, headY + u * 0.3, x + side * u * 0.3, headY + u * 0.27);
+    }
+    g.fillStyle(0x5b4636).fillRect(x - u * 0.05, headY - u * 0.2, u * 0.1, u * 0.4);
+    return;
+  }
   if (item.kind === 'laser') {
     // A beam from edge to edge of the lane, so that a row of them joins into one line across the road.
     g.fillStyle(0x2a2f3a);
