@@ -562,8 +562,8 @@ function drawPlayer(ctx: Ctx, run: Run, skater: SkaterId): void {
   }
 }
 
-/** Draw one full frame of the run. */
-export function drawFrame(ctx: Ctx, run: Run, skater: SkaterId): void {
+/** Draw one full frame of the run. `speech` is the devil's line in his cutscene, if he is to say it. */
+export function drawFrame(ctx: Ctx, run: Run, skater: SkaterId, speech?: string): void {
   drawBackground(ctx, run);
   drawFuses(ctx, run.items, run.frame);
   for (const o of run.items) drawRaised(ctx, o, run.frame);
@@ -577,5 +577,5 @@ export function drawFrame(ctx: Ctx, run: Run, skater: SkaterId): void {
   drawRainbow(ctx, run);
   drawPlayer(ctx, run, skater);
   drawCourseMap(ctx, run, skater);
-  drawDevil(ctx, run);
+  drawDevil(ctx, run, speech);
 }

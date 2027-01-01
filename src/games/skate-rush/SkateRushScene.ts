@@ -35,7 +35,7 @@ import {
   type World,
 } from './skateRules';
 import { LEVEL_IDS, type LevelId } from './skateLevels';
-import { TAUNT_KEYS, tauntFor } from './skateTaunts';
+import { DEVIL_INTRO_KEY, TAUNT_KEYS, tauntFor } from './skateTaunts';
 import { emptyProgress, finishRun, loadProgress, purchase, saveProgress, type Progress } from './skateStore';
 import { reportPlay, reportScore } from '../../scoreboard/scoreboard';
 
@@ -301,11 +301,14 @@ export class SkateRushScene extends Phaser.Scene {
 
   private render(run: Run): void {
     if (!this.ctx2d) return;
-    drawFrame(this.ctx2d, run, this.skater);
+    const taunt = tauntFor(run, this.firstTaunt);
+    // The devil's opening line goes in a speech bubble beside him, in the picture, not on the banner.
+    const speech = taunt === DEVIL_INTRO_KEY ? t(taunt) : undefined;
+    drawFrame(this.ctx2d, run, this.skater, speech);
     this.frameTexture?.refresh();
     // Past the mines the skater rides upside down for a while: the picture, not the HUD over it.
     this.frameImage?.setFlipY(run.devil?.stage === 'flipped');
-    this.sayTaunt(tauntFor(run, this.firstTaunt));
+    this.sayTaunt(speech === undefined ? taunt : undefined);
 
     const world = worldOf(run);
     const parts = [

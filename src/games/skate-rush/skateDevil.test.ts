@@ -230,7 +230,7 @@ describe('what the devil says', () => {
     const all = [...short, catalog[DEVIL_INTRO_KEY], ...[...TAUNT_KEYS, CRASH_TAUNT_KEY].map((key) => catalog[key])];
     expect(new Set(all).size).toBe(all.length);
     for (const line of short) expect(line.length, line).toBeLessThanOrEqual(36);
-    // The cutscene's line wraps on to a second row.
+    // The cutscene's line goes in the speech bubble, which wraps it.
     expect(catalog[DEVIL_INTRO_KEY].length).toBeLessThanOrEqual(48);
   });
 });
@@ -250,6 +250,43 @@ describe('the picture', () => {
     drawFrame(canvas, run, 'cyan');
     return seen;
   }
+
+  /** The rows of text drawn, on a stand-in canvas where every letter is 16 wide. */
+  function rowsDrawn(run: Run, speech: string): string[] {
+    const rows: string[] = [];
+    const record: Record<string, unknown> = {
+      createLinearGradient: () => ({ addColorStop: () => undefined }),
+      measureText: (text: string) => ({ width: text.length * 16 }),
+      fillText: (text: string) => rows.push(text),
+    };
+    const canvas = new Proxy(record, {
+      get: (target, key: string) => target[key] ?? (() => undefined),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    drawFrame(canvas, run, 'cyan', speech);
+    return rows;
+  }
+
+  it.each(LOCALES)('puts his opening line in a speech bubble once he has arrived, whole and wrapped, in %s', (locale) => {
+    const line = CATALOGS[locale][DEVIL_INTRO_KEY];
+    const run = to('hard', 'cutscene');
+    // The track is held as it was: empty it, so that no boss's crown is among the text drawn.
+    run.items = [];
+    expect(rowsDrawn(run, line)).toEqual([]);
+    const random = roll({ state: 1 });
+    for (let i = 0; i < 40; i++) stepRun(run, random);
+    const rows = rowsDrawn(run, line);
+    expect(rows.join(' ')).toBe(line);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.length).toBeLessThanOrEqual(4);
+    for (const row of rows) expect(row.length * 16, row).toBeLessThanOrEqual(310);
+  });
+
+  it('has no speech bubble outside the cutscene', () => {
+    const run = to('hard', 'mines');
+    run.items = [];
+    expect(rowsDrawn(run, 'Wow')).toEqual([]);
+  });
 
   it('has no rainbow before the devil, and on no other level', () => {
     for (const level of LEVEL_IDS) expect(strokes(createRun('basic', level))).not.toContain('#a855f7');

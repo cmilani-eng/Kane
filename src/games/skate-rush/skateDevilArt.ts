@@ -2,6 +2,7 @@
  * Skate Rush 3 — the devil's part of a run (skateDevil.ts), drawn in the same flat cartoon style:
  * the rainbow behind the skater, his rays, the devil himself, the flash of the teleport and the
  * static he puts on the screen. Before each ray a dashed line shows the height it will come at.
+ * What he says in the cutscene is in a speech bubble beside him; the scene passes the words in.
  *
  * Called by: src/games/skate-rush/skateArt.ts
  * Tested by: src/games/skate-rush/skateDevil.test.ts
@@ -109,6 +110,55 @@ function drawFigure(ctx: Ctx, cx: number, cy: number, scale: number): void {
   ctx.restore();
 }
 
+/** Break a line into rows no wider than `width`, at the font the canvas is set to. */
+function wrap(ctx: Ctx, text: string, width: number): string[] {
+  const rows: string[] = [];
+  for (const word of text.split(' ')) {
+    const longer = rows.length > 0 ? `${rows[rows.length - 1]} ${word}` : word;
+    if (rows.length > 0 && ctx.measureText(longer).width <= width) rows[rows.length - 1] = longer;
+    else rows.push(word);
+  }
+  return rows;
+}
+
+/** Where the bubble's tail ends: just short of his pitchfork, level with his mouth. */
+const TAIL_TIP = { x: 512, y: 206 } as const;
+const BUBBLE = { x: 120, w: 350, middle: 170, row: 36, pad: 20, radius: 22 } as const;
+
+/** Big enough to read when the picture is shrunk to a phone's width. */
+function drawSpeech(ctx: Ctx, text: string): void {
+  ctx.font = 'bold 30px sans-serif';
+  const rows = wrap(ctx, text, BUBBLE.w - 2 * BUBBLE.pad);
+  const { x, w, radius } = BUBBLE;
+  const h = rows.length * BUBBLE.row + 2 * BUBBLE.pad;
+  const y = BUBBLE.middle - h / 2;
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 4;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // The tail: filled a little way into the bubble to hide its edge there, outlined on its two open sides.
+  const top = BUBBLE.middle + 4;
+  triangle(ctx, x + w - 4, top, TAIL_TIP.x, TAIL_TIP.y, x + w - 4, top + 26);
+  ctx.beginPath();
+  ctx.moveTo(x + w, top);
+  ctx.lineTo(TAIL_TIP.x, TAIL_TIP.y);
+  ctx.lineTo(x + w, top + 26);
+  ctx.stroke();
+  ctx.fillStyle = '#7f1d1d';
+  ctx.textAlign = 'center';
+  rows.forEach((row, i) => ctx.fillText(row, x + w / 2, y + BUBBLE.pad + (i + 0.78) * BUBBLE.row));
+  ctx.textAlign = 'left';
+}
+
 function whiteOut(ctx: Ctx, alpha: number): void {
   ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
   ctx.fillStyle = '#fff';
@@ -126,8 +176,11 @@ function drawStatic(ctx: Ctx): void {
   }
 }
 
-/** Over everything else: the devil himself, the flash of the teleport, and his static. */
-export function drawDevil(ctx: Ctx, run: Run): void {
+/**
+ * Over everything else: the devil himself, the flash of the teleport, and his static. `speech` is
+ * what he says in the cutscene, already in the player's language.
+ */
+export function drawDevil(ctx: Ctx, run: Run, speech?: string): void {
   const devil = run.devil;
   if (!devil) return;
   const { stage, wait } = devil;
@@ -137,6 +190,8 @@ export function drawDevil(ctx: Ctx, run: Run): void {
     // He drops into the picture, then hangs there. The run's own clock is stopped, so his is used.
     const drop = Math.min(1, (CUTSCENE_STEPS - wait) / 40);
     drawFigure(ctx, 640, -140 + 330 * drop + Math.sin(wait * 0.1) * 8, 2.2);
+    // He speaks once he has arrived.
+    if (speech && drop === 1) drawSpeech(ctx, speech);
     if (wait < FLASH_STEPS) whiteOut(ctx, 1 - wait / FLASH_STEPS);
     return;
   }
