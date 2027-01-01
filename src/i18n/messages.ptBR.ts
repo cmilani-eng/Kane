@@ -2252,7 +2252,7 @@ export const ptBR = {
   'showdown.good.slingshot': 'Tiros rápidos que quicam nas paredes e dobram esquinas.',
   'showdown.bad.slingshot': 'Cada pedra machuca só um pouco.',
   'showdown.good.rpg': 'A explosão machuca todo mundo que está perto.',
-  'showdown.bad.rpg': 'Foguete lento, recarga lenta, e a explosão machuca você também.',
+  'showdown.bad.rpg': 'Recarga lenta, e a explosão machuca você também.',
   'showdown.good.minigun': 'Uma chuva de balas que derrete quem está perto.',
   'showdown.bad.minigun': 'Pesada e lenta, e as balas se espalham e não vão longe.',
   'showdown.pickWeapon': 'Escolha sua arma',
