@@ -20,7 +20,6 @@ import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
 import { pressedClick } from '../../presentation/ui/pressedClick';
 import { reportPlay } from '../../scoreboard/scoreboard';
-import { getFaces } from '../../social/faces';
 import { WEAPON_ICONS, WEAPON_NAMES, openLobby, shownName, type Lobby } from './showdownLobby';
 import { hostRoom, joinRoom, takePendingRoom, type RoomSession } from './showdownNet';
 import {
@@ -54,7 +53,7 @@ import {
   type WeaponId,
   type World,
 } from './showdownRules';
-import { FX_TIME, NAME_HEIGHT, ShowdownWorld3d, TEAM_COLORS, type Fx } from './showdownWorld3d';
+import { BOOM_TIME, FX_TIME, NAME_HEIGHT, ShowdownWorld3d, TEAM_COLORS, type Fx } from './showdownWorld3d';
 
 const TICK = 1 / 60;
 /** After a long stall (a background tab), catch up at most this many steps instead of spiralling. */
@@ -339,7 +338,7 @@ export class ShowdownScene extends Phaser.Scene {
         code = await hostRoom(this.mode);
         takePendingRoom(); // it is opened right here
       }
-      const session = await joinRoom(code, { n: getFaces().find((face) => face.me)?.name ?? '', w: this.weapon }, {
+      const session = await joinRoom(code, this.weapon, {
         room: (room) => (this.session ? this.onRoom(room) : void (latest = room)),
         state: (uid, text) => this.onState(uid, text),
         fire: (uid, text) => this.onFire(uid, text),
@@ -530,7 +529,7 @@ export class ShowdownScene extends Phaser.Scene {
       if (winner !== null) this.endMatch(winner === me.team);
     }
     for (const fx of this.fx) fx.age += dt;
-    this.fx = this.fx.filter((fx) => fx.age < FX_TIME);
+    this.fx = this.fx.filter((fx) => fx.age < (fx.kind === 'boom' ? BOOM_TIME : FX_TIME));
     if (me) this.draw(world, me, dt);
   }
 
@@ -547,6 +546,7 @@ export class ShowdownScene extends Phaser.Scene {
       playSfx(fire.weapon === 'sword' ? 'gather' : fire.weapon === 'rpg' ? 'build' : 'attack');
     } else if (event.kind === 'boom') {
       this.fx.push({ kind: 'boom', x: event.x, y: event.y, r: event.r, a: 0, age: 0 });
+      this.world3d?.scorch(event.x, event.y, event.r);
       playSfx('ability');
     } else if (event.kind === 'hit') {
       this.fx.push({ kind: 'hit', x: event.x, y: event.y, r: 16, a: 0, age: 0 });
