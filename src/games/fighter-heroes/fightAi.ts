@@ -6,7 +6,7 @@
  * Called by: ./FighterHeroesScene.ts
  * Tested by: ./fightAi.test.ts
  */
-import { FIGHTERS, FULL_ENERGY, gap, type Action, type Input, type LevelId, type Match } from './fightRules';
+import { FIGHTERS, FULL_ENERGY, SPECIAL_IDS, gap, specialOf, type Action, type Input, type LevelId, type Match } from './fightRules';
 
 interface Skill {
   /** Seconds between decisions. */
@@ -85,7 +85,7 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
   }
   if (me.energy >= FULL_ENERGY && d < 4.2 && foe.state !== 'down' && rng() < skill.special) {
     press.push('special');
-    return answer();
+    return { ...answer(), pick: specialOf(me.id, foe.id) ?? SPECIAL_IDS[Math.floor(rng() * SPECIAL_IDS.length)] };
   }
   if (FIGHTERS[me.id].pulls && d > 3 && foe.state !== 'down' && rng() < skill.special * 0.4) {
     press.push('pull');
@@ -97,11 +97,12 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
   }
   if (foe.state !== 'down' && rng() < skill.attack) {
     go(0.4, 0);
-    // Someone who is parrying can only be picked up. The Giant is too heavy for that, but a kick is
+    // Someone who is parrying can only be picked up, or whacked with a tail. The Giant is too heavy for that, but a kick is
     // slow enough to land as the parry runs out.
     const { heavy } = FIGHTERS[foe.id];
     const parrying = foe.state === 'parry';
-    if (!heavy && (parrying || rng() < skill.carry)) press.push('carry');
+    if (FIGHTERS[me.id].tails && me.tailWait <= 0 && (parrying || rng() < 0.4)) press.push('tail');
+    else if (!heavy && (parrying || rng() < skill.carry)) press.push('carry');
     else press.push(!parrying && rng() < 0.6 ? 'punch' : 'kick');
     return answer();
   }
