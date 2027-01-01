@@ -2205,7 +2205,7 @@ export const es = {
   'fighter.controls':
     'Flechas: moverse · P puño · K patada · C cargar y lanzar · A bloqueo · S especial{extra} · Esc pausa',
   'fighter.how':
-    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Gigante: pulsa otra vez para lanzarlo. Los golpes que das llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
+    'El bloqueo detiene puños y patadas. Cargar levanta a quien está bloqueando, menos al Fantasma, al Espartano y al Gigante: pulsa otra vez para lanzarlo. Los golpes que das llenan tu barra de energía. Cuando esté llena, ¡usa tu especial!',
   'fighter.points': '★ {points} puntos',
   'fighter.choose': 'Elige a tu rival',
   'fighter.chooseMap': 'Elige un mapa',
@@ -2223,6 +2223,12 @@ export const es = {
   'fighter.map.crystals': 'Cristales',
   'fighter.map.city': 'Ciudad',
   'fighter.pick': '¡ELIGE UN ESPECIAL!',
+  'fighter.two.choose': 'Jugador 2: ¡elige!',
+  'fighter.two.ready': '¡LISTO!',
+  'fighter.two.turn': '👥 Gira el teléfono para jugar dos',
+  'fighter.two.short': 'J{n}',
+  'fighter.two.won': '¡GANA EL JUGADOR {n}!',
+  'fighter.two.noPoints': 'Los puntos se ganan peleando contra el ordenador.',
   'fighter.random': 'AL AZAR',
   'fighter.buy': 'COMPRAR  ★\u00a0{price}',
   'fighter.short': '¡Gana peleas! Con {n} puntos más podrás comprar a {name}.',
