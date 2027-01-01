@@ -14,17 +14,16 @@
  *  - low ceilings, which one jump passes under and any second jump hits;
  *  - enemies that rush, charge, pounce, hop, dive and throw instead of only scrolling past;
  *  - spawn gaps that tighten as the score rises.
- * Extreme also sends timing courses (skateCourses.ts): set pieces that need well-timed presses.
- * Its bosses each have a bomb rolling in behind them too.
- * Four difficulty levels (skateLevels.ts) set the speed and how hard the enemies are; on the
- * upper two every enemy is a boss that throws bombs, and at the third world the devil takes the
- * run over for a while (skateDevil.ts): the mines, an upside-down stretch, then himself.
+ * Hard and Extreme also send timing courses (skateCourses.ts): set pieces that need well-timed
+ * presses. Extreme's bosses each have a bomb rolling in behind them too.
+ * Four difficulty levels (skateLevels.ts) set the speed and how hard the enemies are; on all but
+ * Easy every enemy is a boss that throws bombs, and on Hard and Extreme the devil takes the run
+ * over for a while at the third world (skateDevil.ts): the mines, an upside-down stretch, then himself.
  * The `skateFairness*.test.ts` files play every pattern and many whole runs on every level to
  * prove each has a way through.
  *
  * Called by: src/games/skate-rush/SkateRushScene.ts, skateArt.ts, skateCourseArt.ts, skateStore.ts
- * Tested by: src/games/skate-rush/skateRules.test.ts, skateLevels.test.ts, skateEasy.test.ts,
- * skateCourses.test.ts, skateDevil.test.ts
+ * Tested by: src/games/skate-rush/skateRules.test.ts, skateLevels.test.ts, skateCourses.test.ts, skateDevil.test.ts
  */
 import {
   BOSS,

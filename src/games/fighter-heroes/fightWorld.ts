@@ -249,7 +249,8 @@ export class FightWorld {
   private readonly look = new THREE.Vector3(0, 1.85, 0);
   private home: THREE.Group | null = null;
   private actors: { actor: Actor; ring: THREE.Mesh; shield: THREE.Mesh; walked: number }[] = [];
-  private arrow: THREE.Mesh | null = null;
+  /** Over the head of each fighter that someone at this screen plays. */
+  private arrows: THREE.Mesh[] = [];
   private readonly blasts = new Map<Blast, THREE.Group>();
   private readonly dots: THREE.InstancedMesh;
   private readonly sparks: Spark[] = [];
@@ -304,8 +305,8 @@ export class FightWorld {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Puts these fighters on the stage, in the home of `home`. The first is the player. */
-  cast(ids: readonly FighterId[], home: FighterId): void {
+  /** Puts these fighters on the stage, in the home of `home`, with an arrow in these colours over the first ones. */
+  cast(ids: readonly FighterId[], home: FighterId, marks: readonly number[] = []): void {
     this.clearStage();
     this.buildHome(home);
     for (const id of ids) {
@@ -317,10 +318,8 @@ export class FightWorld {
       this.scene.add(actor.group, ring, shield);
       this.actors.push({ actor, ring, shield, walked: 0 });
     }
-    if (ids.length > 1) {
-      this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.26, 4).rotateX(Math.PI), glow(0xffd23f));
-      this.scene.add(this.arrow);
-    }
+    this.arrows = marks.map((color) => new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.26, 4).rotateX(Math.PI), glow(color)));
+    for (const arrow of this.arrows) this.scene.add(arrow);
     this.turn = Math.PI;
   }
 
@@ -438,10 +437,9 @@ export class FightWorld {
         this.trail(f, f.id, dt, f.state === 'special' ? 60 : f.energy >= 100 ? 14 : 1.5);
       }
     }
-    if (this.arrow) {
-      const me = m.fighters[0];
-      const y = this.actors[0].actor.group.position.y + 3.05 * SIZE[me.id] + Math.sin(this.time * 5) * 0.06;
-      this.arrow.position.set(me.x, y, me.z);
+    for (const [i, arrow] of this.arrows.entries()) {
+      const { id, x, z } = m.fighters[i];
+      arrow.position.set(x, this.actors[i].actor.group.position.y + 3.05 * SIZE[id] + Math.sin(this.time * 5) * 0.06, z);
     }
 
     for (const b of m.blasts) {
@@ -517,12 +515,13 @@ export class FightWorld {
       }
     }
     this.actors = [];
-    for (const part of [this.home, this.arrow, ...this.blasts.values()]) {
+    for (const part of [this.home, ...this.arrows, ...this.blasts.values()]) {
       if (!part) continue;
       this.scene.remove(part);
       free(part);
     }
-    this.home = this.arrow = null;
+    this.home = null;
+    this.arrows = [];
     this.blasts.clear();
     if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose();
     for (const s of this.sparks) s.life = Math.min(s.life, 0.01);

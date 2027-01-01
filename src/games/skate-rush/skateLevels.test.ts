@@ -43,70 +43,41 @@ describe('the four levels', () => {
     expect(createRun('basic').level).toBe('easy');
   });
 
-  it('keep Easy at the numbers the game already had', () => {
-    expect(LEVELS.easy).toEqual({
-      speed: { start: 6, top: 12.5, ramp: 1900 },
-      rushers: {
-        roller: { bonus: 1.5, trigger: 700 },
-        chaser: { bonus: 4, trigger: 420 },
-        monster: { bonus: 3, trigger: 400 },
-      },
-      hops: { animal: 34, robot: 24 },
-      swoop: { trigger: 430, end: 220 },
-      bombBonus: 5,
-      crowned: false,
-      throwAt: [640],
-      rearBomb: 0,
-      gapEasy: [84, 128],
-      gapHard: [62, 88],
-      rest: 30,
-      courses: 0,
-    });
-  });
-
-  it('Medium: the skater is faster', () => {
-    expect(LEVELS.medium.speed.start).toBeGreaterThan(LEVELS.easy.speed.start);
-    expect(LEVELS.medium.speed.top).toBeGreaterThan(LEVELS.easy.speed.top);
-  });
-
-  it('Medium: every enemy is harder', () => {
-    const { easy, medium } = LEVELS;
-    for (const type of ['roller', 'chaser', 'monster'] as const) {
-      expect(medium.rushers[type].bonus, type).toBeGreaterThan(easy.rushers[type].bonus);
+  it('each is faster than the one before, and sends its hazards closer together', () => {
+    for (let i = 1; i < LEVEL_IDS.length; i++) {
+      const [slower, faster] = [LEVELS[LEVEL_IDS[i - 1]], LEVELS[LEVEL_IDS[i]]];
+      expect(faster.speed.start, LEVEL_IDS[i]).toBeGreaterThanOrEqual(slower.speed.start + 2);
+      expect(faster.speed.top, LEVEL_IDS[i]).toBeGreaterThanOrEqual(slower.speed.top + 2);
+      for (const gaps of ['gapEasy', 'gapHard'] as const) {
+        expect(faster[gaps][0], `${LEVEL_IDS[i]} ${gaps}`).toBeLessThan(slower[gaps][0]);
+        expect(faster[gaps][1], `${LEVEL_IDS[i]} ${gaps}`).toBeLessThan(slower[gaps][1]);
+      }
     }
-    for (const type of ['animal', 'robot'] as const) expect(medium.hops[type], type).toBeGreaterThan(easy.hops[type]);
-    // A flyer that locks on later gives less time to see where it is going.
-    expect(medium.swoop.trigger).toBeLessThan(easy.swoop.trigger);
-    expect(medium.bombBonus).toBeGreaterThan(easy.bombBonus);
-    expect(medium.crowned).toBe(false);
   });
 
-  it('Hard: enemies are bosses, at the speed of Medium', () => {
-    expect(LEVELS.hard.speed).toEqual(LEVELS.medium.speed);
-    expect(LEVELS.hard.crowned).toBe(true);
-    expect(LEVELS.hard.throwAt).toHaveLength(1);
+  it('even Easy is quicker than the first game was, which went from 6 to 12.5', () => {
+    expect(LEVELS.easy.speed.start).toBeGreaterThanOrEqual(6 * 1.5);
+    expect(LEVELS.easy.speed.top).toBeGreaterThanOrEqual(12.5 + 3);
+  });
+
+  it.each(LEVEL_IDS)('%s is at its top speed from step 12350, as the fairness runs take for granted', (level) => {
+    const { start, top, ramp } = LEVELS[level].speed;
+    expect((top - start) * ramp).toBeCloseTo(12350, 6);
+  });
+
+  it('on all but Easy every enemy is a boss', () => {
+    expect(LEVEL_IDS.filter((id) => LEVELS[id].crowned)).toEqual(['medium', 'hard', 'extreme']);
     expect(BOSS_SCALE).toBeGreaterThan(1);
   });
 
-  it('Extreme: a lot faster than Hard', () => {
-    expect(LEVELS.extreme.speed.start).toBeGreaterThanOrEqual(LEVELS.hard.speed.start + 3);
-    expect(LEVELS.extreme.speed.top).toBeGreaterThanOrEqual(LEVELS.hard.speed.top + 3);
-  });
-
-  it('Extreme: all through a run, a quarter faster than 12 rising to 18.5', () => {
-    for (const frame of [SLOWEST, 3000, 9000, 12350, FASTEST]) {
-      const firstTuned = Math.min(18.5, 12 + frame / 1900);
-      expect(cruiseSpeed(quietRun('extreme', frame)), `frame ${frame}`).toBeCloseTo(firstTuned * 1.25, 6);
-    }
-  });
-
-  it("Extreme: enemies are twice as strong as Hard's", () => {
-    const { hard, extreme } = LEVELS;
-    expect(extreme.crowned).toBe(true);
-    expect(extreme.throwAt).toHaveLength(hard.throwAt.length * 2);
-    expect(extreme.bombBonus).toBe(hard.bombBonus * 2);
+  it("Hard's and Extreme's bosses throw two bombs, and are 1.5 and 2 times as strong as Medium's", () => {
+    const { easy, medium, hard, extreme } = LEVELS;
+    expect([easy, medium, hard, extreme].map((level) => level.throwAt.length)).toEqual([1, 1, 2, 2]);
+    expect(hard.bombBonus).toBe(medium.bombBonus * 1.5);
+    expect(extreme.bombBonus).toBe(medium.bombBonus * 2);
     for (const type of ['roller', 'chaser', 'monster'] as const) {
-      expect(extreme.rushers[type].bonus, type).toBe(hard.rushers[type].bonus * 2);
+      expect(hard.rushers[type].bonus, type).toBe(medium.rushers[type].bonus * 1.5);
+      expect(extreme.rushers[type].bonus, type).toBe(medium.rushers[type].bonus * 2);
     }
   });
 
@@ -130,9 +101,9 @@ describe('who is a boss', () => {
     for (const type of HAZARD_TYPES) expect(isEnemy(type), type).toBe((ENEMY_TYPES as readonly string[]).includes(type));
   });
 
-  it.each(['easy', 'medium'] as const)('on %s only the boss throws, and nothing is crowned', (level) => {
+  it('on Easy only the boss throws, and nothing is crowned', () => {
     for (const pattern of PATTERNS) {
-      const run = quietRun(level);
+      const run = quietRun('easy');
       spawnPattern(run, pattern, half);
       for (const o of run.items) {
         expect(o.crowned ?? false, `${pattern}: ${o.type}`).toBe(false);
@@ -141,7 +112,7 @@ describe('who is a boss', () => {
     }
   });
 
-  it.each(['hard', 'extreme'] as const)('on %s every enemy throws, and obstacles never do', (level) => {
+  it.each(['medium', 'hard', 'extreme'] as const)('on %s every enemy throws, and obstacles never do', (level) => {
     for (const pattern of PATTERNS) {
       const run = quietRun(level);
       spawnPattern(run, pattern, half);
@@ -173,7 +144,7 @@ describe('who is a boss', () => {
     expect(big.x + big.w / 2).toBeCloseTo(small.x + small.w / 2, 0);
   });
 
-  it('a hopper on a harder level really does hop higher', () => {
+  it('a hopper really does hop as high as its level says', () => {
     const peak = (level: LevelId): number => {
       const run = quietRun(level);
       spawnPattern(run, 'animal', half);
@@ -208,7 +179,7 @@ describe("a boss's bombs", () => {
 
   const plainArrival = (level: LevelId, frame: number): number => arrivals(level, 'crate', frame)[0].step;
 
-  const cases = (['hard', 'extreme'] as const).flatMap((level) =>
+  const cases = (['medium', 'hard', 'extreme'] as const).flatMap((level) =>
     ENEMY_TYPES.flatMap((type) => [SLOWEST, FASTEST].map((frame) => ({ level, type, frame }))),
   );
 

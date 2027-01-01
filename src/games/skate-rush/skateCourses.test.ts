@@ -45,17 +45,20 @@ function only(what: Spawnable, board: BoardId, frame: number, turbo: number, see
 }
 
 describe('which levels send courses', () => {
-  it.each(LEVEL_IDS.filter((id) => id !== 'extreme'))('%s sends none', (level) => {
+  it.each(['easy', 'medium'] as const)('%s sends none', (level) => {
     const random = roll({ state: 5 });
     for (let i = 0; i < 2000; i++) expect(spawnItem(createRun('basic', level), random).past).toBeUndefined();
   });
 
-  it('Extreme makes about one spawn in three a course', () => {
+  it.each([
+    { level: 'hard', share: 'six', least: 420, most: 580 },
+    { level: 'extreme', share: 'three', least: 900, most: 1100 },
+  ] as const)('$level makes about one spawn in $share a course', ({ level, least, most }) => {
     const random = roll({ state: 5 });
     let courses = 0;
-    for (let i = 0; i < 3000; i++) if (spawnItem(createRun('basic', 'extreme'), random).past !== undefined) courses++;
-    expect(courses).toBeGreaterThan(900);
-    expect(courses).toBeLessThan(1100);
+    for (let i = 0; i < 3000; i++) if (spawnItem(createRun('basic', level), random).past !== undefined) courses++;
+    expect(courses).toBeGreaterThan(least);
+    expect(courses).toBeLessThan(most);
   });
 
   it.each(COURSE_IDS.map((id, i) => ({ id, i })))('Extreme can send $id', ({ id, i }) => {
@@ -192,7 +195,7 @@ describe('a course asks for exact presses', () => {
     60000,
   );
 
-  it('is what Extreme alone is given', () => {
-    expect(LEVEL_IDS.filter((id) => LEVELS[id].courses > 0)).toEqual(['extreme']);
+  it('is what only Hard and Extreme are given', () => {
+    expect(LEVEL_IDS.filter((id) => LEVELS[id].courses > 0)).toEqual(['hard', 'extreme']);
   });
 });
