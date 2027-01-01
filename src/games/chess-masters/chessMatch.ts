@@ -46,7 +46,8 @@ export type EndReason =
   | 'material'
   | 'timeout'
   | 'timeout-draw'
-  | 'resign';
+  | 'resign'
+  | 'left';
 
 export interface Outcome {
   /** null for a draw. */

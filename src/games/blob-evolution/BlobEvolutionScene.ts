@@ -250,9 +250,9 @@ export class BlobEvolutionScene extends Phaser.Scene {
   private createPhaserUI(): void {
     const { width, height } = this.scale;
 
-    // HUD sits to the right of the back pill, as in the original, and below the invite key.
+    // HUD sits to the right of the back pill, as in the original.
     this.hudText = this.add
-      .text(118, 44, 'BLOB EVOLUTION', {
+      .text(118, 20, 'BLOB EVOLUTION', {
         fontFamily: 'Arial, sans-serif',
         fontSize: '15px',
         fontStyle: 'bold',
@@ -265,7 +265,7 @@ export class BlobEvolutionScene extends Phaser.Scene {
       .setDepth(20);
 
     this.hintText = this.add
-      .text(118, 132, blobHudHint(), {
+      .text(118, 108, blobHudHint(), {
         fontFamily: 'Arial, sans-serif',
         fontSize: '10px',
         // Pale with a dark edge, so it reads on the bright playground as well as at night.

@@ -1,6 +1,6 @@
 /**
- * The key beside "← Games" that invites a friend to the game being played. It shows while a friend
- * is online. The game stands still while its sheet is open.
+ * The key beside "← Games" that invites a friend to the game being played, if friends can play it
+ * together. It shows while a friend is online. The game stands still while its sheet is open.
  *
  * Called by: ../scenes/GamePickerScene.ts (which game is open), src/social/accountWatch.ts (friends
  * come and go), and the games whose corner is laid out differently.
@@ -37,13 +37,13 @@ let key: HTMLButtonElement | null = null;
 
 /** The game that has just opened, or null back at the picker. */
 export function setPlaying(phaser: Phaser.Game, game: GameManifest | null): void {
-  playing = game && { phaser, game, spot: BESIDE_PILL };
+  playing = game?.friendLobby ? { phaser, game, spot: BESIDE_PILL } : null;
   drawInviteKey();
 }
 
 /**
- * For a game that has something else in that corner; null while nobody can be invited. A game with a
- * friend lobby passes how to get there: it is called once the lobby is open and the friend invited.
+ * For a game that has something else in that corner; null while nobody can be invited. `toLobby` goes
+ * to the game's lobby: it is called once the lobby is open and the friend invited.
  */
 export function placeInviteKey(spot: Spot | null = BESIDE_PILL, toLobby?: () => void): void {
   if (!playing) return;
