@@ -23,7 +23,7 @@ interface Home {
 /** The homes with a starry night over them. */
 const STARRY: readonly FighterId[] = ['nebula', 'zombie', 'ghost', 'blackhole'];
 
-const HOMES: Record<FighterId, Home> = {
+export const HOMES: Record<FighterId, Home> = {
   fire: { top: 0x3a0d12, bottom: 0xff7a2b, floor: 0x5a2f2a, prop: 0x3b1b1b, shape: 'spike' },
   water: { top: 0x1b6fd0, bottom: 0xbdf1ff, floor: 0x5f9fc4, prop: 0xd8f6ff, shape: 'spike' },
   giant: { top: 0x5b86c9, bottom: 0xffe3b0, floor: 0xa98a62, prop: 0x8d7a66, shape: 'boulder' },

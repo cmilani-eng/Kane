@@ -18,9 +18,11 @@ export type PowerId = (typeof POWER_IDS)[number];
 /**
  * `crate` must be dodged; `barrier` is low and can also be jumped. `cart` is a trolley that rolls
  * in from the lane beside it and must be dodged; `laser` crosses every lane and must be jumped.
+ * `axe` swings between its own lane and the one beside it, is over its own as it reaches the
+ * runner, and must be dodged.
  */
-export type ItemKind = 'crate' | 'barrier' | 'cart' | 'laser' | 'loot' | PowerId;
-const OBSTACLES: readonly ItemKind[] = ['crate', 'barrier', 'cart', 'laser'];
+export type ItemKind = 'crate' | 'barrier' | 'cart' | 'axe' | 'laser' | 'loot' | PowerId;
+const OBSTACLES: readonly ItemKind[] = ['crate', 'barrier', 'cart', 'axe', 'laser'];
 const LOW: readonly ItemKind[] = ['barrier', 'laser'];
 export const isObstacle = (item: { kind: ItemKind }): boolean => OBSTACLES.includes(item.kind);
 
@@ -32,9 +34,10 @@ export interface ModeSpec {
   readonly twoBlocked: number;
   /** Chance that a row carries a power-up. */
   readonly power: number;
-  /** Chance that a row is lasers across every lane, and that a row has a rolling trolley in it. */
+  /** Chance that a row is lasers across every lane, and that a row has a rolling trolley or a swinging axe in it. */
   readonly laser: number;
   readonly cart: number;
+  readonly axe: number;
   /** Metres a second at the start, and the most it climbs to. */
   readonly speed: number;
   readonly maxSpeed: number;
@@ -44,9 +47,9 @@ export const MODES: Record<ModeId, ModeSpec> = {
   // The owner's order of speeds: Crown Jewels fastest, Electronics second, Shop slowest. The gap
   // grows with the speed so that rows never come too quickly to react to (see the pace test):
   // at the start they are 0.67 s apart in Shop, 0.45 s in Electronics and 0.4 s in Crown Jewels.
-  shop: { lives: 3, gap: 30, twoBlocked: 0.3, power: 0.25, laser: 0.06, cart: 0.2, speed: 45, maxSpeed: 63 },
-  electronics: { lives: 2, gap: 27, twoBlocked: 0.62, power: 0.13, laser: 0.1, cart: 0.3, speed: 60, maxSpeed: 84 },
-  jewels: { lives: 1, gap: 27.7, twoBlocked: 0.97, power: 0.03, laser: 0.18, cart: 0.45, speed: 69, maxSpeed: 92 },
+  shop: { lives: 3, gap: 30, twoBlocked: 0.3, power: 0.25, laser: 0.06, cart: 0.2, axe: 0.04, speed: 45, maxSpeed: 63 },
+  electronics: { lives: 2, gap: 27, twoBlocked: 0.62, power: 0.13, laser: 0.1, cart: 0.3, axe: 0.08, speed: 60, maxSpeed: 84 },
+  jewels: { lives: 1, gap: 27.7, twoBlocked: 0.97, power: 0.03, laser: 0.2, cart: 0.45, axe: 0.18, speed: 69, maxSpeed: 94 },
 };
 
 export const LANES = 3;
@@ -64,6 +67,8 @@ const SAFE_TIME = 1.5;
 /** A trolley rolls from the lane it starts in to its own between these distances ahead, in metres. */
 const ROLL_FROM_Z = 65;
 const ROLL_TO_Z = 35;
+/** An axe swings there and back once in this many metres. */
+const AXE_SWING_Z = 60;
 /** Things already passed are kept this far behind, so they slide off the screen instead of vanishing. */
 const GONE_Z = -8;
 
@@ -71,7 +76,7 @@ export interface Item {
   kind: ItemKind;
   /** For a trolley, the lane it ends in: where it is when it reaches the runner. */
   lane: number;
-  /** The lane a trolley starts in. */
+  /** The lane a trolley starts in, or the other lane an axe swings over. */
   from?: number;
   /** Metres ahead of the runner. */
   z: number;
@@ -135,9 +140,11 @@ export function jump(run: Run): boolean {
   return true;
 }
 
-/** Where to draw it, in lanes: a trolley is on its way from the lane it started in. */
-export function shownLane({ lane, from, z }: Item): number {
+/** Where to draw it, in lanes: a trolley is on its way from the lane it started in, an axe is mid-swing. */
+export function shownLane({ kind, lane, from, z }: Item): number {
   if (from === undefined) return lane;
+  // The swing is tied to the distance, so the axe is always over its own lane as it reaches the runner.
+  if (kind === 'axe') return (lane + from) / 2 + ((lane - from) / 2) * Math.cos((2 * Math.PI * Math.max(0, z)) / AXE_SWING_Z);
   return from + (lane - from) * Math.max(0, Math.min(1, (ROLL_FROM_Z - z) / (ROLL_FROM_Z - ROLL_TO_Z)));
 }
 
@@ -165,13 +172,14 @@ export function makeRow(mode: ModeId, z: number, rng: () => number, lasers = tru
       for (let i = 0; i < 3; i++) items.push({ kind: 'loot', lane, z: z + i * 3, passed: false });
     }
   }
-  if (rng() < spec.cart) {
-    // One obstacle becomes a trolley that starts in an open lane beside it, so it never rolls through another.
+  const mover = rng();
+  if (mover < spec.cart + spec.axe) {
+    // One obstacle becomes a trolley or an axe that starts over an open lane beside it, so it never passes through another.
     const rolls = items.flatMap((item) =>
       isObstacle(item) ? [item.lane - 1, item.lane + 1].filter((from) => from >= 0 && from < LANES && !blocked(from)).map((from) => ({ item, from })) : [],
     );
     const { item, from } = rolls[Math.floor(rng() * rolls.length)];
-    item.kind = 'cart';
+    item.kind = mover < spec.cart ? 'cart' : 'axe';
     item.from = from;
   }
   return items;
