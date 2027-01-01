@@ -117,7 +117,7 @@ describe('a match', () => {
     expect(b.safe).toBeGreaterThan(0);
   });
 
-  it('a practice bot comes back somewhere new, out of sight and away from its enemy; the player at their own end', () => {
+  it('a practice bot comes back somewhere new, out of sight and away from its enemy; the player at their own end, unless an enemy waits there', () => {
     let seed = 7;
     const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const world = createWorld(practiceSeats('1v1', 'sniper', random));
@@ -136,9 +136,20 @@ describe('a match', () => {
     }
     expect(spots.size).toBeGreaterThan(10);
 
+    // The player comes back at their own end while the bot is far off…
+    Object.assign(foe, foe.home);
     Object.assign(me, { hp: 0, respawn: 0 });
     stepWorld(world, TICK, new Map(), all(world), random);
     expect(me).toMatchObject(me.home);
+    // …but not when the bot that knocked them out is still standing there.
+    for (let n = 0; n < 30; n++) {
+      Object.assign(foe, { x: me.home.x + 60, y: me.home.y });
+      Object.assign(me, me.home, { hp: 0, respawn: 0 });
+      stepWorld(world, TICK, new Map(), all(world), random);
+      expect(me).toMatchObject({ hp: me.maxHp, safe: SAFE_TIME });
+      expect(clearLine(foe.x, foe.y, me.x, me.y)).toBe(false);
+      expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThanOrEqual(400);
+    }
   });
 
   it(`is won at ${KILLS_TO_WIN} knock-outs, or when the other team has left`, () => {
