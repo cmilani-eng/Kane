@@ -89,10 +89,14 @@ describe('the movie board', () => {
     await assertFails(report('guest-2').once('value'));
   });
 
-  it('hands out the newest few, never the whole board', async () => {
+  it('hands out a few at a time, never the whole board', async () => {
     await assertSucceeds(board().push({ c: 'abc', t: TIME, u: ME }));
     const newest = await assertSucceeds(board().orderByKey().limitToLast(BOARD_READ).once('value'));
     expect(newest.numChildren()).toBe(1);
+    // Scrolling further back asks for the ones up to a post already shown, and no more at a time.
+    const last = Object.keys(newest.val() as object)[0]!;
+    await assertSucceeds(board().orderByKey().endAt(last).limitToLast(BOARD_READ).once('value'));
+    await assertFails(board().orderByKey().endAt(last).limitToLast(BOARD_READ + 1).once('value'));
     await assertFails(board().once('value'));
     await assertFails(board().orderByKey().limitToLast(BOARD_READ + 1).once('value'));
   });
