@@ -7,30 +7,10 @@ import { endWinStreakTipLine } from './endWinStreakTip';
 import { endWinsTipLine } from './endWinsTip';
 import { lobbySpeciesPlaysTipLine } from './lobbySpeciesPlaysTip';
 import { pauseSpeciesPlaysTipLine } from './pauseSpeciesPlaysTip';
-
-function memoryStorage(): Storage {
-  const data = new Map<string, string>();
-  return {
-    get length() {
-      return data.size;
-    },
-    clear: () => data.clear(),
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => {
-      data.delete(key);
-    },
-    setItem: (key, value) => {
-      data.set(key, value);
-    },
-  };
-}
+import { installMemoryStorage } from '../../test/memoryStorage';
 
 beforeEach(() => {
-  Object.defineProperty(globalThis, 'localStorage', {
-    value: memoryStorage(),
-    configurable: true,
-  });
+  installMemoryStorage();
   setLocale('en-GB');
 });
 

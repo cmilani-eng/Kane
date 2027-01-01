@@ -8,30 +8,10 @@ import { pauseGamesPlayedTipLine } from './pauseGamesPlayedTip';
 import { pauseWinRateTipLine } from './pauseWinRateTip';
 import { pauseWinStreakTipLine } from './pauseWinStreakTip';
 import { pauseWinsTipLine } from './pauseWinsTip';
-
-function memoryStorage(): Storage {
-  const data = new Map<string, string>();
-  return {
-    get length() {
-      return data.size;
-    },
-    clear: () => data.clear(),
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => {
-      data.delete(key);
-    },
-    setItem: (key, value) => {
-      data.set(key, value);
-    },
-  };
-}
+import { installMemoryStorage } from '../../test/memoryStorage';
 
 beforeEach(() => {
-  Object.defineProperty(globalThis, 'localStorage', {
-    value: memoryStorage(),
-    configurable: true,
-  });
+  installMemoryStorage();
   setLocale('en-GB');
 });
 
