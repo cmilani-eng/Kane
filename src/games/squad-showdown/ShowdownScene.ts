@@ -54,7 +54,7 @@ import {
   type WeaponId,
   type World,
 } from './showdownRules';
-import { playBoom } from './showdownSounds';
+import { playBoom, playShot } from './showdownSounds';
 import { BOOM_TIME, FX_TIME, NAME_HEIGHT, ShowdownWorld3d, TEAM_COLORS, type Fx } from './showdownWorld3d';
 
 const TICK = 1 / 60;
@@ -535,6 +535,12 @@ export class ShowdownScene extends Phaser.Scene {
     if (me) this.draw(world, me, dt);
   }
 
+  /** How near and on which side this player hears something at (x, y). */
+  private hears(x: number, y: number): { near: number; pan: number } {
+    const me = this.world?.fighters.find((fighter) => fighter.id === this.myId);
+    return heardFrom(me ?? { x, y }, this.aim, x, y);
+  }
+
   /** `mine` is false for a shot another browser sent: it is shown, not sent on again. */
   private react(event: ShowdownEvent, mine: boolean): void {
     if (event.kind === 'fire') {
@@ -542,15 +548,17 @@ export class ShowdownScene extends Phaser.Scene {
       if (mine) this.session?.sendFire(packFire(fire));
       if (fire.by === this.myId) this.world3d?.fired();
       if (fire.weapon === 'sword') this.fx.push({ kind: 'slash', x: fire.x, y: fire.y, r: WEAPONS.sword.range + BODY, a: fire.a, age: 0 });
-      // The minigun would otherwise be one long buzz.
-      if (this.time.now - this.lastShotSound < 90) return;
-      this.lastShotSound = this.time.now;
-      playSfx(fire.weapon === 'sword' ? 'gather' : fire.weapon === 'rpg' ? 'build' : 'attack');
+      // Several miniguns at once would otherwise be one long buzz: the other weapons are always heard.
+      if (fire.weapon === 'minigun') {
+        if (this.time.now - this.lastShotSound < 60) return;
+        this.lastShotSound = this.time.now;
+      }
+      const { near, pan } = this.hears(fire.x, fire.y);
+      playShot(fire.weapon, near, pan);
     } else if (event.kind === 'boom') {
       this.fx.push({ kind: 'boom', x: event.x, y: event.y, r: event.r, a: 0, age: 0 });
       this.world3d?.scorch(event.x, event.y, event.r);
-      const me = this.world?.fighters.find((fighter) => fighter.id === this.myId);
-      const { near, pan } = heardFrom(me ?? event, this.aim, event.x, event.y);
+      const { near, pan } = this.hears(event.x, event.y);
       playBoom(near, pan);
     } else if (event.kind === 'hit') {
       this.fx.push({ kind: 'hit', x: event.x, y: event.y, r: 16, a: 0, age: 0 });
