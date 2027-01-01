@@ -1422,7 +1422,6 @@ export const ptBR = {
   'movie.name.refused': 'Esse nome não pode ser usado. Tente outro.',
   'movie.name.posted': 'Nome novo? Publique de novo e ele substitui o que está em Filmes dos outros.',
   'movie.others': 'FILMES DOS OUTROS',
-  'movie.more': 'MAIS',
   'movie.account': 'CONTA',
   'movie.account.title': 'Sua conta',
   'movie.account.guest': 'Você é um convidado neste aparelho.',
