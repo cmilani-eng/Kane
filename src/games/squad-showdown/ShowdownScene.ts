@@ -33,6 +33,7 @@ import {
   applyFire,
   botInput,
   clearLine,
+  heardFrom,
   createBot,
   createWorld,
   packFire,
@@ -53,6 +54,7 @@ import {
   type WeaponId,
   type World,
 } from './showdownRules';
+import { playBoom } from './showdownSounds';
 import { BOOM_TIME, FX_TIME, NAME_HEIGHT, ShowdownWorld3d, TEAM_COLORS, type Fx } from './showdownWorld3d';
 
 const TICK = 1 / 60;
@@ -547,7 +549,9 @@ export class ShowdownScene extends Phaser.Scene {
     } else if (event.kind === 'boom') {
       this.fx.push({ kind: 'boom', x: event.x, y: event.y, r: event.r, a: 0, age: 0 });
       this.world3d?.scorch(event.x, event.y, event.r);
-      playSfx('ability');
+      const me = this.world?.fighters.find((fighter) => fighter.id === this.myId);
+      const { near, pan } = heardFrom(me ?? event, this.aim, event.x, event.y);
+      playBoom(near, pan);
     } else if (event.kind === 'hit') {
       this.fx.push({ kind: 'hit', x: event.x, y: event.y, r: 16, a: 0, age: 0 });
     } else {

@@ -10,6 +10,7 @@ import {
   botInput,
   clearLine,
   createBot,
+  heardFrom,
   createWorld,
   packFire,
   packState,
@@ -210,6 +211,19 @@ describe('practice bots', () => {
       stepWorld(world, TICK, inputs, all(world), random);
     }
     expect(winnerOf(world)).not.toBeNull();
+  });
+});
+
+describe('how a blast is heard', () => {
+  it('is loudest beside the player and comes from the side it is on', () => {
+    const me = { x: 800, y: 500 };
+    expect(heardFrom(me, 0, 800, 500)).toEqual({ near: 1, pan: 0 });
+    // Facing +x, a blast at greater y is to the right; turned round, it is to the left.
+    expect(heardFrom(me, 0, 800, 700).pan).toBeCloseTo(1);
+    expect(heardFrom(me, Math.PI, 800, 700).pan).toBeCloseTo(-1);
+    expect(heardFrom(me, 0, 1000, 500).pan).toBeCloseTo(0);
+    expect(heardFrom(me, 0, 1000, 500).near).toBeGreaterThan(heardFrom(me, 0, 1500, 500).near);
+    expect(heardFrom({ x: 0, y: 0 }, 0, 1600, 1000).near).toBe(0);
   });
 });
 
