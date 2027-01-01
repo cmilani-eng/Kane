@@ -25,7 +25,7 @@ Each open page writes one entry under `online/<uid>`, and the database removes i
 
 ## Inviting a friend
 
-**Invite**, or a friend's picture, opens a sheet to pick a friend who is online and a game. Only games friends play together are offered: those marked `friendLobby` in `src/games/registry.ts` (Kane, Chess Masters and Squad Showdown). The sheet opens a lobby and takes the player there, and the invite carries its code.
+**Invite**, or a friend's picture, opens a sheet to pick a friend who is online and a game. Only games friends play together are offered: those marked `friendLobby` in `src/games/registry.ts` (Kane, Chess Masters, Fighter Heroes and Squad Showdown). The sheet opens a lobby and takes the player there, and the invite carries its code.
 
 The friend gets a bar with **Join** and **Not now** wherever they are on the site. **Join** loads `/?game=<id>&join=<code>`, which ends the game they were in; the game's first scene reads the code. Kane's lobby has the same invite buttons. A game with its own kind of room gives the sheet a `hostRoom` function, which opens that room and returns its code. See [multiplayer.md](multiplayer.md).
 

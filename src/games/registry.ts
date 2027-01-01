@@ -186,6 +186,7 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     accent: '#ffb84d',
     edge: '#b3431a',
     status: 'experimental',
+    friendLobby: true,
     cover: 'covers/fighter-heroes.webp',
     sceneKey: 'FighterHeroes',
     dynamicImport: () => import('./fighter-heroes/index.ts'),

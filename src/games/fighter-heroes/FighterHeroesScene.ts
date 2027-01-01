@@ -3,20 +3,28 @@
  * computer's fighter in fightAi.ts, the points and who they bought in fightStore.ts, the keys in fightKeys.ts and the 3D
  * picture in fightWorld.ts, on a canvas behind this one. This file draws the menu, the health bars and the on-screen
  * buttons, reads the keys and touches of one player or of two at the same screen, and steps the rules at a fixed 60 Hz.
+ * The second player can also be a friend in another browser: see fightFriend.ts and networking/friendTable.ts.
  *
  * Called by: src/games/fighter-heroes/index.ts (registry)
  */
 import Phaser from 'phaser';
 import { getLocale, t, type MessageKey } from '../../i18n';
+import { sitDown, tableIsOpen } from '../../networking/friendTable';
+import { getLobbySession } from '../../networking/lobbySingleton';
 import { playEndFanfare, playSfx, type SfxKey } from '../../presentation/audio/sfx';
 import { bindClearKeysOnBlur } from '../../presentation/input/clearKeysOnBlur';
+import { clearSearchParam } from '../../presentation/scenes/pickerUrl';
 import { GamePanel, createBackPill, type GamePanelSpec } from '../../presentation/ui/gamePanel';
 import { HUB_FONT, HUB_GOLD, HUB_INK } from '../../presentation/ui/hubCardArt';
+import { placeInviteKey } from '../../presentation/ui/inviteKey';
 import { pressedClick } from '../../presentation/ui/pressedClick';
 import { reportPlay } from '../../scoreboard/scoreboard';
+import { getFaces } from '../../social/faces';
 import { hasFreeFighters } from '../../social/ownerState';
+import { sendInvite } from '../../social/social';
 import { aiInput, createBrain, type Brain } from './fightAi';
 import { COLORS } from './fightCast';
+import { FriendFight } from './fightFriend';
 import { KEYS, PAIR_KEYS } from './fightKeys';
 import {
   FIGHTERS,
@@ -56,6 +64,8 @@ const MAX_STEPS_PER_FRAME = 6;
 const PLAYER_COLORS = [0xffd23f, 0x7be0ff] as const;
 /** Below this width two sets of touch buttons would be too small for fingers. */
 const PAIR_TOUCH_MIN = 560;
+/** Friends to invite with one press; the code and the link are there for everyone else. */
+const MAX_INVITES = 3;
 
 const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋', ghost: '👻', spartan: '🛡️', blackhole: '🌀', mirror: '🪞', copycat: '😼' };
 
@@ -153,11 +163,11 @@ const SOUNDS: Partial<Record<FightEvent['kind'], SfxKey>> = {
   fight: 'hero',
 };
 
-/** While `choosing` a special the fight stands still. */
-type Phase = 'menu' | 'playing' | 'choosing' | 'paused' | 'over';
-/** What the menu is asking for: your fighter and the level, then who to fight (or the second player's fighter), then where. */
-type Step = 'fighter' | 'second' | 'foe' | 'map';
-const TITLES: Record<Step, MessageKey> = { fighter: 'hub.fighter.title', second: 'fighter.two.choose', foe: 'fighter.choose', map: 'fighter.chooseMap' };
+/** While `choosing` a special the fight stands still. In the `lobby` a box about the second player takes the menu's place. */
+type Phase = 'menu' | 'lobby' | 'playing' | 'choosing' | 'paused' | 'over';
+/** What the menu is asking for: your fighter and the level (or only your fighter, `online`), then who to fight (or the second player's fighter), then where. */
+type Step = 'fighter' | 'second' | 'online' | 'foe' | 'map';
+const TITLES: Record<Step, MessageKey> = { fighter: 'hub.fighter.title', second: 'fighter.two.choose', online: 'fighter.net.choose', foe: 'fighter.choose', map: 'fighter.chooseMap' };
 type Text = Phaser.GameObjects.Text;
 
 const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
@@ -192,6 +202,12 @@ export class FighterHeroesScene extends Phaser.Scene {
   /** Two players at this screen, and the fighter of the second. */
   private pair = false;
   private second: FighterId = 'water';
+  /** The friend in another browser, or the wait for one. Never together with `pair`. */
+  private net: FriendFight | null = null;
+  /** The friends the box with the code was drawn with. */
+  private faces = getFaces();
+  /** When a box was last closed: an Enter that did it is used up. */
+  private boxClosedAt = -1;
   private level: LevelId = 'easy';
   /** Who to fight: null is anyone, picked at random. */
   private foe: FighterId | null = null;
@@ -284,6 +300,11 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.scale.on('resize', this.layout, this);
 
     this.showMenu();
+    // Invited (`?join=<code>`), or the host: the invite sheet has opened the lobby already.
+    const code = new URLSearchParams(window.location.search).get('join');
+    if (code) clearSearchParam('join');
+    if (code || tableIsOpen()) this.meet(code);
+    else this.placeInvite();
   }
 
   private text(size: number, color: string): Text {
@@ -314,6 +335,11 @@ export class FighterHeroesScene extends Phaser.Scene {
   /** The fighter the menu is showing. */
   private get shown(): FighterId {
     return this.step === 'second' ? this.second : this.me;
+  }
+
+  /** Which fighter the first seat plays: the second one for the guest of a friend's room. */
+  private get side(): 0 | 1 {
+    return this.net && !this.net.host ? 1 : 0;
   }
 
   private get fitsPair(): boolean {
@@ -359,7 +385,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.pauseKey?.setPosition(vw - 4, 4);
     this.names[0]?.setPosition(12, 78);
     this.names[1]?.setPosition(vw - 12, 78);
-    for (const [i, name] of this.names.entries()) name.setColor(this.pair ? css(PLAYER_COLORS[i]) : HUB_INK);
+    for (const [i, name] of this.names.entries()) name.setColor(this.pair || this.net ? css(PLAYER_COLORS[i ^ this.side]) : HUB_INK);
     this.hint?.setText(this.controls());
     if (this.phase === 'menu') this.buildMenu();
     else this.drawFight();
@@ -368,10 +394,10 @@ export class FighterHeroesScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- the menu
 
-  private showMenu(): void {
+  private showMenu(step: Step = 'fighter'): void {
     this.closePanel();
     this.phase = 'menu';
-    this.step = 'fighter';
+    this.step = step;
     this.match = null;
     this.world?.cast([this.me], this.me);
     this.layout();
@@ -399,7 +425,9 @@ export class FighterHeroesScene extends Phaser.Scene {
 
   private goTo(step: Step): void {
     const was = this.shown;
-    if (!owns(this.mine, this.me)) this.step = 'fighter';
+    this.closePanel();
+    this.phase = 'menu';
+    if (!owns(this.mine, this.me)) this.step = this.net ? 'online' : 'fighter';
     else if (step === 'map' && this.pair && !owns(this.mine, this.second)) this.step = 'second';
     else this.step = step;
     if (this.shown !== was) this.world?.cast([this.shown], this.shown);
@@ -408,7 +436,7 @@ export class FighterHeroesScene extends Phaser.Scene {
   }
 
   private back(): void {
-    this.goTo(this.step !== 'map' ? 'fighter' : this.pair ? 'second' : 'foe');
+    this.goTo(this.step !== 'map' ? 'fighter' : this.net ? 'online' : this.pair ? 'second' : 'foe');
   }
 
   /** Takes a foe or a map, null for any, and goes on to what comes next. */
@@ -418,7 +446,8 @@ export class FighterHeroesScene extends Phaser.Scene {
       this.goTo('map');
     } else {
       this.map = id;
-      this.startFight();
+      if (this.net) this.readyOnline();
+      else this.startFight();
     }
   }
 
@@ -456,10 +485,10 @@ export class FighterHeroesScene extends Phaser.Scene {
 
     // Beside the "← Games" pill when there is room, below it when there is not.
     const title = words(Math.max(24, Math.min(46, vw * 0.06)), HUB_INK, t(TITLES[this.step]).toLocaleUpperCase(), vw / 2, wide ? 6 : 42, vw);
+    if (wide) title.setScale(Math.min(1, (vw - 300) / title.width));
     const points = t('fighter.points', { points: num(this.progress.points) });
-    const under =
-      step === 'fighter' ? (this.fitsPair ? points : `${points}\n${t('fighter.two.turn')}`) : step === 'second' ? points : t(this.pair ? 'chess.twoPlayers' : LEVEL_NAMES[this.level]);
-    const score = words(14, HUB_GOLD, under, vw / 2, title.y + title.height, vw - 24);
+    const under = this.net ? this.friendLine() : step === 'fighter' || step === 'second' ? points : t(this.pair ? 'chess.twoPlayers' : LEVEL_NAMES[this.level]);
+    const score = words(14, HUB_GOLD, under, vw / 2, title.y + title.displayHeight, vw - 24);
 
     // The fighters, or their homes, along the bottom: one row where there is room, else two or three.
     const cols = !wide ? 5 : vw >= 1100 ? FIGHTER_IDS.length : 7;
@@ -472,7 +501,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     const scoreEnd = score.y + score.height;
     // Beside the fighter the three levels, and the key for two players, share the height there is.
     const levelH = wide ? Math.min(50, (tilesTop - scoreEnd - 12) / 4 - 8) : 50;
-    const chosen = { fighter: this.me, second: this.second, foe: this.foe, map: this.map }[step];
+    const chosen = { fighter: this.me, second: this.second, online: this.me, foe: this.foe, map: this.map }[step];
     for (const [i, id] of FIGHTER_IDS.entries()) {
       const row = Math.floor(i / cols);
       // The last row may be shorter, and stays in the middle.
@@ -524,13 +553,15 @@ export class FighterHeroesScene extends Phaser.Scene {
       step === 'fighter'
         ? [
             ...LEVEL_IDS.map((level) => ({ label: `${t(LEVEL_NAMES[level])}  ★\u00a0${WIN_POINTS[level]}`, fill: 0x1c7a4d, edge: 0x4dedc4, onClick: () => this.pickLevel(level) })),
-            ...(this.fitsPair ? [{ label: `👥 ${t('chess.twoPlayers')}`, fill: 0x1f4f8a, edge: 0x7be0ff, onClick: () => this.pickPair() }] : []),
+            { label: `👥 ${t('chess.twoPlayers')}`, fill: 0x1f4f8a, edge: 0x7be0ff, onClick: () => this.askWhere() },
           ]
         : [
-            step === 'second'
-              ? { label: t('fighter.two.ready'), fill: 0x1c7a4d, edge: 0xffffff, onClick: () => this.goTo('map') }
+            step === 'second' || step === 'online'
+              ? { label: t('fighter.two.ready'), fill: 0x1c7a4d, edge: 0xffffff, onClick: () => this.onReady() }
               : { label: `🎲 ${t('fighter.random')}`, fill: 0x1c7a4d, edge: chosen ? 0x4dedc4 : 0xffffff, onClick: () => this.choose(null) },
-            { label: t('skate.back'), fill: 0x12253c, edge: 0x7be0ff, onClick: () => this.back() },
+            step === 'online'
+              ? { label: t('lobby.leave').toLocaleUpperCase(), fill: 0x12253c, edge: 0x7be0ff, onClick: () => this.leaveFriend() }
+              : { label: t('skate.back'), fill: 0x12253c, edge: 0x7be0ff, onClick: () => this.back() },
           ];
     const inRow = Math.max(3, keys.length);
     const levelW = wide ? Math.max(130, Math.min(210, vw * 0.22)) : (vw - 24 - (inRow - 1) * gapPx) / inRow;
@@ -542,8 +573,15 @@ export class FighterHeroesScene extends Phaser.Scene {
     }
   }
 
+  /** The second player at this screen is ready, or this one of two online: now the map, which the host chooses. */
+  private onReady(): void {
+    if (this.net && !this.net.host) this.readyOnline();
+    else this.goTo('map');
+  }
+
   /** The fight waits while a fighter who may use any special says which. */
   private openPicker(who: 0 | 1): void {
+    this.closePanel();
     this.phase = 'choosing';
     this.chooser = who;
     this.letGo();
@@ -567,7 +605,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     const w = Math.min(130, (vw - 24 - (cols - 1) * gapPx) / cols);
     const h = Math.max(48, Math.min(70, vh * 0.14));
     const top = vh / 2 - (rows * (h + gapPx)) / 2;
-    this.menu.add(this.text(Math.min(30, vw * 0.065), HUB_GOLD).setOrigin(0.5, 1).setPosition(vw / 2, top - 8).setText(`${this.tag(this.chooser)}${t('fighter.pick')}`));
+    this.menu.add(this.text(Math.min(30, vw * 0.065), HUB_GOLD).setOrigin(0.5, 1).setPosition(vw / 2, top - 8).setText(`${this.net ? '' : this.tag(this.chooser)}${t('fighter.pick')}`));
     for (const [i, id] of SPECIAL_IDS.entries()) {
       const x = vw / 2 + ((i % cols) - (cols - 1) / 2) * (w + gapPx);
       const y = top + h / 2 + Math.floor(i / cols) * (h + gapPx);
@@ -584,7 +622,9 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.menu = null;
     this.phase = 'playing';
     this.acc = 0;
-    if (!id) return;
+    this.net?.answer(id);
+    // For a guest the host's rules do the rest.
+    if (!id || this.side === 1) return;
     const seat = this.seats[this.chooser];
     seat.special = seat.picked = id;
     seat.presses = ['special'];
@@ -598,10 +638,178 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.buildMenu();
   }
 
+  // ---------------------------------------------------------------- a friend in another browser
+
+  /** A box in the menu's place. */
+  private lobbyBox(spec: Omit<GamePanelSpec, 'pill'> & { pill?: string }): void {
+    this.phase = 'lobby';
+    this.letGo();
+    this.menu?.destroy();
+    this.menu = null;
+    this.openPanel({ pill: t('chess.friend.pill'), ...spec });
+  }
+
+  /** Is the second player here, at this screen, or somewhere else? */
+  private askWhere(): void {
+    this.lobbyBox({
+      pill: t('chess.twoPlayers'),
+      title: t('fighter.net.where'),
+      note: this.fitsPair ? undefined : t('fighter.two.turn'),
+      buttons: [
+        ...(this.fitsPair ? [{ label: t('fighter.net.here'), primary: true, onClick: () => this.pickPair() }] : []),
+        { label: t('fighter.net.room'), newRow: true, onClick: () => void this.makeRoom() },
+        { label: t('fighter.net.join'), onClick: () => this.askCode() },
+        { label: t('skate.back'), newRow: true, onClick: () => this.showMenu() },
+      ],
+    });
+  }
+
+  private async makeRoom(): Promise<void> {
+    const { world } = this;
+    this.lobbyBox({ title: t('chess.twoPlayers'), copy: '…', buttons: [{ label: t('skate.back'), onClick: () => this.showMenu() }] });
+    await getLobbySession().host();
+    // Or gone back meanwhile, to the menu or to the picker.
+    if (world && this.world === world && this.phase === 'lobby') this.meet(null);
+    else void getLobbySession().leave();
+  }
+
+  private askCode(): void {
+    const code = window.prompt(t('lobby.prompt'))?.trim();
+    if (code) this.meet(code);
+  }
+
+  /** Joins the friend's room under `code`, or with null waits in this player's own. */
+  private meet(code: string | null): void {
+    this.net?.leave();
+    this.net = null;
+    this.pair = false;
+    this.showMenu();
+    const host = { changed: () => this.friendChanged(), begin: (m: Match, home: FighterId) => this.begin(m, home) };
+    this.net = new FriendFight(code, host, (at, events) => sitDown(at, events, true));
+    this.placeInvite();
+    this.friendChanged();
+  }
+
+  private leaveFriend(): void {
+    this.net?.leave();
+    this.net = null;
+    this.placeInvite();
+    this.showMenu();
+  }
+
+  /** Not while a friend is here, or on the way. */
+  private placeInvite(): void {
+    placeInviteKey(this.net ? null : undefined, () => this.meet(null));
+  }
+
+  private get leaveKey(): GamePanelSpec['buttons'][number] {
+    return { label: t('lobby.leave').toLocaleUpperCase(), onClick: () => this.leaveFriend() };
+  }
+
+  /** What the friend is up to, before a fight. */
+  private friendLine(): string {
+    const { name = '', friendReady } = this.net ?? {};
+    return t(friendReady ? 'fighter.net.ready' : 'fighter.net.choosing', { name });
+  }
+
+  /** The friend came, went or chose: what this player sees now. A fight that is on goes on. */
+  private friendChanged(): void {
+    const { net } = this;
+    if (!net) return;
+    if (this.phase === 'over') return this.onlineOver();
+    if (net.state === 'gone') {
+      const copy = net.reason ? t(net.reason) : t('chess.friend.left', { name: net.name });
+      return this.lobbyBox({ title: t('chess.twoPlayers'), copy, buttons: [this.leaveKey] });
+    }
+    if (net.state === 'waiting') return this.showCode();
+    if (net.ready) {
+      return this.lobbyBox({
+        title: t('fighter.net.wait', { name: net.name }),
+        copy: this.friendLine(),
+        buttons: [{ label: t('fighter.change'), onClick: () => this.changeOnline() }, this.leaveKey],
+      });
+    }
+    if (this.phase === 'menu') this.buildMenu();
+    else if (this.phase === 'lobby') {
+      playSfx('ability');
+      this.goTo('online');
+    }
+  }
+
+  /** The code of this player's room, and the friends who could come; or the wait to get into a friend's. */
+  private showCode(): void {
+    const { code } = getLobbySession().peek();
+    this.faces = getFaces();
+    const me = this.faces.find((face) => face.me);
+    const friends = this.faces.filter((face) => me && !face.me && face.online).slice(0, MAX_INVITES);
+    if (!code) return this.lobbyBox({ title: t('chess.twoPlayers'), copy: t('chess.friend.joining'), buttons: [this.leaveKey] });
+    const say = (text: string): void => this.panel?.setResult(text);
+    const link = `${window.location.origin}/?game=fighter-heroes&join=${code}`;
+    this.lobbyBox({
+      title: code,
+      copy: t('fighter.net.share'),
+      result: t('chess.friend.waiting'),
+      buttons: [
+        {
+          label: t('showdown.lobby.copy').toLocaleUpperCase(),
+          onClick: () => void (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => say(t('showdown.lobby.copied')), () => say(link)),
+        },
+        ...friends.map((face) => {
+          const name = face.name || t('social.noName');
+          const invite = { game: 'fighter-heroes', code };
+          return {
+            label: t('lobby.invite', { name }),
+            newRow: true,
+            onClick: () => void sendInvite(me!.uid, face.uid, invite).then(() => say(t('invite.sent', { name })), () => say(t('social.failed'))),
+          };
+        }),
+        { ...this.leaveKey, newRow: true },
+      ],
+    });
+  }
+
+  private readyOnline(): void {
+    if (!owns(this.mine, this.me)) return;
+    this.net?.setReady(this.me, this.map);
+    this.friendChanged();
+  }
+
+  private changeOnline(): void {
+    this.net?.notReady();
+    this.showMenu('online');
+  }
+
+  /** The end of a fight against a friend, or what is new since: they want another, or have left. */
+  private onlineOver(): void {
+    const { net, match: m } = this;
+    if (!net || !m) return;
+    const { name, ready, friendReady } = net;
+    const gone = net.state === 'gone';
+    const [one, two] = m.fighters;
+    this.openPanel({
+      pill: t('chess.friend.pill'),
+      title: t(m.winner === this.side ? 'fighter.won' : 'fighter.lost'),
+      copy: `${this.tag(0)}${nameOf(one.id)}  ${m.wins[0]} – ${m.wins[1]}  ${this.tag(1)}${nameOf(two.id)}`,
+      result: gone ? t('chess.friend.left', { name }) : ready ? t('fighter.net.wait', { name }) : friendReady ? this.friendLine() : undefined,
+      note: t('fighter.two.noPoints'),
+      buttons: [
+        ...(gone || ready ? [] : [{ label: t('fighter.again'), primary: true, onClick: () => this.readyOnline() }]),
+        ...(gone ? [] : [{ label: t('fighter.change'), onClick: () => this.changeOnline() }]),
+        this.leaveKey,
+      ],
+    });
+  }
+
   // ---------------------------------------------------------------- input
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    // The box it closed has had this one.
+    if (event.key === 'Enter' && this.boxClosedAt === this.time.now) return;
+    if (this.phase === 'lobby') {
+      if (event.key === 'Escape' && !this.net) this.showMenu();
+      return;
+    }
     if (this.phase === 'menu') {
       const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
       if (this.step === 'foe' || this.step === 'map') {
@@ -616,14 +824,14 @@ export class FighterHeroesScene extends Phaser.Scene {
         return;
       }
       if (step) this.pick(FIGHTER_IDS[(FIGHTER_IDS.indexOf(this.shown) + step + FIGHTER_IDS.length) % FIGHTER_IDS.length]);
-      if (this.step === 'second') {
-        if (event.key === 'Enter') this.goTo('map');
-        else if (event.key === 'Escape') this.back();
+      if (this.step === 'second' || this.step === 'online') {
+        if (event.key === 'Enter') this.onReady();
+        else if (event.key === 'Escape' && !this.net) this.back();
         return;
       }
       const level = LEVEL_IDS[Number(event.key) - 1] ?? (event.key === 'Enter' ? this.level : undefined);
       if (level) this.pickLevel(level);
-      else if (event.key === '4' && this.fitsPair) this.pickPair();
+      else if (event.key === '4') this.askWhere();
       return;
     }
     const key = event.key.toLowerCase();
@@ -696,13 +904,15 @@ export class FighterHeroesScene extends Phaser.Scene {
     return this.pair ? PAIR_KEYS[who] : KEYS;
   }
 
-  /** "P1 ", where it has to be said which player is meant. */
+  /** "P1 ", or online "You " and the friend's name, where it has to be said whose fighter is meant. */
   private tag(who: number): string {
+    if (this.net) return `${who === this.side ? t('lobby.you') : this.net.name} `;
     return this.pair ? `${t('fighter.two.short', { n: who + 1 })} ` : '';
   }
 
-  private has(who: number, action: Action): boolean {
-    const { jumps, pulls, swaps, tails } = FIGHTERS[this.match?.fighters[who].id ?? (who === 0 ? this.me : this.second)];
+  /** Can the fighter of this seat do that? */
+  private has(seat: number, action: Action): boolean {
+    const { jumps, pulls, swaps, tails } = FIGHTERS[this.match?.fighters[seat ^ this.side].id ?? (seat === 0 ? this.me : this.second)];
     if (action === 'jump') return jumps;
     if (action === 'pull') return pulls === true;
     if (action === 'swap') return swaps === true;
@@ -745,13 +955,18 @@ export class FighterHeroesScene extends Phaser.Scene {
 
   private startFight(): void {
     if (!owns(this.mine, this.me) || (this.pair && !owns(this.mine, this.second))) return;
+    const foe = this.pair ? this.second : this.foe ?? pickFoe(this.me, this.mine, Math.random);
+    this.brain = createBrain();
+    this.begin(createMatch(this.me, foe), this.map ?? Phaser.Math.RND.pick([...FIGHTER_IDS]));
+  }
+
+  private begin(m: Match, home: FighterId): void {
     this.closePanel();
     this.menu?.destroy();
     this.menu = null;
-    const foe = this.pair ? this.second : this.foe ?? pickFoe(this.me, this.mine, Math.random);
-    this.match = createMatch(this.me, foe);
-    this.brain = createBrain();
-    this.world?.cast([this.me, foe], this.map ?? Phaser.Math.RND.pick([...FIGHTER_IDS]), PLAYER_COLORS.slice(0, this.players.length));
+    this.match = m;
+    const marks = this.net ? [PLAYER_COLORS[this.side], PLAYER_COLORS[1 - this.side]] : PLAYER_COLORS.slice(0, this.players.length);
+    this.world?.cast(m.fighters.map(({ id }) => id), home, marks);
     this.acc = 0;
     this.letGo();
     this.phase = 'playing';
@@ -763,38 +978,44 @@ export class FighterHeroesScene extends Phaser.Scene {
     const world = this.world;
     if (!world) return;
     const dt = Math.min(delta, 100) / 1000;
-    const m = this.match;
+    this.net?.tick(dt, this.match && this.side === 1 ? this.readInput(0) : undefined);
+    const { match: m, net } = this;
     if (!m) {
+      if (this.phase === 'lobby' && net?.state === 'waiting' && this.faces !== getFaces()) this.showCode();
       // The site hears who is signed in a moment after the menu is up.
       if (this.phase === 'menu' && this.allFree !== hasFreeFighters()) this.buildMenu();
       world.showcase(this.shown, dt, this.stage);
       return;
     }
-    if (this.phase !== 'playing') {
+    // Against a friend elsewhere no box stops the fight.
+    if (this.phase !== 'playing' && !(net && (this.phase === 'paused' || this.phase === 'choosing'))) {
       world.show(m, this.phase === 'over' ? dt : 0);
       return;
     }
 
     // The knock-out blow plays slowly.
     const pace = m.phase === 'over' && m.t < 0.45 ? 0.35 : 1;
-    // Fixed 1/60 s steps, as many as the elapsed time asks for, so every screen plays at one speed.
-    this.acc += dt * pace;
+    const still = net?.stopped === true;
+    if (this.side === 1) for (const event of net!.news()) this.react(m, event);
+    // Fixed 1/60 s steps, as many as the elapsed time asks for, so every screen plays at one speed. A guest's are done by the host.
+    this.acc = still || this.side === 1 ? 0 : this.acc + dt * pace;
     let done = 0;
     let chooser: 0 | 1 | null = null;
     while (this.acc >= TICK && done < MAX_STEPS_PER_FRAME && chooser === null) {
       this.acc -= TICK;
       done++;
       const mine = this.readInput(0);
-      const theirs = this.pair ? this.readInput(1) : aiInput(m, 1, this.level, this.brain, TICK, Math.random);
+      const theirs = net ? net.theirs() : this.pair ? this.readInput(1) : aiInput(m, 1, this.level, this.brain, TICK, Math.random);
       for (const event of stepMatch(m, [mine, theirs], TICK)) {
         this.react(m, event);
+        net?.saw(event);
         if (event.kind === 'choose') chooser ??= event.who;
       }
     }
     if (done === MAX_STEPS_PER_FRAME) this.acc = 0;
-    world.show(m, dt * pace);
+    world.show(m, still ? 0 : dt * pace);
     this.drawFight();
-    if (chooser !== null) this.openPicker(chooser);
+    if (net ? net.asksMe && this.phase !== 'choosing' : chooser !== null) this.openPicker(net ? 0 : chooser!);
     if (m.phase === 'done') this.endFight(m);
   }
 
@@ -811,7 +1032,7 @@ export class FighterHeroesScene extends Phaser.Scene {
       this.world?.burstAt(f, 0xffffff, 16);
     } else if (event.kind === 'uncarried') {
       this.world?.burstAt(f, COLORS[f.id], 10);
-      this.seats[1 - event.who].uncarriedUntil = this.time.now + 1200;
+      this.seats[(1 - event.who) ^ this.side].uncarriedUntil = this.time.now + 1200;
     } else if (event.kind === 'swap') {
       for (const it of m.fighters) this.world?.burstAt(it, COLORS[f.id], 26);
     } else if (event.kind === 'special') {
@@ -861,18 +1082,18 @@ export class FighterHeroesScene extends Phaser.Scene {
             ? t('fighter.draw')
             : t('fighter.ko');
     big?.setVisible(words !== '').setText(words);
+    const { net } = this;
     for (const [i, seat] of this.players.entries()) {
-      const me = m.fighters[i];
+      const who = i ^ this.side;
+      const me = m.fighters[who];
       const tip =
-        m.phase !== 'fight' || this.phase === 'choosing'
+        this.phase === 'choosing'
           ? ''
-          : me.state === 'held'
-            ? t('fighter.breakFree')
-            : this.time.now < seat.uncarriedUntil
-              ? t(m.fighters[1 - i].id === 'ghost' ? 'fighter.tooTransparent' : 'fighter.tooHeavy')
-              : me.energy >= FULL_ENERGY
-                ? t('fighter.special')
-                : '';
+          : net?.waiting
+            ? t('fighter.net.wait', { name: net.name })
+            : net && net.ask === 1 - this.side
+              ? t('fighter.net.picking', { name: net.name })
+              : this.tipFor(m, who, seat);
       seat.tip.setVisible(tip !== '').setText(tip);
       if (this.pair) seat.tip.setScale(Math.min(1, barW / Math.max(1, seat.tip.width)));
       else seat.tip.setScale(1);
@@ -889,6 +1110,15 @@ export class FighterHeroesScene extends Phaser.Scene {
     }
     this.pauseKey?.setVisible(this.phase === 'playing');
     this.hint?.setVisible(!this.touch);
+  }
+
+  /** What a player should know just now: how to get free, why a carry failed, or that the special is ready. */
+  private tipFor(m: Match, who: number, { uncarriedUntil }: Seat): string {
+    const me = m.fighters[who];
+    if (m.phase !== 'fight') return '';
+    if (me.state === 'held') return t('fighter.breakFree');
+    if (this.time.now < uncarriedUntil) return t(m.fighters[1 - who].id === 'ghost' ? 'fighter.tooTransparent' : 'fighter.tooHeavy');
+    return me.energy >= FULL_ENERGY ? t('fighter.special') : '';
   }
 
   private drawButtons(g: Phaser.GameObjects.Graphics, { spots, pad, held, padLabels, actionLabels }: Seat, who: number, me: Fighter): void {
@@ -919,6 +1149,10 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.letGo();
     this.drawFight();
     this.big?.setVisible(false);
+    if (this.net) {
+      playEndFanfare(m.winner === this.side);
+      return this.onlineOver();
+    }
     const buttons = [
       { label: t('fighter.again'), primary: true, onClick: () => this.startFight() },
       { label: t('fighter.change'), onClick: () => this.showMenu() },
@@ -960,13 +1194,13 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.letGo();
     this.drawFight();
     this.openPanel({
-      pill: t('run.pause.pill'),
+      pill: t(this.net ? 'chess.friend.pill' : 'run.pause.pill'),
       title: t('hub.fighter.title'),
-      copy: t('fighter.how'),
+      copy: t(this.net ? 'chess.friend.goesOn' : 'fighter.how'),
       note: this.touch ? undefined : this.controls(),
       buttons: [
         { label: t('run.pause.resume'), primary: true, onClick: () => this.resume() },
-        { label: t('fighter.change'), onClick: () => this.showMenu() },
+        this.net ? this.leaveKey : { label: t('fighter.change'), onClick: () => this.showMenu() },
       ],
     });
   }
@@ -984,8 +1218,10 @@ export class FighterHeroesScene extends Phaser.Scene {
   }
 
   private closePanel(): void {
-    this.panel?.destroy();
+    if (!this.panel) return;
+    this.panel.destroy();
     this.panel = null;
+    this.boxClosedAt = this.time.now;
   }
 
   private onShutdown = (): void => {
@@ -997,6 +1233,8 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.input.keyboard?.off('keydown', this.onKeyDown, this);
     this.unbindBlur?.();
     this.unbindBlur = null;
+    this.net?.leave();
+    this.net = null;
     this.closePanel();
     this.letGo();
     this.world?.dispose();

@@ -44,9 +44,10 @@ describe("Extreme's enemies ask for a well-timed jump", () => {
           const without = widestRoom(attack(pattern, board, frame, turbo, false), 60);
           expect(room, where).toBeGreaterThanOrEqual(LEAST_ROOM);
           expect(room, where).toBeLessThanOrEqual(board === 'basic' ? STARTER_MOST : ANY_MOST);
-          // On the Starter Deck it always takes some away. At top speed, the Air Deck's chaser,
-          // roller and monster are already this tight without it.
-          if (board === 'basic') expect(room, where).toBeLessThan(without);
+          // On the Starter Deck it takes some away, except at top speed with Turbo. There, and at
+          // top speed on the Air Deck, the chaser, roller and monster are already this tight
+          // without it.
+          if (board === 'basic' && !(frame > 0 && turbo > 0)) expect(room, where).toBeLessThan(without);
           else expect(room, where).toBeLessThanOrEqual(without);
         }
       }

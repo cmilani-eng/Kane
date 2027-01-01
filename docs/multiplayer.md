@@ -98,10 +98,10 @@ your own (and for local testing). Those values are visible in the bundle.
 
 Squad Showdown (`src/games/squad-showdown/`) is not played over the connection above. Up to ten friends share a room at `showdown/<code>` in the Realtime Database (`showdownNet.ts`), and everything goes through the database:
 
-- `meta` is the host's: team sizes (`1v1` to `5v5`, and the uneven ones), `lobby` or `play`, and the match count. The host starts a match only when both teams hold exactly the players the mode names; there are no bots outside practice.
-- `p/<uid>` is each player's seat: name, team, weapon.
-- `s/<uid>` is each player's own fighter, written ten times a second: place, facing, health, times knocked out.
-- `shots/<id>` is one pull of a trigger, written once. Every browser flies the shot itself.
+- `meta` is the host's: team sizes (`1v1` to `5v5`, and the uneven ones), the map (`arena`, `backrooms`, `ship`, `skyscraper` or `castle`; a room without one is on the arena), `lobby` or `play`, and the match count. The host starts a match only when both teams hold exactly the players the mode names; there are no bots outside practice.
+- `p/<uid>` is each player's seat: name, team, weapon, and the side weapon to throw (a grenade when there is none).
+- `s/<uid>` is each player's own fighter, written ten times a second: place, facing, health, times knocked out, and how high it has jumped.
+- `shots/<id>` is one pull of a trigger or one throw of a side weapon, written once. Every browser flies the shot itself.
 
 No browser is in charge. Each one moves and hurts only its own fighter, so a hit is decided by the player who was hit, and a team's score is the other team's knock-outs added up. A player who leaves is taken out of the match, and a team with nobody left loses.
 
@@ -111,9 +111,18 @@ The rules for these paths are in `database.rules.json` and tested by `rules-test
 
 The invited friend and the host meet in the same lobby as Kane's players. After that nothing is peer to peer: each player writes numbered messages at `matches/$code/cmd/$uid/<n>`, under the same rules as Kane's fallback commands, and marks their presence as in Kane.
 
-- Both browsers start the same game from the same seed, so only what a player does is sent: the host's mode, each side's upgrades, every action, and resigning, running out of time or leaving. `chessFriend.ts` holds the messages and the flow, `chessNet.ts` the connection.
+- Both browsers start the same game from the same seed, so only what a player does is sent: the host's mode, each side's upgrades, every action, and resigning, running out of time or leaving. `chessFriend.ts` holds the messages and the flow, `networking/friendTable.ts` the connection.
 - Each browser checks the friend's actions against the rules of chess and the upgrade budget. The Blitz clock is not checked: each player's own clock counts.
 - The host picks the mode of every game, and the colours change over each time. A connection lost for 20 seconds, or leaving, loses the game. Games against friends earn no points.
+
+## Fighter Heroes against a friend
+
+The same lobby and messages as Chess Masters (`networking/friendTable.ts`), and a direct link besides, as in Kane. Until the link opens, and if it is lost, the same messages go through the database, where the newest sixteen take the place of older ones.
+
+- The player who made the room is the host. Their browser runs the rules and sends the fight as it stands, 30 times a second by the direct link and 10 through the database; the guest's sends which way they walk and what they press. So the two never disagree, but the guest's moves start one round trip later than the host's.
+- Every message says everything its sender has to say (`fightFriend.ts`), so a lost one is made good by the next. What arrives is checked before it is used.
+- The fight waits when nothing has come from the friend for two seconds: a hidden tab, or a lost connection. A connection lost for 20 seconds ends it.
+- Each player chooses from the fighters they have bought, and the host chooses the map. Like games of chess against friends, these fights earn no points.
 
 ## Testing with two browsers
 

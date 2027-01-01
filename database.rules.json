@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "907e48f157375b8c": {
+      "2252b44803824c23": {
         ".read": true
       }
     },
@@ -240,6 +240,9 @@
           "mode": {
             ".validate": "newData.isString() && newData.val().matches(/^(1v1|2v2|3v3|5v5|2v1|5v3|3v1|5v1)$/)"
           },
+          "map": {
+            ".validate": "newData.isString() && newData.val().matches(/^(arena|backrooms|ship|skyscraper|castle)$/)"
+          },
           "state": {
             ".validate": "newData.isString() && newData.val().matches(/^(lobby|play)$/)"
           },
@@ -263,6 +266,9 @@
             "w": {
               ".validate": "newData.isString() && newData.val().matches(/^(sword|sniper|slingshot|rpg|minigun)$/)"
             },
+            "s": {
+              ".validate": "newData.isString() && newData.val().matches(/^(grenade|smoke|katana)$/)"
+            },
             "$other": {
               ".validate": false
             }
@@ -271,7 +277,7 @@
         "s": {
           "$uid": {
             ".write": "$uid === auth.uid && auth != null && root.child('showdown').child($code).child('p').child(auth.uid).exists()",
-            ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]{1,5}(,-?[0-9]{1,5}){5}$/)"
+            ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]{1,5}(,-?[0-9]{1,5}){5,6}$/)"
           }
         },
         "shots": {

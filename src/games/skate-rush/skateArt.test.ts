@@ -163,7 +163,8 @@ describe('bosses in the picture', () => {
 
   it('shows each bomb leave the hand: held and thrown together always add up', () => {
     const run = withOnly('extreme', 'chaser');
-    for (let step = 0; step < 60; step++) {
+    // Long enough for both to be thrown, and not so long that the first has rolled off the track.
+    for (let step = 0; step < 50; step++) {
       // Out of the way: only the picture is being checked.
       run.player.y = -2000;
       run.player.vy = 0;
