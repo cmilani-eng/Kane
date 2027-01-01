@@ -49,7 +49,7 @@ export const MODES: Record<ModeId, ModeSpec> = {
   // at the start they are 0.65 s apart in Shop, 0.44 s in Electronics and 0.4 s in Crown Jewels.
   shop: { lives: 3, gap: 30, twoBlocked: 0.3, power: 0.25, laser: 0.06, cart: 0.22, axe: 0.05, speed: 46, maxSpeed: 64 },
   electronics: { lives: 2, gap: 27, twoBlocked: 0.62, power: 0.13, laser: 0.1, cart: 0.32, axe: 0.1, speed: 62, maxSpeed: 86 },
-  jewels: { lives: 1, gap: 27.7, twoBlocked: 0.97, power: 0.03, laser: 0.2, cart: 0.45, axe: 0.18, speed: 69, maxSpeed: 94 },
+  jewels: { lives: 1, gap: 27.7, twoBlocked: 0.97, power: 0.03, laser: 0.23, cart: 0.45, axe: 0.22, speed: 69, maxSpeed: 96 },
 };
 
 export const LANES = 3;
