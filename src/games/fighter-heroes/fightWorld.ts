@@ -15,13 +15,13 @@ interface Home {
   readonly floor: number;
   readonly prop: number;
   /** What stands around the stage. */
-  readonly shape: 'spike' | 'boulder' | 'tree' | 'grave' | 'pillar';
+  readonly shape: 'spike' | 'boulder' | 'tree' | 'grave' | 'pillar' | 'column';
   /** The props hang in the air instead of standing. */
   readonly floats?: boolean;
 }
 
 /** The homes with a starry night over them. */
-const STARRY: readonly FighterId[] = ['nebula', 'zombie', 'ghost', 'blackhole'];
+const STARRY: readonly FighterId[] = ['nebula', 'zombie', 'ghost', 'blackhole', 'mirror'];
 
 export const HOMES: Record<FighterId, Home> = {
   fire: { top: 0x3a0d12, bottom: 0xff7a2b, floor: 0x5a2f2a, prop: 0x3b1b1b, shape: 'spike' },
@@ -33,7 +33,9 @@ export const HOMES: Record<FighterId, Home> = {
   dragon: { top: 0x1f6f9e, bottom: 0xffd9a0, floor: 0x4f8f7a, prop: 0x5d8a78, shape: 'boulder', floats: true },
   kungfu: { top: 0xff9a5a, bottom: 0xffe9b8, floor: 0xc98a4b, prop: 0xc4303a, shape: 'pillar' },
   ghost: { top: 0x15103a, bottom: 0x8f86c9, floor: 0x55557d, prop: 0xa9b4d6, shape: 'pillar' },
+  spartan: { top: 0x3f8fd8, bottom: 0xffe6b8, floor: 0xd6b27c, prop: 0xf1e7d3, shape: 'column' },
   blackhole: { top: 0x020104, bottom: 0x4a0d2a, floor: 0x24141f, prop: 0x6b2c45, shape: 'boulder', floats: true },
+  mirror: { top: 0x1b1f4a, bottom: 0xa9e8ff, floor: 0x7f93b8, prop: 0xe6d4ff, shape: 'spike' },
 };
 
 const SPARKS = 160;
@@ -109,6 +111,9 @@ function makeProp(home: Home, i: number): THREE.Object3D {
     add(new THREE.CylinderGeometry(0.75, 0.75, 0.35, 18).rotateX(Math.PI / 2), home.prop, 1.7);
     add(new THREE.SphereGeometry(1, 10, 6).scale(1.2, 0.25, 1.6), 0x3e4a38, 0).position.z = -1.3;
     g.rotation.z = Math.sin(i * 5) * 0.14;
+  } else if (home.shape === 'column') {
+    add(new THREE.CylinderGeometry(0.42, 0.5, tall * 1.4, 12), home.prop, tall * 0.7);
+    for (const y of [0.1, tall * 1.4]) add(new THREE.BoxGeometry(1.35, 0.3, 1.35), home.prop, y);
   } else {
     // A gate: two posts and two beams.
     for (const x of [-1.1, 1.1]) add(new THREE.CylinderGeometry(0.16, 0.18, 3.6, 10), home.prop, 1.6).position.x = x;
@@ -409,11 +414,13 @@ export class FightWorld {
         mouth.visible = f.state === 'pull';
         mouth.scale.setScalar(Math.min(1, 0.05 + f.t * 5));
       }
+      const spear = f.id === 'mirror' ? group.getObjectByName('spear') : undefined;
+      if (spear) spear.visible = f.state === 'special' && f.uses === 'spartan';
       const gone = vanished(f);
       if (group.visible === gone) this.burstAt(f, COLORS[f.id], 30);
       group.visible = shown.ring.visible = !gone;
       shown.ring.position.set(f.x, 0.02, f.z);
-      shown.shield.visible = f.state === 'parry' && f.t < PARRY_WINDOW;
+      shown.shield.visible = (f.state === 'parry' && f.t < PARRY_WINDOW) || (f.state === 'special' && f.uses === 'mirror');
       shown.shield.position.set(f.x, 1.1 * SIZE[f.id], f.z);
       shown.shield.rotation.y = this.time * 4;
       if (m.phase === 'fight') {
