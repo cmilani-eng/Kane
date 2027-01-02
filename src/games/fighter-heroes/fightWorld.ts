@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { COLORS, SIZE, fightPose, makeActor, moveActor, type Actor } from './fightCast';
-import { ARENA_R, BREATH_LEN, CLOUD_R, EARTH_DELAY, HOLE_R, NOVA_DELAY, NOVA_R, PARRY_WINDOW, RING_SPEED, SPECIALS, gap, vanished, type Blast, type Fighter, type FighterId, type Match } from './fightRules';
+import { ARENA_R, BREATH_LEN, CLOUD_R, EARTH_DELAY, HOLE_R, NOVA_DELAY, NOVA_R, PARRY_WINDOW, RING_SPEED, SPECIALS, TRAP_R, gap, vanished, type Blast, type Fighter, type FighterId, type Match } from './fightRules';
 
 interface Home {
   readonly top: number;
@@ -15,7 +15,7 @@ interface Home {
   readonly floor: number;
   readonly prop: number;
   /** What stands around the stage. */
-  readonly shape: 'spike' | 'boulder' | 'tree' | 'grave' | 'pillar' | 'column' | 'tower';
+  readonly shape: 'spike' | 'boulder' | 'tree' | 'grave' | 'pillar' | 'column' | 'tower' | 'cheese';
   /** The props hang in the air instead of standing. */
   readonly floats?: boolean;
 }
@@ -32,6 +32,7 @@ export const HOMES: Record<FighterId, Home> = {
   zombie: { top: 0x0d1626, bottom: 0x5f7d5a, floor: 0x4c5a45, prop: 0x98a0a8, shape: 'grave' },
   dragon: { top: 0x1f6f9e, bottom: 0xffd9a0, floor: 0x4f8f7a, prop: 0x5d8a78, shape: 'boulder', floats: true },
   kungfu: { top: 0xff9a5a, bottom: 0xffe9b8, floor: 0xc98a4b, prop: 0xc4303a, shape: 'pillar' },
+  mouse: { top: 0x6fc7c0, bottom: 0xfff3d6, floor: 0xc9b79a, prop: 0xffd75e, shape: 'cheese' },
   ghost: { top: 0x15103a, bottom: 0x8f86c9, floor: 0x55557d, prop: 0xa9b4d6, shape: 'pillar' },
   spartan: { top: 0x3f8fd8, bottom: 0xffe6b8, floor: 0xd6b27c, prop: 0xf1e7d3, shape: 'column' },
   blackhole: { top: 0x020104, bottom: 0x4a0d2a, floor: 0x24141f, prop: 0x6b2c45, shape: 'boulder', floats: true },
@@ -119,6 +120,19 @@ function makeProp(home: Home, i: number): THREE.Object3D {
       if ((k * 7 + i * 5) % 3 === 0) continue;
       add(new THREE.BoxGeometry(0.34, 0.4, 2.06), 0xffe08a, 1.5 + Math.floor(k / 3) * 0.95).position.x = ((k % 3) - 1) * 0.62;
     }
+  } else if (home.shape === 'cheese') {
+    // A wedge as big as a house, with holes.
+    add(new THREE.CylinderGeometry(1.9, 1.9, tall * 0.7, 3), home.prop, tall * 0.35).rotation.y = i * 1.3;
+    for (let k = 0; k < 9; k++) {
+      const size = 0.22 + (k % 3) * 0.09;
+      const hole = add(new THREE.SphereGeometry(size, 14, 10), 0xc98a1a, tall * (0.14 + (k % 4) * 0.14));
+      // In the flat sides, which are half as far from the middle as the corners, with only a cap showing.
+      const out = 0.97 - size * 0.9;
+      const a = i * 1.3 + Math.PI / 3 + (k % 3) * ((Math.PI * 2) / 3);
+      const off = ((k * 5) % 7) / 7 - 0.43;
+      hole.position.x = Math.sin(a) * out + Math.cos(a) * off * 2;
+      hole.position.z = Math.cos(a) * out - Math.sin(a) * off * 2;
+    }
   } else if (home.shape === 'column') {
     add(new THREE.CylinderGeometry(0.42, 0.5, tall * 1.4, 12), home.prop, tall * 0.7);
     for (const y of [0.1, tall * 1.4]) add(new THREE.BoxGeometry(1.35, 0.3, 1.35), home.prop, y);
@@ -183,6 +197,23 @@ function makeBlast(kind: Blast['kind']): THREE.Group {
     }
     g.add(puffs);
     add(new THREE.RingGeometry(CLOUD_R - 0.1, CLOUD_R, 40).rotateX(-Math.PI / 2), glow(0xc6e81f, 0.7), 0, 0.03);
+  } else if (kind === 'mouse') {
+    // A plank with cheese on it, and a bar that snaps over; the ring shows how far it reaches, the stars that it has someone.
+    const wood = new THREE.MeshStandardMaterial({ color: 0xc08a4e, roughness: 0.9 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xb9c2cc, roughness: 0.4, metalness: 0.5 });
+    add(new THREE.BoxGeometry(1, 0.1, 1.7), wood, 0, 0.05).receiveShadow = true;
+    add(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 3), new THREE.MeshStandardMaterial({ color: 0xffd23f }), 0, 0.18, -0.55);
+    add(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 10).rotateZ(Math.PI / 2), steel, 0, 0.14, 0.05);
+    add(new THREE.TorusGeometry(0.42, 0.045, 8, 24, Math.PI).scale(1, 1.7, 1), steel, 0, 0.14, 0.05).name = 'bar';
+    add(new THREE.RingGeometry(TRAP_R - 0.08, TRAP_R, 40).rotateX(-Math.PI / 2), glow(0xffb3a7, 0.8), 0, 0.03).name = 'mark';
+    const stars = new THREE.Group();
+    stars.name = 'stars';
+    for (let i = 0; i < 4; i++) {
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), glow(0xffe08a));
+      star.position.set(Math.cos(i * 1.57) * 0.5, 0, Math.sin(i * 1.57) * 0.5);
+      stars.add(star);
+    }
+    g.add(stars);
   } else if (kind === 'blackhole') {
     // It opens overhead; the ring on the floor shows how far the burst will go.
     add(new THREE.SphereGeometry(0.36, 24, 18), glow(0x05020c), 0, 3.15).name = 'hole';
@@ -210,7 +241,7 @@ function makeBlast(kind: Blast['kind']): THREE.Group {
 
 function showBlast(b: Blast, g: THREE.Group): void {
   g.position.set(b.x, 0, b.z);
-  if (b.kind === 'fire' || b.kind === 'water' || b.kind === 'dragon') g.rotation.y = Math.atan2(b.dx, b.dz);
+  if (b.kind === 'fire' || b.kind === 'water' || b.kind === 'dragon' || b.kind === 'mouse') g.rotation.y = Math.atan2(b.dx, b.dz);
   const lasts = SPECIALS[b.kind].lasts;
   // Grows out of the hands or the floor, and shrinks away at the end.
   const fade = Math.min(1, b.t * 7, (lasts - b.t) * 6);
@@ -222,7 +253,9 @@ function showBlast(b: Blast, g: THREE.Group): void {
   for (const [i, part] of g.children.entries()) {
     if (part.name === 'spin') part.rotation.y = b.t * 9;
     if (part.name === 'puff') part.scale.setScalar(1 + Math.sin(b.t * 28 - i) * 0.18);
-    if (part.name === 'mark') part.visible = b.t < due;
+    if (part.name === 'mark') part.visible = b.kind === 'mouse' ? b.hits === 0 : b.t < due;
+    // Open, the bar lies back; snapped, it stands against the shins.
+    if (part.name === 'bar') part.rotation.x = b.hits === 0 ? 1.5 : Math.max(-0.5, 1.5 - b.t * 25);
     // The hole swells as it feeds, and is gone in the burst.
     if (part.name === 'hole') part.scale.setScalar(1 + b.t * 0.3);
     if (b.kind === 'blackhole' && (part.name === 'hole' || part.name === 'spin')) part.visible = b.t < due;
@@ -450,6 +483,12 @@ export class FightWorld {
         this.scene.add(g);
       }
       showBlast(b, g);
+      const stars = g.getObjectByName('stars');
+      if (stars) {
+        stars.visible = b.hits > 0;
+        stars.position.y = 2.5 * SIZE[m.fighters[1 - b.owner].id];
+        stars.rotation.y = this.time * 5;
+      }
       if (Math.random() < dt * 40) this.burst(b.x, 0.4 + Math.random(), b.z, COLORS[b.kind], 1, 2);
     }
     for (const [b, g] of this.blasts) {

@@ -97,7 +97,7 @@ describe('the computer', () => {
   });
 
   it('makes every rank clearly stronger than the one below it', () => {
-    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['ghost', 'kungfu'], ['spartan', 'kungfu'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan'], ['copycat', 'ghost'], ['copycat', 'spartan']] as const) {
+    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['mouse', 'zombie'], ['mouse', 'dragon'], ['ghost', 'kungfu'], ['ghost', 'mouse'], ['spartan', 'kungfu'], ['spartan', 'mouse'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan'], ['copycat', 'ghost'], ['copycat', 'spartan']] as const) {
       // Many matches, half from each side: a small sample hides who is ahead.
       let won = 0;
       for (let seed = 1; seed <= 150; seed++) {
@@ -108,7 +108,7 @@ describe('the computer', () => {
     }
   }, 30_000);
 
-  it.each([['copycat', 'blackhole'], ['copycat', 'mirror'], ['blackhole', 'mirror']] as const)('keeps the ultras %s and %s level', (one, other) => {
+  it.each([['mouse', 'kungfu'], ['copycat', 'blackhole'], ['copycat', 'mirror'], ['blackhole', 'mirror']] as const)('keeps %s and %s, of the same rank, level', (one, other) => {
     let won = 0;
     for (const level of ['medium', 'hard'] as const) {
       for (let seed = 1; seed <= 100; seed++) {

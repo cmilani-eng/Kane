@@ -51,7 +51,7 @@ const JUMP = 2.5;
 const MAX_PRESSES = 10;
 
 const KINDS: readonly FightEvent['kind'][] = ['fight', 'round', 'done', 'hit', 'parry', 'grab', 'uncarried', 'free', 'ko', 'swing', 'special', 'choose', 'jump', 'pull', 'swap'];
-const BLASTS: readonly Blast['kind'][] = ['fire', 'water', 'giant', 'earth', 'nebula', 'zombie', 'dragon', 'blackhole'];
+const BLASTS: readonly Blast['kind'][] = ['fire', 'water', 'giant', 'earth', 'nebula', 'zombie', 'dragon', 'mouse', 'blackhole'];
 /** What the picture needs to know of a fighter, and of a blast. */
 const SHOWN = ['x', 'y', 'z', 'walked', 'face', 'hp', 'energy', 't', 'len', 'landed', 'side', 'burn', 'swapWait', 'tailWait'] as const;
 const BLAST_SHOWN = ['x', 'z', 'dx', 'dz', 't', 'hits'] as const;
