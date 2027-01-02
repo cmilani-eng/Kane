@@ -12,6 +12,7 @@ import {
   SPECIAL_IDS,
   SWAP_WAIT,
   TAIL_WAIT,
+  TRAP_DELAY,
   WINS_NEEDED,
   buy,
   createMatch,
@@ -57,12 +58,13 @@ function facing(left: FighterId, right: FighterId, apart = 1.4): Match {
 const kinds = (events: FightEvent[]): string[] => events.map((e) => e.kind);
 
 describe('the fighters', () => {
-  it('has thirteen, each with a rank', () => {
+  it('has fourteen, each with a rank', () => {
     expect(FIGHTER_IDS.map((id) => [id, FIGHTERS[id].rank])).toEqual([
       ...ELEMENT_IDS.map((id) => [id, 'common']),
       ['zombie', 'uncommon'],
       ['dragon', 'uncommon'],
       ['kungfu', 'rare'],
+      ['mouse', 'rare'],
       ['ghost', 'legendary'],
       ['spartan', 'legendary'],
       ['blackhole', 'ultra'],
@@ -121,12 +123,13 @@ describe('the fighters', () => {
     expect(hit.fighters[0].state).toBe('hurt');
   });
 
-  it('lets only Kung-Fu and the Copycat jump', () => {
+  it('lets only Kung-Fu, the Mouse and the Copycat jump', () => {
     for (const id of FIGHTER_IDS) {
       const m = facing(id, 'fire', 4);
       const events = run(m, 0.3, press('jump'));
-      expect(m.fighters[0].y > 0.5).toBe(id === 'kungfu' || id === 'copycat');
-      expect(kinds(events).includes('jump')).toBe(id === 'kungfu' || id === 'copycat');
+      const jumps = id === 'kungfu' || id === 'mouse' || id === 'copycat';
+      expect(m.fighters[0].y > 0.5).toBe(jumps);
+      expect(kinds(events).includes('jump')).toBe(jumps);
       run(m, 1);
       expect(m.fighters[0].y).toBe(0);
     }
@@ -346,6 +349,78 @@ describe('specials', () => {
     run(m, 0.1);
     expect(m.fighters[1].state).toBe('stand');
     expect(m.fighters[0].state).toBe('hurt');
+  });
+});
+
+describe('the Mouse', () => {
+  /** The Mouse has just thrown its trap at someone `apart` metres away. */
+  const thrown = (foe: FighterId, apart = 1.4): Match => {
+    const m = facing('mouse', foe, apart);
+    m.fighters[0].energy = FULL_ENERGY;
+    run(m, SPECIALS.mouse.cast + DT, press('special'));
+    expect(m.blasts).toMatchObject([{ kind: 'mouse', x: m.fighters[1].x }]);
+    return m;
+  };
+
+  it('has 80 health, the least of all', () => {
+    expect(FIGHTERS.mouse.health).toBe(80);
+    expect(Math.min(...FIGHTER_IDS.map((id) => FIGHTERS[id].health))).toBe(80);
+  });
+
+  it('holds them for five seconds, in which they can do nothing', () => {
+    const m = thrown('kungfu');
+    run(m, TRAP_DELAY + DT);
+    const foe = m.fighters[1];
+    expect(foe.state).toBe('trapped');
+    const x = foe.x;
+    const events = run(m, 4.4, STILL, { x: 1, z: 0, press: ['punch', 'jump', 'special', 'parry'] }, true);
+    events.push(...run(m, 0.5));
+    expect(events).toEqual([]);
+    expect([foe.state, foe.x, foe.y]).toEqual(['trapped', x, 0]);
+    run(m, 0.15);
+    expect(foe.state).toBe('stand');
+    expect(m.blasts).toEqual([]);
+  });
+
+  it('hurts them while they are held, without setting them free, filling the bar or picking them up', () => {
+    const m = thrown('kungfu');
+    const [mouse, foe] = m.fighters;
+    run(m, TRAP_DELAY + DT);
+    mouse.energy = 0;
+    for (let i = 0; i < 4; i++) run(m, 0.6, press('kick'));
+    expect(foe.hp).toBeCloseTo(FIGHTERS.kungfu.health - 4 * MOVES.kick.damage * 0.5);
+    run(m, 0.6, press('carry'));
+    expect(foe.state).toBe('trapped');
+    expect(mouse.energy).toBe(0);
+  });
+
+  it('can be walked away from, and lies there for whoever comes back', () => {
+    const m = thrown('giant');
+    const foe = m.fighters[1];
+    run(m, TRAP_DELAY, STILL, { x: 1, z: 0, press: [] }, true);
+    run(m, 1);
+    expect(foe.state).toBe('stand');
+    run(m, 1, STILL, { x: -1, z: 0, press: [] }, true);
+    expect(foe.state).toBe('trapped');
+  });
+
+  it('misses them while they are in the air', () => {
+    const m = thrown('kungfu');
+    run(m, TRAP_DELAY - 0.1);
+    run(m, 0.3, STILL, press('jump'));
+    expect(m.fighters[1].y).toBeGreaterThan(0.5);
+    expect(m.fighters[1].state).toBe('stand');
+  });
+
+  it('makes them drop whoever they carry', () => {
+    const m = facing('fire', 'water');
+    run(m, 0.5, press('carry'));
+    expect(m.fighters.map((f) => f.state)).toEqual(['carry', 'held']);
+    const { x, z } = m.fighters[0];
+    m.blasts.push({ kind: 'mouse', owner: 1, x, z, dx: 1, dz: 0, t: TRAP_DELAY, hits: 0 });
+    run(m, 0.05);
+    expect(m.fighters[0].state).toBe('trapped');
+    expect(m.fighters[1].state).not.toBe('held');
   });
 });
 
@@ -597,9 +672,9 @@ describe('rounds', () => {
 describe('points', () => {
   const has = (points: number, ...bought: FighterId[]): Progress => ({ points, bought });
 
-  it('sells eight, dearer with every rank, and gives the elements away', () => {
+  it('sells nine, dearer with every rank, and gives the elements away', () => {
     for (const id of ELEMENT_IDS) expect(owns(has(0), id)).toBe(true);
-    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000], ['ghost', 12000], ['spartan', 12000], ['blackhole', 15000], ['mirror', 15000], ['copycat', 15000]] as const) {
+    for (const [id, price] of [['zombie', 8000], ['dragon', 9000], ['kungfu', 10000], ['mouse', 10000], ['ghost', 12000], ['spartan', 12000], ['blackhole', 15000], ['mirror', 15000], ['copycat', 15000]] as const) {
       expect(priceOf(id)).toBe(price);
       expect(buy(has(price - 1), id)).toEqual(has(price - 1));
       expect(buy(has(price + 50), id)).toEqual(has(50, id));
