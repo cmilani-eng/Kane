@@ -205,6 +205,18 @@ export const GAME_REGISTRY: readonly GameManifest[] = [
     sceneKey: 'SquadShowdown',
     dynamicImport: () => import('./squad-showdown/index.ts'),
   },
+  {
+    id: 'prison-escape',
+    title: 'hub.prison.title',
+    tagline: 'hub.prison.tagline',
+    blurb: 'hub.prison.blurb',
+    accent: '#ff9a4d',
+    edge: '#a8481a',
+    status: 'experimental',
+    cover: 'covers/prison-escape.webp',
+    sceneKey: 'PrisonEscape',
+    dynamicImport: () => import('./prison-escape/index.ts'),
+  },
 ] as const;
 
 /** Helper to find a game by id. */

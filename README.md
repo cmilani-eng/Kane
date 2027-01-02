@@ -48,6 +48,7 @@ The live site is a **single Phaser engine**: `/` opens the picker (`GamePickerSc
 | Horror Hub | `src/games/horror-hub/` | `/?game=horror-hub` | Experimental |
 | Fighter Heroes | `src/games/fighter-heroes/` | `/?game=fighter-heroes` | Experimental |
 | Squad Showdown | `src/games/squad-showdown/` | `/?game=squad-showdown` | Experimental |
+| Prison Escape | `src/games/prison-escape/` | `/?game=prison-escape` | Experimental |
 | SATs Quest | `src/games/sats-quest/` | `/?game=sats-quest` | Experimental |
 
 `games/games.json` and `games/hub/` are **legacy** (not what Hosting serves as `/`). Prefer `GAME_REGISTRY`.

@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "rulesStamp": {
-      "2252b44803824c23": {
+      "cd3b544bb8084dc1": {
         ".read": true
       }
     },
@@ -19,7 +19,7 @@
       "plays": {
         "$game": {
           ".write": "newData.exists()",
-          ".validate": "$game.matches(/^(kane|blob-evolution|skate-rush|sats-quest|chess-masters|ragdoll-physics|zombie-run|on-the-run|movie-animator|horror-hub|fighter-heroes|squad-showdown)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
+          ".validate": "$game.matches(/^(kane|blob-evolution|skate-rush|sats-quest|chess-masters|ragdoll-physics|zombie-run|on-the-run|movie-animator|horror-hub|fighter-heroes|squad-showdown|prison-escape)$/) && newData.isNumber() && newData.getPriority() === null && newData.val() === (data.exists() ? data.val() + 1 : 1)",
           "$child": {
             ".validate": false
           }

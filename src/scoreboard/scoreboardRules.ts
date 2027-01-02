@@ -86,6 +86,8 @@ export const SCORES = {
   'fighter-heroes': { kind: 'none', why: 'board.why.fighter' },
   // A match is won or lost between friends, or against practice bots.
   'squad-showdown': { kind: 'none', why: 'board.why.showdown' },
+  // You get out or you get caught; the index of tactics stays on the device.
+  'prison-escape': { kind: 'none', why: 'board.why.prison' },
 } as const satisfies Record<string, GameScore>;
 
 export type ScoreGameId = keyof typeof SCORES;
