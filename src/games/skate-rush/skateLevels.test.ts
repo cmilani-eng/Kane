@@ -70,13 +70,13 @@ describe('the four levels', () => {
     expect(BOSS_SCALE).toBeGreaterThan(1);
   });
 
-  it("Hard's and Extreme's bosses throw two bombs, and are 1.5 and 2 times as strong as Medium's", () => {
+  it("Hard's and Extreme's bosses throw two bombs, and are 1.75 and 2 times as strong as Medium's", () => {
     const { easy, medium, hard, extreme } = LEVELS;
     expect([easy, medium, hard, extreme].map((level) => level.throwAt.length)).toEqual([1, 1, 2, 2]);
-    expect(hard.bombBonus).toBe(medium.bombBonus * 1.5);
+    expect(hard.bombBonus).toBe(medium.bombBonus * 1.75);
     expect(extreme.bombBonus).toBe(medium.bombBonus * 2);
     for (const type of ['roller', 'chaser', 'monster'] as const) {
-      expect(hard.rushers[type].bonus, type).toBe(medium.rushers[type].bonus * 1.5);
+      expect(hard.rushers[type].bonus, type).toBe(medium.rushers[type].bonus * 1.75);
       expect(extreme.rushers[type].bonus, type).toBe(medium.rushers[type].bonus * 2);
     }
   });
