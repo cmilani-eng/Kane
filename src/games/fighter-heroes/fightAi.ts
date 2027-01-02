@@ -6,7 +6,7 @@
  * Called by: ./FighterHeroesScene.ts
  * Tested by: ./fightAi.test.ts
  */
-import { FIGHTERS, FULL_ENERGY, SPECIAL_IDS, canCarry, gap, specialOf, type Action, type Input, type LevelId, type Match } from './fightRules';
+import { FIGHTERS, FULL_ENERGY, SPECIAL_IDS, TRAP_R, canCarry, gap, specialOf, type Action, type Input, type LevelId, type Match } from './fightRules';
 
 interface Skill {
   /** Seconds between decisions. */
@@ -71,8 +71,8 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
   };
   const sway = rng() < 0.5 ? -1 : 1;
 
-  // A Mirror in its stance would turn any hit back.
-  const danger = m.blasts.some((b) => b.owner !== i) || (foe.state === 'special' && foe.uses === 'mirror');
+  // A trap is no danger from afar. A Mirror in its stance would turn any hit back.
+  const danger = m.blasts.some((b) => b.owner !== i && (b.kind !== 'mouse' || Math.hypot(b.x - me.x, b.z - me.z) < TRAP_R + 0.7)) || (foe.state === 'special' && foe.uses === 'mirror');
   if (danger && rng() < skill.dodge) {
     go(-0.3, sway);
     return answer();
@@ -104,7 +104,7 @@ export function aiInput(m: Match, i: 0 | 1, level: LevelId, brain: Brain, dt: nu
     // slow enough to land as the parry runs out.
     const parrying = foe.state === 'parry';
     if (FIGHTERS[me.id].tails && me.tailWait <= 0 && (parrying || rng() < 0.4)) press.push('tail');
-    else if (canCarry(me.id, foe.id) && (parrying || rng() < skill.carry)) press.push('carry');
+    else if (canCarry(me.id, foe.id) && foe.state !== 'trapped' && (parrying || rng() < skill.carry)) press.push('carry');
     else press.push(!parrying && rng() < 0.6 ? 'punch' : 'kick');
     return answer();
   }

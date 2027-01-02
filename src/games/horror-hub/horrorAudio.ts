@@ -361,7 +361,7 @@ export class HorrorAudio {
   /** And what it sings after the last one. */
   private song: AudioBuffer | null = null;
   /**
-   * A real, scared man who screams "AAAAH", as no made voice can, so loud that it crackles as in a microphone.
+   * A real, scared man who screams "AAAAH", as no made voice can, so loud that the microphone crackles and howls.
    * He is anybody's (CC0): opengameart.org/content/male-gruntyelling-sounds.
    */
   private shout: AudioBuffer | null = null;

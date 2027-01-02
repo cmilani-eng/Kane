@@ -14,7 +14,7 @@
 
 export const ELEMENT_IDS = ['fire', 'water', 'giant', 'earth', 'nebula'] as const;
 /** The elements, then the ones to buy, cheapest first. */
-export const FIGHTER_IDS = [...ELEMENT_IDS, 'zombie', 'dragon', 'kungfu', 'ghost', 'spartan', 'blackhole', 'mirror', 'copycat'] as const;
+export const FIGHTER_IDS = [...ELEMENT_IDS, 'zombie', 'dragon', 'kungfu', 'mouse', 'ghost', 'spartan', 'blackhole', 'mirror', 'copycat'] as const;
 export type FighterId = (typeof FIGHTER_IDS)[number];
 /** A special is named after its fighter. The Copycat has none of its own: it may use any of these. */
 export type SpecialId = Exclude<FighterId, 'copycat'>;
@@ -31,7 +31,7 @@ export interface FighterSpec {
   readonly speed: number;
   /** Multiplies how far their arms and legs reach. */
   readonly reach: number;
-  /** What their special takes off if all of it lands. The Spartan's halves what there is; the Mirror and the Copycat borrow. */
+  /** What their special takes off if all of it lands. The Spartan's halves what there is, the Mouse's only holds them; the Mirror and the Copycat borrow. */
   readonly special: number;
   readonly jumps: boolean;
   /** Can suck the other fighter over to them. */
@@ -54,6 +54,7 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   zombie: { rank: 'uncommon', health: 125, power: 1.2, speed: 0.92, reach: 1.05, special: 30, jumps: false },
   dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false, tails: true },
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
+  mouse: { rank: 'rare', health: 80, power: 3, speed: 1.15, reach: 1.05, special: 0, jumps: true },
   ghost: { rank: 'legendary', health: 140, power: 1.9, speed: 1.4, reach: 1.1, special: 48, jumps: false },
   spartan: { rank: 'legendary', health: 200, power: 2.7, speed: 0.5, reach: 1, special: 50, jumps: false, spear: true },
   blackhole: { rank: 'ultra', health: 180, power: 2.8, speed: 1.4, reach: 1.25, special: 64, jumps: false, pulls: true },
@@ -129,7 +130,7 @@ export const TAIL_WAIT = 5;
 const BURN_TIME = 3;
 const BURN_RATE = 3;
 
-export const STATES = ['stand', 'punch', 'kick', 'grab', 'tail', 'parry', 'special', 'pull', 'carry', 'held', 'thrown', 'hurt', 'down', 'win'] as const;
+export const STATES = ['stand', 'punch', 'kick', 'grab', 'tail', 'parry', 'special', 'pull', 'carry', 'held', 'thrown', 'hurt', 'trapped', 'down', 'win'] as const;
 export type State = (typeof STATES)[number];
 
 export interface Fighter {
@@ -192,6 +193,8 @@ export const SPECIALS: Record<SpecialId, { readonly cast: number; readonly len: 
   zombie: { cast: 0.4, len: 0.8, lasts: 3.2 },
   dragon: { cast: 0.35, len: 1.4, lasts: 1 },
   kungfu: { cast: 0.15, len: 1.3, lasts: 0 },
+  // It lies open for as long as it then holds whoever steps in.
+  mouse: { cast: 0.3, len: 0.6, lasts: 5 },
   ghost: { cast: 0.5, len: 1.3, lasts: 0 },
   spartan: { cast: 0.35, len: 1.1, lasts: 0 },
   blackhole: { cast: 0.3, len: 1.1, lasts: 0.85 },
@@ -220,6 +223,11 @@ const SCARE_R = 1.8;
 export const NOVA_DELAY = 0.6;
 export const NOVA_R = 2.8;
 const NOVA_PULL = 3.2;
+/** The mouse trap: how long it takes to land, and how near to it is in it. */
+export const TRAP_DELAY = 0.5;
+export const TRAP_R = 1.1;
+/** In place of anyone's power against a fighter in the trap: five seconds of full blows would always be the end. */
+const TRAP_POWER = 0.5;
 const RUSH_HITS = 6;
 /** The Spartan's stab: one long step straight ahead, then how far the point reaches. */
 const LUNGE_TIME = 0.25;
@@ -357,8 +365,10 @@ function strike(m: Match, by: 0 | 1, blow: Blow, events: FightEvent[]): void {
   const from = m.fighters[by];
   const to = m.fighters[other(by)];
   wound(m, other(by), blow.damage);
-  from.energy = Math.min(FULL_ENERGY, from.energy + blow.damage * 1.4);
   events.push({ kind: 'hit', who: other(by), big: blow.floor ?? false });
+  // No blow gets them out of the trap, and none fills the bar: the next trap would be ready at once.
+  if (to.state === 'trapped') return;
+  from.energy = Math.min(FULL_ENERGY, from.energy + blow.damage * 1.4);
   // Nothing interrupts a special once it has begun.
   if (to.state === 'special') return;
   if (to.state === 'carry') release(from);
@@ -475,12 +485,13 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
   const foe = m.fighters[other(i)];
   const move = moveOf(f);
   if (!move) return;
-  const { speed, power } = FIGHTERS[f.id];
+  const { speed } = FIGHTERS[f.id];
+  const power = foe.state === 'trapped' ? TRAP_POWER : FIGHTERS[f.id].power;
   const at = f.t * speed;
   if (f.landed > 0 || at < move.from || at > move.to || !open(foe) || !inReach(f, foe, move.reach)) return;
   if (f.state === 'grab') {
-    // Nobody can be picked up in the air, mid-special or while still reeling from a hit.
-    if (foe.y > 0 || foe.state === 'special' || foe.state === 'hurt') return;
+    // Nobody can be picked up in the air, mid-special, out of a trap or while still reeling from a hit.
+    if (foe.y > 0 || foe.state === 'special' || foe.state === 'trapped' || foe.state === 'hurt') return;
     f.landed = 1;
     if (!canCarry(f.id, foe.id)) {
       events.push({ kind: 'uncarried', who: other(i) });
@@ -524,12 +535,12 @@ function swing(m: Match, i: 0 | 1, events: FightEvent[]): void {
   strike(m, i, { damage: move.damage * power, stun, push }, events);
 }
 
-/** Slides someone towards a place. */
+/** Slides someone towards a place, unless a trap has them. */
 function drag(f: Fighter, to: { readonly x: number; readonly z: number }, speed: number, dt: number): void {
   const dx = f.x - to.x;
   const dz = f.z - to.z;
   const d = Math.hypot(dx, dz);
-  if (d <= 0.2) return;
+  if (d <= 0.2 || f.state === 'trapped') return;
   f.x -= (dx / d) * speed * dt;
   f.z -= (dz / d) * speed * dt;
 }
@@ -588,7 +599,7 @@ function special(m: Match, i: 0 | 1, dt: number, events: FightEvent[]): void {
   if (f.uses !== 'kungfu') {
     if (f.landed > 0) return;
     f.landed = 1;
-    const atFoe = f.uses === 'earth' || f.uses === 'nebula';
+    const atFoe = f.uses === 'earth' || f.uses === 'nebula' || f.uses === 'mouse';
     m.blasts.push({ kind: f.uses, owner: i, x: atFoe ? foe.x : f.x, z: atFoe ? foe.z : f.z, dx: ahead.x, dz: ahead.z, t: 0, hits: 0 });
     return;
   }
@@ -654,6 +665,18 @@ function stepBlast(m: Match, b: Blast, dt: number, events: FightEvent[]): void {
     if (can && d < 1.3 && b.t > EARTH_DELAY && b.t < EARTH_DELAY + 0.2) {
       b.hits = 1;
       strike(m, b.owner, { damage, push: 2, floor: true }, events);
+    }
+  } else if (b.kind === 'mouse') {
+    // It lies where it landed until they step in, and then holds them: nothing stops a special, so not in the middle of one.
+    if (b.hits > 0) {
+      b.x = foe.x;
+      b.z = foe.z;
+    } else if (can && b.t > TRAP_DELAY && d < TRAP_R && foe.state !== 'special') {
+      if (foe.state === 'carry') release(owner);
+      enter(foe, 'trapped', SPECIALS.mouse.lasts);
+      b.hits = 1;
+      b.t = 0;
+      events.push({ kind: 'hit', who: other(b.owner), big: true });
     }
   } else if (b.kind === 'blackhole') {
     // It drags them in from anywhere, then bursts: whoever walks away in time is out of it.
@@ -881,7 +904,7 @@ export type LevelId = (typeof LEVEL_IDS)[number];
 export const WIN_POINTS: Record<LevelId, number> = { easy: 100, medium: 150, hard: 200 };
 export const LOSS_POINTS = 25;
 /** What a fighter costs in points; the ones not here are free. */
-const PRICES: Partial<Record<FighterId, number>> = { zombie: 8000, dragon: 9000, kungfu: 10000, ghost: 12000, spartan: 12000, blackhole: 15000, mirror: 15000, copycat: 15000 };
+const PRICES: Partial<Record<FighterId, number>> = { zombie: 8000, dragon: 9000, kungfu: 10000, mouse: 10000, ghost: 12000, spartan: 12000, blackhole: 15000, mirror: 15000, copycat: 15000 };
 export const priceOf = (id: FighterId): number => PRICES[id] ?? 0;
 
 export interface Progress {
