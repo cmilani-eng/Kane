@@ -205,7 +205,7 @@ export const SCREEN = { off: 1, back: 1.55, gone: 2.6, end: 3.1 };
 /** Its lullaby, in s after the last easy job: when it starts, and each of its lines, where it breaks off, and when the lights go out. */
 export const SONG = { lines: [2.4, 5.7, 9, 12.3], cut: 14.4, dark: 15.2 } as const;
 /** When the last creature has you: until when it screams in your face, and the end. */
-export const FACE = { gone: 1.2, end: 1.7 };
+export const FACE = { gone: 2.2, end: 2.7 };
 /** Being caught, story by story. */
 export const CAUGHT: Record<Goal, { readonly end: number }> = { escape: SCREEN, chores: STAB, party: CLOWN, rush: FACE };
 /** How many easy jobs there are before the rush. */

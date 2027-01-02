@@ -96,7 +96,7 @@ function byFace(caught: number, time: number, calm: boolean): Grip {
   if (calm) return { away: 0.42, light: 2.4 * smoothstep(caught, 0, 0.5), open: 0.4 };
   const hit = 0.6 + blow(caught, 4);
   return {
-    away: lerp(0.5, 0.36, Math.min(1, caught / 0.1)) - 0.07 * caught,
+    away: lerp(0.5, 0.36, Math.min(1, caught / 0.1)) - 0.084 * (caught / FACE.gone),
     light: 2.4,
     // Its mouth snaps at you as it screams. Any wider, and the lips would hide its eyes.
     open: 0.2 + 0.35 * Math.sin(time * 38),
