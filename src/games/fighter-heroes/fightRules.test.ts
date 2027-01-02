@@ -394,6 +394,15 @@ describe('the Mouse', () => {
     expect(mouse.energy).toBe(0);
   });
 
+  it('lets them go unharmed: a blow that waits for the end of it misses', () => {
+    const m = thrown('kungfu');
+    run(m, TRAP_DELAY + 4.9);
+    const foe = m.fighters[1];
+    expect([foe.state, foe.hp]).toEqual(['trapped', FIGHTERS.kungfu.health]);
+    run(m, 0.5, press('kick'));
+    expect([foe.state, foe.hp]).toEqual(['stand', FIGHTERS.kungfu.health]);
+  });
+
   it('can be walked away from, and lies there for whoever comes back', () => {
     const m = thrown('giant');
     const foe = m.fighters[1];
