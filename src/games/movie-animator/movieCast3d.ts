@@ -58,7 +58,7 @@ export const OUTFITS: Record<BodyType | StarId, Outfit> = {
   ninja: { skin: 0xe8b48c, shirt: 0x232a3d, trim: 0xe23d4a, pants: 0x1a2030, shoes: 0x10141f, hair: 0x232a3d, wide: 0.95, deep: 0.95, limb: 0.95, tall: 1 },
   royal: { skin: 0xd9a070, shirt: 0x8e44d6, trim: 0xffd23f, pants: 0x4a2a80, shoes: 0xffd23f, hair: 0x3a2412, wide: 1.1, deep: 1.1, limb: 1.05, tall: 1.02 },
   skinny: { skin: 0x8d5a3b, shirt: 0xc77dff, trim: 0x7be0ff, pants: 0x1f2a44, shoes: 0x35e0d0, hair: 0x1a1210, wide: 0.72, deep: 0.8, limb: 0.78, tall: 1.06 },
-  owner: { skin: 0xffe6ab, shirt: 0xffc02e, trim: 0xffd84a, pants: 0xb88a1c, shoes: 0x7b2fd0, hair: 0x5b2a86, wide: 1.1, deep: 1.1, limb: 1.05, tall: 1.02 },
+  owner: { skin: 0xffe6ab, shirt: 0xffc02e, trim: 0xffd84a, pants: 0xb88a1c, shoes: 0x7b2fd0, hair: 0x6b3d1e, wide: 1.1, deep: 1.1, limb: 1.05, tall: 1.02 },
   superhero: { skin: 0xf0c39a, shirt: 0x3b3fd1, trim: 0xffd23f, pants: 0x3b3fd1, shoes: 0xff3b4e, hair: 0x1b2233, wide: 1.2, deep: 1.1, limb: 1.15, tall: 1.04 },
   dragon: { skin: 0x3fb562, shirt: 0x2f9e4f, trim: 0x23783b, pants: 0x2f9e4f, shoes: 0x23783b, hair: 0x1d5f30, wide: 1.15, deep: 1.15, limb: 1.1, tall: 1, muzzle: 0.17 },
   sloth: { skin: 0x9a7b57, shirt: 0x9a7b57, trim: 0x7d6245, pants: 0x9a7b57, shoes: 0x7d6245, hair: 0x7d6245, wide: 1.15, deep: 1.2, limb: 1.1, tall: 0.95, claws: true },
