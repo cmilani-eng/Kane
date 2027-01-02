@@ -327,7 +327,7 @@ function hairShapes(variant: string, j: FigureJoints, color: number): Shape[] {
         return { k: 'disc', x: gx, y: gy, r: r * size, c };
       };
       return [
-        { k: 'poly', p: arc(188, 352, 1.08), c: 0x5b2a86 },
+        { k: 'poly', p: arc(188, 352, 1.08), c: 0x6b3d1e },
         {
           k: 'poly',
           p: [
