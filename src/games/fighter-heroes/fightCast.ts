@@ -1,5 +1,5 @@
 /**
- * Fighter Heroes — what the thirteen fighters look like and how they move. The body, face and joints are
+ * Fighter Heroes — what the fourteen fighters look like and how they move. The body, face and joints are
  * Movie Animator's cartoon figure, and the dragon is its Dragon star; this file gives each fighter an outfit, a head of flame, wave,
  * stone or stars, and a pose for every state a fight can put them in.
  *
@@ -19,6 +19,7 @@ export const COLORS: Record<FighterId, number> = {
   zombie: 0xc6e81f,
   dragon: 0x2fd6a0,
   kungfu: 0xffd23f,
+  mouse: 0xffb3a7,
   ghost: 0xb9d4ff,
   spartan: 0xd8392b,
   blackhole: 0xff2d6f,
@@ -26,7 +27,7 @@ export const COLORS: Record<FighterId, number> = {
   copycat: 0xff9fe0,
 };
 
-export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02, ghost: 1.05, spartan: 1.12, blackhole: 1.12, mirror: 1.06, copycat: 1.06 };
+export const SIZE: Record<FighterId, number> = { fire: 1, water: 1, giant: 1.28, earth: 1.06, nebula: 1, zombie: 1.05, dragon: 1.1, kungfu: 1.02, mouse: 0.5, ghost: 1.05, spartan: 1.12, blackhole: 1.12, mirror: 1.06, copycat: 1.06 };
 
 const LOOKS: Record<FighterId, Outfit> = {
   fire: { skin: 0xffa45c, shirt: 0xd9301a, trim: 0xffd23f, pants: 0x5a1414, shoes: 0xffb020, hair: 0xc02a10, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
@@ -37,6 +38,7 @@ const LOOKS: Record<FighterId, Outfit> = {
   zombie: { skin: 0x93b86a, shirt: 0x6a4c93, trim: 0x4a3b2f, pants: 0x4d5a75, shoes: 0x3a3230, hair: 0x2c2a33, wide: 1.1, deep: 1, limb: 1.05, tall: 1 },
   dragon: { ...OUTFITS.dragon, claws: true },
   kungfu: { skin: 0xe8b48c, shirt: 0xfaf6ea, trim: 0x1b1b22, pants: 0xfaf6ea, shoes: 0x1b1b22, hair: 0x16121a, wide: 1.05, deep: 0.95, limb: 1.05, tall: 1.02 },
+  mouse: { skin: 0xa79f99, shirt: 0x2f8f6b, trim: 0xffe08a, pants: 0x7a5234, shoes: 0xffb3a7, hair: 0x6b6460, wide: 1, deep: 1, limb: 1, tall: 0.95, muzzle: 0.17 },
   ghost: { skin: 0xf4f8ff, shirt: 0xe3ecff, trim: 0xb9d4ff, pants: 0xe3ecff, shoes: 0xb9d4ff, hair: 0x6a7fb5, wide: 1.05, deep: 1, limb: 1.05, tall: 1 },
   spartan: { skin: 0xd99a6c, shirt: 0xb5793a, trim: 0xe8b85a, pants: 0x9c1c1c, shoes: 0x6b4226, hair: 0xc4202a, wide: 1.25, deep: 1.15, limb: 1.25, tall: 1.02 },
   blackhole: { skin: 0x2a1238, shirt: 0x0b0612, trim: 0xff2d6f, pants: 0x0b0612, shoes: 0xff2d6f, hair: 0xffb35c, wide: 1.2, deep: 1.1, limb: 1.15, tall: 1.03 },
@@ -283,6 +285,24 @@ function hairFor(id: FighterId, live: Live[]): THREE.Object3D[] {
         }),
       );
     }
+    case 'mouse': {
+      // Big round ears, a snout with whiskers and a pink nose, and two front teeth.
+      const parts: THREE.Object3D[] = [];
+      for (const side of [-1, 1]) {
+        const ear = lined(mesh(new THREE.SphereGeometry(0.25, 20, 14), toon(LOOKS.mouse.skin), side * r * 0.95, r * 0.95, -0.04));
+        const inner = mesh(new THREE.SphereGeometry(0.17, 18, 12), toon(0xffb3a7), side * r * 0.95, r * 0.95, 0.01);
+        ear.scale.z = inner.scale.z = 0.3;
+        parts.push(ear, inner, mesh(new THREE.BoxGeometry(0.045, 0.09, 0.02), toon(0xffffff), side * 0.026, -r * 0.62, r * 1.18));
+        for (const lean of [-0.12, 0.12]) {
+          const whisker = mesh(new THREE.BoxGeometry(0.24, 0.012, 0.012), toon(0x2b2624), side * 0.24, -r * 0.2 + lean * 0.3, r * 1.12);
+          whisker.rotation.set(0, side * 0.4, side * lean * 2);
+          parts.push(whisker);
+        }
+      }
+      const snout = lined(mesh(new THREE.SphereGeometry(0.17, 20, 14), toon(0xd9d2cc), 0, -0.08, r * 0.86));
+      snout.scale.set(1, 0.72, 1.15);
+      return [...parts, snout, mesh(new THREE.SphereGeometry(0.05, 12, 10), toon(0xff6f86), 0, -0.02, r * 1.43)];
+    }
     case 'copycat': {
       // Ears, a black mask, a pale muzzle with a nose and whiskers, and stripes over the top.
       const parts: THREE.Object3D[] = [];
@@ -391,7 +411,7 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       spear.position.y = fist;
       spear.visible = false;
       joint('elbowL').add(spear);
-    } else {
+    } else if (id === 'kungfu') {
       const wrap = mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.13, 12), toon(0xe23d4a), 0, -0.2, 0);
       joint(`elbow${side}`).add(wrap);
     }
@@ -457,6 +477,10 @@ function dress(id: FighterId, body: THREE.Group, live: Live[]): void {
       joint('upper').add(ring);
     }
     body.add(makeMouth(live));
+  } else if (id === 'mouse') {
+    // A long bare tail.
+    const bend = new THREE.CatmullRomCurve3([[0, 0.02, -0.25], [-0.2, -0.35, -0.6], [-0.65, -0.55, -0.7], [-1.05, -0.2, -0.6], [-1.25, 0.3, -0.5]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    joint('upper').add(lined(mesh(new THREE.TubeGeometry(bend, 28, 0.04, 8), toon(LOOKS.mouse.shoes))));
   } else if (id === 'kungfu') {
     // The two edges of the jacket crossing, and the ends of the black belt.
     for (const side of [-1, 1]) {
@@ -564,6 +588,11 @@ export function fightPose(f: Fighter, time: number, walking: boolean): Pose3d {
       return LYING;
     case 'parry':
       return { ...GUARD, armL: { fwd: 1.5, out: -0.55, bend: 1.5 }, armR: { fwd: 1.4, out: -0.55, bend: 1.5 }, yaw: 0, pitch: -0.05, lift: -0.1 };
+    case 'trapped': {
+      // Both feet are caught: all they can do is wave and sway.
+      const sway = Math.sin(time * 9);
+      return { armL: { fwd: 0.5, out: 1.5 + sway * 0.5, bend: 0.4 }, armR: { fwd: 0.5, out: 1.5 - sway * 0.5, bend: 0.4 }, legL: { out: 0.05 }, legR: { out: 0.05 }, roll: sway * 0.16, pitch: 0.12, headNod: -0.2 };
+    }
     case 'hurt':
       return {
         // A spear stays off the floor.
@@ -644,6 +673,11 @@ function specialPose(f: Fighter, time: number): Pose3d {
       return ready
         ? { ...GUARD, armR: { fwd: 1.3, out: 0.1, bend: 0.9 }, armL: { fwd: -0.7, out: 0.25, bend: 2.2 }, yaw: -0.7, pitch: -0.1, lift: -0.12 }
         : { ...GUARD, armR: { fwd: -0.4, out: 0.5, bend: 0.6 }, armL: { fwd: 2, out: -0.1, bend: 0 }, legR: { fwd: 1.1, out: 0.1, bend: 1 }, legL: { fwd: -0.8, out: 0.1, bend: 0.1 }, yaw: 0.6, pitch: 0.3, lift: -0.25 };
+    case 'mouse':
+      // Lifts it overhead, and throws it at their feet.
+      return ready
+        ? { ...GUARD, armL: { fwd: 2.7, out: 0.1, bend: 0.3 }, armR: { fwd: 2.7, out: 0.1, bend: 0.3 }, yaw: 0, pitch: -0.25 }
+        : { ...GUARD, armL: { fwd: 1.2, out: -0.1 }, armR: { fwd: 1.2, out: -0.1 }, yaw: 0, pitch: 0.45 };
     case 'mirror':
       // Both palms out, still as glass.
       return { ...GUARD, armL: { fwd: 1.6, out: 0.15, bend: 0.5 }, armR: { fwd: 1.6, out: 0.15, bend: 0.5 }, legL: { out: 0.2, bend: 0.2 }, legR: { out: 0.2, bend: 0.2 }, yaw: 0, pitch: 0 };

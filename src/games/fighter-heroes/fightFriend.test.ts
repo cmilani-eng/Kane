@@ -150,6 +150,21 @@ describe('a fight against a friend', () => {
     expect(ann.match!.fighters[1]).toMatchObject({ state: 'stand', energy: 100 });
   });
 
+  it('shows the mouse trap of one, and the other one in it, to both', () => {
+    fight('kungfu', 'mouse');
+    const [a, b] = ann.match!.fighters;
+    a.x = b.x - 1.4;
+    b.energy = 100;
+    ben.input = { ...still, press: ['special'] };
+    play(0.6);
+    expect(ben.match!.blasts).toMatchObject([{ kind: 'mouse', owner: 1, hits: 0 }]);
+    play(1);
+    for (const { match } of [ann, ben]) {
+      expect(match!.fighters[0].state).toBe('trapped');
+      expect(match!.blasts).toMatchObject([{ kind: 'mouse', hits: 1 }]);
+    }
+  });
+
   it('waits for a friend who has gone quiet, and ends when they stay away', () => {
     fight('fire', 'water');
     ben.cut = true;

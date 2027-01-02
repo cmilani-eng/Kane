@@ -67,7 +67,7 @@ const PAIR_TOUCH_MIN = 560;
 /** Friends to invite with one press; the code and the link are there for everyone else. */
 const MAX_INVITES = 3;
 
-const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋', ghost: '👻', spartan: '🛡️', blackhole: '🌀', mirror: '🪞', copycat: '😼' };
+const ICONS: Record<FighterId, string> = { fire: '🔥', water: '🌊', giant: '🗿', earth: '🌱', nebula: '🌌', zombie: '🧟', dragon: '🐉', kungfu: '🥋', mouse: '🐭', ghost: '👻', spartan: '🛡️', blackhole: '🌀', mirror: '🪞', copycat: '😼' };
 
 /** The touch buttons, in two rows of three from the bottom left. The moves only some fighters have go after the first five. */
 const BUTTONS: readonly { action: Action; icon: string; label: MessageKey }[] = [
@@ -97,6 +97,7 @@ const NAMES: Record<FighterId, MessageKey> = {
   zombie: 'fighter.name.zombie',
   dragon: 'fighter.name.dragon',
   kungfu: 'fighter.name.kungfu',
+  mouse: 'fighter.name.mouse',
   ghost: 'fighter.name.ghost',
   spartan: 'fighter.name.spartan',
   blackhole: 'fighter.name.blackhole',
@@ -112,6 +113,7 @@ const ABOUT: Record<FighterId, MessageKey> = {
   zombie: 'fighter.about.zombie',
   dragon: 'fighter.about.dragon',
   kungfu: 'fighter.about.kungfu',
+  mouse: 'fighter.about.mouse',
   ghost: 'fighter.about.ghost',
   spartan: 'fighter.about.spartan',
   blackhole: 'fighter.about.blackhole',
@@ -128,6 +130,7 @@ const MAPS: Record<FighterId, { readonly icon: string; readonly name: MessageKey
   zombie: { icon: '🌙', name: 'fighter.map.graveyard' },
   dragon: { icon: '☁️', name: 'fighter.map.sky' },
   kungfu: { icon: '⛩️', name: 'fighter.map.temple' },
+  mouse: { icon: '🧀', name: 'fighter.map.kitchen' },
   ghost: { icon: '🏛️', name: 'fighter.map.ruins' },
   spartan: { icon: '🏟️', name: 'fighter.map.arena' },
   blackhole: { icon: '☄️', name: 'fighter.map.space' },
@@ -591,7 +594,7 @@ export class FighterHeroesScene extends Phaser.Scene {
 
   /** How many specials there are side by side. */
   private get pickerCols(): number {
-    return this.scale.width > this.scale.height * 1.1 ? 6 : 4;
+    return this.scale.width > this.scale.height * 1.1 ? 7 : 5;
   }
 
   private buildPicker(): void {
@@ -600,15 +603,17 @@ export class FighterHeroesScene extends Phaser.Scene {
     this.menu = this.add.container(0, 0).setDepth(10);
     this.menu.add(this.add.rectangle(vw / 2, vh / 2, vw, vh, 0x0b1225, 0.6));
     const cols = this.pickerCols;
-    const rows = SPECIAL_IDS.length / cols;
+    const rows = Math.ceil(SPECIAL_IDS.length / cols);
     const gapPx = 8;
     const w = Math.min(130, (vw - 24 - (cols - 1) * gapPx) / cols);
     const h = Math.max(48, Math.min(70, vh * 0.14));
     const top = vh / 2 - (rows * (h + gapPx)) / 2;
     this.menu.add(this.text(Math.min(30, vw * 0.065), HUB_GOLD).setOrigin(0.5, 1).setPosition(vw / 2, top - 8).setText(`${this.net ? '' : this.tag(this.chooser)}${t('fighter.pick')}`));
     for (const [i, id] of SPECIAL_IDS.entries()) {
-      const x = vw / 2 + ((i % cols) - (cols - 1) / 2) * (w + gapPx);
-      const y = top + h / 2 + Math.floor(i / cols) * (h + gapPx);
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, SPECIAL_IDS.length - row * cols);
+      const x = vw / 2 + ((i % cols) - (inRow - 1) / 2) * (w + gapPx);
+      const y = top + h / 2 + row * (h + gapPx);
       const lit = id === this.seats[this.chooser].special;
       this.key(x, y, w, h, `${ICONS[id]}\n${t(NAMES[id])}`, lit ? 0x2b4a74 : 0x12253c, lit ? 0xffffff : COLORS[id], () => this.takeSpecial(id));
     }
@@ -1117,6 +1122,7 @@ export class FighterHeroesScene extends Phaser.Scene {
     const me = m.fighters[who];
     if (m.phase !== 'fight') return '';
     if (me.state === 'held') return t('fighter.breakFree');
+    if (me.state === 'trapped') return t('fighter.trapped');
     if (this.time.now < uncarriedUntil) return t(m.fighters[1 - who].id === 'ghost' ? 'fighter.tooTransparent' : 'fighter.tooHeavy');
     return me.energy >= FULL_ENERGY ? t('fighter.special') : '';
   }
