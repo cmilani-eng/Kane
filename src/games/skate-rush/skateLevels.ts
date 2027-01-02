@@ -85,14 +85,14 @@ const MEDIUM: Level = {
 };
 
 /** How many times stronger than Medium's an enemy is on the upper levels: its bombs, and its extra speed. */
-const STRENGTH = { hard: 1.5, extreme: 2 } as const;
+const STRENGTH = { hard: 1.75, extreme: 2 } as const;
 
 const stronger = ({ bonus, trigger }: Rush, times: number): Rush => ({ bonus: bonus * times, trigger });
 
-/** Faster again, with stronger bosses that throw two bombs, and one spawn in six a timing course. */
+/** Faster again, with stronger bosses that throw two bombs, and one spawn in four a timing course. */
 const HARD: Level = {
   ...MEDIUM,
-  speed: { start: 13.5, top: 20, ramp: 1900 },
+  speed: { start: 15.5, top: 23, ramp: 12350 / 7.5 },
   rushers: {
     roller: stronger(MEDIUM.rushers.roller, STRENGTH.hard),
     chaser: stronger(MEDIUM.rushers.chaser, STRENGTH.hard),
@@ -100,10 +100,10 @@ const HARD: Level = {
   },
   bombBonus: MEDIUM.bombBonus * STRENGTH.hard,
   throwAt: [660, 480],
-  gapEasy: [68, 98],
-  gapHard: [53, 70],
+  gapEasy: [64, 92],
+  gapHard: [50, 66],
   rest: 14,
-  courses: 1 / 6,
+  courses: 1 / 4,
 };
 
 /**

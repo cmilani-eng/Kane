@@ -1,5 +1,5 @@
 /** Skate Rush 3 — Hard can be beaten. What is proved: skateFairness.testkit.ts. */
 import { describeFairness } from './skateFairness.testkit';
 
-// 100 ms of slack on each press, 0.7 s between spawns, 0.4 s of warning, and reactions of 0.22 s.
-describeFairness('hard', { grid: 6, breathing: 42, warning: 24, reaction: 13 });
+// 100 ms of slack on each press, 0.67 s between spawns, 0.35 s of warning, and reactions of 0.18 s.
+describeFairness('hard', { grid: 6, breathing: 40, warning: 21, reaction: 11 });

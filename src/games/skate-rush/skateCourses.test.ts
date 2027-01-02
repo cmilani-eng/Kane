@@ -51,7 +51,7 @@ describe('which levels send courses', () => {
   });
 
   it.each([
-    { level: 'hard', share: 'six', least: 420, most: 580 },
+    { level: 'hard', share: 'four', least: 650, most: 850 },
     { level: 'extreme', share: 'three', least: 900, most: 1100 },
   ] as const)('$level makes about one spawn in $share a course', ({ level, least, most }) => {
     const random = roll({ state: 5 });
