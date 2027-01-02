@@ -2295,7 +2295,7 @@ export const ptBR = {
   'showdown.perk.backrooms': 'Backrooms: sem mapa no canto. Ache o seu caminho.',
   'showdown.perk.ship': 'Navio cargueiro: o convés está molhado, então um deslize vai duas vezes mais longe.',
   'showdown.perk.skyscraper': 'Arranha-céu: o telhado não tem grade. Pise fora da borda e você está fora.',
-  'showdown.perk.castle': 'Castelo inflável: todo mundo fica quicando, mais alto que um pulo.',
+  'showdown.perk.castle': 'Castelo inflável: todo jogador fica quicando, mais alto que um pulo.',
   'showdown.how': 'Derrube o outro time {n} vezes para vencer. Você volta alguns segundos depois de ser derrubado.',
   'showdown.noPause': 'A partida continua enquanto isto está aberto.',
   'showdown.goal': 'Vence quem chegar a {n}',

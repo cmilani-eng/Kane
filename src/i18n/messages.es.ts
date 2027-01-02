@@ -2299,7 +2299,7 @@ export const es = {
   'showdown.perk.backrooms': 'Backrooms: sin mapa en la esquina. Busca tu camino.',
   'showdown.perk.ship': 'Barco de carga: la cubierta está mojada, así que un deslizamiento llega el doble de lejos.',
   'showdown.perk.skyscraper': 'Rascacielos: la azotea no tiene barandilla. Si pisas fuera del borde, quedas fuera.',
-  'showdown.perk.castle': 'Castillo hinchable: todos rebotan sin parar, más alto que un salto.',
+  'showdown.perk.castle': 'Castillo hinchable: todos los jugadores rebotan sin parar, más alto que un salto.',
   'showdown.how': 'Derriba al otro equipo {n} veces para ganar. Vuelves unos segundos después de caer.',
   'showdown.noPause': 'La partida sigue mientras esto está abierto.',
   'showdown.goal': 'Gana quien llegue a {n}',

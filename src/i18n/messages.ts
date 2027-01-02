@@ -2299,7 +2299,7 @@ export const enGB = {
   'showdown.perk.backrooms': 'Backrooms: no map in the corner. Find your own way.',
   'showdown.perk.ship': 'Cargo ship: the deck is wet, so a slide carries twice as far.',
   'showdown.perk.skyscraper': 'Skyscraper: the roof has no rail. Step off the edge and you are out.',
-  'showdown.perk.castle': 'Bouncy castle: everybody keeps bouncing, higher than a jump.',
+  'showdown.perk.castle': 'Bouncy castle: every player keeps bouncing, higher than a jump.',
   'showdown.how': 'Knock the other team out {n} times to win. You come back a few seconds after a knock-out.',
   'showdown.noPause': 'The match goes on while this is open.',
   'showdown.goal': 'First to {n}',

@@ -381,6 +381,19 @@ describe('running, sliding and jumping', () => {
     expect(d.hp).toBeLessThan(40);
   });
 
+  it.each(MAP_IDS)('on %s a practice bot never jumps and never slides, even when asked to', (map) => {
+    const world = createWorld([{ id: 'a', team: 0, weapon: 'sword', bot: true }, { id: 'b', team: 1, weapon: 'sword' }], map);
+    const a = world.fighters[0]!;
+    let [top, slid] = [0, false];
+    for (let step = 0; step < 2 / TICK; step++) {
+      stepWorld(world, TICK, new Map([['a', { ...still, y: 1, jump: true, slide: true, sprint: false }]]), all(world), () => 0.5);
+      top = Math.max(top, a.z);
+      slid ||= a.slide !== 0;
+    }
+    expect(top).toBe(0);
+    expect(slid).toBe(false);
+  });
+
   it('a player who walks off the roof of the skyscraper is knocked out; a bot stops at the edge', () => {
     const fall = (bot: boolean): Fighter => {
       const world = createWorld([{ id: 'a', team: 0, weapon: 'sword', bot }, { id: 'b', team: 1, weapon: 'sword' }], 'skyscraper');

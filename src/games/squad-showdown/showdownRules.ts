@@ -100,7 +100,7 @@ export interface GameMap {
   readonly slide: number;
   /** Nothing round the edge: a player who steps off it is knocked out. */
   readonly edge: boolean;
-  /** Nobody stands still: everyone jumps again the moment they land. */
+  /** No player stands still: each jumps again the moment they land. */
   readonly bounce: boolean;
   /** How many times as hard a jump pushes off. */
   readonly jump: number;
@@ -123,7 +123,7 @@ export const MAPS: Record<MapId, GameMap> = {
   ship: { ...PLAIN, slide: 2, walls: mirrored([700, 120, 200, 60], [700, 820, 200, 60], [770, 400, 60, 200], [360, 290, 60, 190], [360, 620, 200, 60]) },
   // The skyscraper: a roof with no rail.
   skyscraper: { ...PLAIN, edge: true, walls: mirrored([770, 440, 60, 120], [420, 250, 90, 70], [420, 680, 90, 70], [250, 470, 40, 60]) },
-  // The bouncy castle: everybody keeps bouncing, and higher than a jump.
+  // The bouncy castle: every player keeps bouncing, and higher than a jump.
   castle: { ...PLAIN, bounce: true, jump: 1.25, walls: mirrored([740, 440, 120, 120], [380, 200, 100, 100], [380, 700, 100, 100], [560, 460, 60, 80]) },
 };
 
@@ -425,8 +425,12 @@ export function applyFire(world: World, fire: Fire, owned: ReadonlySet<string>, 
   }
 }
 
-/** Up and down: a jump when asked (on the bouncy castle, always), and the fall back to the floor. */
+/**
+ * Up and down: a jump when asked (on the bouncy castle, always), and the fall back to the floor.
+ * Only for players: a practice bot keeps its feet on the ground, whatever it is asked and wherever it is.
+ */
 function leap(fighter: Fighter, jump: boolean, dt: number): void {
+  if (fighter.bot) return;
   if (fighter.z <= 0) {
     fighter.rest = Math.max(0, fighter.rest - dt);
     if (!here.bounce && !(jump && fighter.rest <= 0 && fighter.slide <= 0)) return;
@@ -445,7 +449,8 @@ function walk(fighter: Fighter, input: Input, dt: number): boolean {
     if (fighter.slide <= 0) fighter.slide = -SLIDE_REST;
   } else {
     fighter.slide = Math.min(0, fighter.slide + dt);
-    if (input.slide && fighter.slide === 0 && fighter.z <= 0) {
+    // A practice bot does not slide either.
+    if (input.slide && !fighter.bot && fighter.slide === 0 && fighter.z <= 0) {
       // The way it is going, or the way it faces when it stands still.
       const [sx, sy] = length < 0.01 ? [Math.cos(input.aim), Math.sin(input.aim)] : [input.x / length, input.y / length];
       Object.assign(fighter, { sx, sy, slide: SLIDE_TIME * here.slide });
