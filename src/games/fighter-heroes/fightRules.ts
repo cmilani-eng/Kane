@@ -54,7 +54,7 @@ export const FIGHTERS: Record<FighterId, FighterSpec> = {
   zombie: { rank: 'uncommon', health: 125, power: 1.2, speed: 0.92, reach: 1.05, special: 30, jumps: false },
   dragon: { rank: 'uncommon', health: 120, power: 1.35, speed: 1.1, reach: 1.1, special: 36, jumps: false, tails: true },
   kungfu: { rank: 'rare', health: 110, power: 1.6, speed: 1.25, reach: 1.05, special: 46, jumps: true },
-  mouse: { rank: 'rare', health: 80, power: 3, speed: 1.15, reach: 1.05, special: 0, jumps: true },
+  mouse: { rank: 'rare', health: 80, power: 2.4, speed: 1.3, reach: 1.05, special: 0, jumps: true },
   ghost: { rank: 'legendary', health: 140, power: 1.9, speed: 1.4, reach: 1.1, special: 48, jumps: false },
   spartan: { rank: 'legendary', health: 200, power: 2.7, speed: 0.5, reach: 1, special: 50, jumps: false, spear: true },
   blackhole: { rank: 'ultra', health: 180, power: 2.8, speed: 1.4, reach: 1.25, special: 64, jumps: false, pulls: true },
@@ -853,7 +853,8 @@ export function stepMatch(m: Match, inputs: readonly [Input, Input], dt: number)
       if (f.state === 'carry') {
         throwFoe(f, carrier);
       } else {
-        if (f.state === 'down') f.safe = SAFE_TIME;
+        // Out of the trap as off the floor: no blow may be waiting for them.
+        if (f.state === 'down' || f.state === 'trapped') f.safe = SAFE_TIME;
         enter(f, 'stand');
       }
     }

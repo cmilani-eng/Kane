@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVELS, aiInput, createBrain, type Brain } from './fightAi';
-import { ELEMENT_IDS, FIGHTERS, FIGHTER_IDS, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
+import { ELEMENT_IDS, FIGHTERS, FIGHTER_IDS, FULL_ENERGY, createMatch, gap, stepMatch, type FighterId, type Input, type LevelId, type Match } from './fightRules';
 
 const DT = 1 / 60;
 
@@ -27,6 +27,19 @@ const masher: Player = (m, i, rng) => {
     x: near ? 0 : (foe.x - me.x) / d,
     z: near ? 0 : (foe.z - me.z) / d,
     press: rng() < 4 * DT ? [rng() < 0.55 ? 'punch' : rng() < 0.7 ? 'kick' : 'special'] : [],
+  };
+};
+
+/** A quick one: seven presses a second, and the special as soon as it is ready and they are near. */
+const keen: Player = (m, i, rng) => {
+  const me = m.fighters[i];
+  const foe = m.fighters[i === 0 ? 1 : 0];
+  const d = Math.max(0.01, gap(me, foe));
+  const near = d < 1.6;
+  return {
+    x: near ? 0 : (foe.x - me.x) / d,
+    z: near ? 0 : (foe.z - me.z) / d,
+    press: rng() < 7 * DT ? [me.energy >= FULL_ENERGY && d < 2 ? 'special' : rng() < 0.5 ? 'punch' : 'kick'] : [],
   };
 };
 
@@ -97,7 +110,7 @@ describe('the computer', () => {
   });
 
   it('makes every rank clearly stronger than the one below it', () => {
-    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['mouse', 'zombie'], ['mouse', 'dragon'], ['ghost', 'kungfu'], ['ghost', 'mouse'], ['spartan', 'kungfu'], ['spartan', 'mouse'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan'], ['copycat', 'ghost'], ['copycat', 'spartan']] as const) {
+    for (const [better, worse] of [['zombie', 'fire'], ['dragon', 'water'], ['kungfu', 'zombie'], ['kungfu', 'dragon'], ['mouse', 'zombie'], ['ghost', 'kungfu'], ['ghost', 'mouse'], ['spartan', 'kungfu'], ['spartan', 'mouse'], ['blackhole', 'ghost'], ['blackhole', 'spartan'], ['mirror', 'ghost'], ['mirror', 'spartan'], ['copycat', 'ghost'], ['copycat', 'spartan']] as const) {
       // Many matches, half from each side: a small sample hides who is ahead.
       let won = 0;
       for (let seed = 1; seed <= 150; seed++) {
@@ -118,6 +131,24 @@ describe('the computer', () => {
     }
     expect(won / 400).toBeGreaterThan(0.4);
     expect(won / 400).toBeLessThan(0.6);
+  }, 30_000);
+
+  it('makes the Mouse no stronger than Kung-Fu in quick hands either', () => {
+    const rate = (me: FighterId, foe: FighterId, other: () => Player): number => {
+      let won = 0;
+      for (let seed = 1; seed <= 150; seed++) {
+        if (play(me, foe, keen, other(), seed * 97).won) won++;
+        if (!play(foe, me, other(), keen, seed * 97).won) won++;
+      }
+      return won / 300;
+    };
+    const even = rate('mouse', 'kungfu', () => keen);
+    expect(even).toBeGreaterThan(0.4);
+    expect(even).toBeLessThan(0.6);
+    expect(rate('mouse', 'dragon', () => keen)).toBeGreaterThan(0.5);
+    // Its first trap left Black Hole beaten half the time, where Kung-Fu managed a fifth.
+    const medium = (me: FighterId): number => rate(me, 'blackhole', () => computer('medium'));
+    expect(medium('mouse')).toBeLessThan(medium('kungfu') + 0.1);
   }, 30_000);
 
   it('lets a child beat every fighter on Easy, the Giant and the unlocked ones too', () => {
