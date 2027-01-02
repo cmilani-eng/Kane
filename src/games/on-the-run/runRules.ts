@@ -48,7 +48,7 @@ export const MODES: Record<ModeId, ModeSpec> = {
   // grows with the speed so that rows never come too quickly to react to (see the pace test):
   // at the start they are 0.65 s apart in Shop, 0.42 s in Electronics and 0.4 s in Crown Jewels.
   shop: { lives: 3, gap: 30, twoBlocked: 0.3, power: 0.25, laser: 0.06, cart: 0.26, axe: 0.07, speed: 46, maxSpeed: 66 },
-  electronics: { lives: 2, gap: 27, twoBlocked: 0.62, power: 0.13, laser: 0.12, cart: 0.32, axe: 0.12, speed: 64, maxSpeed: 88 },
+  electronics: { lives: 2, gap: 27, twoBlocked: 0.65, power: 0.13, laser: 0.12, cart: 0.32, axe: 0.14, speed: 65, maxSpeed: 90 },
   jewels: { lives: 1, gap: 27.7, twoBlocked: 1, power: 0.03, laser: 0.26, cart: 0.45, axe: 0.25, speed: 69, maxSpeed: 98 },
 };
 
